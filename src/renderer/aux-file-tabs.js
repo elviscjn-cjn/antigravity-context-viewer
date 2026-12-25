@@ -271,19 +271,40 @@
     return allowScripts === true ? 'allow-scripts' : '';
   }
 
+  function appendPreviewTicketScriptsParam(ticketUrl, allowScripts) {
+    const raw = String(ticketUrl || '').trim();
+    const scriptsVal = allowScripts === true ? '1' : '0';
+    if (!raw) return '';
+    try {
+      const parsed = new URL(raw);
+      parsed.searchParams.set('scripts', scriptsVal);
+      return parsed.toString();
+    } catch {
+      const hashIdx = raw.indexOf('#');
+      const base = hashIdx >= 0 ? raw.slice(0, hashIdx) : raw;
+      const hash = hashIdx >= 0 ? raw.slice(hashIdx) : '';
+      const sep = base.includes('?') ? '&' : '?';
+      return `${base}${sep}scripts=${scriptsVal}${hash}`;
+    }
+  }
+
   function buildSafeHtmlSandboxSrcdoc(rawHtml, allowScripts = false) {
     const cspPolicy = allowScripts === true
       ? "default-src 'none'; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none';"
       : "default-src 'none'; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; script-src 'none'; connect-src 'none'; form-action 'none'; base-uri 'none';";
     const metaTag = `<meta http-equiv="Content-Security-Policy" content="${cspPolicy}">`;
     const html = String(rawHtml || '').replace(/^\ufeff/, '');
+    const headOpenMatch = html.match(/^((?:\s*<!doctype\b[^>]*>)?\s*(?:<html\b[^>]*>\s*)?<head\b[^>]*>)/i);
+    if (headOpenMatch) {
+      return `${headOpenMatch[1]}${metaTag}${html.slice(headOpenMatch[1].length)}`;
+    }
+    const htmlOpenMatch = html.match(/^((?:\s*<!doctype\b[^>]*>)?\s*<html\b[^>]*>)/i);
+    if (htmlOpenMatch) {
+      return `${htmlOpenMatch[1]}<head>${metaTag}</head>${html.slice(htmlOpenMatch[1].length)}`;
+    }
     const doctypeMatch = html.match(/^(\s*<!doctype\b[^>]*>)/i);
     if (doctypeMatch) {
-      const rest = html.slice(doctypeMatch[1].length);
-      return `${doctypeMatch[1]}${metaTag}${rest}`;
-    }
-    if (/^\s*<html\b[^>]*>/i.test(html)) {
-      return html.replace(/^(\s*<html\b[^>]*>)/i, `$1${metaTag}`);
+      return `${doctypeMatch[1]}<head>${metaTag}</head>${html.slice(doctypeMatch[1].length)}`;
     }
     return `<!doctype html><html><head><meta charset="utf-8">${metaTag}</head><body>${html}</body></html>`;
   }
@@ -539,18 +560,321 @@
       return false;
     }
 
-    function detectHostAux() {
-      if (!doc) return null;
-      const anyOpenPanel = doc.querySelector?.('[data-side-panel-open="true"], [data-aux-pane-open="true"]');
-      const anyClosedPanel = doc.querySelector?.('[data-side-panel-open="false"], [data-aux-pane-open="false"]');
-      if (!anyOpenPanel && anyClosedPanel) return null;
-      if (typeof AGAuxQuickSwitch !== 'undefined' && typeof AGAuxQuickSwitch.detectNativeAuxPanelStructure === 'function') {
-        const auxEl = doc.querySelector?.('[data-side-panel-open="true"] [data-side-panel-focus-scope="true"], [data-side-panel-focus-scope="true"]');
-        const info = AGAuxQuickSwitch.detectNativeAuxPanelStructure(auxEl, doc);
-        if (info?.supported && info.stripEl && info.bodyEl && !isAuxElementCollapsedOrHidden(info.stripEl)) return info;
+    function normalizeSplitSlotToken(raw) {
+      let val = String(raw ?? '').trim();
+      if (!val) return '';
+      try { val = decodeURIComponent(val); } catch { }
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1).trim();
       }
-      const stripEl = doc.querySelector?.('[data-side-panel-strip="true"], [data-side-panel-strip]') || null;
-      const bodyEl = doc.querySelector?.('[data-side-panel-body="true"], [data-side-panel-body]') || null;
+      return val;
+    }
+
+    function parseSplitFocusRoute() {
+      const targetWin = win || doc?.defaultView || null;
+      const routerLoc = targetWin?.__TANSTACK_ROUTER__?.state?.location || targetWin?.__agRouterLocation || null;
+      const pathname = String(
+        (routerLoc && typeof routerLoc.pathname === 'string' && routerLoc.pathname)
+          ? routerLoc.pathname
+          : (targetWin?.location?.pathname || '')
+      );
+      let focusedSlot = '';
+      if (routerLoc && routerLoc.search && typeof routerLoc.search === 'object' && !Array.isArray(routerLoc.search)) {
+        focusedSlot = normalizeSplitSlotToken(routerLoc.search.focused);
+      }
+      if (!focusedSlot) {
+        const searchStr = typeof routerLoc?.searchStr === 'string' && routerLoc.searchStr
+          ? routerLoc.searchStr
+          : (typeof routerLoc?.search === 'string' && routerLoc.search
+            ? routerLoc.search
+            : String(targetWin?.location?.search || ''));
+        if (searchStr) {
+          try {
+            const sp = new URLSearchParams(searchStr.startsWith('?') ? searchStr.slice(1) : searchStr);
+            focusedSlot = normalizeSplitSlotToken(sp.get('focused'));
+          } catch {
+            const m = searchStr.match(/(?:^|[?&])focused=([^&#]+)/);
+            if (m && m[1]) focusedSlot = normalizeSplitSlotToken(m[1]);
+          }
+        }
+      }
+      let slots = [];
+      const pathMatch = pathname.match(/\/c\/([^/?#]+)/i);
+      if (pathMatch && pathMatch[1]) {
+        let seg = pathMatch[1];
+        try { seg = decodeURIComponent(seg); } catch { }
+        if (seg.includes('+')) {
+          slots = seg.split('+').map(normalizeSplitSlotToken).filter(Boolean);
+        } else {
+          const single = normalizeSplitSlotToken(seg);
+          if (single) slots = [single];
+        }
+      }
+      const targetSlotIndex = focusedSlot ? slots.indexOf(focusedSlot) : -1;
+      return { slots, focusedSlot, targetSlotIndex };
+    }
+
+    function resolveDeepActiveElement() {
+      let cur = doc?.activeElement || null;
+      let depth = 0;
+      while (cur && cur.shadowRoot && cur.shadowRoot.activeElement && depth < 12) {
+        cur = cur.shadowRoot.activeElement;
+        depth += 1;
+      }
+      return cur;
+    }
+
+    function hasPaneFocusMarker(node) {
+      if (!node || typeof node !== 'object') return false;
+      if (node.closest?.('[data-ag-ws-owned="true"]')) return false;
+      if (typeof node.getAttribute === 'function') {
+        if (
+          node.getAttribute('data-focused') === 'true'
+          || node.getAttribute('data-pane-active') === 'true'
+          || node.getAttribute('data-active-pane') === 'true'
+          || node.getAttribute('aria-current') === 'true'
+        ) {
+          return true;
+        }
+      }
+      if (node.classList && typeof node.classList.contains === 'function') {
+        if (
+          node.classList.contains('is-focused')
+          || node.classList.contains('focused')
+          || node.classList.contains('active-pane')
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function nodeMatchesSplitSlotToken(node, focusedSlot) {
+      if (!node || !focusedSlot || typeof node.getAttribute !== 'function') return false;
+      for (const attr of ['data-pane-id', 'data-cascade-id', 'data-conversation-id', 'data-session-id']) {
+        const val = normalizeSplitSlotToken(node.getAttribute(attr));
+        if (val && val === focusedSlot) return true;
+      }
+      if (focusedSlot === '_new' && node.classList?.contains?.('agy-home')) return true;
+      return false;
+    }
+
+    function collectExclusiveAncestorsForNodes(node, allNodes, maxSteps = 24) {
+      const chain = [];
+      let cur = node;
+      let steps = 0;
+      while (cur && cur !== doc && cur !== doc?.body && cur !== doc?.documentElement && steps < maxSteps) {
+        const contained = allNodes.filter((other) => cur === other || cur.contains?.(other));
+        if (contained.length > 1) break;
+        chain.push(cur);
+        cur = cur.parentElement || cur.parentNode || cur.host || null;
+        steps += 1;
+      }
+      return chain;
+    }
+
+    function readNodeLeftMetric(node) {
+      if (typeof node?.getBoundingClientRect === 'function') {
+        try {
+          const r = node.getBoundingClientRect();
+          if (r && Number.isFinite(Number(r.left))) {
+            return Number(r.left);
+          }
+        } catch { }
+      }
+      return Number.NaN;
+    }
+
+    function sortNodesBySlotOrder(nodes) {
+      return nodes
+        .map((node, index) => ({ node, index, left: readNodeLeftMetric(node) }))
+        .sort((a, b) => {
+          const aHas = Number.isFinite(a.left);
+          const bHas = Number.isFinite(b.left);
+          if (aHas && bHas && a.left !== b.left) return a.left - b.left;
+          return a.index - b.index;
+        });
+    }
+
+    function selectFocusedPaneNode(candidates) {
+      if (!Array.isArray(candidates) || candidates.length === 0) return null;
+      if (candidates.length === 1) return candidates[0];
+
+      const activeEl = resolveDeepActiveElement();
+      if (activeEl && activeEl !== doc.body && activeEl !== doc.documentElement && !activeEl.closest?.('[data-ag-ws-owned="true"]')) {
+        const directHit = candidates.find((cand) => cand === activeEl || cand.contains?.(activeEl));
+        if (directHit) return directHit;
+
+        let ancestor = activeEl.parentElement || activeEl.parentNode || activeEl.host || null;
+        let steps = 0;
+        while (ancestor && ancestor !== doc.body && ancestor !== doc.documentElement && ancestor !== doc && steps < 48) {
+          const contained = candidates.filter((cand) => ancestor === cand || ancestor.contains?.(cand));
+          if (contained.length === 1) return contained[0];
+          if (contained.length > 1) break;
+          ancestor = ancestor.parentElement || ancestor.parentNode || ancestor.host || null;
+          steps += 1;
+        }
+      }
+
+      const exclusiveMap = new Map();
+      for (const cand of candidates) {
+        exclusiveMap.set(cand, collectExclusiveAncestorsForNodes(cand, candidates, 24));
+      }
+
+      const pickByRoute = (pool) => {
+        if (pool.length === 1) return pool[0];
+        const routeInfo = parseSplitFocusRoute();
+        if (routeInfo.focusedSlot) {
+          const tokenHits = [];
+          for (const cand of pool) {
+            const chain = exclusiveMap.get(cand) || [];
+            let matched = false;
+            for (const anc of chain) {
+              if (nodeMatchesSplitSlotToken(anc, routeInfo.focusedSlot)) {
+                matched = true;
+                break;
+              }
+            }
+            if (!matched && chain.length > 0) {
+              const outerScope = chain[chain.length - 1];
+              if (typeof outerScope?.querySelectorAll === 'function') {
+                const tagged = Array.from(outerScope.querySelectorAll(
+                  '[data-pane-id], [data-cascade-id], [data-conversation-id], [data-session-id], .agy-home'
+                ) || []);
+                if (tagged.some((el) => nodeMatchesSplitSlotToken(el, routeInfo.focusedSlot))) {
+                  matched = true;
+                }
+              }
+            }
+            if (matched) tokenHits.push(cand);
+          }
+          if (tokenHits.length === 1) return tokenHits[0];
+
+          if (routeInfo.slots.length >= 2 && routeInfo.targetSlotIndex >= 0) {
+            const ordered = sortNodesBySlotOrder(candidates);
+            if (routeInfo.targetSlotIndex < ordered.length) {
+              const slotNode = ordered[routeInfo.targetSlotIndex].node;
+              if (pool.includes(slotNode)) return slotNode;
+            }
+          }
+          if (tokenHits.length > 1) return tokenHits[tokenHits.length - 1];
+        }
+        return null;
+      };
+
+      const focusHits = [];
+      for (const cand of candidates) {
+        const chain = exclusiveMap.get(cand) || [];
+        let hit = false;
+        for (const anc of chain) {
+          if (hasPaneFocusMarker(anc)) {
+            hit = true;
+            break;
+          }
+        }
+        if (!hit && chain.length > 0) {
+          const outerScope = chain[chain.length - 1];
+          if (typeof outerScope?.querySelectorAll === 'function') {
+            const innerFocused = Array.from(outerScope.querySelectorAll(
+              '[data-testid="conversation-view"][data-focused="true"], [data-focused="true"], [data-pane-active="true"], [data-active-pane="true"]'
+            ) || []);
+            if (innerFocused.some((el) => el && el !== cand && !el.closest?.('[data-ag-ws-owned="true"]'))) {
+              hit = true;
+            }
+          }
+        }
+        if (hit) focusHits.push(cand);
+      }
+      if (focusHits.length === 1) return focusHits[0];
+      if (focusHits.length > 1) {
+        const routedHit = pickByRoute(focusHits);
+        if (routedHit) return routedHit;
+        return focusHits[focusHits.length - 1];
+      }
+
+      const routeHit = pickByRoute(candidates);
+      if (routeHit) return routeHit;
+
+      return candidates[0];
+    }
+
+    function dedupeOutermostNodes(nodes) {
+      const list = [];
+      for (const n of nodes) {
+        if (n && !list.includes(n)) list.push(n);
+      }
+      return list.filter((node) => !list.some((other) => other !== node && other.contains?.(node)));
+    }
+
+    function resolveFocusedSplitPaneContainer() {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+      let anchors = dedupeOutermostNodes(Array.from(doc.querySelectorAll('[data-testid="conversation-view"], .agy-home') || []));
+      if (anchors.length < 2) {
+        const toolbars = dedupeOutermostNodes(
+          Array.from(doc.querySelectorAll('[data-testid="pane-titlebar-toolbar"]') || [])
+            .filter((el) => el && !el.closest?.('[data-ag-ws-owned="true"]'))
+        );
+        if (toolbars.length >= 2) anchors = toolbars;
+      }
+      if (anchors.length < 2) return null;
+      const chosenAnchor = selectFocusedPaneNode(anchors);
+      if (!chosenAnchor) return null;
+      const chain = collectExclusiveAncestorsForNodes(chosenAnchor, anchors, 24);
+      return chain.length > 0 ? chain[chain.length - 1] : chosenAnchor;
+    }
+
+    function extractPairedAuxFromRoot(panelRoot, allowSingleDocBodyFallback = false) {
+      if (!panelRoot) return null;
+      const openAttr = panelRoot.getAttribute?.('data-side-panel-open') ?? panelRoot.getAttribute?.('data-aux-pane-open');
+      if (openAttr === 'false') return null;
+
+      if (typeof AGAuxQuickSwitch !== 'undefined' && typeof AGAuxQuickSwitch.detectNativeAuxPanelStructure === 'function') {
+        const scopeCandidate = panelRoot.getAttribute?.('data-side-panel-focus-scope') === 'true'
+          ? panelRoot
+          : (panelRoot.querySelector?.('[data-side-panel-focus-scope="true"]') || panelRoot);
+        const info = AGAuxQuickSwitch.detectNativeAuxPanelStructure(scopeCandidate, doc);
+        if (
+          info?.supported
+          && info.stripEl
+          && info.bodyEl
+          && (panelRoot === info.stripEl || panelRoot.contains?.(info.stripEl))
+          && (panelRoot === info.bodyEl || panelRoot.contains?.(info.bodyEl))
+          && !isAuxElementCollapsedOrHidden(info.stripEl)
+        ) {
+          return info;
+        }
+      }
+
+      const isRootStrip = Boolean(
+        panelRoot.hasAttribute?.('data-side-panel-strip')
+        || panelRoot.getAttribute?.('data-side-panel-strip') === 'true'
+      );
+      let stripEl = isRootStrip
+        ? panelRoot
+        : (panelRoot.querySelector?.('[data-side-panel-strip="true"], [data-side-panel-strip]') || null);
+      let bodyEl = isRootStrip
+        ? null
+        : (panelRoot.querySelector?.('[data-side-panel-body="true"], [data-side-panel-body]') || null);
+
+      if (isRootStrip && stripEl) {
+        let anc = stripEl.parentElement || stripEl.parentNode || null;
+        let steps = 0;
+        while (anc && anc !== doc && anc !== doc.body && anc !== doc.documentElement && steps < 12) {
+          const stripsInAnc = Array.from(anc.querySelectorAll?.('[data-side-panel-strip="true"], [data-side-panel-strip]') || []);
+          if (stripsInAnc.length > 1) break;
+          const pairedBody = anc.querySelector?.('[data-side-panel-body="true"], [data-side-panel-body]') || null;
+          if (pairedBody) {
+            bodyEl = pairedBody;
+            break;
+          }
+          anc = anc.parentElement || anc.parentNode || null;
+          steps += 1;
+        }
+        if (!bodyEl && allowSingleDocBodyFallback && !stripEl.parentElement && !stripEl.parentNode) {
+          bodyEl = doc.querySelector?.('[data-side-panel-body="true"], [data-side-panel-body]') || null;
+        }
+      }
+
       if (!stripEl || !bodyEl || isAuxElementCollapsedOrHidden(stripEl)) return null;
       const firstNative = stripEl.querySelector?.('button[data-tab-id]:not([data-ag-aux-file-tab="true"])');
       const tabsScrollEl = firstNative?.closest?.('.agy-aux-tab')?.parentElement || stripEl;
@@ -562,6 +886,51 @@
         plusBtn: stripEl.querySelector?.('[data-testid="side-panel-new-tab-button"], [data-testid="aux-panel-plus-dropdown-trigger"]') || null,
         dragSpacer: stripEl.querySelector?.('[data-testid="side-panel-drag-spacer"]') || null
       };
+    }
+
+    function detectHostAux() {
+      if (!doc) return null;
+      const queryAll = (sel) => {
+        let list = [];
+        if (typeof doc.querySelectorAll === 'function') {
+          list = Array.from(doc.querySelectorAll(sel) || []);
+        }
+        if (list.length === 0 && typeof doc.querySelector === 'function') {
+          const single = doc.querySelector(sel);
+          if (single) list = [single];
+        }
+        return list;
+      };
+
+      let panelUnits = dedupeOutermostNodes(queryAll('[data-side-panel-open], [data-aux-pane-open]'));
+      if (panelUnits.length === 0) {
+        panelUnits = dedupeOutermostNodes(queryAll('[data-side-panel-focus-scope="true"]'));
+      }
+      if (panelUnits.length === 0) {
+        panelUnits = dedupeOutermostNodes(queryAll('[data-side-panel-strip="true"], [data-side-panel-strip]'));
+      }
+      if (panelUnits.length === 0) return null;
+
+      let chosenUnit = null;
+      let allowSingleDocBodyFallback = false;
+      if (panelUnits.length === 1) {
+        chosenUnit = panelUnits[0];
+        const focusedPaneContainer = resolveFocusedSplitPaneContainer();
+        if (
+          focusedPaneContainer
+          && chosenUnit !== focusedPaneContainer
+          && !focusedPaneContainer.contains?.(chosenUnit)
+          && !chosenUnit.contains?.(focusedPaneContainer)
+        ) {
+          return null;
+        }
+        allowSingleDocBodyFallback = !focusedPaneContainer;
+      } else {
+        chosenUnit = selectFocusedPaneNode(panelUnits);
+      }
+
+      if (!chosenUnit) return null;
+      return extractPairedAuxFromRoot(chosenUnit, allowSingleDocBodyFallback);
     }
 
     function isExcludedLeftSidebarTrigger(btn) {
@@ -625,6 +994,32 @@
 
     function findHostSidePanelExpandTrigger() {
       if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+
+      const isValidTrigger = (btn) => {
+        if (!btn || btn.disabled || btn.closest?.('[data-ag-ws-owned="true"]')) return false;
+        if (isExcludedLeftSidebarTrigger(btn)) return false;
+        if (isTriggerAlreadyExpanded(btn)) return false;
+        return true;
+      };
+
+      const pickTriggerFromPool = (pool) => {
+        if (pool.length === 0) return null;
+        if (pool.length === 1) {
+          const only = pool[0];
+          const focusedPaneContainer = resolveFocusedSplitPaneContainer();
+          if (
+            focusedPaneContainer
+            && only !== focusedPaneContainer
+            && !focusedPaneContainer.contains?.(only)
+            && !only.contains?.(focusedPaneContainer)
+          ) {
+            return null;
+          }
+          return only;
+        }
+        return selectFocusedPaneNode(pool);
+      };
+
       const directSelectors = [
         '[data-testid="toggle-aux-sidebar"]',
         '[data-testid="toggle-side-panel-button"]',
@@ -637,33 +1032,40 @@
         'button[aria-controls*="side-panel"]',
         'button[aria-controls*="aux-panel"]'
       ];
+      const directPool = [];
       for (const sel of directSelectors) {
         const candidates = Array.from(doc.querySelectorAll(sel) || []);
         for (const btn of candidates) {
-          if (!btn || btn.disabled || btn.closest?.('[data-ag-ws-owned="true"]')) continue;
-          if (isExcludedLeftSidebarTrigger(btn)) continue;
-          if (isTriggerAlreadyExpanded(btn)) continue;
-          return btn;
+          if (isValidTrigger(btn) && !directPool.includes(btn)) {
+            directPool.push(btn);
+          }
         }
       }
+      const directPicked = pickTriggerFromPool(directPool);
+      if (directPicked) return directPicked;
+
       const allBtns = Array.from(doc.querySelectorAll('button') || []);
+      const iconPool = [];
       for (const btn of allBtns) {
-        if (!btn || btn.disabled || btn.closest?.('[data-ag-ws-owned="true"]')) continue;
-        if (isExcludedLeftSidebarTrigger(btn)) continue;
-        if (isTriggerAlreadyExpanded(btn)) continue;
-        if (hasDockToLeftIcon(btn)) return btn;
+        if (isValidTrigger(btn) && hasDockToLeftIcon(btn) && !iconPool.includes(btn)) {
+          iconPool.push(btn);
+        }
       }
+      const iconPicked = pickTriggerFromPool(iconPool);
+      if (iconPicked) return iconPicked;
+
       const fallbackRe = /(?:open|show|toggle|expand)\s+(?:aux|side|right)\s*(?:side\s*)?(?:bar|panel)|\u53f3\u4fa7\u680f|\u53f3\u5074\u6b04|\u4fa7\u680f|\u5074\u6b04|\u8f85\u52a9\u9762\u677f|\u8f14\u52a9\u9762\u677f/i;
       const leftExcludeRe = /\bleft\s*side|\u5de6\u4fa7|\u5de6\u5074/i;
+      const labelPool = [];
       for (const btn of allBtns) {
-        if (!btn || btn.disabled || btn.closest?.('[data-ag-ws-owned="true"]')) continue;
-        if (isExcludedLeftSidebarTrigger(btn)) continue;
-        if (isTriggerAlreadyExpanded(btn)) continue;
+        if (!isValidTrigger(btn)) continue;
         const txt = `${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('title') || ''} ${btn.getAttribute?.('data-testid') || ''}`;
         if (leftExcludeRe.test(txt)) continue;
-        if (fallbackRe.test(txt)) return btn;
+        if (fallbackRe.test(txt) && !labelPool.includes(btn)) {
+          labelPool.push(btn);
+        }
       }
-      return null;
+      return pickTriggerFromPool(labelPool);
     }
 
     async function ensureHostAuxExpanded(maxWaitMs = 1200) {
@@ -960,6 +1362,9 @@
         removeAllPluginTabWraps();
         return;
       }
+      if ((currentBodyEl && currentBodyEl !== aux.bodyEl) || (currentStripEl && currentStripEl !== aux.stripEl)) {
+        releaseNativeOcclusion();
+      }
       ensureStripStyle();
       bindNativeStripListener(aux.stripEl);
       ensurePanelCollapseObserver(aux.stripEl);
@@ -982,8 +1387,25 @@
         return k === 'Enter' || k === ' ' || k === 'Spacebar';
       };
 
-      for (const tab of bucket.tabs) {
+      const focusTabButtonById = (targetTabId) => {
+        if (!targetTabId) return;
+        const roots = [currentStripEl, doc].filter(Boolean);
+        for (const root of roots) {
+          if (typeof root.querySelector !== 'function') continue;
+          const nextBtn = root.querySelector(`button[data-ag-aux-file-tab="true"][data-tab-id="${targetTabId}"]`);
+          if (nextBtn && typeof nextBtn.focus === 'function') {
+            try { nextBtn.focus(); } catch { }
+            return;
+          }
+        }
+      };
+
+      const hasActiveFileTab = bucket.tabs.some((t) => t.id === bucket.activeTabId);
+
+      for (let tabIdx = 0; tabIdx < bucket.tabs.length; tabIdx += 1) {
+        const tab = bucket.tabs[tabIdx];
         const isAct = tab.id === bucket.activeTabId;
+        const isTabbable = hasActiveFileTab ? isAct : tabIdx === 0;
         const wrap = doc.createElement('div');
         wrap.className = 'agy-aux-tab ag-aux-file-tab-wrap';
         wrap.setAttribute('data-ag-aux-file-tab-wrap', 'true');
@@ -996,7 +1418,7 @@
         const btn = doc.createElement('button');
         btn.type = 'button';
         btn.className = 'ag-aux-file-tab-activate';
-        btn.tabIndex = 0;
+        btn.tabIndex = isTabbable ? 0 : -1;
         btn.setAttribute('role', 'tab');
         btn.setAttribute('data-tab-id', tab.id);
         btn.setAttribute('data-ag-aux-file-tab', 'true');
@@ -1042,7 +1464,27 @@
             e.preventDefault();
             e.stopPropagation();
             activateTab(tab.id);
+            return;
           }
+          if (e.altKey || e.ctrlKey || e.metaKey) return;
+          const k = String(e?.key || '');
+          if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
+          const curBucket = getConvState();
+          const count = curBucket.tabs.length;
+          if (!count) return;
+          const curIdx = curBucket.tabs.findIndex((t) => t.id === tab.id);
+          if (curIdx < 0) return;
+          let nextIdx = curIdx;
+          if (k === 'ArrowRight') nextIdx = (curIdx + 1) % count;
+          else if (k === 'ArrowLeft') nextIdx = (curIdx - 1 + count) % count;
+          else if (k === 'Home') nextIdx = 0;
+          else if (k === 'End') nextIdx = count - 1;
+          e.preventDefault();
+          e.stopPropagation();
+          const nextTab = curBucket.tabs[nextIdx];
+          if (!nextTab) return;
+          activateTab(nextTab.id);
+          focusTabButtonById(nextTab.id);
         });
         btn.addEventListener('auxclick', (e) => {
           if (e.button === 1) {
@@ -1083,6 +1525,9 @@
           if (!tab.dirty) tab._pendingCloseWarned = false;
           tab.conflictMtime = null;
           emitToast(copy.savedToast, 'ok');
+          if (HTML_EXT_RE.test(tab.name) && !tab.isBinary) {
+            scheduleHtmlTicketRefreshForTabs([tab]);
+          }
         } else if (res?.errorCode === 'conflict_mtime') {
           tab.conflictMtime = res.currentMtimeMs || Date.now();
         } else {
@@ -1196,6 +1641,10 @@
     function renderActiveTabBody() {
       const aux = detectHostAux();
       if (!aux) return;
+      if ((currentBodyEl && currentBodyEl !== aux.bodyEl) || (currentStripEl && currentStripEl !== aux.stripEl)) {
+        releaseNativeOcclusion();
+      }
+      bindNativeStripListener(aux.stripEl);
       currentBodyEl = aux.bodyEl;
       const bucket = getConvState();
       if (!bucket.activeTabId) {
@@ -1388,12 +1837,10 @@
         const iframe = doc.createElement('iframe');
         iframe.setAttribute('data-testid', 'ag-aux-html-sandbox-iframe');
         iframe.setAttribute('referrerpolicy', 'no-referrer');
+        iframe.setAttribute('sandbox', getSandboxAttr(tab.allowScripts));
         if (tab.previewTicket?.url) {
-
-          iframe.setAttribute('sandbox', tab.allowScripts ? 'allow-scripts allow-same-origin' : '');
-          iframe.src = `${tab.previewTicket.url}?scripts=${tab.allowScripts ? '1' : '0'}`;
+          iframe.src = appendPreviewTicketScriptsParam(tab.previewTicket.url, tab.allowScripts);
         } else {
-          iframe.setAttribute('sandbox', getSandboxAttr(tab.allowScripts));
           iframe.srcdoc = buildSafeHtmlSandboxSrcdoc(tab.content, tab.allowScripts);
         }
         stage.appendChild(iframe);
@@ -1626,14 +2073,30 @@
       return key.endsWith(sep) ? key : `${key}${sep}`;
     }
 
+    function scheduleHtmlTicketRefreshForTabs(tabs) {
+      if (!Array.isArray(tabs) || tabs.length === 0 || typeof options.onWorkspaceFs !== 'function') return;
+      const seen = new Set();
+      for (const tab of tabs) {
+        if (!tab || seen.has(tab)) continue;
+        seen.add(tab);
+        if (!HTML_EXT_RE.test(tab.name) || tab.isBinary) continue;
+        void refreshTabHtmlPreviewTicket(tab, null).then((shouldRender) => {
+          if (shouldRender && !disposed && isTabStillOpen(tab) && getConvState().activeTabId === tab.id) {
+            renderActiveTabBody();
+          }
+        });
+      }
+    }
+
     function applyPathRelocation(oldPath, newPath, explicitName = '') {
       const oldKey = normalizePathKey(oldPath);
-      if (!oldKey || !newPath) return;
+      if (!oldKey || !newPath) return [];
       const oldPrefix = pathPrefixForKey(oldKey);
       const oldBaseLen = extractDisplayLocalPath(oldPath).length;
       const newBase = String(newPath).replace(/[\\/]+$/, '');
       const useBackslash = /^[A-Za-z]:\\/.test(newBase) || (newBase.includes('\\') && !newBase.includes('/'));
       const sep = useBackslash ? '\\' : '/';
+      const relocatedHtmlTabs = [];
       for (const bucket of tabsByConversation.values()) {
         for (const tab of bucket.tabs) {
           if (tab.pathKey === oldKey) {
@@ -1641,6 +2104,8 @@
             tab.realPath = newPath;
             tab.pathKey = normalizePathKey(newPath);
             tab.name = explicitName || newPath.split(/[\\/]/).pop() || tab.name;
+            tab.ext = tab.name.includes('.') ? '.' + tab.name.split('.').pop().toLowerCase() : '';
+            if (HTML_EXT_RE.test(tab.name) && !tab.isBinary) relocatedHtmlTabs.push(tab);
           } else if (tab.pathKey.startsWith(oldPrefix)) {
             releaseTabPreviewTicket(tab);
             const curDisplay = extractDisplayLocalPath(tab.realPath);
@@ -1648,9 +2113,12 @@
             const nextFull = relTail ? `${newBase}${sep}${useBackslash ? relTail.replace(/\//g, '\\') : relTail.replace(/\\/g, '/')}` : newBase;
             tab.realPath = nextFull;
             tab.pathKey = normalizePathKey(nextFull);
+            if (HTML_EXT_RE.test(tab.name) && !tab.isBinary) relocatedHtmlTabs.push(tab);
           }
         }
       }
+      scheduleHtmlTicketRefreshForTabs(relocatedHtmlTabs);
+      return relocatedHtmlTabs;
     }
 
     function handleWorkspaceFileMutated(res) {
@@ -1667,6 +2135,20 @@
         }
         renderTabStrip();
         if (getConvState().activeTabId) renderActiveTabBody();
+      } else if (
+        (res.action === 'write' || res.action === 'modify' || res.action === 'update' || res.action === 'change' || res.action === 'save')
+        && (res.realPath || res.path)
+      ) {
+        const modKey = normalizePathKey(res.realPath || res.path);
+        const affectedHtmlTabs = [];
+        for (const bucket of tabsByConversation.values()) {
+          for (const tab of bucket.tabs) {
+            if (tab.pathKey === modKey && HTML_EXT_RE.test(tab.name) && !tab.isBinary) {
+              affectedHtmlTabs.push(tab);
+            }
+          }
+        }
+        scheduleHtmlTicketRefreshForTabs(affectedHtmlTabs);
       } else if (res.action === 'trash' && res.realPath) {
         const delKey = normalizePathKey(res.realPath);
         const delPrefix = pathPrefixForKey(delKey);
@@ -1748,7 +2230,9 @@
       getTabs: () => getConvState().tabs.map(t => ({ id: t.id, realPath: t.realPath, name: t.name, dirty: t.dirty, viewMode: t.viewMode, allowScripts: t.allowScripts, hasPreviewTicket: Boolean(t.previewTicket?.url) })),
       getActiveTabId: () => getConvState().activeTabId,
       getConversationKey: () => resolveConvKey(),
-      getBodyHost: () => bodyHostEl
+      getBodyHost: () => bodyHostEl,
+      detectHostAux,
+      findHostSidePanelExpandTrigger
     };
   }
 
@@ -1759,6 +2243,7 @@
     AUX_FILE_TABS_I18N,
     isNativePassthroughFile,
     getSandboxAttr,
+    appendPreviewTicketScriptsParam,
     buildSafeHtmlSandboxSrcdoc,
     createAuxFileTabsController
   };

@@ -103,9 +103,9 @@
       : (PRESET_UPGRADE_I18N[norm] || PRESET_UPGRADE_I18N['zh-CN']);
     let out = String(dict[key] || '');
     if (vars && typeof vars === 'object') {
-      for (const [k, v] of Object.entries(vars)) {
-        out = out.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v ?? ''));
-      }
+      out = out.replace(/\{([^{}]+)\}/g, (match, tokenKey) => (
+        Object.prototype.hasOwnProperty.call(vars, tokenKey) ? String(vars[tokenKey] ?? '') : match
+      ));
     }
     return out;
   }
@@ -342,6 +342,10 @@
       activeId = validIds.has(requestedActive) ? requestedActive : order[0];
     }
     const activeIsCustom = Boolean(activeId && customSet.has(activeId));
+    const rawPresetId = String(rawLayout?.presetId || '').trim();
+    const fallbackBuiltinPresetId = (rawPresetId && builtinSet.has(rawPresetId) && !deletedSet.has(rawPresetId))
+      ? rawPresetId
+      : (availableBuiltins[0] || null);
 
     return {
       order,
@@ -349,7 +353,7 @@
       customPresets,
       activeId,
       activeCustomId: activeIsCustom ? activeId : null,
-      presetId: activeId && !activeIsCustom ? activeId : (activeId ? String(rawLayout?.presetId || 'cockpit') : null),
+      presetId: activeId && !activeIsCustom ? activeId : (activeId ? fallbackBuiltinPresetId : null),
       isEmptyCatalog: order.length === 0,
       canDeleteActive: Boolean(activeId),
       canRenameActive: activeIsCustom,

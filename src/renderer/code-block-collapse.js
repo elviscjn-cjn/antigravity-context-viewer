@@ -595,15 +595,86 @@
     return false;
   }
 
-  function resolveChatObserveRoot(doc) {
-    if (!doc || typeof doc.querySelector !== 'function') return null;
+  function hasPreAncestorOrSelf(node) {
+    let cur = isElementLike(node) ? node : (node && node.parentNode);
+    let guard = 0;
+    while (cur && guard < 64) {
+      if (isElementLike(cur) && isPreTag(cur)) return true;
+      cur = cur.parentNode;
+      guard += 1;
+    }
+    return false;
+  }
+
+  function resolveChatObserveRoots(doc) {
+    if (!doc) return [];
     for (let i = 0; i < CHAT_CONTAINER_SELECTORS.length; i += 1) {
-      const candidate = doc.querySelector(CHAT_CONTAINER_SELECTORS[i]);
-      if (candidate && !isExcludedNode(candidate)) {
-        return narrowToMessageContainerWithoutComposer(candidate);
+      const sel = CHAT_CONTAINER_SELECTORS[i];
+      let rawList = [];
+      if (typeof doc.querySelectorAll === 'function') {
+        try {
+          rawList = Array.from(doc.querySelectorAll(sel) || []);
+        } catch {
+          rawList = [];
+        }
+      }
+      if (rawList.length === 0 && typeof doc.querySelector === 'function') {
+        try {
+          const single = doc.querySelector(sel);
+          if (single) rawList = [single];
+        } catch { }
+      }
+      const narrowed = [];
+      for (let j = 0; j < rawList.length; j += 1) {
+        const candidate = rawList[j];
+        if (!candidate || isExcludedNode(candidate)) continue;
+        const root = narrowToMessageContainerWithoutComposer(candidate);
+        if (!root || isExcludedNode(root)) continue;
+        if (!narrowed.includes(root)) {
+          narrowed.push(root);
+        }
+      }
+      if (narrowed.length > 0) {
+        return narrowed.filter((node) => !narrowed.some((other) => other !== node && typeof other.contains === 'function' && other.contains(node)));
       }
     }
-    return null;
+    return [];
+  }
+
+  function resolveChatObserveRoot(doc) {
+    const roots = resolveChatObserveRoots(doc);
+    return roots.length > 0 ? roots[0] : null;
+  }
+
+  function collectPreElementsFromRoots(doc) {
+    if (!doc) return [];
+    const roots = resolveChatObserveRoots(doc);
+    if (roots.length === 0) {
+      const fallbackRoot = doc.body || doc;
+      return typeof fallbackRoot.querySelectorAll === 'function'
+        ? Array.from(fallbackRoot.querySelectorAll('pre') || [])
+        : [];
+    }
+    if (roots.length === 1) {
+      return typeof roots[0].querySelectorAll === 'function'
+        ? Array.from(roots[0].querySelectorAll('pre') || [])
+        : [];
+    }
+    const seen = new Set();
+    const collected = [];
+    for (let i = 0; i < roots.length; i += 1) {
+      const root = roots[i];
+      if (!root || typeof root.querySelectorAll !== 'function') continue;
+      const pres = root.querySelectorAll('pre') || [];
+      for (let j = 0; j < pres.length; j += 1) {
+        const pre = pres[j];
+        if (pre && !seen.has(pre)) {
+          seen.add(pre);
+          collected.push(pre);
+        }
+      }
+    }
+    return collected;
   }
 
   function ensureStyles(doc, previewLines) {
@@ -834,6 +905,65 @@
     return Promise.resolve(false);
   }
 
+  function normalizeRoutePathname(loc) {
+    if (!loc) return '';
+    let rawHref = '';
+    let rawPath = '';
+    try { rawHref = String(loc.href || '').trim(); } catch { rawHref = ''; }
+    try { rawPath = String(loc.pathname || '').trim(); } catch { rawPath = ''; }
+    let pathname = '';
+    let hashRoute = '';
+    if (rawHref) {
+      try {
+        const u = new URL(rawHref, 'http://localhost');
+        pathname = u.pathname || '/';
+        if (u.hash && u.hash.startsWith('#/')) {
+          const hq = u.hash.indexOf('?');
+          hashRoute = (hq >= 0 ? u.hash.slice(0, hq) : u.hash).replace(/\/+$/, '');
+        }
+      } catch {
+        const noHash = rawHref.split('#')[0];
+        const noQuery = noHash.split('?')[0];
+        pathname = noQuery.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/]*/, '') || '/';
+      }
+    } else if (rawPath) {
+      pathname = rawPath.split('#')[0].split('?')[0] || '/';
+    }
+    if (!pathname) return '';
+    try { pathname = decodeURIComponent(pathname); } catch { }
+    pathname = pathname.replace(/\/+$/, '') || '/';
+    if (hashRoute) {
+      try { hashRoute = decodeURIComponent(hashRoute); } catch { }
+      return `${pathname}${hashRoute}`;
+    }
+    return pathname;
+  }
+
+  function getExpectedSplitSlotCount(winObj) {
+    if (!winObj) return 1;
+    const routerLoc = winObj.__TANSTACK_ROUTER__?.state?.location || winObj.__agRouterLocation || null;
+    const pathCandidates = [];
+    if (routerLoc) {
+      const rp = normalizeRoutePathname(routerLoc);
+      if (rp) pathCandidates.push(rp);
+    }
+    if (winObj.location) {
+      const lp = normalizeRoutePathname(winObj.location);
+      if (lp && !pathCandidates.includes(lp)) pathCandidates.push(lp);
+    }
+    for (let i = 0; i < pathCandidates.length; i += 1) {
+      const p = pathCandidates[i];
+      const match = p.match(/\/c\/([^/?#]+)/i);
+      if (!match || !match[1]) continue;
+      let seg = match[1];
+      try { seg = decodeURIComponent(seg); } catch { }
+      if (!seg.includes('+')) return 1;
+      const slots = seg.split('+').map((s) => String(s || '').trim()).filter(Boolean);
+      return slots.length >= 2 ? slots.length : 1;
+    }
+    return 1;
+  }
+
   function createCodeBlockCollapseController(deps = {}) {
     const doc = deps.document || (typeof document !== 'undefined' ? document : null);
     const win = deps.window || (typeof window !== 'undefined' ? window : null);
@@ -843,8 +973,11 @@
     let currentLang = deps.lang || 'zh-CN';
     let prefs = deps.prefs ? normalizePrefs(deps.prefs) : readStoredPrefs(win);
     let observer = null;
-    let observedTarget = null;
+    let observedTargets = [];
     let observingChatRoot = false;
+    let splitMountObserver = null;
+    let splitMountTarget = null;
+    let lastObservedRootsCheckAt = 0;
     let scanTimer = null;
     let scanRafId = null;
     let sliceTimerId = null;
@@ -852,11 +985,11 @@
     let routeRecheckTimers = [];
     let started = false;
     let pendingWhileHidden = false;
-    let isMutatingOwnDom = false;
+    let ownDomMutationDepth = 0;
     let lastScanFinishedAt = 0;
     let visibilityListener = null;
     let routeEpoch = 0;
-    let lastKnownHref = '';
+    let lastKnownRoutePath = '';
 
     const barMap = new Map();
     const copyFeedbackTimers = new Map();
@@ -921,15 +1054,15 @@
         : Date.now();
     }
 
-    function readCurrentHref() {
+    function readCurrentRoutePath() {
       try {
-        return String(win?.location?.href || '');
+        return normalizeRoutePathname(win?.location);
       } catch {
         return '';
       }
     }
 
-    lastKnownHref = readCurrentHref();
+    lastKnownRoutePath = readCurrentRoutePath();
 
     function getRafFn() {
       if (win && typeof win.requestAnimationFrame === 'function') return win.requestAnimationFrame.bind(win);
@@ -972,9 +1105,34 @@
       pendingPreQueue.push(preEl);
     }
 
-    function discardQueuesForRouteChange(nextHref) {
+    function pruneDisconnectedQueuedWork() {
+      for (const node of Array.from(pendingAddedNodes)) {
+        if (!node || node.isConnected === false) pendingAddedNodes.delete(node);
+      }
+      for (const node of Array.from(pendingCharTargets)) {
+        if (!node || node.isConnected === false) pendingCharTargets.delete(node);
+      }
+      for (const pre of Array.from(dirtyPres)) {
+        if (!pre || pre.isConnected === false) dirtyPres.delete(pre);
+      }
+      if (pendingPreQueue.length > 0) {
+        let writeIdx = 0;
+        for (let i = 0; i < pendingPreQueue.length; i += 1) {
+          const pre = pendingPreQueue[i];
+          if (pre && pre.isConnected !== false) {
+            pendingPreQueue[writeIdx++] = pre;
+          } else {
+            pendingPreQueuedSet.delete(pre);
+          }
+        }
+        pendingPreQueue.length = writeIdx;
+      }
+      pruneDetachedBars();
+    }
+
+    function discardQueuesForRouteChange(nextRoutePath) {
       routeEpoch += 1;
-      if (typeof nextHref === 'string') lastKnownHref = nextHref;
+      if (typeof nextRoutePath === 'string') lastKnownRoutePath = nextRoutePath;
       pendingAddedNodes.clear();
       pendingCharTargets.clear();
       dirtyPres.clear();
@@ -990,12 +1148,12 @@
     }
 
     function checkRouteChangedAndDiscard() {
-      const curHref = readCurrentHref();
-      if (curHref && lastKnownHref && curHref !== lastKnownHref) {
-        discardQueuesForRouteChange(curHref);
+      const curRoutePath = readCurrentRoutePath();
+      if (curRoutePath && lastKnownRoutePath && curRoutePath !== lastKnownRoutePath) {
+        discardQueuesForRouteChange(curRoutePath);
         return true;
       }
-      if (curHref) lastKnownHref = curHref;
+      if (curRoutePath) lastKnownRoutePath = curRoutePath;
       return false;
     }
 
@@ -1092,7 +1250,7 @@
       clearCopyFeedbackTimer(preEl);
       try { copyActionSeqMap.delete(preEl); } catch { }
       const bar = knownBar !== undefined ? knownBar : findExistingBar(preEl);
-      isMutatingOwnDom = true;
+      ownDomMutationDepth += 1;
       try {
         if (bar && bar.parentNode) {
           const absorbedCbBar = typeof bar.querySelector === 'function'
@@ -1124,13 +1282,13 @@
         syncOwnCodeBlockTargets(preEl, null);
         try { preFingerprintMap.delete(preEl); } catch { }
       } finally {
-        isMutatingOwnDom = false;
+        ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
       }
     }
 
     function attachOrUpdateBar(preEl, totalLines, preRead) {
       if (!doc || !preEl.parentNode) return;
-      isMutatingOwnDom = true;
+      ownDomMutationDepth += 1;
       try {
         let bar = preRead ? preRead.bar : findExistingBar(preEl);
         if (!bar) {
@@ -1155,7 +1313,7 @@
             const curCollapsed = preEl.getAttribute(CODE_COLLAPSE_STATE_ATTR) === 'true';
             const nextCollapsed = !curCollapsed;
             const applyToggle = () => {
-              isMutatingOwnDom = true;
+              ownDomMutationDepth += 1;
               try {
                 const nextStateStr = nextCollapsed ? 'true' : 'false';
                 preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, nextStateStr);
@@ -1163,7 +1321,7 @@
                 syncOwnCodeBlockTargets(preEl, nextStateStr);
                 updateBarView(preEl, bar, countCodeLines(preEl));
               } finally {
-                isMutatingOwnDom = false;
+                ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
               }
             };
             if (nextCollapsed) {
@@ -1264,7 +1422,7 @@
         preEl.setAttribute(CODE_COLLAPSE_LINES_ATTR, String(totalLines));
         updateBarView(preEl, bar, totalLines);
       } finally {
-        isMutatingOwnDom = false;
+        ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
       }
     }
 
@@ -1325,7 +1483,7 @@
     }
 
     function pruneDetachedBars() {
-      isMutatingOwnDom = true;
+      ownDomMutationDepth += 1;
       try {
         for (const [preEl, barEl] of Array.from(barMap.entries())) {
           if (!preEl || !preEl.parentNode || preEl.isConnected === false) {
@@ -1341,15 +1499,22 @@
           const oldestEntry = barMap.entries().next().value;
           if (!oldestEntry) break;
           const [oldPre, oldBar] = oldestEntry;
-          clearCopyFeedbackTimer(oldPre);
-          try { copyActionSeqMap.delete(oldPre); } catch { }
-          barMap.delete(oldPre);
-          if (oldBar && oldBar.parentNode) {
-            try { oldBar.parentNode.removeChild(oldBar); } catch { }
+          try {
+            if (oldPre && oldPre.parentNode && oldPre.isConnected !== false) {
+              detachBar(oldPre, oldBar);
+            } else {
+              clearCopyFeedbackTimer(oldPre);
+              try { copyActionSeqMap.delete(oldPre); } catch { }
+              if (oldBar && oldBar.parentNode) {
+                try { oldBar.parentNode.removeChild(oldBar); } catch { }
+              }
+            }
+          } finally {
+            barMap.delete(oldPre);
           }
         }
       } finally {
-        isMutatingOwnDom = false;
+        ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
       }
     }
 
@@ -1365,8 +1530,8 @@
       if (Array.isArray(opts.onlyPres) && opts.onlyPres.length > 0 && !forceUpdate) {
         targetPres = opts.onlyPres;
       } else {
-        const scanRoot = resolveChatObserveRoot(doc) || doc.body || doc;
-        targetPres = typeof scanRoot.querySelectorAll === 'function' ? scanRoot.querySelectorAll('pre') : [];
+        if (started) bindObserverToBestRoot();
+        targetPres = collectPreElementsFromRoots(doc);
       }
 
       const writeOps = [];
@@ -1379,11 +1544,11 @@
         }
       }
 
-      isMutatingOwnDom = true;
+      ownDomMutationDepth += 1;
       try {
         ensureStyles(doc, prefs.previewLines);
       } finally {
-        isMutatingOwnDom = false;
+        ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
       }
       pruneDetachedBars();
 
@@ -1400,6 +1565,9 @@
           detachBar(plan.preEl, plan.bar);
           if (plan.nextFp) preFingerprintMap.set(plan.preEl, plan.nextFp);
         }
+      }
+      if (barMap.size > MAX_BAR_MAP_ENTRIES) {
+        pruneDetachedBars();
       }
       lastScanFinishedAt = Date.now();
       return enhancedCount;
@@ -1451,8 +1619,7 @@
         pendingAddedNodes.clear();
         pendingCharTargets.clear();
         dirtyPres.clear();
-        const scanRoot = resolveChatObserveRoot(doc) || doc.body || doc;
-        const allPres = typeof scanRoot?.querySelectorAll === 'function' ? scanRoot.querySelectorAll('pre') : [];
+        const allPres = collectPreElementsFromRoots(doc);
         for (let i = 0; i < allPres.length; i += 1) {
           enqueuePreForSlice(allPres[i]);
         }
@@ -1585,9 +1752,19 @@
         if (scanRafId !== null) return;
         scanRafId = rafFn(() => {
           scanRafId = null;
+          if (started && prefs.enabled && (Date.now() - lastObservedRootsCheckAt >= 1000 || observedTargets.some((t) => !isNodeInDocument(t, doc)))) {
+            if (bindObserverToBestRoot()) {
+              needsFullScan = true;
+            }
+          }
           executeQueuedScanBatch();
         });
         return;
+      }
+      if (started && prefs.enabled && (Date.now() - lastObservedRootsCheckAt >= 1000 || observedTargets.some((t) => !isNodeInDocument(t, doc)))) {
+        if (bindObserverToBestRoot()) {
+          needsFullScan = true;
+        }
       }
       executeQueuedScanBatch();
     }
@@ -1615,39 +1792,176 @@
       scanTimer?.unref?.();
     }
 
-    function bindObserverToBestRoot() {
-      if (!doc || !started) return;
-      const MutationObserverCtor = (win && win.MutationObserver) || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
-      if (!MutationObserverCtor) return;
+    function areTargetListsEqual(prevList, nextList) {
+      if (prevList.length !== nextList.length) return false;
+      for (let i = 0; i < prevList.length; i += 1) {
+        if (prevList[i] !== nextList[i]) return false;
+      }
+      return true;
+    }
 
-      const chatRoot = resolveChatObserveRoot(doc);
-      const nextTarget = chatRoot || doc.body;
-      if (!nextTarget) return;
+    function disconnectSplitMountObserver() {
+      if (splitMountObserver) {
+        try { splitMountObserver.disconnect(); } catch { }
+        splitMountObserver = null;
+      }
+      splitMountTarget = null;
+    }
+
+    function isNodeInsideObservedTargets(node) {
+      if (!node || observedTargets.length === 0) return false;
+      for (let i = 0; i < observedTargets.length; i += 1) {
+        const target = observedTargets[i];
+        if (!target) continue;
+        if (node === target) return true;
+        if (typeof target.contains === 'function') {
+          try {
+            if (target.contains(node)) return true;
+          } catch { }
+        } else {
+          let cur = node.parentNode;
+          let guard = 0;
+          while (cur && guard < 32) {
+            if (cur === target) return true;
+            cur = cur.parentNode;
+            guard += 1;
+          }
+        }
+      }
+      return false;
+    }
+
+    function resolveSplitMountContainer(chatRoots, expectedSlots) {
+      if (!doc) return null;
+      const firstRoot = chatRoots && chatRoots[0];
+      if (firstRoot) {
+        let cur = firstRoot.parentNode;
+        let guard = 0;
+        while (cur && cur !== doc && cur !== doc.documentElement && guard < 12) {
+          if (cur === doc.body) return doc.body;
+          if (isElementLike(cur)) {
+            const tag = String(cur.tagName || '').toUpperCase();
+            if (tag === 'MAIN') return cur;
+            if (typeof cur.querySelector === 'function' && cur.querySelector('.agy-home')) {
+              return cur;
+            }
+            if (typeof cur.querySelectorAll === 'function') {
+              const toolbars = cur.querySelectorAll('[data-testid="pane-titlebar-toolbar"]') || [];
+              if (toolbars.length >= expectedSlots) return cur;
+              const headers = cur.querySelectorAll('header, [role="banner"]') || [];
+              if (headers.length >= expectedSlots) return cur;
+            }
+          }
+          cur = cur.parentNode;
+          guard += 1;
+        }
+      }
+      if (typeof doc.querySelector === 'function') {
+        try {
+          const mainEl = doc.querySelector('main');
+          if (mainEl && (!firstRoot || (mainEl !== firstRoot && (typeof mainEl.contains !== 'function' || mainEl.contains(firstRoot))))) {
+            return mainEl;
+          }
+        } catch { }
+      }
+      return doc.body || doc.documentElement || null;
+    }
+
+    function syncSplitMountObserver(MutationObserverCtor, chatRoots, hasChatRoots) {
+      const expectedSlots = getExpectedSplitSlotCount(win);
+      const needsWatch = Boolean(started && prefs.enabled && hasChatRoots && expectedSlots >= 2 && chatRoots.length < expectedSlots);
+      if (!needsWatch) {
+        disconnectSplitMountObserver();
+        return;
+      }
+      const nextContainer = resolveSplitMountContainer(chatRoots, expectedSlots);
+      if (!nextContainer) {
+        disconnectSplitMountObserver();
+        return;
+      }
+      if (splitMountObserver && splitMountTarget === nextContainer && isNodeInDocument(nextContainer, doc)) {
+        return;
+      }
+      disconnectSplitMountObserver();
+      splitMountTarget = nextContainer;
+      splitMountObserver = new MutationObserverCtor((mutations) => {
+        if (!started || !prefs.enabled || ownDomMutationDepth > 0) return;
+        if (checkRouteChangedAndDiscard()) {
+          bindObserverToBestRoot();
+          needsFullScan = true;
+          scheduleScan(false);
+          return;
+        }
+        let hasExternalElementAdded = false;
+        for (let i = 0; i < mutations.length; i += 1) {
+          const m = mutations[i];
+          if (!m || m.type !== 'childList') continue;
+          const target = m.target;
+          if (!target || isFastPluginOwnNode(target)) continue;
+          if (isNodeInsideObservedTargets(target)) continue;
+          const added = m.addedNodes || [];
+          for (let j = 0; j < added.length; j += 1) {
+            const an = added[j];
+            if (!an || !isElementLike(an) || isFastPluginOwnNode(an)) continue;
+            hasExternalElementAdded = true;
+            break;
+          }
+          if (hasExternalElementAdded) break;
+        }
+        if (!hasExternalElementAdded) return;
+        const nextRoots = resolveChatObserveRoots(doc);
+        if (nextRoots.length > observedTargets.length || !areTargetListsEqual(observedTargets, nextRoots)) {
+          if (bindObserverToBestRoot()) {
+            needsFullScan = true;
+            scheduleScan(false);
+          }
+        }
+      });
+      splitMountObserver.observe(nextContainer, { childList: true, subtree: true });
+    }
+
+    function bindObserverToBestRoot() {
+      if (!doc || !started) return false;
+      const MutationObserverCtor = (win && win.MutationObserver) || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
+      if (!MutationObserverCtor) return false;
+
+      const chatRoots = resolveChatObserveRoots(doc);
+      const nextTargets = chatRoots.length > 0 ? chatRoots : (doc.body ? [doc.body] : []);
+      if (nextTargets.length === 0) {
+        disconnectSplitMountObserver();
+        return false;
+      }
+      const hasChatRoots = chatRoots.length > 0;
+      lastObservedRootsCheckAt = Date.now();
       if (
         observer
-        && observedTarget === nextTarget
-        && observingChatRoot === Boolean(chatRoot)
-        && isNodeInDocument(observedTarget, doc)
-      ) return;
+        && observingChatRoot === hasChatRoots
+        && areTargetListsEqual(observedTargets, nextTargets)
+        && observedTargets.every((target) => isNodeInDocument(target, doc))
+      ) {
+        syncSplitMountObserver(MutationObserverCtor, chatRoots, hasChatRoots);
+        return false;
+      }
 
       if (observer) {
         try { observer.disconnect(); } catch { }
         observer = null;
       }
 
-      observedTarget = nextTarget;
-      observingChatRoot = Boolean(chatRoot);
+      observedTargets = nextTargets.slice();
+      observingChatRoot = hasChatRoots;
+      syncSplitMountObserver(MutationObserverCtor, chatRoots, hasChatRoots);
 
       observer = new MutationObserverCtor((mutations) => {
-        if (!started || !prefs.enabled || isMutatingOwnDom) return;
+        if (!started || !prefs.enabled || ownDomMutationDepth > 0) return;
         if (checkRouteChangedAndDiscard()) {
           needsFullScan = true;
           scheduleScan(false);
           return;
         }
         if (!observingChatRoot) {
-          const appearedChat = resolveChatObserveRoot(doc);
-          if (appearedChat) {
+          const appearedChats = resolveChatObserveRoots(doc);
+          if (appearedChats.length > 0) {
             bindObserverToBestRoot();
             needsFullScan = true;
             scheduleScan(false);
@@ -1663,6 +1977,7 @@
           if (!target || isFastPluginOwnNode(target)) continue;
 
           if (m.type === 'characterData') {
+            if (!hasPreAncestorOrSelf(target)) continue;
             if (pendingCharTargets.size < MAX_PENDING_ADDED_NODES) {
               pendingCharTargets.add(target);
             } else {
@@ -1720,19 +2035,21 @@
         }
       });
 
-      observer.observe(nextTarget, { childList: true, subtree: true });
+      for (let i = 0; i < observedTargets.length; i += 1) {
+        observer.observe(observedTargets[i], { childList: true, subtree: true, characterData: true });
+      }
+      return true;
     }
 
     function start() {
       if (started || !doc) return;
       started = true;
-      lastKnownHref = readCurrentHref();
+      lastKnownRoutePath = readCurrentRoutePath();
       if (prefs.enabled && !isPageHidden()) {
         ensureStyles(doc, prefs.previewLines);
-        const scanRoot = resolveChatObserveRoot(doc) || doc.body || doc;
-        const initialPres = typeof scanRoot?.querySelectorAll === 'function' ? scanRoot.querySelectorAll('pre') : [];
+        const initialPres = collectPreElementsFromRoots(doc);
         if (initialPres.length <= MAX_PRES_PER_SLICE_BATCH) {
-          scanOnce({ onlyPres: Array.from(initialPres), force: true });
+          scanOnce({ onlyPres: initialPres, force: true });
         } else {
           for (let i = 0; i < initialPres.length; i += 1) enqueuePreForSlice(initialPres[i]);
           processQueuedTimeSlice();
@@ -1752,7 +2069,8 @@
             cancelPendingScanRaf();
             return;
           }
-          if (pendingWhileHidden || hasPendingSliceWork()) {
+          const rootsChanged = bindObserverToBestRoot();
+          if (rootsChanged || pendingWhileHidden || hasPendingSliceWork()) {
             pendingWhileHidden = false;
             needsFullScan = true;
             scheduleScan(false);
@@ -1771,8 +2089,42 @@
 
     function notifyRouteChange() {
       if (!started) return;
+      const curRoutePath = readCurrentRoutePath();
+      if (curRoutePath && lastKnownRoutePath && curRoutePath === lastKnownRoutePath) {
+        pruneDisconnectedQueuedWork();
+        const rebound = bindObserverToBestRoot();
+        if (!prefs.enabled) return;
+        if (rebound) {
+          needsFullScan = true;
+          scheduleScan(false);
+        } else if (hasPendingSliceWork() && !scanTimer && scanRafId === null && sliceRafId === null && sliceTimerId === null) {
+          scheduleScan(false);
+        }
+        const expectedSlots = getExpectedSplitSlotCount(win);
+        if (expectedSlots >= 2 && (!observingChatRoot || observedTargets.length < expectedSlots)) {
+          clearRouteRecheckTimers();
+          const epochSnap = routeEpoch;
+          const focusRecheckId = setTimeout(() => {
+            routeRecheckTimers = routeRecheckTimers.filter((id) => id !== focusRecheckId);
+            if (!started || !prefs.enabled || routeEpoch !== epochSnap) return;
+            if (isPageHidden()) {
+              pendingWhileHidden = true;
+              return;
+            }
+            const prevTargets = observedTargets.slice();
+            const lateRebound = bindObserverToBestRoot();
+            if (lateRebound || !areTargetListsEqual(prevTargets, observedTargets) || prevTargets.some((t) => !isNodeInDocument(t, doc))) {
+              needsFullScan = true;
+              scheduleScan(false);
+            }
+          }, 420);
+          focusRecheckId?.unref?.();
+          routeRecheckTimers.push(focusRecheckId);
+        }
+        return;
+      }
       clearRouteRecheckTimers();
-      discardQueuesForRouteChange(readCurrentHref());
+      discardQueuesForRouteChange(curRoutePath);
       const epochNow = routeEpoch;
       bindObserverToBestRoot();
       if (!prefs.enabled) return;
@@ -1785,9 +2137,9 @@
           pendingWhileHidden = true;
           return;
         }
-        const prevTarget = observedTarget;
-        bindObserverToBestRoot();
-        if (observedTarget !== prevTarget || !isNodeInDocument(prevTarget, doc)) {
+        const prevTargets = observedTargets.slice();
+        const rebound = bindObserverToBestRoot();
+        if (rebound || !areTargetListsEqual(prevTargets, observedTargets) || prevTargets.some((t) => !isNodeInDocument(t, doc))) {
           needsFullScan = true;
           scheduleScan(false);
         }
@@ -1815,6 +2167,7 @@
           scanTimer = null;
         }
         cancelPendingScanRaf();
+        disconnectSplitMountObserver();
         dirtyPres.clear();
         pendingAddedNodes.clear();
         pendingCharTargets.clear();
@@ -1851,7 +2204,8 @@
         try { observer.disconnect(); } catch { }
         observer = null;
       }
-      observedTarget = null;
+      disconnectSplitMountObserver();
+      observedTargets = [];
       observingChatRoot = false;
       if (doc && visibilityListener && typeof doc.removeEventListener === 'function') {
         try { doc.removeEventListener('visibilitychange', visibilityListener); } catch { }
@@ -1880,6 +2234,8 @@
       getStats: () => ({
         started,
         observerActive: Boolean(observer),
+        observedTargetCount: observedTargets.length,
+        splitMountObserverActive: Boolean(splitMountObserver),
         barMapSize: barMap.size,
         copyFeedbackTimerCount: copyFeedbackTimers.size,
         pendingAddedCount: pendingAddedNodes.size,
@@ -1900,6 +2256,7 @@
     CODE_COLLAPSE_STORAGE_KEY,
     DEFAULT_THRESHOLD_LINES,
     DEFAULT_PREVIEW_LINES,
+    MAX_BAR_MAP_ENTRIES,
     normalizePrefs,
     readStoredPrefs,
     writeStoredPrefs,
@@ -1908,6 +2265,9 @@
     extractCodeText,
     hasNestedPre,
     shouldSkipPre,
+    resolveChatObserveRoots,
+    getExpectedSplitSlotCount,
+    normalizeRoutePathname,
     findScrollContainer,
     anchorViewportOnCollapse,
     createCodeBlockCollapseController

@@ -886,6 +886,7 @@
     let lastSyncDomSig = '';
     let skippedSyncCount = 0;
     let occludedNodes = new Set();
+    const boundClassicMenuRoots = new Set();
     let plusMenuTimers = [];
     let stripMutationObserver = null;
     let stripResizeObserver = null;
@@ -1044,25 +1045,30 @@
       doc.head.appendChild(st);
     }
 
-    function restoreOccludedHostNodes() {
+    function restoreOccludedHostNodes(scopeBodyEl = currentBodyEl, scopeRootEl = currentScopeEl) {
       for (const node of Array.from(occludedNodes)) {
         try {
           node?.removeAttribute?.('data-ag-aux-native-occluded');
         } catch { }
       }
       occludedNodes.clear();
-      if (currentBodyEl) {
+      if (scopeBodyEl) {
         try {
-          for (const ch of Array.from(currentBodyEl.children || [])) {
+          for (const ch of Array.from(scopeBodyEl.children || [])) {
             if (ch?.getAttribute?.('data-ag-aux-native-occluded') === 'true') {
               ch.removeAttribute('data-ag-aux-native-occluded');
             }
           }
+          if (typeof scopeBodyEl.querySelectorAll === 'function') {
+            for (const node of Array.from(scopeBodyEl.querySelectorAll('[data-ag-aux-native-occluded="true"]') || [])) {
+              node?.removeAttribute?.('data-ag-aux-native-occluded');
+            }
+          }
         } catch { }
       }
-      if (doc && typeof doc.querySelectorAll === 'function') {
+      if (scopeRootEl && scopeRootEl !== scopeBodyEl && typeof scopeRootEl.querySelectorAll === 'function') {
         try {
-          for (const node of Array.from(doc.querySelectorAll('[data-ag-aux-native-occluded="true"]') || [])) {
+          for (const node of Array.from(scopeRootEl.querySelectorAll('[data-ag-aux-native-occluded="true"]') || [])) {
             node?.removeAttribute?.('data-ag-aux-native-occluded');
           }
         } catch { }
@@ -1167,6 +1173,36 @@
       }
     }
 
+    function updateMountedPlusMenuCopy(copy) {
+      if (!doc || !copy) return;
+      if (fallbackPlusEl) {
+        setPropIfChanged(fallbackPlusEl, 'title', copy.newTabTitle);
+        setAttrIfChanged(fallbackPlusEl, 'aria-label', copy.newTabTitle);
+      }
+      const newTabView = currentBodyEl?.querySelector?.('[data-testid="side-panel-new-tab-view"]') || null;
+      const cardBtn = newTabView?.querySelector?.('[data-testid="new-tab-card-context-meter"]') || null;
+      if (cardBtn) {
+        const titleSpan = cardBtn.querySelector?.('.ag-aux-new-tab-card-title');
+        const descSpan = cardBtn.querySelector?.('.ag-aux-new-tab-card-desc');
+        if (titleSpan) setTextIfChanged(titleSpan, copy.newTabLauncherTitle);
+        if (descSpan) setTextIfChanged(descSpan, copy.newTabLauncherDesc);
+        setPropIfChanged(cardBtn, 'title', copy.contextMeterTabTitle);
+        setAttrIfChanged(cardBtn, 'aria-label', copy.newTabLauncherTitle);
+      }
+      if (typeof doc.querySelectorAll === 'function') {
+        const mountedItems = Array.from(doc.querySelectorAll('[data-testid="side-panel-plus-context-meter"]') || []);
+        for (const item of mountedItems) {
+          if (!item) continue;
+          const titleSpan = item.querySelector?.('.ag-aux-plus-menu-item-title')
+            || Array.from(item.querySelectorAll?.('span') || []).find((sp) => !sp.classList?.contains?.('ag-aux-native-tab-icon'))
+            || null;
+          if (titleSpan) setTextIfChanged(titleSpan, copy.newTabLauncherTitle);
+          setPropIfChanged(item, 'title', copy.contextMeterTabTitle);
+          setAttrIfChanged(item, 'aria-label', copy.newTabLauncherTitle);
+        }
+      }
+    }
+
     function updateTabVisuals() {
       const isTabActive = Boolean(active && tabOpen);
       syncAuxTabActiveHostAttrs(isTabActive);
@@ -1191,6 +1227,7 @@
         setPropIfChanged(tabCloseBtnEl, 'title', copy.closeTabTitle);
         setAttrIfChanged(tabCloseBtnEl, 'aria-label', copy.closeTabTitle);
       }
+      updateMountedPlusMenuCopy(copy);
       if (currentStripEl) {
         if (isTabActive) {
           setAttrIfChanged(currentStripEl, 'data-ag-cm-tab-active', 'true');
@@ -1277,24 +1314,57 @@
       return true;
     }
 
+    const onClassicPlusMenuClick = (ev) => {
+      if (disposed || !active) return;
+      const target = ev?.target;
+      if (!target || typeof target.closest !== 'function') return;
+      if (target.closest('[data-testid="side-panel-plus-context-meter"], [data-ag-ws-owned="true"]')) return;
+      const hitHostMenuItem = target.closest('[role="menuitem"], button, [data-testid^="side-panel-plus-"]');
+      if (hitHostMenuItem) {
+        deactivateContextMeter('plus-dropdown-host-item');
+      }
+    };
+
+    function bindClassicPlusMenuRoot(menuRoot) {
+      if (!menuRoot || typeof menuRoot.addEventListener !== 'function') return;
+      for (const existingRoot of Array.from(boundClassicMenuRoots)) {
+        if (existingRoot && existingRoot.isConnected === false) {
+          try { existingRoot.removeEventListener('click', onClassicPlusMenuClick, true); } catch { }
+          boundClassicMenuRoots.delete(existingRoot);
+        }
+      }
+      if (boundClassicMenuRoots.has(menuRoot)) return;
+      menuRoot.addEventListener('click', onClassicPlusMenuClick, true);
+      boundClassicMenuRoots.add(menuRoot);
+    }
+
+    function detachClassicPlusMenuListeners() {
+      for (const menuRoot of Array.from(boundClassicMenuRoots)) {
+        try { menuRoot?.removeEventListener?.('click', onClassicPlusMenuClick, true); } catch { }
+      }
+      boundClassicMenuRoots.clear();
+    }
+
     const onStripClick = (ev) => {
       if (disposed || !currentStripEl) return;
       const target = ev?.target;
       if (!target || typeof target.closest !== 'function') return;
       if (target.closest(`[data-ag-aux-native-tab-wrap="true"]`)) return;
       const hitNativeTab = target.closest('button[data-tab-id], .agy-aux-tab');
-      const hitPlusBtn = target.closest('[data-testid="side-panel-new-tab-button"], [data-testid="aux-panel-plus-dropdown-trigger"]');
-      if (hitNativeTab || hitPlusBtn) {
+      const hitClassicPlusDropdown = target.closest('[data-testid="aux-panel-plus-dropdown-trigger"]');
+      const hitNewTabPlusBtn = target.closest('[data-testid="side-panel-new-tab-button"]');
+      if (hitNativeTab || hitNewTabPlusBtn) {
         if (active) {
-          deactivateContextMeter(hitPlusBtn ? 'host-plus-click' : 'host-tab-click');
+          deactivateContextMeter(hitNewTabPlusBtn ? 'host-plus-click' : 'host-tab-click');
         }
-        if (hitPlusBtn) {
-          clearPlusMenuTimers();
-          for (const delay of [30, 120]) {
-            plusMenuTimers.push(setTimeout(() => {
-              if (!disposed) syncPlusMenuLaunchers(null);
-            }, delay));
-          }
+      }
+      if (hitClassicPlusDropdown || hitNewTabPlusBtn) {
+        syncPlusMenuLaunchers(null);
+        clearPlusMenuTimers();
+        for (const delay of [30, 120]) {
+          plusMenuTimers.push(setTimeout(() => {
+            if (!disposed) syncPlusMenuLaunchers(null);
+          }, delay));
         }
       }
     };
@@ -1373,6 +1443,18 @@
       btn.appendChild(lbl);
       btn.addEventListener('click', (ev) => {
         ev?.stopPropagation?.();
+        let allowSecondClickToggle = true;
+        try {
+          const winRef = doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+          const storeRef = winRef?.localStorage || (typeof localStorage !== 'undefined' ? localStorage : null);
+          if (storeRef && storeRef.getItem('ag_second_click_toggle_dismiss_enabled') === 'false') {
+            allowSecondClickToggle = false;
+          }
+        } catch { }
+        if (active && tabOpen && allowSecondClickToggle) {
+          deactivateContextMeter('native-tab-toggle');
+          return;
+        }
         activateContextMeter('native-tab-click');
       });
 
@@ -1444,31 +1526,46 @@
       if (typeof doc.querySelector === 'function') {
         const anchorMenuItem = doc.querySelector('[data-testid="side-panel-plus-open-file"], [data-testid="side-panel-plus-new-preview"]');
         const menuRoot = anchorMenuItem?.parentElement || null;
-        if (menuRoot && !menuRoot.querySelector?.('[data-testid="side-panel-plus-context-meter"]')) {
-          const item = doc.createElement('button');
-          item.id = AUX_NATIVE_PLUS_MENU_ITEM_ID;
-          item.type = 'button';
-          item.className = 'ag-aux-new-tab-card';
-          item.setAttribute('role', 'menuitem');
-          item.setAttribute('data-testid', 'side-panel-plus-context-meter');
-          item.setAttribute('data-ag-ws-owned', 'true');
+        if (menuRoot) {
+          bindClassicPlusMenuRoot(menuRoot);
+          let item = menuRoot.querySelector?.('[data-testid="side-panel-plus-context-meter"]') || null;
+          if (!item) {
+            item = doc.createElement('button');
+            item.id = AUX_NATIVE_PLUS_MENU_ITEM_ID;
+            item.type = 'button';
+            item.className = 'ag-aux-new-tab-card';
+            item.setAttribute('role', 'menuitem');
+            item.setAttribute('data-testid', 'side-panel-plus-context-meter');
+            item.setAttribute('data-ag-ws-owned', 'true');
+            item.title = copy.contextMeterTabTitle;
+            item.setAttribute('aria-label', copy.newTabLauncherTitle);
 
-          const iconWrap = doc.createElement('span');
-          iconWrap.className = 'ag-aux-native-tab-icon';
-          iconWrap.appendChild(createSvgIcon(doc, 'context'));
+            const iconWrap = doc.createElement('span');
+            iconWrap.className = 'ag-aux-native-tab-icon';
+            iconWrap.appendChild(createSvgIcon(doc, 'context'));
 
-          const titleSpan = doc.createElement('span');
-          titleSpan.textContent = copy.newTabLauncherTitle;
+            const titleSpan = doc.createElement('span');
+            titleSpan.className = 'ag-aux-plus-menu-item-title';
+            titleSpan.textContent = copy.newTabLauncherTitle;
 
-          item.appendChild(iconWrap);
-          item.appendChild(titleSpan);
-          item.addEventListener('click', (ev) => {
-            ev?.stopPropagation?.();
-            activateContextMeter('plus-dropdown-menu');
-          });
-          menuRoot.appendChild(item);
+            item.appendChild(iconWrap);
+            item.appendChild(titleSpan);
+            item.addEventListener('click', (ev) => {
+              ev?.stopPropagation?.();
+              activateContextMeter('plus-dropdown-menu');
+            });
+            menuRoot.appendChild(item);
+          } else {
+            const titleSpan = item.querySelector?.('.ag-aux-plus-menu-item-title')
+              || Array.from(item.querySelectorAll?.('span') || []).find((sp) => !sp.classList?.contains?.('ag-aux-native-tab-icon'))
+              || null;
+            if (titleSpan) setTextIfChanged(titleSpan, copy.newTabLauncherTitle);
+            setPropIfChanged(item, 'title', copy.contextMeterTabTitle);
+            setAttrIfChanged(item, 'aria-label', copy.newTabLauncherTitle);
+          }
         }
       }
+      updateMountedPlusMenuCopy(copy);
     }
 
     function sync(auxEl, pluginHostEl = null, opts = {}) {
@@ -1703,6 +1800,7 @@
       disconnectStripObservers();
       detachVisibilityListener();
       detachStripListeners();
+      detachClassicPlusMenuListeners();
       syncAuxTabActiveHostAttrs(false);
       restoreOccludedHostNodes();
       const hostNode = deps.getPluginHost?.() || null;
@@ -1726,9 +1824,18 @@
       try { tabWrapEl?.remove?.(); } catch { }
       try { fallbackPlusEl?.remove?.(); } catch { }
       fallbackPlusEl = null;
+      const cleanupScope = currentScopeEl || currentBodyEl;
+      if (cleanupScope && typeof cleanupScope.querySelectorAll === 'function') {
+        try {
+          for (const n of Array.from(cleanupScope.querySelectorAll(`#${AUX_NATIVE_NEW_TAB_CARD_ID}, [data-om-aux-stage="tab"]`) || [])) {
+            if (!n || n === hostNode || n.id === 'ag-context-meter' || (hostNode && typeof n?.contains === 'function' && n.contains(hostNode))) continue;
+            n?.remove?.();
+          }
+        } catch { }
+      }
       if (doc && typeof doc.querySelectorAll === 'function') {
         try {
-          for (const n of Array.from(doc.querySelectorAll(`#${AUX_NATIVE_NEW_TAB_CARD_ID}, #${AUX_NATIVE_PLUS_MENU_ITEM_ID}, [data-om-aux-stage="tab"]`) || [])) {
+          for (const n of Array.from(doc.querySelectorAll(`#${AUX_NATIVE_PLUS_MENU_ITEM_ID}`) || [])) {
             if (!n || n === hostNode || n.id === 'ag-context-meter' || (hostNode && typeof n?.contains === 'function' && n.contains(hostNode))) continue;
             n?.remove?.();
           }

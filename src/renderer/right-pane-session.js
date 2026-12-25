@@ -198,6 +198,96 @@
     return s || null;
   }
 
+  function normalizeSessionIdForCompare(val) {
+    const s = normalizeSessionId(val);
+    return s ? s.toLowerCase() : null;
+  }
+
+  function areSessionIdsEqual(a, b) {
+    const na = normalizeSessionIdForCompare(a);
+    const nb = normalizeSessionIdForCompare(b);
+    return Boolean(na && nb && na === nb);
+  }
+
+  function getBasisRank(basis) {
+    if (basis === 'reported') return 2;
+    if (basis === 'estimated') return 1;
+    return 0;
+  }
+
+  function mergeNormalizedTurnRecord(existing, incoming) {
+    if (!existing || !incoming) return existing || incoming;
+    const incomingIsNewerOrEqual = incoming.timestamp === null
+      || existing.timestamp === null
+      || incoming.timestamp >= existing.timestamp;
+
+    if (incoming.stepIndex !== null && (existing.stepIndex === null || incomingIsNewerOrEqual)) {
+      existing.stepIndex = incoming.stepIndex;
+    }
+    if (incoming.turnIndex !== null && (existing.turnIndex === null || incomingIsNewerOrEqual)) {
+      existing.turnIndex = incoming.turnIndex;
+    }
+    if (!existing.cascadeId && incoming.cascadeId) {
+      existing.cascadeId = incoming.cascadeId;
+    }
+    if (!existing.agentRole && incoming.agentRole) {
+      existing.agentRole = incoming.agentRole;
+    }
+    if (incoming.timestamp !== null && (existing.timestamp === null || incoming.timestamp >= existing.timestamp)) {
+      existing.timestamp = incoming.timestamp;
+      if (incoming.createdAt) existing.createdAt = incoming.createdAt;
+    } else if (!existing.createdAt && incoming.createdAt) {
+      existing.createdAt = incoming.createdAt;
+    }
+
+    const inRank = getBasisRank(incoming.basis);
+    const exRank = getBasisRank(existing.basis);
+    const shouldTakeMetrics = incoming.usedTokens !== null && (
+      inRank > exRank
+      || (inRank === exRank && (existing.usedTokens === null || incomingIsNewerOrEqual))
+    );
+    if (shouldTakeMetrics) {
+      existing.usedTokens = incoming.usedTokens;
+      existing.basis = incoming.basis;
+      if (incoming.inputTokens !== null) existing.inputTokens = incoming.inputTokens;
+      if (incoming.cacheReadTokens !== null) {
+        existing.cacheReadTokens = incoming.cacheReadTokens;
+        existing.cacheReadBasis = incoming.cacheReadBasis;
+      }
+      if (incoming.cacheWriteTokens !== null) existing.cacheWriteTokens = incoming.cacheWriteTokens;
+      if (incoming.outputTokens !== null) existing.outputTokens = incoming.outputTokens;
+      if (incoming.totalTokens !== null) existing.totalTokens = incoming.totalTokens;
+    } else {
+      if (existing.inputTokens === null && incoming.inputTokens !== null) existing.inputTokens = incoming.inputTokens;
+      if (existing.cacheReadTokens === null && incoming.cacheReadTokens !== null) {
+        existing.cacheReadTokens = incoming.cacheReadTokens;
+        existing.cacheReadBasis = incoming.cacheReadBasis;
+      }
+      if (existing.cacheWriteTokens === null && incoming.cacheWriteTokens !== null) existing.cacheWriteTokens = incoming.cacheWriteTokens;
+      if (existing.outputTokens === null && incoming.outputTokens !== null) existing.outputTokens = incoming.outputTokens;
+      if (existing.totalTokens === null && incoming.totalTokens !== null) existing.totalTokens = incoming.totalTokens;
+    }
+
+    const existingWinRank = existing.windowTokens !== null ? (existing.windowInherited ? 1 : 2) : 0;
+    const incomingWinRank = incoming.windowTokens !== null ? (incoming.windowInherited ? 1 : 2) : 0;
+    if (
+      incomingWinRank > existingWinRank
+      || (incomingWinRank === existingWinRank && incomingWinRank > 0 && incomingIsNewerOrEqual)
+    ) {
+      existing.windowTokens = incoming.windowTokens;
+      existing.windowInherited = incoming.windowInherited;
+    }
+
+    if (incoming.modelKey && (!existing.modelKey || incomingIsNewerOrEqual)) {
+      existing.modelKey = incoming.modelKey;
+      existing.modelDisplay = incoming.modelDisplay;
+    } else if ((!existing.modelDisplay || existing.modelDisplay === '—') && incoming.modelDisplay && incoming.modelDisplay !== '—') {
+      existing.modelDisplay = incoming.modelDisplay;
+    }
+
+    return existing;
+  }
+
   function formatShortSessionId(sessionId) {
     const s = normalizeSessionId(sessionId);
     if (!s) return '';
@@ -293,6 +383,33 @@
 
     const inp = toFiniteNonNegNumber(raw.inputTokens);
     const cacheRead = toFiniteNonNegNumber(raw.cacheReadTokens ?? raw.cacheTokens);
+    const pickFiniteNonNeg = (...vals) => {
+      for (const v of vals) {
+        if (typeof v === 'boolean') continue;
+        const n = toFiniteNonNegNumber(v);
+        if (n !== null) return n;
+      }
+      return null;
+    };
+    const cacheWriteDirect = pickFiniteNonNeg(
+      raw.cacheWriteTokens,
+      raw.cacheCreationInputTokens,
+      raw.cacheCreationTokens,
+      raw.cache_creation_input_tokens,
+      raw.cache_write_tokens,
+      raw.cache_creation_tokens
+    );
+    const includedCacheWriteNum = pickFiniteNonNeg(raw.cacheCreationTokensIncluded);
+    const cacheWrite = cacheWriteDirect ?? includedCacheWriteNum;
+    const cacheWriteAlreadyIncluded = raw.freshInputIncludesCacheWrite === true
+      || raw.cacheCreationTokensIncluded === true;
+    const netCacheWrite = cacheWrite === null
+      ? 0
+      : (cacheWriteAlreadyIncluded
+        ? 0
+        : Math.max(0, cacheWrite - (includedCacheWriteNum !== null ? includedCacheWriteNum : 0)));
+    const hasTokenParts = inp !== null || cacheRead !== null || cacheWrite !== null;
+    const tokenSum = (inp || 0) + (cacheRead || 0) + netCacheWrite;
     const ctxDirect = toFiniteNonNegNumber(raw.contextWindowTokens ?? raw.actualTokens);
     const estDirect = toFiniteNonNegNumber(raw.estimatedContextTokens ?? raw.estimateTokens ?? raw.postCompactEstimate ?? raw.estimate);
 
@@ -300,16 +417,16 @@
     let basis = 'unavailable';
 
     if (markedEstimated) {
-      usedTokens = estDirect ?? ctxDirect ?? (inp !== null || cacheRead !== null ? (inp || 0) + (cacheRead || 0) : null);
+      usedTokens = estDirect ?? ctxDirect ?? (hasTokenParts ? tokenSum : null);
       basis = usedTokens !== null ? 'estimated' : 'unavailable';
     } else if (ctxDirect !== null) {
       usedTokens = ctxDirect;
       basis = 'reported';
-    } else if (markedReported && (inp !== null || cacheRead !== null)) {
-      usedTokens = (inp || 0) + (cacheRead || 0);
+    } else if (markedReported && hasTokenParts) {
+      usedTokens = tokenSum;
       basis = 'reported';
-    } else if (inp !== null || cacheRead !== null) {
-      usedTokens = (inp || 0) + (cacheRead || 0);
+    } else if (hasTokenParts) {
+      usedTokens = tokenSum;
       basis = 'reported';
     } else if (estDirect !== null) {
       usedTokens = estDirect;
@@ -349,6 +466,7 @@
       basis,
       inputTokens: inp,
       cacheReadTokens: cacheRead,
+      cacheWriteTokens: cacheWrite,
       cacheReadBasis,
       outputTokens: toFiniteNonNegNumber(raw.outputTokens),
       totalTokens: toFiniteNonNegNumber(raw.totalTokens),
@@ -370,7 +488,7 @@
     if (prev.usedTokens === null || prev.basis === 'unavailable') {
       return { comparable: false, delta: null, direction: 'none', isCompactionDrop: false, reasonCode: 'missing_tokens', basis: curr.basis };
     }
-    if (prev.cascadeId && curr.cascadeId && prev.cascadeId !== curr.cascadeId) {
+    if (prev.cascadeId && curr.cascadeId && !areSessionIdsEqual(prev.cascadeId, curr.cascadeId)) {
       return { comparable: false, delta: null, direction: 'none', isCompactionDrop: false, reasonCode: 'session_changed', basis: curr.basis };
     }
     if (prev.modelKey && curr.modelKey && prev.modelKey !== curr.modelKey) {
@@ -436,7 +554,7 @@
     }
     const normActive = normalizeSessionId(activeSessionId);
     const normRec = normalizeSessionId(record.cascadeId);
-    if (normActive && normRec && normActive !== normRec) {
+    if (normActive && normRec && !areSessionIdsEqual(normActive, normRec)) {
       return { linkable: false, reasonCode: 'session_mismatch', stepIndex: null };
     }
     const stepIndex = toNonNegInt(record.stepIndex);
@@ -463,7 +581,7 @@
     const hostUsage = input.hostContextWindowUsage || null;
     const hostUsageMatches = Boolean(
       hostUsage
-      && (!hostUsage.cascadeId || !sessionId || normalizeSessionId(hostUsage.cascadeId) === sessionId)
+      && (!hostUsage.cascadeId || !sessionId || areSessionIdsEqual(hostUsage.cascadeId, sessionId))
     );
 
     const limitTokens = toPositiveNumber(
@@ -486,17 +604,30 @@
     };
 
     const rawCalls = Array.isArray(input.calls) ? input.calls : [];
-    const seen = new Set();
+    const seenWithoutCallId = new Set();
+    const byExplicitCallId = new Map();
     const orderedRecords = [];
     for (const raw of rawCalls) {
       if (!raw || raw.agentRole === 'subagent') continue;
       const recCascade = normalizeSessionId(raw.cascadeId || raw.sessionId);
-      if (sessionId && recCascade && recCascade !== sessionId) continue;
+      if (sessionId && recCascade && !areSessionIdsEqual(recCascade, sessionId)) continue;
       const norm = normalizeSessionTurnRecord(raw, defaults);
       if (!norm) continue;
+      const explicitCallId = String(raw.callId || raw.id || '').trim();
+      if (explicitCallId) {
+        const existing = byExplicitCallId.get(explicitCallId);
+        if (existing) {
+          mergeNormalizedTurnRecord(existing, norm);
+        } else {
+          norm.callId = explicitCallId;
+          byExplicitCallId.set(explicitCallId, norm);
+          orderedRecords.push(norm);
+        }
+        continue;
+      }
       const dedupeKey = `${norm.callId}|${norm.stepIndex ?? ''}|${norm.timestamp ?? ''}`;
-      if (seen.has(dedupeKey)) continue;
-      seen.add(dedupeKey);
+      if (seenWithoutCallId.has(dedupeKey)) continue;
+      seenWithoutCallId.add(dedupeKey);
       orderedRecords.push(norm);
     }
 
@@ -521,7 +652,7 @@
 
     let activeEntry = null;
     if (input.activeCall) {
-      const targetId = String(input.activeCall.callId || input.activeCall.id || '');
+      const targetId = String(input.activeCall.callId || input.activeCall.id || '').trim();
       const targetStep = toNonNegInt(input.activeCall.stepIndex);
       activeEntry = annotatedTurns.find(item =>
         (targetId && item.record.callId === targetId)
@@ -641,22 +772,135 @@
     return true;
   }
 
-  function resolveActiveConversationContainer(doc, expectedSessionId) {
+  function parseSplitPaneSlotsFromLocation(doc, winObj) {
+    const loc = winObj?.location
+      || doc?.defaultView?.location
+      || (typeof window !== 'undefined' ? window.location : null);
+    if (!loc) return [];
+    let routePath = '';
+    try {
+      const rawHref = String(loc.href || '').trim();
+      if (rawHref) {
+        try {
+          const u = new URL(rawHref, 'http://localhost');
+          routePath = u.pathname || '';
+          if (u.hash && u.hash.startsWith('#/')) {
+            routePath = u.hash.slice(1).split('?')[0];
+          }
+        } catch {
+          routePath = rawHref.split('#')[0].split('?')[0];
+        }
+      } else if (typeof loc.pathname === 'string') {
+        routePath = loc.pathname;
+      }
+    } catch {
+      routePath = '';
+    }
+    if (!routePath) return [];
+    const m = routePath.match(/\/c\/([^/?#]+)/i);
+    if (!m || !m[1]) return [];
+    return m[1]
+      .split('+')
+      .map((seg) => {
+        try { return decodeURIComponent(seg).trim(); } catch { return String(seg || '').trim(); }
+      })
+      .filter(Boolean);
+  }
+
+  function extractViewSessionIds(view) {
+    const out = [];
+    const pushId = (raw) => {
+      const id = normalizeSessionId(raw);
+      if (!id || id === '_new') return;
+      if (!out.some((x) => areSessionIdsEqual(x, id))) out.push(id);
+    };
+    const attrNames = ['data-cascade-id', 'data-conversation-id', 'data-session-id', 'data-pane-id'];
+    const paneHost = view?.closest?.('[data-pane-id], [data-cascade-id], [data-conversation-id], [data-session-id]') || null;
+    for (const node of [view, paneHost]) {
+      if (!node || typeof node.getAttribute !== 'function') continue;
+      for (const attr of attrNames) {
+        pushId(node.getAttribute(attr));
+      }
+    }
+    const fiber = getReactFiberFromNode(view);
+    if (fiber) {
+      let hops = 0;
+      for (let node = fiber; node && hops < 16; node = node.return, hops++) {
+        const props = node.memoizedProps;
+        if (!props || typeof props !== 'object') continue;
+        pushId(
+          props.conversationId
+          || props.cascadeId
+          || props.value?.cascadeContext?.state?.agentStateProvider?.getState?.()?.conversationId
+        );
+      }
+    }
+    return out;
+  }
+
+  function orderViewsByVisualSlot(views) {
+    if (!Array.isArray(views) || views.length <= 1) return views || [];
+    const measured = views.map((view, idx) => {
+      let left = null;
+      try {
+        if (typeof view?.getBoundingClientRect === 'function') {
+          const rect = view.getBoundingClientRect();
+          if (rect && Number.isFinite(rect.left) && (rect.width > 0 || rect.height > 0)) {
+            left = rect.left;
+          }
+        }
+      } catch { }
+      return { view, idx, left };
+    });
+    const allHaveLeft = measured.every((m) => m.left !== null);
+    const hasDistinctLeft = allHaveLeft && new Set(measured.map((m) => Math.round(m.left))).size > 1;
+    if (!hasDistinctLeft) return views;
+    return measured
+      .sort((a, b) => (a.left !== b.left ? a.left - b.left : a.idx - b.idx))
+      .map((m) => m.view);
+  }
+
+  function resolveActiveConversationContainer(doc, expectedSessionId, winObj) {
     if (!doc || typeof doc.querySelectorAll !== 'function') return null;
-    const views = Array.from(doc.querySelectorAll('[data-testid="conversation-view"]'));
-    if (!views.length) return doc;
+    const rawViews = Array.from(doc.querySelectorAll('[data-testid="conversation-view"]'));
+    if (!rawViews.length) return doc;
+    const filteredViews = rawViews.filter((v) => !(
+      v.closest?.('#ag-context-meter')
+      || v.closest?.('#ag-session-export-modal-host')
+      || v.closest?.('[data-testid="side-question-tab-conversation"]')
+      || v.closest?.('[data-side-question]')
+      || v.closest?.('.side-question-container')
+    ));
+    const views = filteredViews.length > 0 ? filteredViews : rawViews;
+    const visibleViews = views.filter(isElementVisible);
+    const candidateViews = visibleViews.length > 0 ? visibleViews : views;
     const normExp = normalizeSessionId(expectedSessionId);
     if (normExp) {
-      const exact = views.find(v => {
-        const cid = normalizeSessionId(v.getAttribute?.('data-cascade-id') || v.getAttribute?.('data-session-id'));
-        return cid === normExp && isElementVisible(v);
-      }) || views.find(v => {
-        const cid = normalizeSessionId(v.getAttribute?.('data-cascade-id') || v.getAttribute?.('data-session-id'));
-        return cid === normExp;
-      });
+      const exact = candidateViews.find((v) => extractViewSessionIds(v).some((cid) => areSessionIdsEqual(cid, normExp)))
+        || views.find((v) => extractViewSessionIds(v).some((cid) => areSessionIdsEqual(cid, normExp)));
       if (exact) return exact;
+
+      const slots = parseSplitPaneSlotsFromLocation(doc, winObj);
+      if (slots.length >= 2) {
+        const slotIdx = slots.findIndex((sid) => areSessionIdsEqual(sid, normExp));
+        if (slotIdx >= 0) {
+          const orderedViews = orderViewsByVisualSlot(candidateViews);
+          if (slotIdx < orderedViews.length) {
+            const slotView = orderedViews[slotIdx];
+            const slotIds = extractViewSessionIds(slotView);
+            const hasConflict = slotIds.length > 0 && !slotIds.some((cid) => areSessionIdsEqual(cid, normExp));
+            if (!hasConflict) return slotView;
+          }
+        }
+      }
+
+      const unconflicted = candidateViews.find((v) => {
+        const ids = extractViewSessionIds(v);
+        return ids.length === 0 || ids.some((cid) => areSessionIdsEqual(cid, normExp));
+      });
+      if (unconflicted) return unconflicted;
     }
-    return views.find(isElementVisible) || views[0];
+    return candidateViews[0] || views[0];
   }
 
   function inspectElementStepMatch(el, targetStep, expectedSessionId) {
@@ -682,7 +926,7 @@
         || props.cascadeId
         || props.value?.cascadeContext?.state?.agentStateProvider?.getState?.()?.conversationId
       );
-      if (normExp && cid && cid !== normExp) {
+      if (normExp && cid && !areSessionIdsEqual(cid, normExp)) {
         sessionConflict = true;
         break;
       }
@@ -844,6 +1088,7 @@
       return { ok: false, reasonCode: 'message_not_in_dom', stepIndex: link.stepIndex };
     }
 
+    const winObj = opts.window || doc.defaultView || (typeof window !== 'undefined' ? window : null);
     const expectedSessionId = link.cascadeId || activeSessionId;
     const isStaleSessionOrAborted = () => {
       if (typeof opts.shouldAbort === 'function' && opts.shouldAbort()) {
@@ -851,7 +1096,7 @@
       }
       if (typeof opts.getActiveSessionId === 'function' && expectedSessionId) {
         const currentSessionId = normalizeSessionId(opts.getActiveSessionId());
-        if (currentSessionId !== expectedSessionId) return 'session_mismatch';
+        if (!areSessionIdsEqual(currentSessionId, expectedSessionId)) return 'session_mismatch';
       }
       return null;
     };
@@ -861,7 +1106,7 @@
       return { ok: false, reasonCode: initialAbort, aborted: true, stepIndex: link.stepIndex };
     }
 
-    let container = resolveActiveConversationContainer(doc, expectedSessionId);
+    let container = resolveActiveConversationContainer(doc, expectedSessionId, winObj);
     if (!container) {
       return { ok: false, reasonCode: 'message_not_in_dom', stepIndex: link.stepIndex };
     }
@@ -886,14 +1131,14 @@
       if (postAbort) {
         return { ok: false, reasonCode: postAbort, aborted: true, stepIndex: link.stepIndex, loadOlderAttempts: attempts };
       }
-      container = resolveActiveConversationContainer(doc, expectedSessionId);
+      container = resolveActiveConversationContainer(doc, expectedSessionId, winObj);
       if (!container) {
         return { ok: false, reasonCode: 'message_not_in_dom', stepIndex: link.stepIndex, loadOlderAttempts: attempts };
       }
       const containerSessionId = normalizeSessionId(
         container.getAttribute?.('data-cascade-id') || container.getAttribute?.('data-session-id')
       );
-      if (expectedSessionId && containerSessionId && containerSessionId !== expectedSessionId) {
+      if (expectedSessionId && containerSessionId && !areSessionIdsEqual(containerSessionId, expectedSessionId)) {
         return { ok: false, reasonCode: 'session_mismatch', aborted: true, stepIndex: link.stepIndex, loadOlderAttempts: attempts };
       }
       hit = findNativeMessageElementForStep(container, link.stepIndex, expectedSessionId);
@@ -1167,7 +1412,7 @@
       card.__agRpRefs = refs;
     }
 
-    const nextNormSessionId = normalizeSessionId(detail.sessionId);
+    const nextNormSessionId = normalizeSessionIdForCompare(detail.sessionId);
     if (refs.lastSessionId !== null && refs.lastSessionId !== nextNormSessionId) {
       refs.jumpSeq += 1;
       if (refs.feedbackBox) refs.feedbackBox.hidden = true;
@@ -1180,12 +1425,13 @@
       const curOpts = card.__agRpState?.opts || opts;
       const curDetail = card.__agRpState?.detail || detail;
       const targetSessionId = normalizeSessionId(curDetail.sessionId);
+      const targetSessionKey = normalizeSessionIdForCompare(curDetail.sessionId);
       const jumpSeq = ++refs.jumpSeq;
       const isJumpStillCurrent = () => {
         if (refs.jumpSeq !== jumpSeq) return false;
         if (card.isConnected === false) return false;
-        const latestSessionId = normalizeSessionId(card.__agRpState?.detail?.sessionId);
-        if (targetSessionId !== latestSessionId) return false;
+        const latestSessionKey = normalizeSessionIdForCompare(card.__agRpState?.detail?.sessionId);
+        if (targetSessionKey !== latestSessionKey) return false;
         return true;
       };
       if (!linkInfo?.linkable) {
@@ -1323,6 +1569,11 @@
     setClassIfDiff(refs.latestJumpBtn, `ag-rp-jump-btn${latestLinkable ? '' : ' is-disabled'}`);
     setTextIfDiff(refs.latestJumpBtn, latestLinkable ? copy.jumpBtn : copy.jumpUnavailableBtn);
     setAttrIfDiff(refs.latestJumpBtn, 'data-linkable', latestLinkable ? 'true' : 'false');
+    if (latestLinkable) {
+      refs.latestJumpBtn.removeAttribute?.('aria-disabled');
+    } else {
+      setAttrIfDiff(refs.latestJumpBtn, 'aria-disabled', 'true');
+    }
     const latestJumpTitle = latestLinkable ? '' : getJumpReasonText(copy, detail.latestLinkability.reasonCode);
     if (refs.latestJumpBtn.title !== latestJumpTitle) refs.latestJumpBtn.title = latestJumpTitle;
 
@@ -1434,6 +1685,11 @@
           setClassIfDiff(entry.rowJump, `ag-rp-row-jump${rowLinkable ? '' : ' is-disabled'}`);
           setTextIfDiff(entry.rowJump, rowLinkable ? copy.jumpBtn : copy.jumpUnavailableBtn);
           setAttrIfDiff(entry.rowJump, 'data-linkable', rowLinkable ? 'true' : 'false');
+          if (rowLinkable) {
+            entry.rowJump.removeAttribute?.('aria-disabled');
+          } else {
+            setAttrIfDiff(entry.rowJump, 'aria-disabled', 'true');
+          }
           const rowJumpTitle = rowLinkable ? '' : getJumpReasonText(copy, item.linkability.reasonCode);
           if (entry.rowJump.title !== rowJumpTitle) entry.rowJump.title = rowJumpTitle;
 
@@ -1842,6 +2098,8 @@
     compareAdjacentTurnRecords,
     assessMessageLinkability,
     computeRightPaneSessionDetail,
+    parseSplitPaneSlotsFromLocation,
+    resolveActiveConversationContainer,
     findNativeMessageElementForStep,
     locateAndJumpToNativeMessage,
     clearNativeMessageHighlight,

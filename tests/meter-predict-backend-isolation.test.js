@@ -1112,3 +1112,131 @@ test('7. 设置页预测推理后端下拉框与输入框完全统一接入药�
   assert.equal(acDoc.getElementById('ag-ns-inp-webhookChatId').hidden, false, '选择 telegram 后原有 change 监听应正常显示 Chat ID 输入框');
   assert.equal(acChanges.some((c) => !c.key), false, 'webhookProvider 切换不得误派发空 key 顶层 onChange');
 });
+
+test('custom prediction settings round trip, reject invalid values and restore defaults', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-generation-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const target = { settingsPath: path.join(dir, 'settings.json') };
+  const generation = { predictMaxTokens: 512, predictInlineMaxTokens: 128, predictReasoningEffort: 'low' };
+  const config = fxMod.normalizeTypingPredictionFxConfig({ ...generation, predictBackend: 'custom_endpoint' });
+  collector.savePluginSettings({ typingPredictionFx: config }, target);
+  collector.savePluginSettings({ typingPredictionFx: { predictEnabled: true } }, target);
+  const saved = collector.getPluginSettings(target).typingPredictionFx;
+  for (const [key, value] of Object.entries(generation)) assert.equal(saved[key], value);
+  for (const bad of [0, -1, 3.5, '128', 4097, null]) {
+    const invalid = { predictMaxTokens: bad, predictInlineMaxTokens: bad, predictReasoningEffort: 'turbo' };
+    for (const normalize of [fxMod.normalizeTypingPredictionFxConfig, collector.sanitizeTypingPredictionFxPrefs]) {
+      const clean = normalize(invalid);
+      assert.equal(clean.predictMaxTokens, 96);
+      assert.equal(clean.predictInlineMaxTokens, 64);
+      assert.equal(clean.predictReasoningEffort, '');
+    }
+  }
+});
+
+test('custom chat prediction respects separate token limits, optional effort and cache boundaries', async () => {
+  const requests = [];
+  const options = {
+    predictBackend: 'custom_endpoint',
+    predictCustomBaseUrl: 'http://127.0.0.1:11434/v1',
+    predictCustomModel: 'generation-test',
+    fetch: async (url, init) => {
+      requests.push(JSON.parse(init.body));
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '再跑一次单元测试' } }] }) };
+    }
+  };
+  const input = { turns: [{ role: 'user', text: '请修复页面' }, { role: 'assistant', text: '修好了，还没有运行测试。' }] };
+  const inline = { mode: 'inline', draftPrefix: '请帮我' };
+  const predict = (ctx, patch) => nextPrompt.predictNextPromptAsync(ctx, { ...options, ...patch });
+  await predict(input);
+  await predict(inline);
+  const custom = { predictMaxTokens: 512, predictInlineMaxTokens: 128, predictReasoningEffort: 'low' };
+  await predict(input, custom);
+  await predict(inline, custom);
+  assert.equal((await predict(input, custom)).cacheHit, true);
+  await predict(input, { ...custom, predictReasoningEffort: 'none' });
+  await predict(input, { ...custom, predictMaxTokens: 256 });
+  assert.deepEqual(requests.map(r => [r.max_tokens, r.reasoning_effort]), [
+    [96, undefined], [64, undefined], [512, 'low'], [128, 'low'], [512, 'none'], [256, 'low']
+  ]);
+  assert.ok(!Object.hasOwn(requests[0], 'reasoning_effort'));
+});
+
+test('empty length stop reports a limit without falling back, retrying or caching a blank suggestion', async () => {
+  let count = 0;
+  const options = {
+    predictBackend: 'custom_endpoint',
+    predictCustomBaseUrl: 'http://127.0.0.1:11434/v1',
+    predictCustomModel: 'truncation-test',
+    predictStrictIsolation: false,
+    directGoogleInternalApiEnabled: false,
+    allowGetModelResponseFallback: true,
+    connect: async () => { throw new Error('unexpected host fallback'); },
+    fetch: async () => {
+      count++;
+      const choice = { finish_reason: count === 3 ? 'stop' : 'length', message: { content: count === 4 ? '运行测试' : null } };
+      return { ok: true, status: 200, json: async () => ({ choices: [choice] }) };
+    }
+  };
+  const input = { turns: [{ role: 'user', text: '请检查' }, { role: 'assistant', text: '是否运行测试？' }] };
+  for (const ctx of [input, { mode: 'inline', draftPrefix: '请检查' }]) {
+    const result = await nextPrompt.predictNextPromptAsync(ctx, options);
+    assert.equal(result.reason, 'prediction_output_limit');
+    assert.equal(result.transport, 'custom_endpoint');
+    assert.equal(result.requestCount, 1);
+  }
+  const empty = await nextPrompt.predictNextPromptAsync(input, options);
+  assert.equal(empty.reason, 'filtered_or_abstained');
+  const partial = await nextPrompt.predictNextPromptAsync(input, { ...options, bypassCache: true });
+  assert.equal(partial.suggestion, '运行测试');
+  assert.equal(count, 4);
+});
+
+test('custom generation controls support next-prompt only, inline limits and localized diagnostics', () => {
+  const doc = mountHtmlIntoMiniDoc(fxMod.buildTypingPredictionSettingsHtml());
+  const get = id => doc.getElementById('ag-tfx-' + id);
+  const cfg = { predictEnabled: false, predictBackend: 'custom_endpoint' };
+  const opts = { lang: 'en', nextPromptEnabled: true, nextPromptReason: 'prediction_output_limit' };
+  const render = () => fxMod.renderTypingPredictionSettings(doc, cfg, opts);
+  const binding = fxMod.initTypingPredictionSettings(doc, { onPatch(patch) { Object.assign(cfg, patch); render(); } });
+  render();
+  assert.equal(get('predict-backend-panel').hidden, false);
+  assert.equal(get('generation').hidden, false);
+  assert.match(get('predict-diag-error-text').textContent, /token limit/);
+  const limit = get('inp-predictMaxTokens');
+  assert.equal(limit.value, '96');
+  limit.checkValidity = () => true;
+  limit.value = '512';
+  limit.dispatchEvent({ type: 'change' });
+  get('effort').value = 'low';
+  get('effort').dispatchEvent({ type: 'change' });
+  assert.equal(cfg.predictMaxTokens, 512);
+  assert.equal(cfg.predictReasoningEffort, 'low');
+  assert.equal(get('inp-predictInlineMaxTokens').value, '64');
+  cfg.predictCustomBaseUrl = 'https://example.com/models/test:generateContent';
+  render();
+  assert.equal(get('generation').hidden, true);
+  cfg.predictBackend = 'host_account';
+  render();
+  assert.equal(get('predict-diag-error').hidden, true);
+  binding.dispose();
+});
+
+test('custom chat overrides stay out of native Gemini and external provider requests', async () => {
+  const prompts = { systemPrompt: 'Predict', userPrompt: 'Run tests?' };
+  for (const [predictBackend, protocol] of [['custom_endpoint', 'gemini'], ['external_models', 'chat']]) {
+    let body;
+    const result = await nextPrompt.callExternalPrediction(prompts, {
+      protocol, model: 'mock', url: 'http://127.0.0.1:11434/v1', isLoopback: true
+    }, {
+      predictBackend, predictMaxTokens: 512, predictReasoningEffort: 'low',
+      fetch: async (_, init) => {
+        body = JSON.parse(init.body);
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
+    });
+    assert.equal(result.ok, true);
+    assert.equal(body.generationConfig?.maxOutputTokens ?? body.max_tokens, 96);
+    assert.ok(!Object.hasOwn(body, 'reasoning_effort'));
+  }
+});

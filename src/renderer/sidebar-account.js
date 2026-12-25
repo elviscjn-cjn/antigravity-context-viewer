@@ -160,7 +160,7 @@ function createSidebarAccountController(deps = {}) {
   let origHiddenByUs = false;
   let observer = null;
   let observerRaf = null;
-  let cachedConvView = null;
+  const cachedConvViews = new Set();
   let resizeObserver = null;
   let resizeRaf = null;
   let observedParentEl = null;
@@ -542,24 +542,6 @@ function createSidebarAccountController(deps = {}) {
     if (!acc || pools.length === 0) return empty;
 
     const isPermittedPool = (p) => Boolean(p && !p.noPermission && p.status !== 'no_permission');
-    const curPoolKey = canUseLiveView ? (quotaView?.currentModel?.poolKey || null) : null;
-    const matchedCurPool = curPoolKey ? (pools.find((p) => p?.poolKey === curPoolKey) || null) : null;
-    const fallbackPool = pools.find((p) => p?.poolKey === 'shared_gemini_main' && isPermittedPool(p))
-      || pools.find(isPermittedPool)
-      || pools[0]
-      || null;
-    const pool = matchedCurPool || fallbackPool || null;
-    const isFallbackPool = Boolean(!matchedCurPool && pool && (curPoolKey || !canUseLiveView || !quotaView?.currentModel?.poolKey));
-    if (!pool || !isPermittedPool(pool)) {
-      return {
-        ...empty,
-        poolKey: String(pool?.poolKey || ''),
-        poolTitle: String(pool?.title || pool?.poolName || ''),
-        isFallbackPool
-      };
-    }
-
-    const buckets = Array.isArray(pool.buckets) ? pool.buckets.filter(Boolean) : [];
     const match5h = (b) => {
       const wk = String(b?.windowKey || '').toLowerCase();
       const ws = String(b?.windowShort || '').toLowerCase();
@@ -572,15 +554,74 @@ function createSidebarAccountController(deps = {}) {
       const bid = String(b?.bucketId || '').toLowerCase();
       return wk === 'weekly' || ws === '7d' || bid.includes('weekly') || bid.includes('7d');
     };
-    const b5h = buckets.find(match5h) || null;
-    const bWeekly = buckets.find(matchWeekly) || null;
     const parsePct = (bucket) => {
       const raw = bucket?.remainingFraction;
       if (raw === null || raw === undefined || typeof raw === 'boolean' || raw === '' || !Number.isFinite(Number(raw))) return null;
       return Math.max(0, Math.min(100, Math.round(Number(raw) * 1000) / 10));
     };
-    const pct5h = parsePct(b5h);
-    const pctWeekly = parsePct(bWeekly);
+    const inspectPoolBuckets = (targetPool) => {
+      if (!targetPool) {
+        return { permitted: false, b5h: null, bWeekly: null, pct5h: null, pctWeekly: null, hasAny: false };
+      }
+      const permitted = isPermittedPool(targetPool);
+      const buckets = Array.isArray(targetPool.buckets) ? targetPool.buckets.filter(Boolean) : [];
+      const b5h = buckets.find(match5h) || null;
+      const bWeekly = buckets.find(matchWeekly) || null;
+      const pct5h = permitted ? parsePct(b5h) : null;
+      const pctWeekly = permitted ? parsePct(bWeekly) : null;
+      return {
+        permitted,
+        b5h,
+        bWeekly,
+        pct5h,
+        pctWeekly,
+        hasAny: pct5h !== null || pctWeekly !== null
+      };
+    };
+
+    const curPoolKey = canUseLiveView ? String(quotaView?.currentModel?.poolKey || '').trim() : '';
+    const matchedCurPool = curPoolKey
+      ? (pools.find((p) => String(p?.poolKey || '').trim() === curPoolKey) || null)
+      : null;
+    const matchedCurInfo = inspectPoolBuckets(matchedCurPool);
+
+    const usableMainPool = pools.find((p) => {
+      if (String(p?.poolKey || '').trim() !== 'shared_gemini_main') return false;
+      const info = inspectPoolBuckets(p);
+      return info.permitted && info.hasAny;
+    }) || null;
+    const usableAnyPool = usableMainPool || pools.find((p) => {
+      const info = inspectPoolBuckets(p);
+      return info.permitted && info.hasAny;
+    }) || null;
+    const permittedFallbackPool = pools.find((p) => String(p?.poolKey || '').trim() === 'shared_gemini_main' && isPermittedPool(p))
+      || pools.find(isPermittedPool)
+      || null;
+
+    let pool = null;
+    if (matchedCurPool && matchedCurInfo.permitted && matchedCurInfo.hasAny) {
+      pool = matchedCurPool;
+    } else if (usableAnyPool) {
+      pool = usableAnyPool;
+    } else if (matchedCurPool && matchedCurInfo.permitted) {
+      pool = matchedCurPool;
+    } else {
+      pool = permittedFallbackPool || matchedCurPool || pools[0] || null;
+    }
+
+    const resolvedPoolKey = String(pool?.poolKey || '').trim();
+    const isFallbackPool = Boolean(resolvedPoolKey && (!canUseLiveView || (curPoolKey && resolvedPoolKey !== curPoolKey)));
+    const resolvedInfo = inspectPoolBuckets(pool);
+    if (!pool || !resolvedInfo.permitted) {
+      return {
+        ...empty,
+        poolKey: resolvedPoolKey,
+        poolTitle: String(pool?.title || pool?.poolName || ''),
+        isFallbackPool
+      };
+    }
+
+    const { b5h, bWeekly, pct5h, pctWeekly, hasAny } = resolvedInfo;
 
     let credits = null;
     const rawCredits = canUseLiveView
@@ -600,10 +641,10 @@ function createSidebarAccountController(deps = {}) {
     }
 
     return {
-      hasAny: pct5h !== null || pctWeekly !== null,
+      hasAny,
       pct5h,
       pctWeekly,
-      poolKey: String(pool.poolKey || ''),
+      poolKey: resolvedPoolKey,
       poolTitle: String(pool.title || pool.poolName || ''),
       currentModelLabel: canUseLiveView ? String(quotaView?.currentModel?.productLabel || '') : '',
       currentModelPoolKey: String(curPoolKey || ''),
@@ -5208,8 +5249,13 @@ ${sharedTierBadgeCss}
       renderFrame();
     };
 
+    let isSearchComposing = false;
+    const isImeComposingEvent = (e) => Boolean(
+      isSearchComposing || e?.isComposing || e?.keyCode === 229 || e?.which === 229
+    );
+
     const handleKeydown = (e) => {
-      if (!e) return;
+      if (!e || isImeComposingEvent(e)) return;
       if (e.key === 'ArrowDown') { e.preventDefault?.(); e.stopPropagation?.(); stepBy(1); }
       else if (e.key === 'ArrowUp') { e.preventDefault?.(); e.stopPropagation?.(); stepBy(-1); }
       else if (e.key === 'Home') { e.preventDefault?.(); e.stopPropagation?.(); if (items.length) stepBy(-items.length); }
@@ -5224,11 +5270,15 @@ ${sharedTierBadgeCss}
     pillEl?.addEventListener('click', (e) => { e?.stopPropagation?.(); const ci = getCenterIndex(); if (ci >= 0) confirmIndex(ci); });
 
     searchEl?.addEventListener('click', (e) => e?.stopPropagation?.());
+    searchEl?.addEventListener('compositionstart', () => { isSearchComposing = true; });
+    searchEl?.addEventListener('compositionend', () => { isSearchComposing = false; });
+    searchEl?.addEventListener('blur', () => { isSearchComposing = false; });
     searchEl?.addEventListener('input', (e) => {
       query = e.target?.value || '';
       refreshList();
     });
     searchEl?.addEventListener('keydown', (e) => {
+      if (!e || isImeComposingEvent(e)) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Escape') {
         handleKeydown(e);
       }
@@ -5442,12 +5492,17 @@ ${sharedTierBadgeCss}
           positionQuotaTooltip();
         }
       };
-      quotaRingBtn.addEventListener('pointerenter', onRingPointerMove);
-      quotaRingBtn.addEventListener('pointermove', onRingPointerMove);
-      quotaRingBtn.addEventListener('mouseenter', onRingPointerMove);
-      quotaRingBtn.addEventListener('mousemove', onRingPointerMove);
-      quotaRingBtn.addEventListener('pointerleave', () => { hideQuotaTooltip(); });
-      quotaRingBtn.addEventListener('mouseleave', () => { hideQuotaTooltip(); });
+      const hasPointerEvent = (typeof window !== 'undefined' && typeof window.PointerEvent === 'function')
+        || typeof PointerEvent === 'function';
+      if (hasPointerEvent) {
+        quotaRingBtn.addEventListener('pointerenter', onRingPointerMove);
+        quotaRingBtn.addEventListener('pointermove', onRingPointerMove);
+        quotaRingBtn.addEventListener('pointerleave', () => { hideQuotaTooltip(); });
+      } else {
+        quotaRingBtn.addEventListener('mouseenter', onRingPointerMove);
+        quotaRingBtn.addEventListener('mousemove', onRingPointerMove);
+        quotaRingBtn.addEventListener('mouseleave', () => { hideQuotaTooltip(); });
+      }
       quotaRingBtn.addEventListener('focus', () => {
         if (!quotaCardOpen && !menuOpen) showQuotaTooltip('5h');
       });
@@ -6005,6 +6060,7 @@ ${sharedTierBadgeCss}
     }
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !keydownHandler) {
       keydownHandler = (ev) => {
+        if (ev?.isComposing || ev?.keyCode === 229 || ev?.which === 229) return;
         if (quotaCardOpen && ev.key === 'Escape') {
           ev.preventDefault?.();
           ev.stopPropagation?.();
@@ -6047,23 +6103,47 @@ ${sharedTierBadgeCss}
           'assistant-message',
           'autoscroll-viewport'
         ]);
-        const refreshCachedConvView = () => {
-          if (cachedConvView && cachedConvView.isConnected) return cachedConvView;
-          cachedConvView = document.querySelector?.('[data-testid="conversation-view"]') || null;
-          return cachedConvView;
+        const pruneCachedConvViews = () => {
+          for (const view of cachedConvViews) {
+            if (!view || view.isConnected === false) cachedConvViews.delete(view);
+          }
+        };
+        const refreshCachedConvViews = () => {
+          pruneCachedConvViews();
+          if (cachedConvViews.size > 0) return cachedConvViews;
+          const allViews = document.querySelectorAll?.('[data-testid="conversation-view"]');
+          if (allViews && allViews.length > 0) {
+            for (let i = 0; i < allViews.length; i += 1) {
+              const v = allViews[i];
+              if (v && v.isConnected !== false) cachedConvViews.add(v);
+            }
+          }
+          return cachedConvViews;
         };
         const isInConversationViewFast = (node) => {
           if (!node) return false;
           const el = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
           if (!el || el.nodeType !== 1) return false;
-          if (cachedConvView && cachedConvView.isConnected) {
-            if (el === cachedConvView || cachedConvView.contains?.(el)) return true;
+          for (const view of cachedConvViews) {
+            if (!view || view.isConnected === false) {
+              cachedConvViews.delete(view);
+              continue;
+            }
+            if (el === view || view.contains?.(el)) return true;
+          }
+          if (typeof el.closest === 'function') {
+            const matchedView = el.closest('[data-testid="conversation-view"]');
+            if (matchedView) {
+              if (matchedView.isConnected !== false) cachedConvViews.add(matchedView);
+              return true;
+            }
+            return false;
           }
           let cur = el;
-          for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+          while (cur && cur.nodeType === 1) {
             const tid = cur.getAttribute?.('data-testid');
             if (tid === 'conversation-view') {
-              cachedConvView = cur;
+              if (cur.isConnected !== false) cachedConvViews.add(cur);
               return true;
             }
             if (tid === 'left-sidebar' || tid === 'settings-button' || cur === document.body) return false;
@@ -6075,7 +6155,7 @@ ${sharedTierBadgeCss}
           if (!n || n.nodeType !== 1) return false;
           const tid = n.getAttribute?.('data-testid');
           if (tid && CHAT_VIEW_TESTIDS.has(tid)) {
-            if (tid === 'conversation-view' && n.isConnected !== false) cachedConvView = n;
+            if (tid === 'conversation-view' && n.isConnected !== false) cachedConvViews.add(n);
             return true;
           }
           return false;
@@ -6112,10 +6192,11 @@ ${sharedTierBadgeCss}
             runCheck();
           }
         };
+        refreshCachedConvViews();
         observer = new MutationObserver((mutations) => {
           if (disposed) return;
           if (!mutations || mutations.length === 0) return;
-          refreshCachedConvView();
+          refreshCachedConvViews();
           if (isDocHidden()) {
             let hasNonChat = false;
             for (let i = 0; i < mutations.length; i += 1) {
@@ -6217,7 +6298,7 @@ ${sharedTierBadgeCss}
     pendingCompactSync = false;
     try { observer?.disconnect?.(); } catch { }
     observer = null;
-    cachedConvView = null;
+    cachedConvViews.clear();
     try { resizeObserver?.disconnect?.(); } catch { }
     resizeObserver = null;
     observedParentEl = null;

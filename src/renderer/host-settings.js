@@ -153,6 +153,10 @@ function createHostSettingsController(deps = {}) {
   let fallbackSearchResultsEl = null;
   let searchFocusEl = null;
   let searchFocusTimer = null;
+  let searchNavRetryTimer = null;
+  let searchInputSyncTimer = null;
+  let fastpickSyncTimer = null;
+  let fastpickJumpTimer = null;
   let searchNavSeq = 0;
   let lastSearchNavEntryId = '';
   let lastSearchNavAtMs = 0;
@@ -177,6 +181,48 @@ function createHostSettingsController(deps = {}) {
     }
   }
 
+  function formatLoopbackHostForUrl(rawHost) {
+    const clean = String(rawHost == null ? '' : rawHost).trim();
+    if (!clean) return '127.0.0.1';
+    const unbracketed = clean.startsWith('[') && clean.endsWith(']') ? clean.slice(1, -1).trim() : clean;
+    if (!unbracketed) return '127.0.0.1';
+    return unbracketed.includes(':') ? `[${unbracketed}]` : unbracketed;
+  }
+
+  function resolveLiveSaveSettingsUrl(liveSession) {
+    if (!liveSession || typeof liveSession !== 'object') return '';
+    const portNum = Number(liveSession.port);
+    const validPort = Number.isInteger(portNum) && portNum > 0 && portNum <= 65535 ? portNum : 0;
+    const rawOrigin = typeof liveSession.origin === 'string' ? liveSession.origin.trim().replace(/\/+$/, '') : '';
+    if (rawOrigin) {
+      const bareIpv6OriginMatch = rawOrigin.match(/^(https?):\/\/(::1):(\d+)$/i);
+      if (bareIpv6OriginMatch) {
+        return `${bareIpv6OriginMatch[1].toLowerCase()}://[${bareIpv6OriginMatch[2]}]:${bareIpv6OriginMatch[3]}/save-settings`;
+      }
+      try {
+        const parsed = new URL(rawOrigin);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          if (parsed.port) {
+            return `${parsed.origin}/save-settings`;
+          }
+          if (validPort) {
+            return `${parsed.protocol}//${formatLoopbackHostForUrl(parsed.hostname)}:${validPort}/save-settings`;
+          }
+          return `${parsed.origin}/save-settings`;
+        }
+      } catch { }
+    }
+    if (!validPort) return '';
+    let rawHost = String(liveSession.host || liveSession.hostname || '').trim();
+    if (!rawHost && typeof window !== 'undefined' && window.location && typeof window.location.hostname === 'string') {
+      const pageHost = window.location.hostname.trim();
+      if (pageHost === '::1' || pageHost === '[::1]' || pageHost === 'localhost' || pageHost === '127.0.0.1') {
+        rawHost = pageHost;
+      }
+    }
+    return `http://${formatLoopbackHostForUrl(rawHost || '127.0.0.1')}:${validPort}/save-settings`;
+  }
+
   function persistQuestionNavCapsulePref(nextVal, persistOpts = {}) {
     const enabled = Boolean(nextVal);
     try {
@@ -199,15 +245,18 @@ function createHostSettingsController(deps = {}) {
       const payload = { questionNavCapsuleEnabled: enabled, uiPreferences: { questionNavCapsuleEnabled: enabled } };
       if (typeof window !== 'undefined' && typeof window.contextMeterAPI?.saveSettings === 'function') {
         Promise.resolve(window.contextMeterAPI.saveSettings(payload)).catch(() => { });
-      } else if (typeof window !== 'undefined' && window.__AGContextMeterLive?.port && window.__AGContextMeterLive?.token && typeof fetch === 'function') {
-        fetch(`http://127.0.0.1:${window.__AGContextMeterLive.port}/save-settings`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-AG-Context-Token': String(window.__AGContextMeterLive.token)
-          },
-          body: JSON.stringify(payload)
-        }).catch(() => { });
+      } else if (typeof window !== 'undefined' && window.__AGContextMeterLive?.token && typeof fetch === 'function') {
+        const saveUrl = resolveLiveSaveSettingsUrl(window.__AGContextMeterLive);
+        if (saveUrl) {
+          fetch(saveUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-AG-Context-Token': String(window.__AGContextMeterLive.token)
+            },
+            body: JSON.stringify(payload)
+          }).catch(() => { });
+        }
       }
     } catch { }
   }
@@ -508,15 +557,46 @@ function createHostSettingsController(deps = {}) {
       return null;
     };
 
+    const isPoolDepleted = (pool, computedScore) => {
+      if (!pool || pool.noPermission) return false;
+      const p5 = pickBucketPct(pool, '5h');
+      const p7 = pickBucketPct(pool, 'weekly');
+      if (p5 !== null && p5 <= 0) return true;
+      if (p7 !== null && p7 <= 0) return true;
+      if (p5 === null && p7 === null && pool.remainingFraction !== null && pool.remainingFraction !== undefined && Number.isFinite(Number(pool.remainingFraction))) {
+        return Number(pool.remainingFraction) <= 0;
+      }
+      return computedScore !== null && computedScore <= 0;
+    };
+
     const gemPool = pools.find((p) => p.poolKey === 'shared_gemini_main') || null;
+    const heliumPool = pools.find((p) => p.poolKey === 'shared_gemini_helium') || null;
+    const carbonPool = pools.find((p) => p.poolKey === 'shared_gemini_carbon') || null;
     const p3Pool = pools.find((p) => p.poolKey === 'shared_3p_pool') || null;
     const gemScore = scorePool(gemPool);
+    const heliumScore = scorePool(heliumPool);
+    const carbonScore = scorePool(carbonPool);
     const p3Score = scorePool(p3Pool);
+
+    const corePoolEntries = [
+      { key: 'shared_gemini_main', pool: gemPool, score: gemScore, weight: 1.0 },
+      { key: 'shared_gemini_helium', pool: heliumPool, score: heliumScore, weight: 0.95 },
+      { key: 'shared_gemini_carbon', pool: carbonPool, score: carbonScore, weight: 0.9 },
+      { key: 'shared_3p_pool', pool: p3Pool, score: p3Score, weight: 0.85 }
+    ];
 
     let weightedSum = 0;
     let weightTotal = 0;
-    if (gemScore !== null) { weightedSum += gemScore * 1.0; weightTotal += 1.0; }
-    if (p3Score !== null) { weightedSum += p3Score * 0.85; weightTotal += 0.85; }
+    const depletedCorePools = [];
+    for (const entry of corePoolEntries) {
+      if (entry.score !== null) {
+        weightedSum += entry.score * entry.weight;
+        weightTotal += entry.weight;
+        if (isPoolDepleted(entry.pool, entry.score)) {
+          depletedCorePools.push(entry.key);
+        }
+      }
+    }
     if (weightTotal === 0) {
       let bestFallback = -1;
       for (const pl of pools) {
@@ -526,12 +606,15 @@ function createHostSettingsController(deps = {}) {
       if (bestFallback < 0) return { score: -1, valid: false, detail: null };
       return { score: Math.round(bestFallback), valid: true, detail: { fallback: bestFallback } };
     }
-    const finalScore = weightedSum / weightTotal;
+    const baseScore = weightedSum / weightTotal;
+    const finalScore = depletedCorePools.length > 0
+      ? Math.max(0, baseScore * Math.pow(0.55, depletedCorePools.length) - depletedCorePools.length * 10)
+      : baseScore;
     return {
       score: Math.round(finalScore),
       rawScore: finalScore,
       valid: true,
-      detail: { gemScore, p3Score }
+      detail: { gemScore, heliumScore, carbonScore, p3Score, depletedCorePools }
     };
   }
 
@@ -2953,6 +3036,65 @@ function createHostSettingsController(deps = {}) {
       try { searchFocusEl.classList?.remove?.('ag-ns-search-focus'); } catch { }
       searchFocusEl = null;
     }
+  }
+
+  function clearFastpickJumpTimer() {
+    if (fastpickJumpTimer) {
+      clearTimeout(fastpickJumpTimer);
+      fastpickJumpTimer = null;
+    }
+  }
+
+  function clearSearchAuxTimers() {
+    clearSearchFocusHighlight();
+    if (searchNavRetryTimer) {
+      clearTimeout(searchNavRetryTimer);
+      searchNavRetryTimer = null;
+    }
+    if (searchInputSyncTimer) {
+      clearTimeout(searchInputSyncTimer);
+      searchInputSyncTimer = null;
+    }
+    if (fastpickSyncTimer) {
+      clearTimeout(fastpickSyncTimer);
+      fastpickSyncTimer = null;
+    }
+    clearFastpickJumpTimer();
+  }
+
+  function isImeComposingEvent(e) {
+    return Boolean(e && (e.isComposing || e.nativeEvent?.isComposing || e.keyCode === 229));
+  }
+
+  function resolveFastpickDialog(fpInput) {
+    if (!fpInput || fpInput.isConnected === false || fpInput.hidden) return null;
+    if (typeof fpInput.checkVisibility === 'function') {
+      try {
+        if (!fpInput.checkVisibility()) return null;
+      } catch { }
+    }
+    const semanticDlg = fpInput.closest?.('[role="dialog"], [aria-modal="true"], [data-testid*="fastpick-dialog"], [data-testid*="fastpick-modal"]');
+    if (semanticDlg && semanticDlg !== document.body) {
+      return semanticDlg.hidden ? null : semanticDlg;
+    }
+    let cur = fpInput.parentElement;
+    let fallback = cur;
+    let hops = 0;
+    while (cur && cur.parentElement && cur.parentElement !== document.body && hops < 8) {
+      if (cur.hidden) return null;
+      if (
+        cur.getAttribute?.('role') === 'dialog'
+        || cur.getAttribute?.('aria-modal') === 'true'
+        || cur.querySelector?.('[role="listbox"], .overflow-y-auto, [data-ag-fastpick-section="true"]')
+      ) {
+        return cur;
+      }
+      fallback = cur;
+      cur = cur.parentElement;
+      hops += 1;
+    }
+    if (cur && cur.hidden) return null;
+    return cur || fallback || null;
   }
 
   function expandTargetContainer(expandTarget) {
@@ -5866,7 +6008,11 @@ function createHostSettingsController(deps = {}) {
       const immediateOk = focusHostTarget();
       if (!immediateOk) {
         if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { focusHostTarget(); });
-        setTimeout(() => { focusHostTarget(); }, 100);
+        if (searchNavRetryTimer) clearTimeout(searchNavRetryTimer);
+        searchNavRetryTimer = setTimeout(() => {
+          searchNavRetryTimer = null;
+          focusHostTarget();
+        }, 100);
       }
       return true;
     }
@@ -5899,7 +6045,11 @@ function createHostSettingsController(deps = {}) {
         focusAndScrollTarget(fallbackOpts);
       };
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(refocusDisabled);
-      setTimeout(refocusDisabled, 80);
+      if (searchNavRetryTimer) clearTimeout(searchNavRetryTimer);
+      searchNavRetryTimer = setTimeout(() => {
+        searchNavRetryTimer = null;
+        refocusDisabled();
+      }, 80);
       return okFallback;
     }
     const activateOpts = {
@@ -5935,7 +6085,11 @@ function createHostSettingsController(deps = {}) {
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(refocus);
     }
-    setTimeout(refocus, 80);
+    if (searchNavRetryTimer) clearTimeout(searchNavRetryTimer);
+    searchNavRetryTimer = setTimeout(() => {
+      searchNavRetryTimer = null;
+      refocus();
+    }, 80);
     return ok;
   }
 
@@ -6127,12 +6281,19 @@ function createHostSettingsController(deps = {}) {
       const onFpChange = () => {
         if (disposed) return;
         syncFastpickSettingsResults();
-        setTimeout(() => { if (!disposed) syncFastpickSettingsResults(); }, 50);
+        if (fastpickSyncTimer) clearTimeout(fastpickSyncTimer);
+        fastpickSyncTimer = setTimeout(() => {
+          fastpickSyncTimer = null;
+          if (!disposed) syncFastpickSettingsResults();
+        }, 50);
       };
       fpInput.addEventListener?.('input', onFpChange);
       fpInput.addEventListener?.('change', onFpChange);
       fpInput.addEventListener?.('compositionend', onFpChange);
-      fpInput.addEventListener?.('keyup', onFpChange);
+      fpInput.addEventListener?.('keyup', (e) => {
+        if (disposed || isImeComposingEvent(e)) return;
+        onFpChange();
+      });
     }
     syncFastpickSettingsResults();
   }
@@ -6141,10 +6302,7 @@ function createHostSettingsController(deps = {}) {
     if (disposed || typeof document === 'undefined') return;
     const fpInput = document.querySelector?.('[data-testid="fastpick-input"]');
     if (!fpInput) return;
-    let dlg = fpInput.parentElement;
-    while (dlg && dlg.parentElement && dlg.parentElement !== document.body && dlg.getBoundingClientRect?.().height < 520) {
-      dlg = dlg.parentElement;
-    }
+    const dlg = resolveFastpickDialog(fpInput);
     if (!dlg) return;
 
     const query = String(fpInput.value || '').trim();
@@ -6206,10 +6364,13 @@ function createHostSettingsController(deps = {}) {
       const jump = (ev) => {
         ev?.preventDefault?.();
         ev?.stopPropagation?.();
+        clearFastpickJumpTimer();
         try {
           doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
         } catch { }
         const openAndJump = () => {
+          fastpickJumpTimer = null;
+          if (disposed) return;
           const hasSettingsModal = Boolean(findHostSettingsTargets());
           if (!hasSettingsModal) {
             const setBtn = doc.querySelector?.('[data-testid="settings-button"]');
@@ -6217,17 +6378,20 @@ function createHostSettingsController(deps = {}) {
           }
           let tries = 0;
           const waitAndNav = () => {
+            fastpickJumpTimer = null;
             if (disposed) return;
             syncModalMount();
             if (activeModal && activeContentPane) {
               navigateToPluginSearchEntry(entry);
               return;
             }
-            if (++tries < 20) setTimeout(waitAndNav, 60);
+            if (++tries < 20) {
+              fastpickJumpTimer = setTimeout(waitAndNav, 60);
+            }
           };
-          setTimeout(waitAndNav, 80);
+          fastpickJumpTimer = setTimeout(waitAndNav, 80);
         };
-        setTimeout(openAndJump, 40);
+        fastpickJumpTimer = setTimeout(openAndJump, 40);
       };
       item.addEventListener?.('mousedown', jump);
       item.addEventListener?.('click', jump);
@@ -6271,7 +6435,9 @@ function createHostSettingsController(deps = {}) {
             if (!disposed) syncHostSearchResults();
           });
         }
-        setTimeout(() => {
+        if (searchInputSyncTimer) clearTimeout(searchInputSyncTimer);
+        searchInputSyncTimer = setTimeout(() => {
+          searchInputSyncTimer = null;
           if (!disposed) {
             syncHostSearchResults();
             if (!String(input.value || '').trim()) syncModalMount();
@@ -6284,12 +6450,12 @@ function createHostSettingsController(deps = {}) {
       input.addEventListener?.('compositionend', onSearchValueChange);
       input.addEventListener?.('search', onSearchValueChange);
       input.addEventListener?.('keyup', (e) => {
-        if (disposed) return;
+        if (disposed || isImeComposingEvent(e)) return;
         if (e?.key === 'ArrowDown' || e?.key === 'ArrowUp' || e?.key === 'Enter' || e?.key === 'Escape') return;
         scheduleHostSearchSync();
       });
       input.addEventListener?.('keydown', (e) => {
-        if (disposed || e?.isComposing || e?.nativeEvent?.isComposing) return;
+        if (disposed || isImeComposingEvent(e)) return;
         const query = String(input.value || '').trim();
         if (!query) return;
         const curResults = getActiveSearchResultsContainer();
@@ -6328,7 +6494,9 @@ function createHostSettingsController(deps = {}) {
           return;
         }
         if (e.key === 'Escape') {
-          setTimeout(() => {
+          if (searchInputSyncTimer) clearTimeout(searchInputSyncTimer);
+          searchInputSyncTimer = setTimeout(() => {
+            searchInputSyncTimer = null;
             if (!disposed) {
               syncHostSearchResults();
               syncModalMount();
@@ -7396,7 +7564,7 @@ function createHostSettingsController(deps = {}) {
     try {
       document.querySelectorAll?.('.ag-personal-instructions')?.forEach?.((el) => el.remove?.());
     } catch { }
-    clearSearchFocusHighlight();
+    clearSearchAuxTimers();
     removeInjectedSearchItems(activeSearchResultsEl);
     setSearchActiveFlags(false, false);
     cancelRefreshAllAccounts();
@@ -7452,6 +7620,24 @@ function createHostSettingsController(deps = {}) {
     try { modelsNavButtonEl?.remove?.(); } catch { }
     try { (glowNavItemEl || glowNavButtonEl)?.remove?.(); } catch { }
     try { glowNavButtonEl?.remove?.(); } catch { }
+    const settingsPreviewRoots = [];
+    if (pageShadow) settingsPreviewRoots.push(pageShadow);
+    if (pageEl && pageEl !== pageShadow) settingsPreviewRoots.push(pageEl);
+    for (const settingsRoot of settingsPreviewRoots) {
+      const previewControllers = [
+        ['ag-ns-sec-typing-fx', '__agTfxPreviewCtrl'],
+        ['ag-ns-sec-dynamic-bg', '__agDbgPreviewCtrl']
+      ];
+      for (const [secId, ctrlProp] of previewControllers) {
+        const secEl = typeof settingsRoot.getElementById === 'function'
+          ? settingsRoot.getElementById(secId)
+          : settingsRoot.querySelector?.(`#${secId}`);
+        if (secEl && secEl[ctrlProp]) {
+          try { secEl[ctrlProp]?.dispose?.(); } catch { }
+          try { secEl[ctrlProp] = null; } catch { }
+        }
+      }
+    }
     try { pageEl?.remove?.(); } catch { }
     try { compactPageEl?.remove?.(); } catch { }
     try { accountsPageEl?.remove?.(); } catch { }
@@ -7577,7 +7763,10 @@ function createHostSettingsController(deps = {}) {
     refreshAllAccounts,
     cancelRefreshAllAccounts,
     switchToBestQuotaAccount,
+    computeBalancedQuotaScoreForTest: computeBalancedQuotaScore,
     pickBestQuotaAccountForTest: pickBestQuotaAccount,
+    persistQuestionNavCapsulePrefForTest: persistQuestionNavCapsulePref,
+    resolveLiveSaveSettingsUrlForTest: resolveLiveSaveSettingsUrl,
     getRefreshAllStateForTest: () => ({
       running: refreshAllState.running,
       cancelled: refreshAllState.cancelled,

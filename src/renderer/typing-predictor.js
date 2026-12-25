@@ -878,14 +878,138 @@
     return false;
   }
 
+  const TP_BLOCKING_DOC_ATTRS = Object.freeze([
+    'data-om-fullpage-active',
+    'data-ag-community-fullpage',
+    'data-ag-standalone-page',
+    'data-ag-cm-host-open'
+  ]);
+
+  const TP_BLOCKING_MODAL_OVERLAY_SELECTOR = [
+    '[role="dialog"][aria-modal="true"]',
+    '[role="alertdialog"]',
+    'dialog[open]',
+    '.settings-modal-container',
+    '.ag-cp-overlay',
+    '#ag-direct-api-guard-modal',
+    '#ag-storage-cleanup-modal',
+    '#ag-ac-add-blocked-modal',
+    '#ag-ns-panel-rescue-dialog',
+    '#ag-dual-mode-showcase-overlay',
+    '[data-ag-media-lightbox]',
+    '#ag-profile-home-page',
+    '[data-ag-profile-home-page="true"]',
+    '[data-om-profile-home="true"]',
+    '#ag-context-insights-page',
+    '[data-ag-insights-page="true"]',
+    '[data-om-context-insights="true"]',
+    '#ag-community-lounge-page',
+    '[data-ag-community-fullpage="true"]',
+    '[data-ag-community-page="true"]',
+    '[data-ag-standalone-page="true"]',
+    '#ag-context-meter[data-dock="page"]',
+    '#ag-context-meter[data-studio-stage-overlay="true"]',
+    '#ag-context-meter[data-settings-modal-open="true"]',
+    '#ag-om-session-views-stage',
+    '[data-om-session-views-stage="true"]',
+    '#ag-om-session-view-trace',
+    '#ag-om-session-view-collab',
+    '[data-om-session-view="trace"]',
+    '[data-om-session-view="collab"]',
+    '[data-om-session-view="studio"]',
+    '[data-om-session-view="full"]',
+    '[data-om-session-view="panel"]',
+    '[data-om-session-view="swarm"]',
+    '[data-om-session-view-body="trace"]',
+    '[data-om-session-view-body="collab"]',
+    '[data-om-session-view-body="context"]',
+    '#ag-cm-host-settings-page',
+    '#ag-cm-host-accounts-page',
+    '#ag-cm-host-models-page',
+    '#ag-cm-host-compact-progress-page',
+    '#ag-cm-host-composer-glow-page',
+    '#ag-cm-host-usage-billing-page',
+    '[data-ag-cm-host-open="true"]',
+    '[data-ag-hs-page]',
+    '[id^="ag-cm-host-"][id$="-page"]'
+  ].join(', ');
+
+  const TP_BLOCKING_OVERLAY_ANCESTOR_SELECTOR = [
+    '[role="dialog"]',
+    '[role="alertdialog"]',
+    'dialog[open]',
+    '.settings-modal-container',
+    '.ag-cp-overlay',
+    '#ag-context-meter',
+    '#ag-profile-home-page',
+    '[data-ag-profile-home-page="true"]',
+    '[data-om-profile-home="true"]',
+    '#ag-context-insights-page',
+    '[data-ag-insights-page="true"]',
+    '[data-om-context-insights="true"]',
+    '#ag-community-lounge-page',
+    '[data-ag-community-fullpage="true"]',
+    '[data-ag-community-page="true"]',
+    '[data-ag-standalone-page="true"]',
+    '#ag-om-session-views-stage',
+    '[data-om-session-views-stage="true"]',
+    '[data-om-session-view]',
+    '[data-om-session-view-body]',
+    '#ag-cm-host-settings-page',
+    '#ag-cm-host-accounts-page',
+    '#ag-cm-host-models-page',
+    '#ag-cm-host-compact-progress-page',
+    '#ag-cm-host-composer-glow-page',
+    '#ag-cm-host-usage-billing-page',
+    '[data-ag-hs-page]',
+    '#ag-direct-api-guard-modal',
+    '#ag-storage-cleanup-modal',
+    '#ag-ac-add-blocked-modal',
+    '#ag-ns-panel-rescue-dialog',
+    '#ag-dual-mode-showcase-overlay',
+    '[data-ag-media-lightbox]',
+    '[id^="ag-cm-host-"][id$="-page"]'
+  ].join(', ');
+
+  function isWindowHiddenOrMinimized(doc, win) {
+    try {
+      if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+      const w = win || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+      if (w) {
+        if (w.screenX != null && w.screenX !== '') {
+          const sx = Number(w.screenX);
+          if (Number.isFinite(sx) && sx <= -30000) return true;
+        }
+        if (w.screenY != null && w.screenY !== '') {
+          const sy = Number(w.screenY);
+          if (Number.isFinite(sy) && sy <= -30000) return true;
+        }
+      }
+    } catch { }
+    return false;
+  }
+
   function isElementVisiblyShown(el, win) {
     if (!el || el.nodeType !== 1 || el.isConnected === false) return false;
     if (el.hidden === true || el.getAttribute?.('aria-hidden') === 'true') return false;
     try {
-      const w = win || (typeof window !== 'undefined' ? window : null);
-      if (w && typeof w.getComputedStyle === 'function') {
-        const cs = w.getComputedStyle(el);
-        if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0')) return false;
+      const w = win || el.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+      let cur = el;
+      let hops = 0;
+      while (cur && cur.nodeType === 1 && hops < 8) {
+        if (cur.hidden === true || cur.getAttribute?.('aria-hidden') === 'true') return false;
+        const inlineDisp = String(cur.style?.display || '').trim().toLowerCase();
+        const inlineVis = String(cur.style?.visibility || '').trim().toLowerCase();
+        const inlineOp = String(cur.style?.opacity || '').trim();
+        if (inlineDisp === 'none' || inlineVis === 'hidden' || inlineOp === '0') return false;
+        if (w && typeof w.getComputedStyle === 'function') {
+          const cs = w.getComputedStyle(cur);
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0')) return false;
+        }
+        const ownerDoc = cur.ownerDocument;
+        if (ownerDoc && (cur === ownerDoc.body || cur === ownerDoc.documentElement)) break;
+        cur = cur.parentElement;
+        hops += 1;
       }
       if (typeof el.getBoundingClientRect === 'function') {
         const r = el.getBoundingClientRect();
@@ -897,11 +1021,19 @@
 
   function hasVisibleBlockingModalOverlay(doc, win) {
     try {
-      if (!doc || typeof doc.querySelectorAll !== 'function') return false;
-      const modals = Array.from(doc.querySelectorAll(
-        '[role="dialog"][aria-modal="true"], [role="alertdialog"], .settings-modal-container, #ag-cm-host-settings-page, #ag-cm-host-composer-glow-page, #ag-direct-api-guard-modal'
-      ) || []);
+      if (!doc) return false;
+      const docEl = doc.documentElement;
+      const bodyEl = doc.body;
+      for (let i = 0; i < TP_BLOCKING_DOC_ATTRS.length; i += 1) {
+        const attr = TP_BLOCKING_DOC_ATTRS[i];
+        if (docEl?.getAttribute?.(attr) === 'true' || bodyEl?.getAttribute?.(attr) === 'true') {
+          return true;
+        }
+      }
+      if (typeof doc.querySelectorAll !== 'function') return false;
+      const modals = Array.from(doc.querySelectorAll(TP_BLOCKING_MODAL_OVERLAY_SELECTOR) || []);
       for (const m of modals) {
+        if (m === docEl || m === bodyEl) continue;
         if (isElementVisiblyShown(m, win)) return true;
       }
     } catch { }
@@ -910,9 +1042,7 @@
 
   function isInsideBlockingOverlayEl(node) {
     if (!node || node.nodeType !== 1) return false;
-    return Boolean(node.closest?.(
-      '[role="dialog"], [role="alertdialog"], .settings-modal-container, #ag-context-meter, #ag-cm-host-settings-page, #ag-cm-host-composer-glow-page, #ag-direct-api-guard-modal'
-    ));
+    return Boolean(node.closest?.(TP_BLOCKING_OVERLAY_ANCESTOR_SELECTOR));
   }
 
   const TP_INTERACTIVE_TAGS = new Set([
@@ -999,6 +1129,8 @@
 
   function canSafelyInterceptGlobalKey(e, targetEl, doc, win = null, opts = {}) {
     if (!targetEl) return false;
+    if (isWindowHiddenOrMinimized(doc, win)) return false;
+    if (e && (e.isComposing || e.keyCode === 229 || e.which === 229 || e.key === 'Process')) return false;
     const evTarget = getDeepEventTarget(e);
     const rawActiveEl = doc?.activeElement && doc.activeElement.nodeType === 1 ? doc.activeElement : null;
     const deepActiveEl = getDeepActiveElement(doc);
@@ -1391,7 +1523,7 @@
   function isManagedChatEditor(el) {
     if (!el || el.nodeType !== 1) return false;
     if (el.disabled || el.readOnly) return false;
-    if (el.closest?.('#ag-context-meter, #ag-cm-host-settings-page, #ag-cm-host-composer-glow-page, [data-ag-hs-page], [role="dialog"], .settings-modal-container')) {
+    if (isInsideBlockingOverlayEl(el)) {
       return false;
     }
     if (isInlineConversationToolCardInput(el)) return false;
@@ -1500,22 +1632,155 @@
       return id;
     }
 
+    function isValidSingleSplitRouteId(raw) {
+      const value = String(raw == null ? '' : raw).trim();
+      if (!value) return false;
+      const lower = value.toLowerCase();
+      if (lower === 'default' || lower === '_new' || lower === '.' || lower === '..' || lower.startsWith('new:')) return false;
+      if (value.includes('+') || value.includes('/') || value.includes('?') || value.includes('#') || value.includes('..')) {
+        return false;
+      }
+      return true;
+    }
+
+    function decodeRouteTokenSafe(raw) {
+      try { return decodeURIComponent(String(raw == null ? '' : raw)).trim(); } catch { return String(raw == null ? '' : raw).trim(); }
+    }
+
+    function readActiveLocation() {
+      try {
+        if (win && win.location) return win.location;
+      } catch { }
+      try {
+        if (doc && doc.defaultView && doc.defaultView.location) return doc.defaultView.location;
+      } catch { }
+      try {
+        if (typeof globalThis !== 'undefined' && globalThis.location) return globalThis.location;
+      } catch { }
+      return null;
+    }
+
+    function parseSplitPaneRouteInfo() {
+      const loc = readActiveLocation();
+      let pathname = '';
+      let search = '';
+      if (loc) {
+        pathname = typeof loc.pathname === 'string' ? loc.pathname : '';
+        search = typeof loc.search === 'string' ? loc.search : '';
+        if ((!pathname || !search) && typeof loc.href === 'string' && loc.href) {
+          const href = loc.href;
+          const qIdx = href.indexOf('?');
+          const hIdx = href.indexOf('#');
+          if (!search && qIdx >= 0) {
+            const endIdx = hIdx >= 0 && hIdx > qIdx ? hIdx : href.length;
+            search = href.slice(qIdx, endIdx);
+          }
+          if (!pathname) {
+            const pathPart = qIdx >= 0 ? href.slice(0, qIdx) : (hIdx >= 0 ? href.slice(0, hIdx) : href);
+            const schemeIdx = pathPart.indexOf('://');
+            if (schemeIdx >= 0) {
+              const slashIdx = pathPart.indexOf('/', schemeIdx + 3);
+              pathname = slashIdx >= 0 ? pathPart.slice(slashIdx) : '';
+            } else {
+              pathname = pathPart;
+            }
+          }
+        }
+      }
+      let rawSlots = [];
+      let hasPlusInPath = false;
+      const match = pathname.match(/\/c\/([^/?#]+)/);
+      if (match && match[1]) {
+        const decodedSeg = decodeRouteTokenSafe(match[1]);
+        if (decodedSeg.includes('+')) {
+          hasPlusInPath = true;
+          rawSlots = decodedSeg.split('+').map((part) => part.trim());
+        } else if (decodedSeg) {
+          rawSlots = [decodedSeg];
+        }
+      }
+      const slotIds = rawSlots.map((s) => (isValidSingleSplitRouteId(s) ? s : ''));
+      let rawFocused = '';
+      if (search) {
+        const focusMatch = search.match(/[?&]focused=([^&#]*)/i);
+        if (focusMatch && focusMatch[1] !== undefined) {
+          rawFocused = decodeRouteTokenSafe(focusMatch[1]);
+        }
+      }
+      const focusedId = isValidSingleSplitRouteId(rawFocused) ? rawFocused : '';
+      let focusedSlotIndex = -1;
+      if (rawFocused && rawSlots.length > 0) {
+        const targetLower = rawFocused.toLowerCase();
+        focusedSlotIndex = rawSlots.findIndex((s) => s && s.toLowerCase() === targetLower);
+      }
+      if (focusedSlotIndex < 0 && focusedId && slotIds.length > 0) {
+        const targetLower = focusedId.toLowerCase();
+        focusedSlotIndex = slotIds.findIndex((s) => s && s.toLowerCase() === targetLower);
+      }
+      if (focusedSlotIndex < 0 && rawSlots.length === 1 && !hasPlusInPath) {
+        focusedSlotIndex = 0;
+      }
+      const isSplit = hasPlusInPath || rawSlots.length > 1;
+      return { isSplit, rawSlots, slotIds, rawFocused, focusedId, focusedSlotIndex };
+    }
+
+    function normalizeSingleRoute(raw, routeInfoOpt = null) {
+      const value = String(raw == null ? '' : raw).trim();
+      if (!value) return '';
+      if (isValidSingleSplitRouteId(value)) return value;
+      if (value.includes('+')) {
+        const routeInfo = routeInfoOpt || parseSplitPaneRouteInfo();
+        if (routeInfo.rawFocused && !routeInfo.focusedId) return '';
+        const parts = value.split('+').map((p) => p.trim()).filter(isValidSingleSplitRouteId);
+        if (routeInfo.focusedId && parts.some((p) => p.toLowerCase() === routeInfo.focusedId.toLowerCase())) {
+          return routeInfo.focusedId;
+        }
+        if (routeInfo.focusedId) return routeInfo.focusedId;
+        return parts[0] || '';
+      }
+      return '';
+    }
+
+    function isExcludedConvView(view) {
+      if (!view || view.isConnected === false || view.hidden === true) return true;
+      try {
+        if (
+          isInsideBlockingOverlayEl(view)
+          || view.closest?.('[data-testid="side-question-tab-conversation"]')
+          || view.closest?.('[data-subagent-id]')
+          || view.closest?.('[data-testid*="subagent"]')
+        ) {
+          return true;
+        }
+      } catch { }
+      return false;
+    }
+
+    function listPrimaryConversationViews() {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return [];
+      const raw = Array.from(doc.querySelectorAll('[data-testid="conversation-view"]') || []);
+      return raw.filter((v) => !isExcludedConvView(v));
+    }
+
     function resolveEditorScope(editorEl) {
       let domRoute = '';
       let domProject = '';
       let isSubagent = false;
+      let convView = null;
       try {
         const subRoot = editorEl?.closest?.('[data-testid="side-question-tab-conversation"], [data-subagent-id], [data-testid*="subagent"]');
         isSubagent = Boolean(subRoot);
+        convView = !isSubagent ? (editorEl?.closest?.('[data-testid="conversation-view"]') || null) : null;
         const idHost = editorEl?.closest?.('[data-cascade-id], [data-session-id], [data-conversation-id], [data-subagent-id]');
         if (idHost && typeof idHost.getAttribute === 'function') {
-          domRoute = String(
+          const rawDom = String(
             idHost.getAttribute('data-cascade-id')
             || idHost.getAttribute('data-session-id')
             || idHost.getAttribute('data-conversation-id')
             || idHost.getAttribute('data-subagent-id')
             || ''
           ).trim();
+          if (isValidSingleSplitRouteId(rawDom)) domRoute = rawDom;
         }
         const projHost = editorEl?.closest?.('[data-workspace-path], [data-project-path], [data-workspace-uri], [data-project-id]');
         if (projHost && typeof projHost.getAttribute === 'function') {
@@ -1528,8 +1793,33 @@
           ).trim();
         }
       } catch { }
-      const rawRoute = domRoute || (isSubagent ? '' : String(getRouteId(editorEl) || '').trim());
-      const cleanRoute = (rawRoute && rawRoute.toLowerCase() !== 'default') ? rawRoute : '';
+      const routeInfo = parseSplitPaneRouteInfo();
+      const views = !isSubagent ? listPrimaryConversationViews() : [];
+      const slotIndex = convView ? views.indexOf(convView) : -1;
+      let slotRoute = '';
+      let hasExplicitBlankSlot = false;
+      if (!isSubagent && !domRoute) {
+        if (slotIndex >= 0 && slotIndex < routeInfo.rawSlots.length) {
+          const validSlot = routeInfo.slotIds[slotIndex] || '';
+          if (validSlot) slotRoute = validSlot;
+          else if (routeInfo.rawSlots[slotIndex]) hasExplicitBlankSlot = true;
+        } else if (views.length === 1 && convView === views[0]) {
+          slotRoute = routeInfo.focusedId || (routeInfo.slotIds.length === 1 ? (routeInfo.slotIds[0] || '') : '');
+        }
+      }
+      const isSplitPane = routeInfo.isSplit || views.length > 1;
+      let cleanRoute = '';
+      if (domRoute) {
+        cleanRoute = domRoute;
+      } else if (isSubagent) {
+        cleanRoute = '';
+      } else if (slotRoute) {
+        cleanRoute = slotRoute;
+      } else if (hasExplicitBlankSlot) {
+        cleanRoute = '';
+      } else if (!isSplitPane) {
+        cleanRoute = normalizeSingleRoute(getRouteId(editorEl), routeInfo) || routeInfo.focusedId || routeInfo.slotIds[0] || '';
+      }
       const rawProj = domProject || String(getProjectKey(editorEl) || '').trim();
       const projNorm = rawProj.replace(/[\\/]+$/, '').toLowerCase();
       const edKey = getEditorInstanceId(editorEl);
@@ -1541,7 +1831,12 @@
         projectKey: projNorm,
         scopeKey,
         isSubagent,
-        isNewSession: !cleanRoute
+        isNewSession: !cleanRoute,
+        domRoute,
+        slotRoute,
+        slotIndex,
+        hasExplicitBlankSlot,
+        isSplitPane
       };
     }
 
@@ -1561,16 +1856,37 @@
     let pendingBeforeInputTimer = null;
     let editorObserver = null;
     let observedEditorEl = null;
-    let cachedConvView = null;
+    const cachedConvViews = new Set();
+    let cachedConvViewsScanAt = 0;
+    const PREDICTOR_CONV_ANCESTOR_MAX_DEPTH = 32;
+    const LAST_TURN_HINT_LIMIT = 256;
     const voiceGuard = createVoiceGuard();
     const keyboardEdits = new WeakMap();
     const lastTurnHintByRoute = new Map();
 
+    function setLastTurnHint(routeKey, hint) {
+      const k = String(routeKey || '').trim().toLowerCase();
+      if (!k) return;
+      if (lastTurnHintByRoute.has(k)) lastTurnHintByRoute.delete(k);
+      lastTurnHintByRoute.set(k, String(hint));
+      while (lastTurnHintByRoute.size > LAST_TURN_HINT_LIMIT) {
+        const oldest = lastTurnHintByRoute.keys().next().value;
+        if (oldest === undefined) break;
+        lastTurnHintByRoute.delete(oldest);
+      }
+    }
+
+    function getLastTurnHint(routeKey) {
+      const k = String(routeKey || '').trim().toLowerCase();
+      if (!k || !lastTurnHintByRoute.has(k)) return '';
+      const val = lastTurnHintByRoute.get(k);
+      lastTurnHintByRoute.delete(k);
+      lastTurnHintByRoute.set(k, val);
+      return val || '';
+    }
+
     function isValidSessionRouteId(id) {
-      const s = String(id || '').trim();
-      if (!s) return false;
-      const lower = s.toLowerCase();
-      return lower !== 'default' && !lower.startsWith('new:');
+      return isValidSingleSplitRouteId(id);
     }
 
     function isVoiceDictationActive(editorEl) {
@@ -1726,22 +2042,32 @@
       return true;
     }
 
+    function cancelPendingBeforeInputTimer() {
+      if (pendingBeforeInputTimer !== null) {
+        clearTimeoutFn(pendingBeforeInputTimer);
+        pendingBeforeInputTimer = null;
+      }
+    }
+
     function canRunAiRequest(editorEl, gateOpts = {}) {
       if (disposed || !started || !enabled) return { ok: false, reason: 'disabled' };
-      if (doc?.hidden) return { ok: false, reason: 'document_hidden' };
+      if (isWindowHiddenOrMinimized(doc, win)) return { ok: false, reason: 'document_hidden' };
       if (isComposing) return { ok: false, reason: 'ime_composing' };
       if (isHostBusy()) return { ok: false, reason: 'host_busy' };
       if (!editorEl || !editorEl.isConnected) return { ok: false, reason: 'no_editor' };
       if (isVoiceDictationActive(editorEl)) return { ok: false, reason: 'voice_active' };
+      const activeEl = getDeepActiveElement(doc) || (doc?.activeElement && doc.activeElement.nodeType === 1 ? doc.activeElement : null);
       if (gateOpts && gateOpts.allowUnfocusedEmptyFollowup === true) {
-        const activeEl = doc?.activeElement && doc.activeElement.nodeType === 1 ? doc.activeElement : null;
-        if (isOtherEditableInputEl(activeEl, editorEl)) {
+        if (isOtherEditableInputEl(activeEl, editorEl) && !isInsideBlockingOverlayEl(activeEl)) {
           return { ok: false, reason: 'editor_not_focused' };
         }
         if (isInsideBlockingOverlayEl(activeEl) || hasVisibleBlockingModalOverlay(doc, win)) {
           return { ok: false, reason: 'blocking_overlay' };
         }
       } else {
+        if (isInsideBlockingOverlayEl(activeEl) || hasVisibleBlockingModalOverlay(doc, win)) {
+          return { ok: false, reason: 'blocking_overlay' };
+        }
         if (doc?.activeElement && doc.activeElement !== editorEl && !editorEl.contains?.(doc.activeElement)) {
           return { ok: false, reason: 'editor_not_focused' };
         }
@@ -1781,6 +2107,38 @@
       'autoscroll-viewport'
     ]);
 
+    function pruneDisconnectedConvViews() {
+      let pruned = false;
+      for (const view of cachedConvViews) {
+        if (!view || view.isConnected === false) {
+          cachedConvViews.delete(view);
+          pruned = true;
+        }
+      }
+      return pruned;
+    }
+
+    function refreshCachedConvViews(force = false) {
+      const pruned = pruneDisconnectedConvViews();
+      const now = nowFn();
+      const shouldScan = force || pruned || cachedConvViews.size === 0 || (now - cachedConvViewsScanAt) >= 400;
+      if (shouldScan && doc) {
+        cachedConvViewsScanAt = now;
+        try {
+          if (typeof doc.querySelectorAll === 'function') {
+            const list = doc.querySelectorAll('[data-testid="conversation-view"]') || [];
+            for (const view of list) {
+              if (view && view.isConnected !== false) cachedConvViews.add(view);
+            }
+          } else if (typeof doc.querySelector === 'function') {
+            const one = doc.querySelector('[data-testid="conversation-view"]');
+            if (one && one.isConnected !== false) cachedConvViews.add(one);
+          }
+        } catch { }
+      }
+      return cachedConvViews;
+    }
+
     function isChatMessageSubtreeOutsideComposerFast(target, composerRoot, editorEl) {
       if (!target) return false;
       const el = target.nodeType === 1 ? target : (target.parentElement || target.parentNode);
@@ -1789,19 +2147,23 @@
       if (composerRoot && (el === composerRoot || composerRoot.contains?.(el))) return false;
       const directTid = el.getAttribute?.('data-testid');
       if (directTid && PREDICTOR_CHAT_FLOW_TESTIDS.has(directTid)) {
-        if (directTid === 'conversation-view' && el.isConnected !== false) cachedConvView = el;
+        if (directTid === 'conversation-view' && el.isConnected !== false) cachedConvViews.add(el);
         return true;
       }
-      if (cachedConvView && cachedConvView.isConnected && (el === cachedConvView || cachedConvView.contains?.(el))) {
-        return true;
+      for (const view of cachedConvViews) {
+        if (!view || view.isConnected === false) {
+          cachedConvViews.delete(view);
+          continue;
+        }
+        if (el === view || view.contains?.(el)) return true;
       }
       let cur = el.parentElement;
-      for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+      for (let step = 0; step < PREDICTOR_CONV_ANCESTOR_MAX_DEPTH && cur && cur.nodeType === 1; step += 1) {
         if (cur === doc?.body || cur === doc?.documentElement) return false;
         if (composerRoot && cur === composerRoot) return false;
         const tid = cur.getAttribute?.('data-testid');
         if (tid === 'conversation-view') {
-          cachedConvView = cur;
+          if (cur.isConnected !== false) cachedConvViews.add(cur);
           return true;
         }
         if (tid && PREDICTOR_CHAT_FLOW_TESTIDS.has(tid)) return true;
@@ -1833,9 +2195,7 @@
           return;
         }
         if (!records || records.length === 0) return;
-        if (!cachedConvView || !cachedConvView.isConnected) {
-          cachedConvView = doc?.querySelector?.('[data-testid="conversation-view"]') || null;
-        }
+        refreshCachedConvViews();
         let changedDraft = false;
         let changedControl = false;
         let inspectedAdded = 0;
@@ -1904,18 +2264,63 @@
     function findFocusedOrVisibleChatEditor(preferredRouteId = null) {
       if (!doc) return null;
       const act = doc.activeElement;
-      if (act && isManagedChatEditor(act)) return act;
+      if (act) {
+        if (isManagedChatEditor(act)) return act;
+        const activeClosest = act.closest?.('div[data-lexical-editor="true"][contenteditable="true"], [contenteditable="true"][role="combobox"], .surface-composer textarea');
+        if (activeClosest && isManagedChatEditor(activeClosest)) return activeClosest;
+      }
       const allEditors = Array.from(doc.querySelectorAll?.('div[data-lexical-editor="true"][contenteditable="true"], .surface-composer [contenteditable="true"], .surface-composer textarea') || [])
-        .filter((el) => isManagedChatEditor(el));
+        .filter((el) => el && el.isConnected !== false && isManagedChatEditor(el));
       if (allEditors.length === 1) return allEditors[0];
       if (allEditors.length > 1) {
-        const curRoute = String(preferredRouteId || getRouteId(null) || '').trim().toLowerCase();
-        if (curRoute && curRoute !== 'default') {
-          const matched = allEditors.find((ed) => {
+        const routeInfo = parseSplitPaneRouteInfo();
+        const views = listPrimaryConversationViews();
+        const matchEditorInView = (view) => {
+          if (!view) return null;
+          const matches = allEditors.filter((ed) => view.contains?.(ed) || ed.closest?.('[data-testid="conversation-view"]') === view);
+          return matches.length === 1 ? matches[0] : null;
+        };
+
+        const desiredRoute = normalizeSingleRoute(preferredRouteId, routeInfo)
+          || routeInfo.focusedId
+          || (!routeInfo.isSplit ? normalizeSingleRoute(getRouteId(null), routeInfo) : '');
+        if (desiredRoute) {
+          const desiredLower = desiredRoute.toLowerCase();
+          const scopedMatches = allEditors.filter((ed) => {
             const sc = resolveEditorScope(ed);
-            return sc.routeId && sc.routeId.toLowerCase() === curRoute;
+            return sc.routeId && sc.routeId.toLowerCase() === desiredLower;
           });
-          if (matched) return matched;
+          if (scopedMatches.length === 1) return scopedMatches[0];
+          const slotIdx = routeInfo.slotIds.findIndex((id) => id && id.toLowerCase() === desiredLower);
+          if (slotIdx >= 0) {
+            if (slotIdx < views.length) {
+              const viewEd = matchEditorInView(views[slotIdx]);
+              if (viewEd) return viewEd;
+            }
+            if (views.length === 0 && allEditors.length === routeInfo.rawSlots.length && allEditors[slotIdx]) {
+              return allEditors[slotIdx];
+            }
+          }
+        }
+        if (routeInfo.focusedSlotIndex >= 0) {
+          if (routeInfo.focusedSlotIndex < views.length) {
+            const focusedViewEd = matchEditorInView(views[routeInfo.focusedSlotIndex]);
+            if (focusedViewEd) return focusedViewEd;
+          }
+          if (views.length === 0 && allEditors.length === routeInfo.rawSlots.length && allEditors[routeInfo.focusedSlotIndex]) {
+            return allEditors[routeInfo.focusedSlotIndex];
+          }
+        }
+        if (views.length > 1) {
+          const markedView = views.find((v) => (
+            v.getAttribute?.('data-focused') === 'true'
+            || v.getAttribute?.('data-active') === 'true'
+            || v.getAttribute?.('aria-current') === 'true'
+          ));
+          if (markedView) {
+            const markedEd = matchEditorInView(markedView);
+            if (markedEd) return markedEd;
+          }
         }
         const visibleEditors = allEditors.filter((ed) => isElementVisiblyShown(ed, win));
         if (visibleEditors.length === 1) return visibleEditors[0];
@@ -1941,15 +2346,16 @@
       }
 
       const scope = resolveEditorScope(editorEl);
-      const fallbackRoute = (!scope.routeId && !scope.isSubagent && isValidSessionRouteId(reqMeta?.routeId))
-        ? String(reqMeta.routeId).trim()
+      const normReqRoute = normalizeSingleRoute(reqMeta?.routeId);
+      const fallbackRoute = (!scope.routeId && !scope.isSubagent && !scope.hasExplicitBlankSlot && !scope.isSplitPane && isValidSessionRouteId(normReqRoute))
+        ? normReqRoute
         : '';
       const routeId = scope.routeId || fallbackRoute || null;
       const scopeKey = (!scope.routeId && fallbackRoute)
         ? `session|${scope.projectKey}|${fallbackRoute.toLowerCase()}`
         : scope.scopeKey;
       if (isValidSessionRouteId(routeId) && reqMeta?.turnHint) {
-        lastTurnHintByRoute.set(String(routeId).toLowerCase(), String(reqMeta.turnHint));
+        setLastTurnHint(routeId, reqMeta.turnHint);
       }
       const turns = getRecentTurns(editorEl) || [];
       const contextSummary = buildMinimalContextSummary({ turns, maxChars: DEFAULT_MAX_CONTEXT_CHARS });
@@ -1977,7 +2383,7 @@
       lastObservedDrafts.set(editorEl, readEditorText(editorEl));
       const effectiveTurnHint = String(
         reqMeta?.turnHint
-        || (validBackendRoute ? (lastTurnHintByRoute.get(String(routeId).toLowerCase()) || '') : '')
+        || (validBackendRoute ? getLastTurnHint(routeId) : '')
       ).trim();
       const ctxSigInput = contextSummary
         ? contextSummary.slice(-420)
@@ -2060,27 +2466,29 @@
           pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'superseded_or_aborted', latencyMs });
           return { ok: false, stale: true, reason: 'superseded_or_aborted' };
         }
-        if (doc?.hidden || isComposing || isHostBusy() || isVoiceDictationActive(editorEl)) {
+        if (isWindowHiddenOrMinimized(doc, win) || isComposing || isHostBusy() || isVoiceDictationActive(editorEl)) {
           clearActiveSuggestion({ abort: false, cancelTimer: false });
           pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'busy_or_hidden', latencyMs });
           return { ok: false, stale: true, reason: 'busy_or_hidden' };
         }
         const isFollowupEmptyCheck = mode === 'followup' && readEditorText(editorEl).trim() === '';
+        const postActiveEl = getDeepActiveElement(doc) || (doc?.activeElement && doc.activeElement.nodeType === 1 ? doc.activeElement : null);
         const focusElsewhereBlocked = Boolean(
-          doc?.activeElement
-          && doc.activeElement !== editorEl
-          && !editorEl.contains?.(doc.activeElement)
+          postActiveEl
+          && postActiveEl !== editorEl
+          && !editorEl.contains?.(postActiveEl)
           && (
             !isFollowupEmptyCheck
-            || (doc.activeElement !== doc.body && (isOtherEditableInputEl(doc.activeElement, editorEl) || isInsideBlockingOverlayEl(doc.activeElement)))
+            || (postActiveEl !== doc.body && (isOtherEditableInputEl(postActiveEl, editorEl) || isInsideBlockingOverlayEl(postActiveEl)))
           )
         );
-        if (!editorEl.isConnected || focusElsewhereBlocked || (isFollowupEmptyCheck && hasVisibleBlockingModalOverlay(doc, win))) {
+        if (!editorEl.isConnected || focusElsewhereBlocked || hasVisibleBlockingModalOverlay(doc, win)) {
+          clearActiveSuggestion({ abort: false, cancelTimer: false });
           pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'editor_changed', latencyMs });
           return { ok: false, stale: true, reason: 'editor_changed' };
         }
         const postScope = resolveEditorScope(editorEl);
-        const postScopeKey = (!postScope.routeId && !postScope.isSubagent && fallbackRoute)
+        const postScopeKey = (!postScope.routeId && !postScope.isSubagent && !postScope.hasExplicitBlankSlot && !postScope.isSplitPane && fallbackRoute)
           ? `session|${postScope.projectKey}|${fallbackRoute.toLowerCase()}`
           : postScope.scopeKey;
         if (postScopeKey !== scopeKey || (!isFollowupEmptyCheck && !isCaretAtEnd(editorEl, doc, win))) {
@@ -2203,7 +2611,15 @@
     function scheduleInlinePrediction(editorEl, triggerSource = 'typing') {
       cancelDebounce();
       if (disposed || !started || !enabled) return;
-      if (doc?.hidden || isComposing || isHostBusy() || isVoiceDictationActive(editorEl)) {
+      if (
+        isWindowHiddenOrMinimized(doc, win)
+        || isComposing
+        || isHostBusy()
+        || isVoiceDictationActive(editorEl)
+        || hasVisibleBlockingModalOverlay(doc, win)
+        || isInsideBlockingOverlayEl(getDeepActiveElement(doc))
+      ) {
+        cancelPendingBeforeInputTimer();
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'blocked_state' });
         return;
       }
@@ -2220,6 +2636,10 @@
         }
         debounceTimer = setTimeoutFn(() => {
           debounceTimer = null;
+          if (disposed || !started || !enabled || isWindowHiddenOrMinimized(doc, win) || hasVisibleBlockingModalOverlay(doc, win)) {
+            clearActiveSuggestion({ abort: true, cancelTimer: false, reason: 'blocked_state' });
+            return;
+          }
           if (!isBlankTextFast(readEditorText(editorEl))) return;
           void runPredictionRequest(editorEl, 'followup', '', triggerSource, { allowUnfocusedEmptyFollowup: true });
         }, debounceMs);
@@ -2290,6 +2710,10 @@
       const snapshotDraft = draft;
       debounceTimer = setTimeoutFn(() => {
         debounceTimer = null;
+        if (disposed || !started || !enabled || isWindowHiddenOrMinimized(doc, win) || hasVisibleBlockingModalOverlay(doc, win)) {
+          clearActiveSuggestion({ abort: true, cancelTimer: false, reason: 'blocked_state' });
+          return;
+        }
         if (readEditorText(editorEl) !== snapshotDraft) return;
         void runPredictionRequest(editorEl, 'inline', snapshotDraft, triggerSource);
       }, debounceMs);
@@ -2312,7 +2736,7 @@
         return { ok: false, reason: 'no_active_suggestion' };
       }
       if (!targetEl || targetEl.isConnected === false) {
-        const liveEd = findFocusedOrVisibleChatEditor();
+        const liveEd = findFocusedOrVisibleChatEditor(activeState.routeId || null);
         if (liveEd) {
           targetEl = liveEd;
           activeState.editorEl = liveEd;
@@ -2320,6 +2744,16 @@
       }
       if (!targetEl || targetEl.isConnected === false || activeState.editorEl !== targetEl) {
         return { ok: false, reason: 'no_active_suggestion' };
+      }
+      if (isWindowHiddenOrMinimized(doc, win)) {
+        cancelPendingBeforeInputTimer();
+        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'visibility_hidden' });
+        return { ok: false, reason: 'document_hidden' };
+      }
+      if (hasVisibleBlockingModalOverlay(doc, win) || isInsideBlockingOverlayEl(getDeepActiveElement(doc))) {
+        cancelPendingBeforeInputTimer();
+        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'blocking_overlay' });
+        return { ok: false, reason: 'blocking_overlay' };
       }
       if (isComposing || (nowFn() - lastCompositionEndAt < IME_GRACE_MS)) {
         return { ok: false, reason: 'ime_guard' };
@@ -2403,6 +2837,11 @@
 
     const onBeforeInput = (e) => {
       if (disposed || !started || !enabled) return;
+      if (isWindowHiddenOrMinimized(doc, win) || hasVisibleBlockingModalOverlay(doc, win)) {
+        cancelPendingBeforeInputTimer();
+        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'blocked_state' });
+        return;
+      }
       const ed = resolveEditorFromEvent(e);
       if (!ed || isComposing) return;
       activeEditorEl = ed;
@@ -2414,6 +2853,10 @@
       pendingBeforeInputTimer = setTimeoutFn(() => {
         pendingBeforeInputTimer = null;
         if (disposed || !started || !enabled || isComposing) return;
+        if (isWindowHiddenOrMinimized(doc, win) || hasVisibleBlockingModalOverlay(doc, win)) {
+          clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'blocked_state' });
+          return;
+        }
         const curDraft = readEditorText(ed);
         keyboardEdits.delete(ed);
         const prevDraft = lastObservedDrafts.get(ed);
@@ -2425,12 +2868,18 @@
     };
 
     const onFocusIn = (e) => {
+      if (isWindowHiddenOrMinimized(doc, win) || hasVisibleBlockingModalOverlay(doc, win)) {
+        cancelPendingBeforeInputTimer();
+        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'focus_other_input_or_overlay' });
+        return;
+      }
       const ed = resolveEditorFromEvent(e);
       if (!ed) {
         if (isComposing) isComposing = false;
-        if (isActiveEmptyFollowup()) {
-          const tNode = e?.target && e.target.nodeType === 1 ? e.target : null;
+        if (activeState.suggestion || inFlightController || debounceTimer !== null) {
+          const tNode = getDeepEventTarget(e);
           if (isOtherEditableInputEl(tNode, activeState.editorEl) || isInsideBlockingOverlayEl(tNode)) {
+            cancelPendingBeforeInputTimer();
             clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'focus_other_input_or_overlay' });
           }
         }
@@ -2479,13 +2928,36 @@
     };
 
     const onVisibilityChange = () => {
-      if (doc?.hidden) {
+      if (isWindowHiddenOrMinimized(doc, win)) {
+        cancelPendingBeforeInputTimer();
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'visibility_hidden' });
       }
     };
 
     const onKeyDown = (e) => {
       if (disposed || !started || !enabled) return;
+      if (isWindowHiddenOrMinimized(doc, win)) {
+        if (activeState.suggestion || inFlightController || debounceTimer !== null || pendingBeforeInputTimer !== null) {
+          cancelPendingBeforeInputTimer();
+          clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'visibility_hidden' });
+        }
+        return;
+      }
+      const evTarget = getDeepEventTarget(e);
+      const rawActiveEl = doc?.activeElement && doc.activeElement.nodeType === 1 ? doc.activeElement : null;
+      const deepActiveEl = getDeepActiveElement(doc);
+      if (
+        hasVisibleBlockingModalOverlay(doc, win)
+        || isInsideBlockingOverlayEl(evTarget)
+        || isInsideBlockingOverlayEl(rawActiveEl)
+        || isInsideBlockingOverlayEl(deepActiveEl)
+      ) {
+        if (activeState.suggestion || inFlightController || debounceTimer !== null || pendingBeforeInputTimer !== null) {
+          cancelPendingBeforeInputTimer();
+          clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'blocking_overlay' });
+        }
+        return;
+      }
       const ed = resolveEditorFromEvent(e);
       if (ed) {
         voiceGuard.resume(ed);
@@ -2503,14 +2975,17 @@
       const inIme = Boolean(
         e.isComposing
         || e.keyCode === 229
+        || e.which === 229
+        || e.key === 'Process'
         || isComposing
         || (nowFn() - lastCompositionEndAt < IME_GRACE_MS)
       );
+      if (inIme) return;
 
       const resolveLiveTargetEditor = () => {
         let targetEl = activeState.editorEl;
         if (!targetEl || targetEl.isConnected === false) {
-          const liveEd = findFocusedOrVisibleChatEditor();
+          const liveEd = findFocusedOrVisibleChatEditor(activeState.routeId || null);
           if (liveEd) {
             targetEl = liveEd;
             activeState.editorEl = liveEd;
@@ -2538,7 +3013,6 @@
           && !e.ctrlKey
           && !e.altKey
           && !e.metaKey
-          && !inIme
           && canSafelyInterceptGlobalKey(e, targetEl, doc, win, { mode: modeNow })
         ) {
           e.preventDefault?.();
@@ -2554,6 +3028,10 @@
       }
 
       if (e.key === 'Escape' && activeState.editorEl === ed && activeState.suggestion) {
+        if (isNativeCompletionMenuOpen(ed, doc, win)) {
+          clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'native_completion_open' });
+          return;
+        }
         e.preventDefault?.();
         e.stopPropagation?.();
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'escape' });
@@ -2564,8 +3042,6 @@
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: e.shiftKey ? 'newline_enter' : 'send_enter' });
         return;
       }
-
-      if (inIme) return;
 
       const isEmptyTarget = activeState.mode === 'followup' || readEditorText(ed).trim() === '';
       if (
@@ -2580,7 +3056,7 @@
         && (isEmptyTarget || isCaretAtEnd(ed, doc, win))
         && !isNativeCompletionMenuOpen(ed, doc, win)
         && !hasVisibleBlockingModalOverlay(doc, win)
-        && !isInteractiveControlOutsideEditor(getDeepActiveElement(doc), ed, doc)
+        && !isInteractiveControlOutsideEditor(deepActiveEl, ed, doc)
       ) {
         if (activeState.editorEl !== ed) activeState.editorEl = ed;
         e.preventDefault?.();
@@ -2605,6 +3081,7 @@
     };
 
     let boundKeyTarget = null;
+    let boundWinVisibilityTarget = null;
     function bindListeners() {
       if (!doc || typeof doc.addEventListener !== 'function') return;
       doc.addEventListener('compositionstart', onCompositionStart, true);
@@ -2619,6 +3096,12 @@
       doc.addEventListener('pointerdown', onVoicePress, true);
       doc.addEventListener('selectionchange', onSelectionChange);
       doc.addEventListener('visibilitychange', onVisibilityChange);
+      if (win && typeof win.addEventListener === 'function') {
+        boundWinVisibilityTarget = win;
+        win.addEventListener('pagehide', onVisibilityChange);
+        win.addEventListener('resize', onVisibilityChange);
+        win.addEventListener('blur', onVisibilityChange);
+      }
     }
 
     function unbindListeners() {
@@ -2635,6 +3118,12 @@
       try { doc.removeEventListener('pointerdown', onVoicePress, true); } catch { }
       try { doc.removeEventListener('selectionchange', onSelectionChange); } catch { }
       try { doc.removeEventListener('visibilitychange', onVisibilityChange); } catch { }
+      if (boundWinVisibilityTarget && typeof boundWinVisibilityTarget.removeEventListener === 'function') {
+        try { boundWinVisibilityTarget.removeEventListener('pagehide', onVisibilityChange); } catch { }
+        try { boundWinVisibilityTarget.removeEventListener('resize', onVisibilityChange); } catch { }
+        try { boundWinVisibilityTarget.removeEventListener('blur', onVisibilityChange); } catch { }
+      }
+      boundWinVisibilityTarget = null;
     }
 
     function start() {
@@ -2661,7 +3150,9 @@
       disposed = true;
       isComposing = false;
       activeEditorEl = null;
-      cachedConvView = null;
+      cachedConvViews.clear();
+      cachedConvViewsScanAt = 0;
+      lastTurnHintByRoute.clear();
     }
 
     function setEnabled(nextEnabled) {
@@ -2679,6 +3170,14 @@
         }
       }
       return enabled;
+    }
+
+    function resetPredictionCache() {
+      cache.clear();
+      cooldownUntil = 0;
+      lastFailureReason = '';
+      lastFailureAt = 0;
+      clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'generation_settings_changed' });
     }
 
     function setPredictBackend(nextBackend) {
@@ -2708,15 +3207,26 @@
     function notifyTurnCompleted(opts = {}) {
       if (disposed || !started || !enabled) return Promise.resolve({ skipped: true, reason: 'disabled' });
       if (resolvePredictBackend() === 'local_only') return Promise.resolve({ ok: true, skipped: true, reason: 'local_only_mode' });
+      if (isWindowHiddenOrMinimized(doc, win)) {
+        cancelPendingBeforeInputTimer();
+        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'visibility_hidden' });
+        return Promise.resolve({ skipped: true, reason: 'busy_or_hidden' });
+      }
+      if (hasVisibleBlockingModalOverlay(doc, win) || isInsideBlockingOverlayEl(getDeepActiveElement(doc))) {
+        cancelPendingBeforeInputTimer();
+        clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'blocking_overlay' });
+        return Promise.resolve({ skipped: true, reason: 'blocking_overlay' });
+      }
       if (activeEditorEl && activeEditorEl.isConnected === false) {
         isComposing = false;
         activeEditorEl = null;
       }
-      const ed = opts.editorEl || findFocusedOrVisibleChatEditor(opts.routeId || null);
+      const preferredRoute = normalizeSingleRoute(opts.routeId || null) || null;
+      const ed = opts.editorEl || findFocusedOrVisibleChatEditor(preferredRoute);
       if (ed && activeEditorEl && activeEditorEl !== ed) {
         isComposing = false;
       }
-      if (doc?.hidden || isComposing || isHostBusy()) return Promise.resolve({ skipped: true, reason: 'busy_or_hidden' });
+      if (isComposing || isHostBusy()) return Promise.resolve({ skipped: true, reason: 'busy_or_hidden' });
       if (!ed) return Promise.resolve({ skipped: true, reason: 'no_editor' });
       if (readEditorText(ed).trim() !== '') return Promise.resolve({ skipped: true, reason: 'draft_non_empty' });
       const allowUnfocused = opts.requireFocus === false || opts.forceShowWhenUnfocused === true;
@@ -2729,7 +3239,7 @@
       const isFocusedNow = !doc?.activeElement || doc.activeElement === ed || Boolean(ed.contains?.(doc.activeElement));
       return runPredictionRequest(ed, 'followup', '', opts.source || 'turn-completed', {
         allowUnfocusedEmptyFollowup: allowUnfocused || isFocusedNow || opts.source === 'focus-empty',
-        routeId: opts.routeId || null,
+        routeId: preferredRoute,
         hasCompletedSessionActivity: Boolean(opts.hasCompletedSessionActivity),
         turnHint: opts.turnHint != null ? String(opts.turnHint) : ''
       });
@@ -2753,6 +3263,7 @@
       mount,
       dispose,
       setEnabled,
+      resetPredictionCache,
       setPredictBackend,
       getPredictBackend: resolvePredictBackend,
       isEnabled: () => enabled && started && !disposed,
@@ -2836,6 +3347,9 @@
     consumeMatchingPrefix,
     createLruCache,
     readEditorText,
+    isWindowHiddenOrMinimized,
+    hasVisibleBlockingModalOverlay,
+    isInsideBlockingOverlayEl,
     createVoiceGuard,
     insertTextAtomically,
     createTypingPredictorController

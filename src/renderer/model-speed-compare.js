@@ -735,19 +735,19 @@
   function matchEffortFromString(str) {
     const s = String(str || '').trim().toLowerCase();
     if (!s) return null;
-    if (/(?:^|[\s\-_/(（:·])(?:xhigh|x-high|x_high|extra[\s_-]?high|max|超高|超高档|极高)(?:$|[\s\-_/)）:·])/.test(s) || /(?:超高|极高)/.test(s)) {
+    if (/(?:^|[\s\-_/(（:·,;\uff0c\uff1b])(?:xhigh|x-high|x_high|extra[\s_-]?high|max|超高|超高档|极高)(?:$|[\s\-_/)）:·,;\uff0c\uff1b])/.test(s) || /(?:超高|极高)/.test(s)) {
       return 'xhigh';
     }
-    if (/(?:^|[\s\-_/(（:·])(?:high|高|高档)(?:$|[\s\-_/)）:·])/.test(s)) {
+    if (/(?:^|[\s\-_/(（:·,;\uff0c\uff1b])(?:high|高|高档)(?:$|[\s\-_/)）:·,;\uff0c\uff1b])/.test(s)) {
       return 'high';
     }
-    if (/(?:^|[\s\-_/(（:·])(?:medium|med|mid|中|中档)(?:$|[\s\-_/)）:·])/.test(s)) {
+    if (/(?:^|[\s\-_/(（:·,;\uff0c\uff1b])(?:medium|med|mid|中|中档)(?:$|[\s\-_/)）:·,;\uff0c\uff1b])/.test(s)) {
       return 'medium';
     }
-    if (/(?:^|[\s\-_/(（:·])(?:low|minimal|min|低|低档)(?:$|[\s\-_/)）:·])/.test(s)) {
+    if (/(?:^|[\s\-_/(（:·,;\uff0c\uff1b])(?:low|minimal|min|低|低档)(?:$|[\s\-_/)）:·,;\uff0c\uff1b])/.test(s)) {
       return 'low';
     }
-    if (/(?:^|[\s\-_/(（:·])(?:default|standard|normal|默认|默认档|标准)(?:$|[\s\-_/)）:·])/.test(s)) {
+    if (/(?:^|[\s\-_/(（:·,;\uff0c\uff1b])(?:default|standard|normal|默认|默认档|标准)(?:$|[\s\-_/)）:·,;\uff0c\uff1b])/.test(s)) {
       return 'default';
     }
     return null;
@@ -839,11 +839,11 @@
       let out = String(s || '');
       out = out.replace(/[（(]\s*([^()（）]+?)\s*[）)]/g, (_, inner) => (matchEffortFromString(inner) ? ' ' : ' '));
       out = out
-        .replace(/(?:^|[\s\-_/])tiered(?:[\s\-_/]+(?:xhigh|x-high|x_high|extra[\s_-]?high|high|medium|med|mid|low|minimal|default))?(?=$|[\s\-_/])/gi, ' ')
-        .replace(/(?:^|[\s\-_/])(?:xhigh|x-high|x_high|extra[\s_-]?high|high|medium|med|mid|low|minimal|default)(?=$|[\s\-_/])/gi, ' ')
-        .replace(/(?:^|[\s\-_/])(?:超高档|超高|极高|高档|中档|低档|默认档|默认)(?=$|[\s\-_/])/g, ' ')
-        .replace(/(?:[\s\-_/])(?:高|中|低)$/g, '')
-        .replace(/[-_/\s]+$/g, '')
+        .replace(/(?:^|[\s\-_/,;\uff0c\uff1b])tiered(?:[\s\-_/]+(?:xhigh|x-high|x_high|extra[\s_-]?high|high|medium|med|mid|low|minimal|default))?(?=$|[\s\-_/,;\uff0c\uff1b])/gi, ' ')
+        .replace(/(?:^|[\s\-_/,;\uff0c\uff1b])(?:xhigh|x-high|x_high|extra[\s_-]?high|high|medium|med|mid|low|minimal|default)(?=$|[\s\-_/,;\uff0c\uff1b])/gi, ' ')
+        .replace(/(?:^|[\s\-_/,;\uff0c\uff1b])(?:超高档|超高|极高|高档|中档|低档|默认档|默认)(?=$|[\s\-_/,;\uff0c\uff1b])/g, ' ')
+        .replace(/(?:[\s\-_/,;\uff0c\uff1b])(?:高|中|低)$/g, '')
+        .replace(/[-_/\s,;\uff0c\uff1b]+$/g, '')
         .replace(/\s+/g, ' ')
         .trim();
       return out;
@@ -1556,6 +1556,14 @@
       const avgIn = b.count > 0 ? rawInTotal / b.count : 0;
       const avgThink = b.count > 0 ? rawThinkTotal / b.count : 0;
       const avgResp = b.count > 0 ? rawRespTotal / b.count : 0;
+      const avgCacheRead = b.count > 0
+        ? (Math.round(b.cacheReadTokens / b.count) || (b.cacheReadTokens > 0 ? b.cacheReadTokens / b.count : 0))
+        : 0;
+      const avgCacheCreate = b.count > 0
+        ? (Math.round(b.cacheCreationTokens / b.count) || (b.cacheCreationTokens > 0 ? b.cacheCreationTokens / b.count : 0))
+        : 0;
+      const hasPrompt = (b.inputTokens + b.cacheReadTokens + b.cacheCreationTokens) > 0;
+      const hasThinking = b.thinkingTokens > 0;
       const tsParsed = b.date ? Date.parse(`${b.date}T12:00:00Z`) : 0;
       bucket.samples.push({
         id: b.id,
@@ -1573,6 +1581,10 @@
         tps: avgTps,
         streamingTps: avgStps,
         inputTokens: avgIn,
+        cacheReadTokens: avgCacheRead,
+        cacheCreationTokens: avgCacheCreate,
+        hasPrompt,
+        hasThinking,
         outputTokens: avgOut,
         thinkingTokens: avgThink,
         responseTokens: avgResp,
@@ -2295,16 +2307,20 @@
   const detail = model => (model.samples || []).filter(s => !s.isAggregatedBucket);
 
   function computeEconomics(samples) {
-    const paid = samples.filter(s => priced(s) && s.outputTokens > 0);
-    const reason = samples.filter(s => s.hasThinking && s.responseTokens > 0);
-    const prompt = samples.filter(s => s.hasPrompt && s.cacheReadTokens + s.inputTokens > 0);
-    const delay = hit => median(prompt.filter(s => (s.cacheReadTokens > 0) === hit && s.ttftSec != null).map(pickTtft));
+    const list = Array.isArray(samples) ? samples : [];
+    const weightOf = s => (Number(s?.bucketWeight) > 0 ? Number(s.bucketWeight) : 1);
+    const paid = list.filter(s => priced(s) && s.outputTokens > 0);
+    const reason = list.filter(s => s.hasThinking && s.responseTokens > 0);
+    const prompt = list.filter(s => s.hasPrompt && (Number(s.cacheReadTokens) || 0) + (Number(s.inputTokens) || 0) > 0);
+    const detailPrompt = prompt.filter(s => !s.isAggregatedBucket);
+    const delayPool = detailPrompt.length ? detailPrompt : prompt;
+    const delay = hit => median(delayPool.filter(s => ((Number(s.cacheReadTokens) || 0) > 0) === hit && s.ttftSec != null).map(pickTtft));
     const hit = delay(true), miss = delay(false);
     return {
       pricedN: paid.length,
       cost: ratio(1e6 * sum(paid, s => s.costUSD), sum(paid, s => s.outputTokens)),
-      thinking: ratio(100 * sum(reason, s => s.thinkingTokens), sum(reason, s => s.responseTokens)),
-      cache: ratio(100 * sum(prompt, s => s.cacheReadTokens), sum(prompt, s => s.inputTokens + s.cacheReadTokens)),
+      thinking: ratio(100 * sum(reason, s => s.thinkingTokens * weightOf(s)), sum(reason, s => s.responseTokens * weightOf(s))),
+      cache: ratio(100 * sum(prompt, s => (Number(s.cacheReadTokens) || 0) * weightOf(s)), sum(prompt, s => ((Number(s.inputTokens) || 0) + (Number(s.cacheReadTokens) || 0)) * weightOf(s))),
       hit, miss, saved: hit != null && miss > 0 ? 100 * (1 - hit / miss) : null
     };
   }
@@ -4276,6 +4292,15 @@
       return false;
     }
 
+    function hasHiddenAncestorFast() {
+      let cur = containerEl?.parentElement || rootEl?.parentElement || null;
+      while (cur && cur !== doc) {
+        if (hasHiddenAttrOrInlineStyle(cur)) return true;
+        cur = cur.parentElement || null;
+      }
+      return false;
+    }
+
     function isViewportOrPanelHidden() {
       if (disposed) return true;
       if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
@@ -4562,6 +4587,8 @@
       const tipPrefix = `<div style="font-weight:500; margin-bottom:3px;">${escHtml(label)}</div><div class="ag-spd-mono" style="font-size:10.5px; color:var(--spd-text-sec);">${escHtml(metricName)} · <strong>${escHtml(actualStr)}</strong>${sampleStr ? ` · ${escHtml(sampleStr)}` : ''}<br/>@ `;
       const tipUnitEsc = escHtml(unit);
       let inspecting = false;
+      let capturedPointerId = null;
+      let winBound = false;
       let cachedRect = null;
       let pendingMove = null;
       let lastCursorX = '';
@@ -4573,6 +4600,58 @@
       const getRect = () => {
         if (!cachedRect) cachedRect = measureRect();
         return cachedRect;
+      };
+
+      const resetInspectVisual = () => {
+        pendingMove = null;
+        cachedRect = null;
+        lastCursorX = '';
+        cancelHoverRaf();
+        barEl.classList.remove('is-inspecting');
+        hideTooltip();
+      };
+
+      const releaseCapture = () => {
+        if (capturedPointerId === null) return;
+        const pid = capturedPointerId;
+        capturedPointerId = null;
+        if (typeof barEl.releasePointerCapture === 'function') {
+          try {
+            if (typeof barEl.hasPointerCapture !== 'function' || barEl.hasPointerCapture(pid)) {
+              barEl.releasePointerCapture(pid);
+            }
+          } catch { }
+        }
+      };
+
+      const unbindWin = () => {
+        if (!winBound) return;
+        winBound = false;
+        win?.removeEventListener?.('pointerup', onWinPointerEnd, true);
+        win?.removeEventListener?.('pointercancel', onWinPointerEnd, true);
+        win?.removeEventListener?.('blur', onWinBlur);
+        activeGlobalListeners = Math.max(0, activeGlobalListeners - 3);
+      };
+
+      const endInspect = (clearVisual) => {
+        unbindWin();
+        releaseCapture();
+        inspecting = false;
+        if (clearVisual) resetInspectVisual();
+      };
+
+      const onWinPointerEnd = (ev) => {
+        if (!inspecting && !winBound && capturedPointerId === null) return;
+        if (ev && (ev.type === 'pointerup' || ev.type === 'pointercancel') && capturedPointerId !== null && ev.pointerId != null && ev.pointerId !== capturedPointerId) {
+          return;
+        }
+        const outside = Boolean(ev?.type !== 'pointerup' || (ev?.target && typeof barEl.contains === 'function' && !barEl.contains(ev.target)));
+        endInspect(outside);
+      };
+
+      const onWinBlur = () => {
+        if (!inspecting && !winBound && capturedPointerId === null) return;
+        endInspect(true);
       };
 
       const updateAt = (clientX, clientY) => {
@@ -4603,28 +4682,51 @@
         cachedRect = measureRect();
       };
       const onEnterMove = (e) => {
+        if (inspecting && e && e.isTrusted !== false && e.pointerType === 'mouse' && e.buttons === 0) {
+          endInspect(true);
+          return;
+        }
         pendingMove = { clientX: Number(e?.clientX || 0), clientY: Number(e?.clientY || 0) };
         scheduleHoverFrame(flushPendingMove);
       };
       const onPointerDown = (e) => {
+        if (e && e.button !== undefined && e.button !== 0) return;
         inspecting = true;
+        if (e?.pointerId != null && typeof barEl.setPointerCapture === 'function') {
+          try {
+            barEl.setPointerCapture(e.pointerId);
+            capturedPointerId = e.pointerId;
+          } catch {
+            capturedPointerId = null;
+          }
+        }
+        if (!winBound) {
+          winBound = true;
+          win?.addEventListener?.('pointerup', onWinPointerEnd, true);
+          win?.addEventListener?.('pointercancel', onWinPointerEnd, true);
+          win?.addEventListener?.('blur', onWinBlur);
+          activeGlobalListeners += 3;
+        }
         pendingMove = null;
         cancelHoverRaf();
         if (!cachedRect) cachedRect = measureRect();
         updateAt(e.clientX, e.clientY);
       };
       const onPointerUp = () => {
-        if (!inspecting) return;
-        inspecting = false;
+        if (!inspecting && !winBound && capturedPointerId === null) return;
+        endInspect(false);
+      };
+      const onPointerCancel = () => {
+        endInspect(true);
+      };
+      const onLostPointerCapture = () => {
+        capturedPointerId = null;
+        endInspect(true);
       };
       const onLeave = () => {
         pendingMove = null;
         if (!inspecting) {
-          cachedRect = null;
-          lastCursorX = '';
-          cancelHoverRaf();
-          barEl.classList.remove('is-inspecting');
-          hideTooltip();
+          resetInspectVisual();
         }
       };
       const onFocus = () => {
@@ -4633,23 +4735,22 @@
         updateAt(cachedRect.left + (cachedRect.width || 200) * fillPct, cachedRect.top);
       };
       const onBlur = () => {
-        inspecting = false;
-        pendingMove = null;
-        cachedRect = null;
-        lastCursorX = '';
-        cancelHoverRaf();
-        barEl.classList.remove('is-inspecting');
-        hideTooltip();
+        endInspect(true);
       };
 
       barEl.addEventListener('pointerenter', onPointerEnter);
       barEl.addEventListener('pointermove', onEnterMove);
       barEl.addEventListener('pointerdown', onPointerDown);
       barEl.addEventListener('pointerup', onPointerUp);
+      barEl.addEventListener('pointercancel', onPointerCancel);
+      barEl.addEventListener('lostpointercapture', onLostPointerCapture);
       barEl.addEventListener('pointerleave', onLeave);
       barEl.addEventListener('focus', onFocus);
       barEl.addEventListener('blur', onBlur);
       readoutCleanups.push(() => {
+        unbindWin();
+        releaseCapture();
+        inspecting = false;
         rectInvalidators.delete(invalidateRect);
         cachedRect = null;
         pendingMove = null;
@@ -4657,6 +4758,8 @@
         barEl.removeEventListener('pointermove', onEnterMove);
         barEl.removeEventListener('pointerdown', onPointerDown);
         barEl.removeEventListener('pointerup', onPointerUp);
+        barEl.removeEventListener('pointercancel', onPointerCancel);
+        barEl.removeEventListener('lostpointercapture', onLostPointerCapture);
         barEl.removeEventListener('pointerleave', onLeave);
         barEl.removeEventListener('focus', onFocus);
         barEl.removeEventListener('blur', onBlur);
@@ -4841,6 +4944,7 @@
         closeActivePopover();
       };
       const onKeyDown = (ev) => {
+        if (!ev || ev.isComposing || ev.keyCode === 229) return;
         const k = ev?.key;
         if (k === 'Escape') {
           ev.preventDefault?.();
@@ -5029,6 +5133,7 @@
         closeActivePopover();
       };
       const onKeyDown = (ev) => {
+        if (!ev || ev.isComposing || ev.keyCode === 229) return;
         if (ev?.key === 'Escape') {
           ev.preventDefault?.();
           ev.stopPropagation?.();
@@ -5499,6 +5604,7 @@
       if (!trackEl || !hStart || !hEnd) return;
 
 
+      const DATE_DRAG_REBUILD_THROTTLE_MS = 80;
       const begin = (mode, ev) => {
         if (dateDragging || (ev.button != null && ev.button !== 0)) return;
         const days = getDateAxisDays(), last = days.length - 1;
@@ -5509,13 +5615,28 @@
         const frac = x => clamp((x - rect.left) / width);
         const orig = visualRange || dateIndices(days).map(i => i / last);
         const initial = currentDates();
-        let raf = null, moved = false;
+        const readoutEl = dateBarEl.querySelector('[data-spd-date-readout]');
+        const startInputEl = dateBarEl.querySelector('[data-spd-date-input="start"]');
+        const endInputEl = dateBarEl.querySelector('[data-spd-date-input="end"]');
+        const setTimer = typeof win?.setTimeout === 'function' ? win.setTimeout.bind(win) : setTimeout;
+        const clearTimer = typeof win?.clearTimeout === 'function' ? win.clearTimeout.bind(win) : clearTimeout;
+        let raf = null, throttleTimer = null, moved = false;
+        let lastFlushTs = Date.now();
+        let lastReadoutKey = '';
         let pair = orig;
         dateDragging = true;
         rootEl.classList.add('is-dragging');
         try { trackEl.setPointerCapture?.(ev.pointerId); } catch {}
+        function clearThrottleTimer() {
+          if (throttleTimer != null) {
+            clearTimer(throttleTimer);
+            throttleTimer = null;
+          }
+        }
         function flush(preview) {
           raf = null;
+          clearThrottleTimer();
+          lastFlushTs = Date.now();
           const [customStart,customEnd] = pair.map(n => days[Math.round(n * last)]);
           if (state.filters.dateRange !== 'custom' || customStart !== state.filters.customStart || customEnd !== state.filters.customEnd) {
             Object.assign(state.filters, { dateRange:'custom', customStart, customEnd });
@@ -5525,10 +5646,26 @@
             if (preview) onDatePreview?.(currentDates());
           }
         }
-        function move(e) {
-          if (ev.pointerId != null && e.pointerId !== ev.pointerId) return;
+        function scheduleThrottledPreview() {
+          const [customStart, customEnd] = pair.map(n => days[Math.round(n * last)]);
+          if (state.filters.dateRange === 'custom' && customStart === state.filters.customStart && customEnd === state.filters.customEnd) {
+            return;
+          }
+          const remaining = DATE_DRAG_REBUILD_THROTTLE_MS - (Date.now() - lastFlushTs);
+          if (remaining <= 0) {
+            clearThrottleTimer();
+            if (raf == null) raf = win.requestAnimationFrame(() => flush(true));
+          } else if (throttleTimer == null) {
+            throttleTimer = setTimer(() => {
+              throttleTimer = null;
+              if (!dateDragging) return;
+              if (raf == null) raf = win.requestAnimationFrame(() => flush(true));
+            }, remaining);
+          }
+        }
+        function applyPointerVisual(e) {
           const dx = e.clientX - ev.clientX;
-          if (!moved && Math.abs(dx) < (mode === 'range' ? 4 : 1)) return;
+          if (!moved && Math.abs(dx) < (mode === 'range' ? 4 : 1)) return false;
           moved = true;
           let [a,b] = orig;
           if (mode === 'range') {
@@ -5541,13 +5678,26 @@
           pair = [a,b];
           applyDateTrackTransforms(a,b,width);
           const [s,t] = pair.map(n => days[Math.round(n*last)]);
-          dateBarEl.querySelector('[data-spd-date-readout]').textContent = `${s} → ${t}`;
-          dateBarEl.querySelector('[data-spd-date-input="start"]').value = s;
-          dateBarEl.querySelector('[data-spd-date-input="end"]').value = t;
-          if (raf == null) raf = win.requestAnimationFrame(() => flush(true));
+          const key = `${s}|${t}`;
+          if (key !== lastReadoutKey) {
+            lastReadoutKey = key;
+            if (readoutEl) readoutEl.textContent = `${s} → ${t}`;
+            if (startInputEl) startInputEl.value = s;
+            if (endInputEl) endInputEl.value = t;
+          }
+          return true;
+        }
+        function move(e) {
+          if (ev.pointerId != null && e.pointerId !== ev.pointerId) return;
+          if (!applyPointerVisual(e)) return;
+          scheduleThrottledPreview();
         }
         function cleanup() {
-          if (raf != null) win.cancelAnimationFrame(raf);
+          if (raf != null) {
+            win.cancelAnimationFrame(raf);
+            raf = null;
+          }
+          clearThrottleTimer();
           try { trackEl.releasePointerCapture?.(ev.pointerId); } catch {}
           win.removeEventListener('pointermove',move,true);
           win.removeEventListener('pointerup',up,true);
@@ -5568,7 +5718,7 @@
             onDatePreview?.(initial);
             return;
           }
-          if (Number.isFinite(e.clientX)) move(e);
+          if (Number.isFinite(e.clientX)) applyPointerVisual(e);
           cleanup();
           if (!moved) {
             if (mode !== 'range') return;
@@ -5841,7 +5991,7 @@
       return getSelected().map(m => {
         const samples = detail(m);
         const st = getStats(m);
-        const econ = computeEconomics(samples);
+        const econ = computeEconomics(m.samples || samples);
         const efficiency = median(samples.filter(s=>s.streamingTps>0 && s.ttftSec!=null)
           .map(s=>500/(s.ttftSec+500/s.streamingTps)));
         return { m, samples, st, econ, efficiency, cost:econ.cost, count:sum(m.samples,s=>s.bucketWeight || 1),
@@ -5885,7 +6035,7 @@
             <div class="ag-spd-bar-track" tabindex="0" data-spd-readout-bar="true" data-scale-max="${maxima[j]}" data-model-label="${name(r.m)}" data-metric-name="${names[j]}" data-actual-text="${value}" data-sample-text="n = ${n}">
             <div class="ag-spd-bar-fill" data-fill="${escHtml(r.m.id)}:${k}" style="--c:${r.m.color};--right:${100-pct}%"></div><div class="ag-spd-bar-cursor"></div></div></div>`;
         });
-        return `<div class="ag-spd-line" data-row="${escHtml(r.m.id)}"><div>${dot(r.m,'#'+(i+1))}
+        return `<div class="ag-spd-line" data-row="${escHtml(r.m.id)}" ${series(r.m)}><div>${dot(r.m,'#'+(i+1))}
           ${note(`${copy.heroSpeedN} ${r.st.speedN} · TTFT ${r.st.ttftN} · ${copy.labelPriced} ${r.econ.pricedN}`)}</div>${cells.join('')}</div>`;
       });
       const archiveNote = rows.some(r=>r.count>r.samples.length)
@@ -5920,7 +6070,9 @@
         const lit = node.getAttribute('data-series')===id;
         node.classList.toggle('is-lit',lit);
         node.classList.toggle('is-muted',Boolean(id && !lit));
-        if (node.tagName.toLowerCase()==='button') node.setAttribute('aria-pressed',String(lit && id===pinned));
+        if (node.tagName.toLowerCase()==='button' || node.getAttribute('role')==='button' || node.hasAttribute('data-msc-standing-id')) {
+          node.setAttribute('aria-pressed',String(lit && id===pinned));
+        }
       }
       if (tips.has(id)) showTooltip(e,tips.get(id));
       else hideTooltip();
@@ -6009,13 +6161,22 @@
 
       let dragActive = false;
       let winUpBound = false;
-      const onEndDrag = () => {
-        if (winUpBound) {
-          winUpBound = false;
-          win?.removeEventListener?.('pointerup', onEndDrag, true);
-          win?.removeEventListener?.('pointercancel', onEndDrag, true);
-          activeGlobalListeners = Math.max(0, activeGlobalListeners - 2);
+      let activePointerId = null;
+      const unbindWin = () => {
+        if (!winUpBound) return;
+        winUpBound = false;
+        win?.removeEventListener?.('pointermove', onPointerMove, true);
+        win?.removeEventListener?.('pointerup', onEndDrag, true);
+        win?.removeEventListener?.('pointercancel', onEndDrag, true);
+        win?.removeEventListener?.('blur', onEndDrag);
+        activeGlobalListeners = Math.max(0, activeGlobalListeners - 4);
+      };
+      const onEndDrag = (ev) => {
+        if (ev && (ev.type === 'pointerup' || ev.type === 'pointercancel') && activePointerId !== null && ev.pointerId != null && ev.pointerId !== activePointerId) {
+          return;
         }
+        unbindWin();
+        activePointerId = null;
         if (!dragActive) return;
         dragActive = false;
         rangeDragging = false;
@@ -6025,14 +6186,27 @@
         syncVisual(finalVal, finalVal);
         if (typeof opts.onCommit === 'function') opts.onCommit(finalVal);
       };
-      const onPointerDown = () => {
+      const onPointerMove = (e) => {
+        if (!dragActive) return;
+        if (e && e.isTrusted !== false && e.pointerType === 'mouse' && e.buttons === 0) {
+          onEndDrag(e);
+        }
+      };
+      const onLostPointerCapture = () => {
+        onEndDrag();
+      };
+      const onPointerDown = (e) => {
+        if (e && e.button !== undefined && e.button !== 0) return;
         dragActive = true;
         rangeDragging = true;
+        activePointerId = e?.pointerId != null ? e.pointerId : null;
         if (!winUpBound) {
           winUpBound = true;
+          win?.addEventListener?.('pointermove', onPointerMove, true);
           win?.addEventListener?.('pointerup', onEndDrag, true);
           win?.addEventListener?.('pointercancel', onEndDrag, true);
-          activeGlobalListeners += 2;
+          win?.addEventListener?.('blur', onEndDrag);
+          activeGlobalListeners += 4;
         }
       };
 
@@ -6058,19 +6232,24 @@
       };
 
       input.addEventListener('pointerdown', onPointerDown);
+      input.addEventListener('pointermove', onPointerMove);
+      input.addEventListener('pointercancel', onEndDrag);
+      input.addEventListener('lostpointercapture', onLostPointerCapture);
       input.addEventListener('input', onInput);
       input.addEventListener('change', onChange);
       rangeDragCleanups.push(() => {
         input.removeEventListener('pointerdown', onPointerDown);
+        input.removeEventListener('pointermove', onPointerMove);
+        input.removeEventListener('pointercancel', onEndDrag);
+        input.removeEventListener('lostpointercapture', onLostPointerCapture);
         input.removeEventListener('input', onInput);
         input.removeEventListener('change', onChange);
-        if (winUpBound) {
-          winUpBound = false;
-          win?.removeEventListener?.('pointerup', onEndDrag, true);
-          win?.removeEventListener?.('pointercancel', onEndDrag, true);
-          activeGlobalListeners = Math.max(0, activeGlobalListeners - 2);
+        unbindWin();
+        activePointerId = null;
+        if (dragActive) {
+          dragActive = false;
+          rangeDragging = false;
         }
-        dragActive = false;
       });
 
       const initVal = Math.max(minVal, Math.min(maxVal, snapVal(state[key])));
@@ -6285,22 +6464,82 @@
       }, { transformValue: v => Math.round(v) });
 
       host.addEventListener('pointerdown', e => {
-        if (e.button !== 0 || crossDragging) return;
+        if ((e.button !== undefined && e.button !== 0) || crossDragging) return;
         e.preventDefault?.();
         const left = host.getBoundingClientRect().left;
-        const move = p => { if (p.pointerId === e.pointerId) seek(MIN_TOK + Math.round(SPAN_TOK * clamp((p.clientX - left - l) / (r - l)))); };
-        const up = p => { if (p.pointerId === e.pointerId) clearCrossDrag(); };
+        const activePointerId = e.pointerId != null ? e.pointerId : null;
+        let capturedPointerId = null;
+        let winBound = false;
+        let lastMoveEv = null;
+        const applyPoint = p => {
+          seek(MIN_TOK + Math.round(SPAN_TOK * clamp((Number(p?.clientX || 0) - left - l) / (r - l))));
+        };
+        const move = p => {
+          if (!crossDragging) return;
+          if (p && p === lastMoveEv) return;
+          lastMoveEv = p || null;
+          if (p && p.isTrusted !== false && p.pointerType === 'mouse' && p.buttons === 0) {
+            clearCrossDrag();
+            return;
+          }
+          if (activePointerId !== null && p?.pointerId != null && p.pointerId !== activePointerId) return;
+          applyPoint(p);
+        };
+        const up = p => {
+          if (activePointerId !== null && p?.pointerId != null && p.pointerId !== activePointerId) return;
+          clearCrossDrag();
+        };
+        const onLostCapture = () => {
+          capturedPointerId = null;
+          clearCrossDrag();
+        };
+        const onBlur = () => {
+          clearCrossDrag();
+        };
         crossDragging = true;
-        host.setPointerCapture?.(e.pointerId);
+        if (activePointerId !== null && typeof host.setPointerCapture === 'function') {
+          try {
+            host.setPointerCapture(activePointerId);
+            capturedPointerId = activePointerId;
+          } catch {
+            capturedPointerId = null;
+          }
+        }
         host.addEventListener('pointermove', move);
         host.addEventListener('pointerup', up);
         host.addEventListener('pointercancel', up);
+        host.addEventListener('lostpointercapture', onLostCapture);
+        winBound = true;
+        win?.addEventListener?.('pointermove', move, true);
+        win?.addEventListener?.('pointerup', up, true);
+        win?.addEventListener?.('pointercancel', up, true);
+        win?.addEventListener?.('blur', onBlur);
+        activeGlobalListeners += 4;
         crossDragCleanup = () => {
+          if (capturedPointerId !== null && typeof host.releasePointerCapture === 'function') {
+            const pid = capturedPointerId;
+            capturedPointerId = null;
+            try {
+              if (typeof host.hasPointerCapture !== 'function' || host.hasPointerCapture(pid)) {
+                host.releasePointerCapture(pid);
+              }
+            } catch { }
+          }
           host.removeEventListener('pointermove', move);
           host.removeEventListener('pointerup', up);
           host.removeEventListener('pointercancel', up);
+          host.removeEventListener('lostpointercapture', onLostCapture);
+          if (winBound) {
+            winBound = false;
+            win?.removeEventListener?.('pointermove', move, true);
+            win?.removeEventListener?.('pointerup', up, true);
+            win?.removeEventListener?.('pointercancel', up, true);
+            win?.removeEventListener?.('blur', onBlur);
+            activeGlobalListeners = Math.max(0, activeGlobalListeners - 4);
+          }
+          lastMoveEv = null;
         };
-        move(e);
+        applyPoint(e);
       });
 
       activeRaceButton = button;
@@ -6627,13 +6866,11 @@
         const leaderEntry = standings[0];
         const fastestP50 = leaderEntry ? leaderEntry.p50 : null;
 
-        const focusPair = (!field && state.arenaFocusPair && state.arenaFocusPair.length === 2)
+        const focusPair = (state.arenaFocusPair && state.arenaFocusPair.length === 2)
           ? state.arenaFocusPair.map(id => contenders.find(q => q.m.id === id)).filter(Boolean)
           : [];
         const isFocused = focusPair.length === 2;
-        const displayModels = field
-          ? contenders.slice()
-          : (isFocused ? focusPair : contenders);
+        const displayModels = isFocused ? focusPair : contenders;
 
         const contendersLabel = t('msc.arena.contenders', __AG_TR__(state.lang, '参战模型', '參戰模型', 'Contenders'));
         const quickAllLabel = t('msc.arena.quickAll', __AG_TR__(state.lang, '全选', '全選', 'All'));
@@ -6716,7 +6953,7 @@
                 const isBest = Math.abs(item.p50 - bestMetricP50) < 1e-6;
                 ratioHtml = `<span class="ag-msc-ratio-tag ${isBest ? 'is-leader' : ''}">${isBest ? '1.00× ' + escHtml(leaderTagTxt) : fmt(rel, 2, '×')}</span>`;
               }
-              return `<div class="ag-msc-standing-row" data-msc-standing-id="${escHtml(item.q.m.id)}" ${series(item.q.m)}>
+              return `<div class="ag-msc-standing-row" data-msc-standing-id="${escHtml(item.q.m.id)}" ${series(item.q.m)} tabindex="0" role="button" aria-pressed="false">
                 <div class="ag-msc-standing-top">
                   ${dot(item.q.m, '#' + (idx + 1))}
                   <span class="ag-msc-standing-pct">${fmt(pct, 1, '%')}</span>
@@ -6745,7 +6982,7 @@
             const rgb = p >= 0.5 ? '16,185,129' : '244,63,94';
             const pairKey = `${a.m.id}::${b.m.id}`;
             const picked = isFocused && (pairKey === focusKeyA || pairKey === focusKeyB);
-            return `<button type="button" class="ag-spd-btn${picked ? ' is-picked' : ''}" data-spd-act="duel" data-val="${i}:${matrixRows.indexOf(b)}" data-pair-a="${escHtml(a.m.id)}" data-pair-b="${escHtml(b.m.id)}" title="${name(a.m)} vs ${name(b.m)}" style="background:rgba(${rgb},${(0.06 + 0.78 * Math.abs(0.5 - p)).toFixed(3)})">${fmt(100 * p, 0, '%')}</button>`;
+            return `<button type="button" class="ag-spd-btn${picked ? ' is-picked' : ''}" data-spd-act="duel" data-val="${i}:${matrixRows.indexOf(b)}" data-pair-a="${escHtml(a.m.id)}" data-pair-b="${escHtml(b.m.id)}" aria-pressed="${picked ? 'true' : 'false'}" title="${name(a.m)} vs ${name(b.m)}" style="background:rgba(${rgb},${(0.06 + 0.78 * Math.abs(0.5 - p)).toFixed(3)})">${fmt(100 * p, 0, '%')}</button>`;
           });
           return `<div class="ag-spd-matrix" style="grid-template-columns:minmax(130px,1fr) repeat(${cells.length}, minmax(44px,1fr))">${dot(a.m, i + 1)}${cells.join('')}</div>`;
         }).join('');
@@ -6970,15 +7207,11 @@
             const idA = cellEl.getAttribute('data-pair-a');
             const idB = cellEl.getAttribute('data-pair-b');
             if (!idA || !idB) return;
-            state.duelPair = [idA, idB];
-            if (field) {
-              state.arenaFocusPair = null;
-              return;
-            }
             const samePair = state.arenaFocusPair
               && ((state.arenaFocusPair[0] === idA && state.arenaFocusPair[1] === idB)
                 || (state.arenaFocusPair[0] === idB && state.arenaFocusPair[1] === idA));
             state.arenaFocusPair = samePair ? null : [idA, idB];
+            state.duelPair = samePair ? [] : [idA, idB];
             renderArenaBody();
             attachInteractiveBars();
           });
@@ -6988,13 +7221,16 @@
         if (restoreBtn) {
           restoreBtn.addEventListener('click', () => {
             state.arenaFocusPair = null;
+            state.duelPair = [];
             renderArenaBody();
             attachInteractiveBars();
           });
         }
 
         bodyEl.querySelectorAll('[data-msc-standing-id]').forEach(rowEl => {
-          rowEl.addEventListener('click', ev => {
+          rowEl.addEventListener('keydown', ev => {
+            if (ev.key !== 'Enter' && ev.key !== ' ') return;
+            ev.preventDefault?.();
             const id = rowEl.getAttribute('data-msc-standing-id');
             if (!id) return;
             pinned = pinned === id ? null : id;
@@ -7167,11 +7403,13 @@
       }
     }
     function handleSeries(ev) {
-      const node=ev.target.closest?.('[data-series]');
+      const node=ev.target?.closest?.('[data-series]');
       if (!node || !wsEl.contains(node)) return;
       const id=node.getAttribute('data-series');
       if (ev.type==='click') {
-        if (node.tagName.toLowerCase()!=='button') return;
+        const interactive = ev.target?.closest?.('input, textarea, select, a[href], [data-spd-act], [data-range-wrap], [role="slider"]');
+        if (interactive && interactive !== node) return;
+        if (node.matches?.('[data-spd-act]')) return;
         pinned=pinned===id?null:id;
         spotlight(pinned,ev);
       } else if (!pinned && !node.contains(ev.relatedTarget || null)) {
@@ -7179,6 +7417,7 @@
       }
     }
     function onKeyDown(ev) {
+      if (!ev || ev.isComposing || ev.keyCode === 229) return;
       if (ev.key==='Escape') {
         if (naming) editName(false);
         if (activePopoverEl) closeActivePopover({restoreFocus:true});
@@ -7187,7 +7426,7 @@
       }
     }
     function onRootKeyDown(ev) {
-      if (ev.isComposing) return;
+      if (!ev || ev.isComposing || ev.keyCode === 229) return;
       if (ev.target.getAttribute?.('data-preset-name') && ev.key==='Enter') {
         ev.preventDefault?.();
         savePreset();
@@ -7198,7 +7437,19 @@
     }
     let lastWidth=0;
     function onScrollInvalidate() {
-      if (disposed) return;
+      if (
+        disposed
+        || !rootEl
+        || rootEl.isConnected === false
+        || (containerEl && containerEl.isConnected === false)
+        || (doc && (doc.hidden === true || doc.visibilityState === 'hidden'))
+        || hasHiddenAttrOrInlineStyle(rootEl)
+        || hasHiddenAttrOrInlineStyle(containerEl)
+        || hasHiddenAncestorFast()
+        || isViewportOrPanelHidden()
+      ) {
+        return;
+      }
       invalidateCachedRects();
     }
     function onWindowResize() {

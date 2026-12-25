@@ -35,6 +35,11 @@ const {
   isSettingNewInCurrentVersion,
   resolveSettingSinceVersion,
   syncSettingVersionBadges,
+  validateGeminiResetHttpsUrl,
+  resolveGeminiResetSourceUrl,
+  fetchGeminiResetStatus,
+  syncGeminiResetAnnouncementCards,
+  resetGeminiResetAnnouncementStateForTest,
   AGContextSettingsUI
 } = (function () {
   'use strict';
@@ -201,6 +206,646 @@ const {
   }
   // @ag-ide-exclude-end:config-backup-sync
 
+  var validateGeminiResetHttpsUrl, resolveGeminiResetSourceUrl, fetchGeminiResetStatus, syncGeminiResetAnnouncementCards, resetGeminiResetAnnouncementStateForTest;
+  // @ag-ide-exclude-start:gemini-reset-announcement
+  const GEMINI_RESET_API_URL = 'https://gemini-resets.com/api/v1/status?ref=gh-agy-context-viewer';
+  const GEMINI_RESET_SOURCE_ZH_URL = 'https://gemini-resets.com/zh-CN?ref=gh-agy-context-viewer';
+  const GEMINI_RESET_SOURCE_EN_URL = 'https://gemini-resets.com/?ref=gh-agy-context-viewer';
+  const GEMINI_RESET_CACHE_TTL_MS = 5 * 60 * 1000;
+
+  var geminiResetAnnouncementStore = {
+    status: 'idle',
+    record: null,
+    fetchedAtMs: 0,
+    inFlight: null,
+    seq: 0
+  };
+
+  function validateGeminiResetHttpsUrl(rawUrl) {
+    var trimmed = String(rawUrl || '').trim();
+    if (!trimmed) return '';
+    try {
+      var parsed = new URL(trimmed);
+      if (parsed.protocol !== 'https:' || !parsed.hostname) return '';
+      return parsed.href;
+    } catch {
+      return '';
+    }
+  }
+
+  function resolveGeminiResetSourceUrl(lang) {
+    var lower = String(lang || '').trim().toLowerCase();
+    return lower.indexOf('zh') === 0 ? GEMINI_RESET_SOURCE_ZH_URL : GEMINI_RESET_SOURCE_EN_URL;
+  }
+
+  function buildGeminiResetAnnouncementCss() {
+    return `
+.ag-gemini-reset-card {
+  margin: 0 16px 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--ag-ns-border-card);
+  background: var(--ag-ns-bg-inset, rgba(128, 136, 152, 0.06));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ag-gemini-reset-card[hidden] {
+  display: none !important;
+}
+.ag-gemini-reset-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ag-gemini-reset-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.ag-gemini-reset-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ag-ns-text-primary);
+  line-height: 1.35;
+}
+.ag-gemini-reset-scope {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--ag-ns-border-control);
+  background: var(--ag-ns-bg-card);
+  color: var(--ag-ns-text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.ag-gemini-reset-time {
+  font-size: 11.5px;
+  color: var(--ag-ns-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ag-gemini-reset-text {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ag-ns-text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ag-gemini-reset-status {
+  font-size: 12px;
+  color: var(--ag-ns-text-muted);
+  line-height: 1.45;
+}
+.ag-gemini-reset-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+.ag-gemini-reset-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ag-gemini-reset-source-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  color: var(--ag-ns-text-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+  transition: color 130ms ease, background-color 130ms ease;
+}
+.ag-gemini-reset-source-btn:hover {
+  color: var(--ag-ns-text-primary);
+  background: var(--ag-ns-bg-btn-hover);
+}
+`;
+  }
+
+  function normalizeGeminiResetPayload(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var rootObj = (raw.data && typeof raw.data === 'object') ? raw.data : raw;
+    var candLatest = rootObj.latest_reset || rootObj.latestReset || raw.latest_reset || raw.latestReset || null;
+    var candUnann = rootObj.unannounced_reset || rootObj.unannouncedReset || raw.unannounced_reset || raw.unannouncedReset || null;
+    var latest = (function () {
+      if (candLatest && typeof candLatest === 'object' && candUnann && typeof candUnann === 'object') {
+        var t1 = Date.parse(String(candLatest.announced_at || candLatest.announcedAt || candLatest.reset_at || ''));
+        var t2 = Date.parse(String(candUnann.announced_at || candUnann.announcedAt || candUnann.detected_at || candUnann.reset_at || ''));
+        if (Number.isFinite(t2) && (!Number.isFinite(t1) || t2 > t1)) return candUnann;
+      }
+      return (candLatest && typeof candLatest === 'object') ? candLatest : ((candUnann && typeof candUnann === 'object') ? candUnann : null);
+    })();
+    if (!latest || typeof latest !== 'object') return null;
+    var announcedAt = String(latest.announced_at || latest.announcedAt || latest.detected_at || latest.detectedAt || latest.reset_at || latest.resetAt || '').trim();
+    var scope = String(latest.scope || '').trim();
+    var text = String(latest.text || latest.summary || latest.message || '').trim();
+    var nestedSrcUrl = (latest.source && typeof latest.source === 'object') ? (latest.source.url || '') : '';
+    var sourceUrl = validateGeminiResetHttpsUrl(latest.source_url || latest.sourceUrl || nestedSrcUrl || latest.post_url || latest.postUrl || latest.url || '');
+    var rawDays = latest.days_since_last !== undefined ? latest.days_since_last
+      : (latest.daysSinceLast !== undefined ? latest.daysSinceLast
+        : (rootObj.days_since_last !== undefined ? rootObj.days_since_last
+          : (rootObj.daysSinceLast !== undefined ? rootObj.daysSinceLast
+            : (rootObj.stats && rootObj.stats.days_since_last !== undefined ? rootObj.stats.days_since_last : (rootObj.stats && rootObj.stats.daysSinceLast !== undefined ? rootObj.stats.daysSinceLast : (raw.stats && raw.stats.daysSinceLast !== undefined ? raw.stats.daysSinceLast : (raw.days_since_last !== undefined ? raw.days_since_last : raw.daysSinceLast)))))));
+    var parsedDays = (rawDays !== null && rawDays !== undefined && rawDays !== '' && typeof rawDays !== 'boolean') ? Number(rawDays) : NaN;
+    var daysSinceLast = (Number.isFinite(parsedDays) && parsedDays >= 0) ? Math.floor(parsedDays) : null;
+    if (!announcedAt && !text && !scope && !sourceUrl) return null;
+    return {
+      announcedAt: announcedAt,
+      scope: scope,
+      text: text,
+      sourceUrl: sourceUrl,
+      daysSinceLast: daysSinceLast
+    };
+  }
+
+  function formatGeminiResetTimestamp(isoStr, localeHint) {
+    var clean = String(isoStr || '').trim();
+    if (!clean) return '';
+    var d = new Date(clean);
+    if (Number.isNaN(d.getTime())) return clean;
+    try {
+      return new Intl.DateTimeFormat(localeHint || undefined, {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).format(d);
+    } catch {
+      return d.toISOString().slice(0, 16).replace('T', ' ');
+    }
+  }
+
+  function openGeminiResetExternalUrl(rawUrl, opts) {
+    var safeUrl = validateGeminiResetHttpsUrl(rawUrl);
+    if (!safeUrl) return false;
+    var o = opts && typeof opts === 'object' ? opts : {};
+    if (typeof o.onOpenExternal === 'function') {
+      try { o.onOpenExternal(safeUrl); return true; } catch { return false; }
+    }
+    if (typeof o.onAction === 'function') {
+      try { o.onAction('openExternalUrl', { url: safeUrl }); return true; } catch { }
+    }
+    var win = o.window || (typeof window !== 'undefined' ? window : null);
+    if (win && win.contextMeterAPI && typeof win.contextMeterAPI.openExternal === 'function') {
+      try { void win.contextMeterAPI.openExternal(safeUrl); return true; } catch { }
+    }
+    if (win && win.contextMeterAPI && typeof win.contextMeterAPI.openExternalUrl === 'function') {
+      try { void win.contextMeterAPI.openExternalUrl(safeUrl); return true; } catch { }
+    }
+    var qpHelper = resolveQuickPortalHelper();
+    if (qpHelper && typeof qpHelper.openExternalUrlSafe === 'function') {
+      try { void qpHelper.openExternalUrlSafe(safeUrl); return true; } catch { }
+    }
+    return false;
+  }
+
+  function isGeminiResetExternalFetchBlockedInTest() {
+    var g = typeof globalThis !== 'undefined' ? globalThis : null;
+    if (g && g.__AG_BLOCK_EXTERNAL_FETCH__ === true) return true;
+    var isTestEnv = typeof process !== 'undefined' && process && process.env && process.env.AG_METER_TEST_MODE === '1';
+    if (isTestEnv && !(g && g.__AG_GEMINI_RESET_ALLOW_TEST_FETCH__ === true)) return true;
+    return false;
+  }
+
+  function resolveGeminiResetTranslator(opts) {
+    if (opts && typeof opts.t === 'function') return opts.t;
+    return function (key, vars, fallback) { return nsT(key, vars, fallback); };
+  }
+
+  function geminiResetTr(tFn, key, vars, fallback) {
+    if (typeof tFn === 'function') {
+      try {
+        var res = tFn(key, vars, fallback);
+        if (typeof res === 'string' && res && res !== key) {
+          if (vars && typeof vars === 'object') {
+            return res.replace(/\{(\w+)\}/g, function (_, k) { return vars[k] !== undefined ? String(vars[k]) : ''; });
+          }
+          return res;
+        }
+      } catch { }
+    }
+    return nsT(key, vars, fallback);
+  }
+
+  function createSvgRefreshIcon(doc) {
+    var svgNs = 'http://www.w3.org/2000/svg';
+    var svg = typeof doc.createElementNS === 'function' ? doc.createElementNS(svgNs, 'svg') : doc.createElement('svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('width', '13');
+    svg.setAttribute('height', '13');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.6');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    var p1 = typeof doc.createElementNS === 'function' ? doc.createElementNS(svgNs, 'path') : doc.createElement('path');
+    p1.setAttribute('d', 'M13.5 8a5.5 5.5 0 1 1-1.45-3.72');
+    var p2 = typeof doc.createElementNS === 'function' ? doc.createElementNS(svgNs, 'path') : doc.createElement('path');
+    p2.setAttribute('d', 'M13.5 2.8v2.7h-2.7');
+    svg.appendChild(p1);
+    svg.appendChild(p2);
+    return svg;
+  }
+
+  function createSvgExternalIcon(doc) {
+    var svgNs = 'http://www.w3.org/2000/svg';
+    var svg = typeof doc.createElementNS === 'function' ? doc.createElementNS(svgNs, 'svg') : doc.createElement('svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('width', '12');
+    svg.setAttribute('height', '12');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.6');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    var p1 = typeof doc.createElementNS === 'function' ? doc.createElementNS(svgNs, 'path') : doc.createElement('path');
+    p1.setAttribute('d', 'M9.5 2.5h4v4');
+    var p2 = typeof doc.createElementNS === 'function' ? doc.createElementNS(svgNs, 'path') : doc.createElement('path');
+    p2.setAttribute('d', 'M6.5 9.5l7-7');
+    var p3 = typeof doc.createElementNS === 'function' ? doc.createElementNS(svgNs, 'path') : doc.createElement('path');
+    p3.setAttribute('d', 'M12.5 9v3.5a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1H7');
+    svg.appendChild(p1);
+    svg.appendChild(p2);
+    svg.appendChild(p3);
+    return svg;
+  }
+
+  function renderGeminiResetCardElement(cardEl, opts) {
+    if (!cardEl) return;
+    var o = opts && typeof opts === 'object' ? opts : {};
+    var enabled = o.enabled === true;
+    if (!enabled) {
+      cardEl.hidden = true;
+      cardEl.setAttribute?.('aria-hidden', 'true');
+      return;
+    }
+    cardEl.hidden = false;
+    cardEl.removeAttribute?.('aria-hidden');
+
+    var doc = cardEl.ownerDocument || o.document || (typeof document !== 'undefined' ? document : null);
+    if (!doc || typeof doc.createElement !== 'function') return;
+
+    var tFn = resolveGeminiResetTranslator(o);
+    var lang = String(o.lang || 'zh-CN');
+    var localeHint = o.locale || lang || undefined;
+    var st = o.state || geminiResetAnnouncementStore;
+    var rec = st.record || null;
+
+    var nodes = [];
+
+    var head = doc.createElement('div');
+    head.className = 'ag-gemini-reset-head';
+
+    var titleWrap = doc.createElement('div');
+    titleWrap.className = 'ag-gemini-reset-title-wrap';
+
+    var titleEl = doc.createElement('span');
+    titleEl.className = 'ag-gemini-reset-title';
+    titleEl.textContent = geminiResetTr(tFn, 'ns.geminiReset.cardTitle', null, 'Latest global quota reset');
+    titleWrap.appendChild(titleEl);
+
+    if (rec && rec.scope) {
+      var scopeBadge = doc.createElement('span');
+      scopeBadge.className = 'ag-gemini-reset-scope';
+      scopeBadge.setAttribute('data-gemini-reset-scope', rec.scope);
+      scopeBadge.textContent = rec.scope.toLowerCase() === 'all'
+        ? geminiResetTr(tFn, 'ns.geminiReset.scopeAll', null, 'All users')
+        : rec.scope;
+      titleWrap.appendChild(scopeBadge);
+    }
+
+    head.appendChild(titleWrap);
+
+    if (rec && rec.announcedAt) {
+      var timeEl = doc.createElement('span');
+      timeEl.className = 'ag-gemini-reset-time';
+      timeEl.setAttribute('data-gemini-reset-time', rec.announcedAt);
+      var timeParts = [formatGeminiResetTimestamp(rec.announcedAt, localeHint)];
+      if (rec.daysSinceLast !== null) {
+        var ageText = rec.daysSinceLast === 0
+          ? geminiResetTr(tFn, 'ns.geminiReset.today', null, 'Today')
+          : geminiResetTr(tFn, 'ns.geminiReset.daysAgo', { days: rec.daysSinceLast }, '{days} days ago');
+        timeParts.push(ageText);
+      }
+      timeEl.textContent = timeParts.filter(Boolean).join(' · ');
+      head.appendChild(timeEl);
+    }
+
+    nodes.push(head);
+
+    if (st.status === 'loading') {
+      var loadingEl = doc.createElement('div');
+      loadingEl.className = 'ag-gemini-reset-status';
+      loadingEl.setAttribute('data-gemini-reset-state', 'loading');
+      loadingEl.textContent = geminiResetTr(tFn, 'ns.geminiReset.loading', null, 'Loading latest reset announcement...');
+      nodes.push(loadingEl);
+    } else if (st.status === 'error') {
+      var errEl = doc.createElement('div');
+      errEl.className = 'ag-gemini-reset-status';
+      errEl.setAttribute('data-gemini-reset-state', 'error');
+      errEl.textContent = geminiResetTr(tFn, 'ns.geminiReset.error', null, 'Unable to load announcement right now.');
+      nodes.push(errEl);
+    } else if (!rec) {
+      var emptyEl = doc.createElement('div');
+      emptyEl.className = 'ag-gemini-reset-status';
+      emptyEl.setAttribute('data-gemini-reset-state', 'empty');
+      emptyEl.textContent = geminiResetTr(tFn, 'ns.geminiReset.empty', null, 'No global quota reset record yet');
+      nodes.push(emptyEl);
+    } else if (rec.text) {
+      var bodyEl = doc.createElement('div');
+      bodyEl.className = 'ag-gemini-reset-text';
+      bodyEl.setAttribute('data-gemini-reset-text', 'true');
+      bodyEl.textContent = rec.text;
+      nodes.push(bodyEl);
+    }
+
+    var footer = doc.createElement('div');
+    footer.className = 'ag-gemini-reset-footer';
+
+    var actions = doc.createElement('div');
+    actions.className = 'ag-gemini-reset-actions';
+
+    var safePostUrl = rec ? validateGeminiResetHttpsUrl(rec.sourceUrl) : '';
+    if (safePostUrl) {
+      var postBtn = doc.createElement('button');
+      postBtn.type = 'button';
+      postBtn.className = 'ag-ns-btn';
+      postBtn.setAttribute('data-gemini-reset-action', 'open-post');
+      postBtn.setAttribute('data-href', safePostUrl);
+      postBtn.appendChild(createSvgExternalIcon(doc));
+      var postLbl = doc.createElement('span');
+      postLbl.textContent = geminiResetTr(tFn, 'ns.geminiReset.viewPost', null, 'View post');
+      postBtn.appendChild(postLbl);
+      postBtn.addEventListener('click', function () {
+        openGeminiResetExternalUrl(safePostUrl, o);
+      });
+      actions.appendChild(postBtn);
+    }
+
+    var refreshBtn = doc.createElement('button');
+    refreshBtn.type = 'button';
+    refreshBtn.className = 'ag-ns-btn ag-ns-refresh-btn';
+    refreshBtn.setAttribute('data-gemini-reset-action', 'refresh');
+    refreshBtn.disabled = st.status === 'loading';
+    refreshBtn.appendChild(createSvgRefreshIcon(doc));
+    var refreshLbl = doc.createElement('span');
+    refreshLbl.textContent = geminiResetTr(tFn, 'ns.geminiReset.refresh', null, 'Refresh');
+    refreshBtn.appendChild(refreshLbl);
+    refreshBtn.addEventListener('click', function () {
+      if (typeof o.onRefresh === 'function') {
+        o.onRefresh();
+      }
+    });
+    actions.appendChild(refreshBtn);
+
+    footer.appendChild(actions);
+
+    var sourceUrl = resolveGeminiResetSourceUrl(lang);
+    var sourceBtn = doc.createElement('button');
+    sourceBtn.type = 'button';
+    sourceBtn.className = 'ag-gemini-reset-source-btn';
+    sourceBtn.setAttribute('data-gemini-reset-action', 'open-source');
+    sourceBtn.setAttribute('data-href', sourceUrl);
+    var sourcePrefix = geminiResetTr(tFn, 'ns.geminiReset.sourcePrefix', null, 'Source');
+    var sourceSpan = doc.createElement('span');
+    sourceSpan.textContent = sourcePrefix + ': Gemini Resets';
+    sourceBtn.appendChild(sourceSpan);
+    sourceBtn.appendChild(createSvgExternalIcon(doc));
+    sourceBtn.addEventListener('click', function () {
+      openGeminiResetExternalUrl(sourceUrl, o);
+    });
+    footer.appendChild(sourceBtn);
+
+    nodes.push(footer);
+
+    if (typeof cardEl.replaceChildren === 'function') {
+      cardEl.replaceChildren(...nodes);
+    } else {
+      cardEl.innerHTML = '';
+      for (var ni = 0; ni < nodes.length; ni++) cardEl.appendChild(nodes[ni]);
+    }
+  }
+
+  async function fetchGeminiResetStatus(opts) {
+    var o = opts && typeof opts === 'object' ? opts : {};
+    if (o.enabled !== true) {
+      return { ok: false, skipped: true, record: null };
+    }
+    var force = o.force === true;
+    var now = Date.now();
+    if (!force && geminiResetAnnouncementStore.status === 'ready' && (now - geminiResetAnnouncementStore.fetchedAtMs) < GEMINI_RESET_CACHE_TTL_MS) {
+      return { ok: true, cached: true, record: geminiResetAnnouncementStore.record };
+    }
+    if (!force && geminiResetAnnouncementStore.inFlight) {
+      return geminiResetAnnouncementStore.inFlight;
+    }
+
+    var mySeq = ++geminiResetAnnouncementStore.seq;
+    geminiResetAnnouncementStore.status = 'loading';
+    if (typeof o.onStateUpdate === 'function') {
+      try { o.onStateUpdate(geminiResetAnnouncementStore); } catch { }
+    }
+
+    var task = (async function () {
+      var rawPayload = null;
+      var win = o.window || (typeof window !== 'undefined' ? window : null);
+      var g = typeof globalThis !== 'undefined' ? globalThis : null;
+      var hostTransport = o.hostTransport || (g && g.__AGContextMeterHostTransport) || (win && win.__AGContextMeterHostTransport) || null;
+
+      if (typeof o.fetchGeminiResetStatus === 'function') {
+        rawPayload = await Promise.resolve(o.fetchGeminiResetStatus({ force: force }));
+      } else if (hostTransport && typeof hostTransport.invoke === 'function') {
+        rawPayload = await Promise.resolve(hostTransport.invoke('/gemini-reset-status', { force: force }));
+      } else if (win && win.contextMeterAPI && typeof win.contextMeterAPI.getGeminiResetStatus === 'function') {
+        rawPayload = await Promise.resolve(win.contextMeterAPI.getGeminiResetStatus({ force: force }));
+      } else if (win && win.sidecar && typeof win.sidecar.fetch === 'function') {
+        var sidecarHeaders = { 'Content-Type': 'application/json' };
+        var sTok = win.__ANTIGRAVITY_SIDECAR_TOKEN__ || win.__ANTIGRAVITY_SIDECAR_CONFIG__?.token || g?.__ANTIGRAVITY_SIDECAR_CONFIG__?.token || '';
+        if (sTok) sidecarHeaders['x-sidecar-token'] = sTok;
+        var sResp = await win.sidecar.fetch('/api/invoke', {
+          method: 'POST',
+          headers: sidecarHeaders,
+          body: JSON.stringify({ route: '/gemini-reset-status', body: { force: force } })
+        });
+        rawPayload = sResp && typeof sResp.json === 'function' ? await sResp.json() : null;
+      } else if (typeof postLiveHttpEndpoint === 'function' && typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge()) {
+        rawPayload = await Promise.resolve(postLiveHttpEndpoint('/gemini-reset-status', { force: force }));
+      } else {
+        var httpBase = '';
+        var httpTok = '';
+        if (win && typeof win.__AGContextMeterBaseUrl === 'string' && win.__AGContextMeterBaseUrl.trim()) {
+          httpBase = win.__AGContextMeterBaseUrl.trim().replace(/\/+$/, '');
+          httpTok = String(win.__AGContextMeterLive?.token || '');
+        } else {
+          var liveObj = (win && win.__AGContextMeterLive) || (g && g.__AGContextMeterLive) || null;
+          if (liveObj && liveObj.port) {
+            httpBase = 'http://127.0.0.1:' + String(liveObj.port);
+            httpTok = String(liveObj.token || '');
+          }
+        }
+        var customFetch = typeof o.fetch === 'function' ? o.fetch : null;
+        var globalFetch = typeof fetch === 'function' ? fetch : null;
+        if (httpBase && (customFetch || globalFetch)) {
+          var reqHeaders = { 'Content-Type': 'application/json' };
+          if (httpTok) reqHeaders['X-AG-Context-Token'] = httpTok;
+          var hResp = await (customFetch || globalFetch)(httpBase + '/gemini-reset-status', {
+            method: 'POST',
+            headers: reqHeaders,
+            body: JSON.stringify({ force: force })
+          });
+          if (!hResp || hResp.ok === false) {
+            throw new Error('HTTP_' + String(hResp ? hResp.status : 0));
+          }
+          rawPayload = typeof hResp.json === 'function' ? await hResp.json() : null;
+        } else if (customFetch) {
+          var cResp = await customFetch(GEMINI_RESET_API_URL, { credentials: 'omit' });
+          if (!cResp || cResp.ok === false) {
+            throw new Error('HTTP_' + String(cResp ? cResp.status : 0));
+          }
+          rawPayload = typeof cResp.json === 'function' ? await cResp.json() : null;
+        } else if (globalFetch && !isGeminiResetExternalFetchBlockedInTest()) {
+          var gResp = await globalFetch(GEMINI_RESET_API_URL, { credentials: 'omit' });
+          if (!gResp || gResp.ok === false) {
+            throw new Error('HTTP_' + String(gResp ? gResp.status : 0));
+          }
+          rawPayload = typeof gResp.json === 'function' ? await gResp.json() : null;
+        } else {
+          throw new Error('BRIDGE_UNAVAILABLE');
+        }
+      }
+
+      if (rawPayload && rawPayload.ok === false) {
+        throw new Error(String(rawPayload.error || 'FETCH_FAILED'));
+      }
+      var normalized = normalizeGeminiResetPayload(rawPayload);
+      if (geminiResetAnnouncementStore.seq === mySeq) {
+        geminiResetAnnouncementStore.record = normalized;
+        geminiResetAnnouncementStore.status = 'ready';
+        geminiResetAnnouncementStore.fetchedAtMs = Date.now();
+      }
+      return { ok: true, record: normalized };
+    })().catch(function (err) {
+      if (geminiResetAnnouncementStore.seq === mySeq) {
+        geminiResetAnnouncementStore.status = 'error';
+      }
+      return { ok: false, error: err?.message || String(err), record: geminiResetAnnouncementStore.record };
+    }).finally(function () {
+      if (geminiResetAnnouncementStore.inFlight === task) {
+        geminiResetAnnouncementStore.inFlight = null;
+      }
+      if (geminiResetAnnouncementStore.seq === mySeq && typeof o.onStateUpdate === 'function') {
+        try { o.onStateUpdate(geminiResetAnnouncementStore); } catch { }
+      }
+    });
+
+    geminiResetAnnouncementStore.inFlight = task;
+    return task;
+  }
+
+  function dispatchGeminiResetToggleSync(win, enabled, source) {
+    if (!win || typeof win.dispatchEvent !== 'function') return;
+    try {
+      var CEvt = typeof win.CustomEvent === 'function' ? win.CustomEvent : (typeof CustomEvent === 'function' ? CustomEvent : null);
+      var ev = CEvt
+        ? new CEvt('ag:gemini-reset-announcement-toggle', { detail: { enabled: Boolean(enabled), source: source || 'ui' } })
+        : { type: 'ag:gemini-reset-announcement-toggle', detail: { enabled: Boolean(enabled), source: source || 'ui' } };
+      win.dispatchEvent(ev);
+    } catch { }
+  }
+
+  function syncGeminiResetAnnouncementCards(root, opts) {
+    if (!root) return null;
+    var o = opts && typeof opts === 'object' ? opts : {};
+    var enabled = o.enabled === true;
+    var cards = [];
+    var acCard = byId(root, 'ag-ac-gemini-reset-card');
+    var nsCard = byId(root, 'ag-ns-gemini-reset-card');
+    if (acCard) cards.push(acCard);
+    if (nsCard) cards.push(nsCard);
+
+    var renderAll = function () {
+      for (var ci = 0; ci < cards.length; ci++) {
+        var cardNode = cards[ci];
+        renderGeminiResetCardElement(cardNode, {
+          enabled: enabled,
+          lang: o.lang,
+          locale: o.locale,
+          t: o.t,
+          document: o.document,
+          window: o.window,
+          onOpenExternal: o.onOpenExternal,
+          onAction: o.onAction,
+          state: geminiResetAnnouncementStore,
+          onRefresh: function () {
+            void fetchGeminiResetStatus({
+              enabled: true,
+              force: true,
+              window: o.window,
+              fetch: o.fetch,
+              hostTransport: o.hostTransport,
+              fetchGeminiResetStatus: o.fetchGeminiResetStatus,
+              onStateUpdate: renderAll
+            });
+          }
+        });
+      }
+    };
+
+    if (!enabled) {
+      geminiResetAnnouncementStore.seq += 1;
+      renderAll();
+      return null;
+    }
+
+    renderAll();
+
+    var shouldFetch = o.autoFetch !== false;
+    if (!shouldFetch) return null;
+    var needsLoad = o.force === true
+      || geminiResetAnnouncementStore.status === 'idle'
+      || geminiResetAnnouncementStore.status === 'error'
+      || (Date.now() - geminiResetAnnouncementStore.fetchedAtMs) >= GEMINI_RESET_CACHE_TTL_MS;
+    if (!needsLoad) return null;
+
+    return fetchGeminiResetStatus({
+      enabled: true,
+      force: o.force === true,
+      window: o.window,
+      fetch: o.fetch,
+      hostTransport: o.hostTransport,
+      fetchGeminiResetStatus: o.fetchGeminiResetStatus,
+      onStateUpdate: renderAll
+    });
+  }
+
+  function resetGeminiResetAnnouncementStateForTest() {
+    geminiResetAnnouncementStore.status = 'idle';
+    geminiResetAnnouncementStore.record = null;
+    geminiResetAnnouncementStore.fetchedAtMs = 0;
+    geminiResetAnnouncementStore.inFlight = null;
+    geminiResetAnnouncementStore.seq = 0;
+  }
+  // @ag-ide-exclude-end:gemini-reset-announcement
+
   function nsT(key, vars, fallback) {
     if (typeof t === 'function') {
       var res = t(key, vars);
@@ -256,7 +901,11 @@ const {
       showTopbarThemeSwitchTitle: '左上角明暗主题切换',
       showTopbarThemeSwitchDesc: '在窗口左上角菜单栏显示浅色、自动、深色快捷切换开关，关闭后隐藏该入口',
       sessionFourViewsTitle: '会话内检视视图',
-      sessionFourViewsDesc: '在主会话标题下方显示对话、时间线、完整工作台与 Swarm 页签，关闭后完全回到原生界面',
+      sessionFourViewsDesc: '在主会话标题下方显示对话、时间线、完整面板与 Swarm 页签，关闭后完全回到原生界面',
+      timelineMagneticSnapTitle: '会话时间线边界吸附与因果瀑布连线',
+      timelineMagneticSnapDesc: '在会话时间线框选区间时自动吸附步骤与轮次边界，并在底部因果调用树右侧渲染瀑布流连接线',
+      secondClickToggleDismissTitle: '二次点击原处收起详情与取消选中',
+      secondClickToggleDismissDesc: '再次点击当前已选中的顶栏视图、轮次、图表节点或列表项时，直接取消选中并关闭右侧详情面板',
       profileHomeTitle: '个人 Token 用量主页',
       profileHomeDesc: '在主内容区提供独立个人用量主页与左起热力图，关闭后隐藏全部入口并移除页面',
       statusPillTitle: '会话状态胶囊',
@@ -291,7 +940,7 @@ const {
       modePresetsItemRadialOrb: '快捷悬浮球',
       modePresetsItemRadialOrbDesc: '环形快捷功能入口',
       modePresetsItemFourViews: '会话内检视视图',
-      modePresetsItemFourViewsDesc: '对话、时间线、完整工作台与 Swarm',
+      modePresetsItemFourViewsDesc: '对话、时间线、完整面板与 Swarm',
       modePresetsItemProfileHome: '个人主页与侧栏入口',
       modePresetsItemProfileHomeDesc: '独立 Token 用量主页与热力图',
       sidebarStatusIconTitle: '侧栏显示会话状态图标',
@@ -466,7 +1115,11 @@ const {
       showTopbarThemeSwitchTitle: '左上角明暗主題切換',
       showTopbarThemeSwitchDesc: '在視窗左上角選單列顯示淺色、自動、深色快捷切換開關，關閉後隱藏該入口',
       sessionFourViewsTitle: '工作階段檢視頁籤',
-      sessionFourViewsDesc: '在主工作階段標題下方顯示對話、時間線、完整工作台與 Swarm 頁籤，關閉後完全回到原生介面',
+      sessionFourViewsDesc: '在主工作階段標題下方顯示對話、時間線、完整面板與 Swarm 頁籤，關閉後完全回到原生介面',
+      timelineMagneticSnapTitle: '工作階段時間線邊界吸附與因果瀑布連線',
+      timelineMagneticSnapDesc: '在工作階段時間線框選區間時自動吸附步驟與輪次邊界，並在底部因果呼叫樹右側算繪瀑布流連接線',
+      secondClickToggleDismissTitle: '二次點擊原處收起詳情與取消選取',
+      secondClickToggleDismissDesc: '再次點擊目前已選取的頂欄檢視、輪次、圖表節點或清單項目時，直接取消選取並關閉右側詳情面板',
       profileHomeTitle: '個人 Token 用量主頁',
       profileHomeDesc: '在主內容區提供獨立個人用量主頁與左起熱力圖，關閉後隱藏全部入口並移除頁面',
       statusPillTitle: '工作階段狀態膠囊',
@@ -501,7 +1154,7 @@ const {
       modePresetsItemRadialOrb: '快捷懸浮球',
       modePresetsItemRadialOrbDesc: '環形快捷功能入口',
       modePresetsItemFourViews: '工作階段檢視頁籤',
-      modePresetsItemFourViewsDesc: '對話、時間線、完整工作台與 Swarm',
+      modePresetsItemFourViewsDesc: '對話、時間線、完整面板與 Swarm',
       modePresetsItemProfileHome: '個人主頁與側欄入口',
       modePresetsItemProfileHomeDesc: '獨立 Token 用量主頁與熱力圖',
       sidebarStatusIconTitle: '側欄顯示工作階段狀態圖示',
@@ -676,7 +1329,11 @@ const {
       showTopbarThemeSwitchTitle: 'Top-left theme switcher',
       showTopbarThemeSwitchDesc: 'Show the quick Light, Auto, and Dark theme switcher in the top-left title bar; turn off to hide it',
       sessionFourViewsTitle: 'In-session telemetry views',
-      sessionFourViewsDesc: 'Show Chat, Timeline, Full Studio and Swarm tabs below the session header; turn off to restore native UI',
+      sessionFourViewsDesc: 'Show Chat, Timeline, Full Panel and Swarm tabs below the session header; turn off to restore native UI',
+      timelineMagneticSnapTitle: 'Session Timeline boundary snap & waterfall links',
+      timelineMagneticSnapDesc: 'Snap brush selections to step and turn boundaries in Session Timeline and render waterfall connectors on the right side of the bottom causal call tree',
+      secondClickToggleDismissTitle: 'Second-click same item to deselect & close details',
+      secondClickToggleDismissDesc: 'Click an already-selected topbar view, turn, chart node, or list item again to deselect it and close the right-side detail panel',
       profileHomeTitle: 'Personal Token Usage Home',
       profileHomeDesc: 'Provide a standalone Token Usage profile page with left-to-right heatmap; turn off to hide entries and unmount',
       statusPillTitle: 'Session status pill',
@@ -711,7 +1368,7 @@ const {
       modePresetsItemRadialOrb: 'Quick floating orb',
       modePresetsItemRadialOrbDesc: 'Radial shortcut orb overlay',
       modePresetsItemFourViews: 'In-session telemetry views',
-      modePresetsItemFourViewsDesc: 'Chat, Timeline, Full Studio & Swarm',
+      modePresetsItemFourViewsDesc: 'Chat, Timeline, Full Panel & Swarm',
       modePresetsItemProfileHome: 'Personal usage home',
       modePresetsItemProfileHomeDesc: 'Standalone Token Usage page & heatmap',
       sidebarStatusIconTitle: 'Show session status icons in sidebar',
@@ -1221,7 +1878,11 @@ const {
     'ag-ns-row-sidebar-recent-scope': '1.1.35',
     'ag-ns-row-sidebar-recent-sync-filter-limit': '1.1.35',
     'ag-ns-row-code-block-quick-actions-enabled': '1.1.35',
-    'ag-ns-row-show-setting-version-tags': '1.1.35'
+    'ag-ns-row-show-setting-version-tags': '1.1.35',
+    'ag-ns-row-timeline-magnetic-snap-enabled': '1.1.39',
+    'ag-ns-row-second-click-toggle-dismiss-enabled': '1.1.39',
+    'ag-ac-row-geminiResetAnnouncementEnabled': '1.1.40',
+    'ag-ns-row-geminiResetAnnouncementEnabled': '1.1.40'
   });
 
   const SETTING_SWITCH_SINCE_VERSIONS = Object.freeze({
@@ -1298,7 +1959,10 @@ const {
     sidebarRecentEnabled: '1.1.35',
     sidebarRecentSyncFilterLimit: '1.1.35',
     codeBlockQuickActionsEnabled: '1.1.35',
-    showSettingVersionTags: '1.1.35'
+    showSettingVersionTags: '1.1.35',
+    timelineMagneticSnapEnabled: '1.1.39',
+    secondClickToggleDismissEnabled: '1.1.39',
+    geminiResetAnnouncementEnabled: '1.1.40'
   });
 
   function resolveSettingSinceVersionFromKey(rawKey) {
@@ -5352,6 +6016,11 @@ svg[hidden] {
     var cbsCss = resolveConfigBackupSyncHelper()?.buildConfigBackupSyncCss?.() || '';
     if (cbsCss) cssResult += '\n' + cbsCss;
     // @ag-ide-exclude-end:config-backup-sync
+    // @ag-ide-exclude-start:gemini-reset-announcement
+    if (typeof buildGeminiResetAnnouncementCss === 'function') {
+      cssResult += '\n' + buildGeminiResetAnnouncementCss();
+    }
+    // @ag-ide-exclude-end:gemini-reset-announcement
     return cssResult;
   }
 
@@ -5796,12 +6465,38 @@ svg[hidden] {
       <div id="ag-ns-row-session-four-views-enabled" class="ag-ns-row is-switch-row" data-switch-row="sessionFourViewsEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-sessionFourViewsEnabled" class="ag-ns-row-title">会话内检视视图</div>
-          <div id="ag-ns-desc-sessionFourViewsEnabled" class="ag-ns-row-desc">在主会话标题下方显示对话、时间线、完整工作台与 Swarm 页签，关闭后完全回到原生界面</div>
+          <div id="ag-ns-desc-sessionFourViewsEnabled" class="ag-ns-row-desc">在主会话标题下方显示对话、时间线、完整面板与 Swarm 页签，关闭后完全回到原生界面</div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-sessionFourViewsEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sessionFourViewsEnabled" aria-live="polite" hidden></span>
             <button type="button" id="ag-ns-sw-sessionFourViewsEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="sessionFourViewsEnabled" aria-labelledby="ag-ns-title-sessionFourViewsEnabled" aria-describedby="ag-ns-desc-sessionFourViewsEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-timeline-magnetic-snap-enabled" class="ag-ns-row is-switch-row" data-switch-row="timelineMagneticSnapEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-timelineMagneticSnapEnabled" class="ag-ns-row-title">会话时间线边界吸附与因果瀑布连线</div>
+          <div id="ag-ns-desc-timelineMagneticSnapEnabled" class="ag-ns-row-desc">在会话时间线框选区间时自动吸附步骤与轮次边界，并在底部因果调用树右侧渲染瀑布流连接线</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-timelineMagneticSnapEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="timelineMagneticSnapEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-timelineMagneticSnapEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="timelineMagneticSnapEnabled" aria-labelledby="ag-ns-title-timelineMagneticSnapEnabled" aria-describedby="ag-ns-desc-timelineMagneticSnapEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-second-click-toggle-dismiss-enabled" class="ag-ns-row is-switch-row" data-switch-row="secondClickToggleDismissEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-secondClickToggleDismissEnabled" class="ag-ns-row-title">二次点击原处收起详情与取消选中</div>
+          <div id="ag-ns-desc-secondClickToggleDismissEnabled" class="ag-ns-row-desc">再次点击当前已选中的顶栏视图、轮次、图表节点或列表项时，直接取消选中并关闭右侧详情面板</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-secondClickToggleDismissEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="secondClickToggleDismissEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-secondClickToggleDismissEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="secondClickToggleDismissEnabled" aria-labelledby="ag-ns-title-secondClickToggleDismissEnabled" aria-describedby="ag-ns-desc-secondClickToggleDismissEnabled"></button>
           </div>
         </div>
       </div>
@@ -6279,7 +6974,7 @@ svg[hidden] {
           <div class="ag-ns-preset-item" data-preset-feature="sessionFourViews">
             <div class="ag-ns-preset-meta">
               <span id="ag-ns-preset-name-sessionFourViews" class="ag-ns-preset-name">会话内检视视图</span>
-              <span id="ag-ns-preset-desc-sessionFourViews" class="ag-ns-preset-desc">对话、时间线、完整工作台与 Swarm</span>
+              <span id="ag-ns-preset-desc-sessionFourViews" class="ag-ns-preset-desc">对话、时间线、完整面板与 Swarm</span>
             </div>
             <button type="button" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-preset-sw="sessionFourViews"></button>
           </div>
@@ -6709,6 +7404,20 @@ svg[hidden] {
           </details>
         </div>
       </div>
+
+      <div id="ag-ns-row-geminiResetAnnouncementEnabled" class="ag-ns-row is-switch-row" data-switch-row="geminiResetAnnouncementEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-geminiResetAnnouncementEnabled" class="ag-ns-row-title" data-i18n="ns.geminiReset.title">显示 Gemini 全员额度重置公告</div>
+          <div id="ag-ns-desc-geminiResetAnnouncementEnabled" class="ag-ns-row-desc" data-i18n="ns.geminiReset.desc">开启后在账号与额度页展示 Google 最近一次不定期全员重置额度的公告时间、适用范围与原帖链接（数据来自 Gemini Resets，默认关闭）</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-geminiResetAnnouncementEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="geminiResetAnnouncementEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-geminiResetAnnouncementEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="geminiResetAnnouncementEnabled" aria-labelledby="ag-ns-title-geminiResetAnnouncementEnabled" aria-describedby="ag-ns-desc-geminiResetAnnouncementEnabled"></button>
+          </div>
+        </div>
+      </div>
+      <div id="ag-ns-gemini-reset-card" class="ag-gemini-reset-card" data-gemini-reset-card="ns" hidden></div>
 
       <div id="ag-ns-row-shortcuts" class="ag-ns-row">
         <div class="ag-ns-row-text">
@@ -10176,6 +10885,89 @@ svg[hidden] {
     }
   }
 
+  function pruneDisconnectedAgNsContainers(ownerDoc) {
+    if (!ownerDoc || !ownerDoc._agNsActiveContainers) return;
+    for (var box of Array.from(ownerDoc._agNsActiveContainers)) {
+      if (!box || box.isConnected === false) {
+        ownerDoc._agNsActiveContainers.delete(box);
+      }
+    }
+  }
+
+  function registerAgNsActiveContainer(ownerDoc, container) {
+    if (!ownerDoc || typeof ownerDoc.addEventListener !== 'function' || !container) return;
+    if (!ownerDoc._agNsActiveContainers) ownerDoc._agNsActiveContainers = new Set();
+    pruneDisconnectedAgNsContainers(ownerDoc);
+    ownerDoc._agNsActiveContainers.add(container);
+    if (!ownerDoc._agNsDdOutsideBound) {
+      ownerDoc._agNsDdOutsideBound = true;
+      ownerDoc._agNsDdOutsideListener = function (e) {
+        pruneDisconnectedAgNsContainers(ownerDoc);
+        if (!ownerDoc._agNsActiveContainers || ownerDoc._agNsActiveContainers.size === 0) {
+          if (typeof ownerDoc.removeEventListener === 'function') {
+            try { ownerDoc.removeEventListener('click', ownerDoc._agNsDdOutsideListener); } catch { }
+            ownerDoc._agNsDdOutsideBound = false;
+          }
+          return;
+        }
+        var path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+        for (var p = 0; p < path.length; p++) {
+          if (path[p]?.classList?.contains?.('ag-ns-dd-wrap')) return;
+        }
+        for (var box of ownerDoc._agNsActiveContainers) {
+          if (box && box.isConnected !== false) closeAllNativeDropdowns(box, null);
+        }
+      };
+      ownerDoc.addEventListener('click', ownerDoc._agNsDdOutsideListener);
+    }
+  }
+
+  function pruneDisconnectedAgNsModalKeydown(ownerDoc) {
+    if (!ownerDoc || !ownerDoc._agNsModalKeydownEntries) return;
+    for (var entry of Array.from(ownerDoc._agNsModalKeydownEntries)) {
+      if (!entry || !entry.container || entry.container.isConnected === false) {
+        ownerDoc._agNsModalKeydownEntries.delete(entry);
+      }
+    }
+  }
+
+  function registerAgNsModalKeydown(ownerDoc, container, handler) {
+    if (!ownerDoc || typeof ownerDoc.addEventListener !== 'function' || !container || typeof handler !== 'function') return;
+    if (!ownerDoc._agNsModalKeydownEntries) ownerDoc._agNsModalKeydownEntries = new Set();
+    pruneDisconnectedAgNsModalKeydown(ownerDoc);
+    for (var existing of Array.from(ownerDoc._agNsModalKeydownEntries)) {
+      if (existing.container === container) {
+        ownerDoc._agNsModalKeydownEntries.delete(existing);
+      }
+    }
+    ownerDoc._agNsModalKeydownEntries.add({ container: container, handler: handler });
+    if (!ownerDoc._agNsModalKeydownBound) {
+      ownerDoc._agNsModalKeydownBound = true;
+      ownerDoc._agNsModalKeydownListener = function (ev) {
+        if (!ev) return;
+        var key = ev.key;
+        if (key !== 'Escape' && key !== 'Tab') return;
+        if (ev.isComposing || ev.keyCode === 229) return;
+        pruneDisconnectedAgNsModalKeydown(ownerDoc);
+        if (!ownerDoc._agNsModalKeydownEntries || ownerDoc._agNsModalKeydownEntries.size === 0) {
+          if (typeof ownerDoc.removeEventListener === 'function') {
+            try { ownerDoc.removeEventListener('keydown', ownerDoc._agNsModalKeydownListener, true); } catch { }
+            ownerDoc._agNsModalKeydownBound = false;
+          }
+          return;
+        }
+        for (var entry of Array.from(ownerDoc._agNsModalKeydownEntries)) {
+          if (!entry || !entry.container || entry.container.isConnected === false) {
+            ownerDoc._agNsModalKeydownEntries.delete(entry);
+            continue;
+          }
+          if (entry.handler(ev) === true) break;
+        }
+      };
+      ownerDoc.addEventListener('keydown', ownerDoc._agNsModalKeydownListener, true);
+    }
+  }
+
   function initContextSettingsUI(root, callbacks) {
     var container = byId(root, 'ag-ns-root');
     if (!container || container.dataset?.agNsBound === '1') {
@@ -10197,6 +10989,7 @@ svg[hidden] {
       });
       panelCancel.addEventListener('click', function () { panelDialog.close(); });
       panelDialog.addEventListener('keydown', function (event) {
+        if (!event || event.isComposing || event.keyCode === 229) return;
         if (event.key === 'Escape') {
           event.preventDefault();
           event.stopPropagation();
@@ -10797,16 +11590,111 @@ svg[hidden] {
               }
             } catch { }
           }
+          if (key === 'timelineMagneticSnapEnabled' || key === 'secondClickToggleDismissEnabled') {
+            var tlPrefWin = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+            var tlPrefStore = (tlPrefWin && tlPrefWin.localStorage) || (typeof localStorage !== 'undefined' ? localStorage : null);
+            var snapKey = 'ag_timeline_magnetic_snap_enabled';
+            var secondClickKey = 'ag_second_click_toggle_dismiss_enabled';
+            try {
+              if (tlPrefStore && typeof tlPrefStore.setItem === 'function') {
+                tlPrefStore.setItem(key === 'timelineMagneticSnapEnabled' ? snapKey : secondClickKey, nextVal ? 'true' : 'false');
+              }
+            } catch { }
+            if (container._agNsLastSettings && typeof container._agNsLastSettings === 'object') {
+              container._agNsLastSettings[key] = nextVal;
+            }
+            var snapPrefVal = key === 'timelineMagneticSnapEnabled'
+              ? nextVal
+              : (container._agNsLastSettings && typeof container._agNsLastSettings.timelineMagneticSnapEnabled === 'boolean'
+                ? container._agNsLastSettings.timelineMagneticSnapEnabled
+                : (tlPrefStore && typeof tlPrefStore.getItem === 'function' ? tlPrefStore.getItem(snapKey) !== 'false' : true));
+            var secondClickPrefVal = key === 'secondClickToggleDismissEnabled'
+              ? nextVal
+              : (container._agNsLastSettings && typeof container._agNsLastSettings.secondClickToggleDismissEnabled === 'boolean'
+                ? container._agNsLastSettings.secondClickToggleDismissEnabled
+                : (tlPrefStore && typeof tlPrefStore.getItem === 'function' ? tlPrefStore.getItem(secondClickKey) !== 'false' : true));
+            try {
+              if (tlPrefWin && typeof tlPrefWin.dispatchEvent === 'function') {
+                var TlPrefEvt = typeof tlPrefWin.CustomEvent === 'function' ? tlPrefWin.CustomEvent : (typeof CustomEvent === 'function' ? CustomEvent : null);
+                var tlPrefEv = TlPrefEvt
+                  ? new TlPrefEvt('ag-timeline-prefs-change', {
+                    detail: {
+                      timelineMagneticSnapEnabled: snapPrefVal,
+                      secondClickToggleDismissEnabled: secondClickPrefVal
+                    }
+                  })
+                  : {
+                    type: 'ag-timeline-prefs-change',
+                    detail: {
+                      timelineMagneticSnapEnabled: snapPrefVal,
+                      secondClickToggleDismissEnabled: secondClickPrefVal
+                    }
+                  };
+                tlPrefWin.dispatchEvent(tlPrefEv);
+              }
+            } catch { }
+          }
+          if (key === 'geminiResetAnnouncementEnabled') {
+            var grWin = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+            try {
+              var grStore = (grWin && grWin.localStorage) || (typeof localStorage !== 'undefined' ? localStorage : null);
+              if (grStore && typeof grStore.setItem === 'function') {
+                grStore.setItem('ag_gemini_reset_announcement_enabled', nextVal ? 'true' : 'false');
+              }
+            } catch { }
+            if (container._agNsLastSettings && typeof container._agNsLastSettings === 'object') {
+              container._agNsLastSettings.geminiResetAnnouncementEnabled = nextVal;
+            }
+            if (typeof syncGeminiResetAnnouncementCards === 'function') {
+              syncGeminiResetAnnouncementCards(root, {
+                enabled: nextVal,
+                lang: container._agNsLastRenderData?.lang || container._agNsLastSettings?.panelLanguage || 'zh-CN',
+                locale: container._agNsLastRenderData?.dateLocale,
+                t: cbs.t,
+                window: grWin,
+                fetch: cbs.fetch,
+                hostTransport: cbs.hostTransport,
+                fetchGeminiResetStatus: cbs.fetchGeminiResetStatus,
+                onOpenExternal: cbs.onOpenExternal,
+                onAction: cbs.onAction
+              });
+            }
+            if (typeof dispatchGeminiResetToggleSync === 'function') {
+              dispatchGeminiResetToggleSync(grWin, nextVal, 'ns-settings');
+            }
+          }
           if (typeof cbs.onChange === 'function') {
             var swRet;
             try {
               swRet = cbs.onChange(key, nextVal, { sourceEl: sw });
             } catch (err) {
               rollbackNsSwitchOptimistic(sw, key, mySwSeq, prevVal);
+              if (key === 'geminiResetAnnouncementEnabled') {
+                if (container._agNsLastSettings && typeof container._agNsLastSettings === 'object') {
+                  container._agNsLastSettings.geminiResetAnnouncementEnabled = prevVal;
+                }
+                if (typeof syncGeminiResetAnnouncementCards === 'function') {
+                  syncGeminiResetAnnouncementCards(root, { enabled: prevVal, t: cbs.t, onOpenExternal: cbs.onOpenExternal, onAction: cbs.onAction });
+                }
+                if (typeof dispatchGeminiResetToggleSync === 'function') {
+                  dispatchGeminiResetToggleSync(container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null), prevVal, 'ns-settings');
+                }
+              }
               throw err;
             }
             watchAsyncRollback(swRet, function () {
               rollbackNsSwitchOptimistic(sw, key, mySwSeq, prevVal);
+              if (key === 'geminiResetAnnouncementEnabled') {
+                if (container._agNsLastSettings && typeof container._agNsLastSettings === 'object') {
+                  container._agNsLastSettings.geminiResetAnnouncementEnabled = prevVal;
+                }
+                if (typeof syncGeminiResetAnnouncementCards === 'function') {
+                  syncGeminiResetAnnouncementCards(root, { enabled: prevVal, t: cbs.t, onOpenExternal: cbs.onOpenExternal, onAction: cbs.onAction });
+                }
+                if (typeof dispatchGeminiResetToggleSync === 'function') {
+                  dispatchGeminiResetToggleSync(container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null), prevVal, 'ns-settings');
+                }
+              }
             });
           }
         });
@@ -10849,6 +11737,50 @@ svg[hidden] {
       qnWin.addEventListener('ag:question-nav-capsule-toggle', onCustomToggle);
       qnWin.addEventListener('storage', onStorageSync);
     })();
+
+    // @ag-ide-exclude-start:gemini-reset-announcement
+    (function bindGeminiResetExternalSyncNs() {
+      var grWin = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+      if (!grWin || typeof grWin.addEventListener !== 'function' || container._agNsGeminiResetSyncBound) return;
+      container._agNsGeminiResetSyncBound = true;
+      var onGrToggle = function (ev) {
+        if (container.isConnected === false) {
+          try { grWin.removeEventListener('ag:gemini-reset-announcement-toggle', onGrToggle); } catch { }
+          return;
+        }
+        var detail = ev && ev.detail;
+        if (!detail || typeof detail.enabled !== 'boolean') return;
+        if (detail.source === 'ns-settings') return;
+        var swBtn = byId(root, 'ag-ns-sw-geminiResetAnnouncementEnabled');
+        if (swBtn) {
+          swBtn.classList?.toggle?.('is-on', detail.enabled);
+          swBtn.setAttribute?.('aria-checked', detail.enabled ? 'true' : 'false');
+        }
+        if (container._agNsLastSettings && typeof container._agNsLastSettings === 'object') {
+          container._agNsLastSettings.geminiResetAnnouncementEnabled = detail.enabled;
+        }
+        if (nsSwitchOptimistic) nsSwitchOptimistic.delete('geminiResetAnnouncementEnabled');
+        if (typeof syncGeminiResetAnnouncementCards === 'function') {
+          var quotaSec = byId(root, 'ag-ns-sec-quota-prefs');
+          syncGeminiResetAnnouncementCards(root, {
+            enabled: detail.enabled,
+            autoFetch: Boolean(detail.enabled && (!quotaSec || !quotaSec.hidden)),
+            lang: container._agNsLastRenderData?.lang || container._agNsLastSettings?.panelLanguage || 'zh-CN',
+            locale: container._agNsLastRenderData?.dateLocale,
+            t: cbs.t,
+            window: grWin,
+            fetch: cbs.fetch,
+            hostTransport: cbs.hostTransport,
+            fetchGeminiResetStatus: cbs.fetchGeminiResetStatus,
+            onOpenExternal: cbs.onOpenExternal,
+            onAction: cbs.onAction
+          });
+        }
+      };
+      grWin.addEventListener('ag:gemini-reset-announcement-toggle', onGrToggle);
+    })();
+    // @ag-ide-exclude-end:gemini-reset-announcement
+    container._agNsCallbacks = cbs;
 
     var nsDirectQueryModal = byId(root, 'ag-ns-direct-query-confirm');
     var closeNsDirectQueryConfirm = function () {
@@ -10894,17 +11826,19 @@ svg[hidden] {
       return true;
     };
     if (nsOwnerDoc && typeof nsOwnerDoc.addEventListener === 'function') {
-      nsOwnerDoc.addEventListener('keydown', function (ev) {
-        if (nsDirectQueryModal && !nsDirectQueryModal.hidden) {
-          if (ev.key === 'Escape') {
-            ev.preventDefault?.();
-            ev.stopPropagation?.();
-            closeNsDirectQueryConfirm();
-          } else if (ev.key === 'Tab') {
-            trapModalFocusTab(nsDirectQueryModal, ev);
-          }
+      registerAgNsModalKeydown(nsOwnerDoc, container, function (ev) {
+        if (!nsDirectQueryModal || nsDirectQueryModal.hidden) return false;
+        if (ev.key === 'Escape') {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          closeNsDirectQueryConfirm();
+          return true;
         }
-      }, true);
+        if (ev.key === 'Tab') {
+          return trapModalFocusTab(nsDirectQueryModal, ev);
+        }
+        return false;
+      });
     }
 
     var selects = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-select], select.ag-ns-select, [data-ag-tfx-select]') : [];
@@ -10930,22 +11864,7 @@ svg[hidden] {
     });
 
     var ownerDoc = container.ownerDocument || (typeof document !== 'undefined' ? document : null);
-    if (ownerDoc && typeof ownerDoc.addEventListener === 'function') {
-      if (!ownerDoc._agNsActiveContainers) ownerDoc._agNsActiveContainers = new Set();
-      ownerDoc._agNsActiveContainers.add(container);
-      if (!ownerDoc._agNsDdOutsideBound) {
-        ownerDoc._agNsDdOutsideBound = true;
-        ownerDoc.addEventListener('click', function (e) {
-          var path = typeof e.composedPath === 'function' ? e.composedPath() : [];
-          for (var p = 0; p < path.length; p++) {
-            if (path[p]?.classList?.contains?.('ag-ns-dd-wrap')) return;
-          }
-          for (var box of ownerDoc._agNsActiveContainers) {
-            if (box && box.isConnected) closeAllNativeDropdowns(box, null);
-          }
-        });
-      }
-    }
+    registerAgNsActiveContainer(ownerDoc, container);
 
     var inputs = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-input]') : [];
     for (var inpIdx = 0; inpIdx < inputs.length; inpIdx++) {
@@ -11757,6 +12676,19 @@ svg[hidden] {
       if (swKey === 'showSettingVersionTags' && settings[swKey] === undefined) {
         isOn = readShowSettingVersionTagsPref(root, settings);
       }
+      if ((swKey === 'timelineMagneticSnapEnabled' || swKey === 'secondClickToggleDismissEnabled') && settings[swKey] === undefined) {
+        try {
+          var tlWinRead = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+          var tlStoreRead = (tlWinRead && tlWinRead.localStorage) || (typeof localStorage !== 'undefined' ? localStorage : null);
+          var tlStorageKey = swKey === 'timelineMagneticSnapEnabled'
+            ? 'ag_timeline_magnetic_snap_enabled'
+            : 'ag_second_click_toggle_dismiss_enabled';
+          var tlSaved = tlStoreRead && typeof tlStoreRead.getItem === 'function' ? tlStoreRead.getItem(tlStorageKey) : null;
+          isOn = tlSaved !== 'false';
+        } catch {
+          isOn = true;
+        }
+      }
       if (swKey === 'quotaAutoStartFive' && quotaWeeklyOff) isOn = false;
       if (swKey === 'nextPromptEnabled' && doesPredictionTouchGoogleDirectApi(settings) && settings.directBackupAccountQuotaQueryEnabled === false) {
         isOn = false;
@@ -12123,6 +13055,10 @@ svg[hidden] {
       setTextById('ag-ns-desc-showSettingVersionTags', versionTagCopy.desc);
       setTextById('ag-ns-title-sessionFourViewsEnabled', extraCopy.sessionFourViewsTitle);
       setTextById('ag-ns-desc-sessionFourViewsEnabled', extraCopy.sessionFourViewsDesc);
+      setTextById('ag-ns-title-timelineMagneticSnapEnabled', extraCopy.timelineMagneticSnapTitle);
+      setTextById('ag-ns-desc-timelineMagneticSnapEnabled', extraCopy.timelineMagneticSnapDesc);
+      setTextById('ag-ns-title-secondClickToggleDismissEnabled', extraCopy.secondClickToggleDismissTitle);
+      setTextById('ag-ns-desc-secondClickToggleDismissEnabled', extraCopy.secondClickToggleDismissDesc);
       setTextById('ag-ns-title-profileHomeEnabled', extraCopy.profileHomeTitle);
       setTextById('ag-ns-desc-profileHomeEnabled', extraCopy.profileHomeDesc);
       setTextById('ag-ns-title-sessionStatusPillEnabled', extraCopy.statusPillTitle);
@@ -13021,6 +13957,8 @@ svg[hidden] {
         t: resolvedT,
         isLightTheme: resolvedLightTheme,
         enhanceSelect: function (sel) { return enhanceNativeSelect(container, sel); },
+        nextPromptEnabled: settings.nextPromptEnabled === true,
+        nextPromptReason: status.nextPromptReason,
         predictorDiagnostics: status.typingPredictorDiagnostics || null,
         ...(Array.isArray(data.externalModelsList) ? { externalModelsList: data.externalModelsList } : {})
       });
@@ -13070,6 +14008,29 @@ svg[hidden] {
       });
     }
     // @ag-ide-exclude-end:config-backup-sync
+
+    // @ag-ide-exclude-start:gemini-reset-announcement
+    if (typeof syncGeminiResetAnnouncementCards === 'function') {
+      var nsCbs = container._agNsCallbacks || {};
+      var nsQuotaGroup = byId(root, 'ag-ns-sec-quota-prefs');
+      var nsGrEnabled = settings.geminiResetAnnouncementEnabled === true;
+      var nsGrOpt = nsOptMap && nsOptMap.get('geminiResetAnnouncementEnabled');
+      if (nsGrOpt && Date.now() < nsGrOpt.untilMs) nsGrEnabled = Boolean(nsGrOpt.value);
+      syncGeminiResetAnnouncementCards(root, {
+        enabled: nsGrEnabled,
+        autoFetch: Boolean(nsGrEnabled && (!nsQuotaGroup || !nsQuotaGroup.hidden)),
+        lang: data.lang || settings.panelLanguage || 'zh-CN',
+        locale: data.dateLocale,
+        t: resolvedT,
+        window: container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null),
+        fetch: nsCbs.fetch,
+        hostTransport: nsCbs.hostTransport,
+        fetchGeminiResetStatus: nsCbs.fetchGeminiResetStatus,
+        onOpenExternal: nsCbs.onOpenExternal,
+        onAction: nsCbs.onAction
+      });
+    }
+    // @ag-ide-exclude-end:gemini-reset-announcement
 
     syncSettingVersionBadges(root, {
       data: data,
@@ -13381,6 +14342,19 @@ svg[hidden] {
           </div>
         </div>
       </div>
+
+      <div id="ag-ac-row-geminiResetAnnouncementEnabled" class="ag-ns-row is-switch-row" data-switch-row="geminiResetAnnouncementEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ac-title-geminiResetAnnouncementEnabled" class="ag-ns-row-title" data-i18n="ns.geminiReset.title">显示 Gemini 全员额度重置公告</div>
+          <div id="ag-ac-desc-geminiResetAnnouncementEnabled" class="ag-ns-row-desc" data-i18n="ns.geminiReset.desc">开启后在账号与额度页展示 Google 最近一次不定期全员重置额度的公告时间、适用范围与原帖链接（数据来自 Gemini Resets，默认关闭）</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <button type="button" id="ag-ac-sw-geminiResetAnnouncementEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ac-switch="geminiResetAnnouncementEnabled" aria-labelledby="ag-ac-title-geminiResetAnnouncementEnabled" aria-describedby="ag-ac-desc-geminiResetAnnouncementEnabled"></button>
+          </div>
+        </div>
+      </div>
+      <div id="ag-ac-gemini-reset-card" class="ag-gemini-reset-card" data-gemini-reset-card="ac" hidden></div>
     </div>
   </div>
 
@@ -15429,14 +16403,18 @@ svg[hidden] {
         localState.page = 1;
         scheduleAcSearchRender();
       });
+      searchEl.addEventListener('blur', function () {
+        acSearchComposing = false;
+      });
       searchEl.addEventListener('input', function (ev) {
-        if (acSearchComposing || ev?.isComposing) return;
+        if (acSearchComposing || ev?.isComposing || ev?.keyCode === 229) return;
         localState.searchQuery = String(searchEl.value || '').trim();
         localState.page = 1;
         scheduleAcSearchRender();
       });
       searchEl.addEventListener('keydown', function (ev) {
-        if (ev && ev.key === 'Escape' && (searchEl.value || localState.searchQuery)) {
+        if (!ev || acSearchComposing || ev.isComposing || ev.keyCode === 229) return;
+        if (ev.key === 'Escape' && (searchEl.value || localState.searchQuery)) {
           ev.preventDefault?.();
           ev.stopPropagation?.();
           cancelScheduledAcSearchRender();
@@ -15777,22 +16755,7 @@ svg[hidden] {
     });
 
     var ownerDoc = container.ownerDocument || (typeof document !== 'undefined' ? document : null);
-    if (ownerDoc && typeof ownerDoc.addEventListener === 'function') {
-      if (!ownerDoc._agNsActiveContainers) ownerDoc._agNsActiveContainers = new Set();
-      ownerDoc._agNsActiveContainers.add(container);
-      if (!ownerDoc._agNsDdOutsideBound) {
-        ownerDoc._agNsDdOutsideBound = true;
-        ownerDoc.addEventListener('click', function (e) {
-          var path = typeof e.composedPath === 'function' ? e.composedPath() : [];
-          for (var p = 0; p < path.length; p++) {
-            if (path[p]?.classList?.contains?.('ag-ns-dd-wrap')) return;
-          }
-          for (var box of ownerDoc._agNsActiveContainers) {
-            if (box && box.isConnected) closeAllNativeDropdowns(box, null);
-          }
-        });
-      }
-    }
+    registerAgNsActiveContainer(ownerDoc, container);
 
     var setAcSwitchOptimistic = function (swEl, key, val, ttlMs) {
       var nextBool = Boolean(val);
@@ -15987,25 +16950,30 @@ svg[hidden] {
       return true;
     };
     if (ownerDoc && typeof ownerDoc.addEventListener === 'function') {
-      ownerDoc.addEventListener('keydown', function (ev) {
+      registerAgNsModalKeydown(ownerDoc, container, function (ev) {
         if (directQueryModal && !directQueryModal.hidden) {
           if (ev.key === 'Escape') {
             ev.preventDefault?.();
             ev.stopPropagation?.();
             closeDirectQueryConfirm();
-          } else if (ev.key === 'Tab') {
-            trapAcModalFocusTab(directQueryModal, ev);
+            return true;
+          }
+          if (ev.key === 'Tab') {
+            return trapAcModalFocusTab(directQueryModal, ev);
           }
         } else if (addBlockedModal && !addBlockedModal.hidden) {
           if (ev.key === 'Escape') {
             ev.preventDefault?.();
             ev.stopPropagation?.();
             closeAddBlockedModal();
-          } else if (ev.key === 'Tab') {
-            trapAcModalFocusTab(addBlockedModal, ev);
+            return true;
+          }
+          if (ev.key === 'Tab') {
+            return trapAcModalFocusTab(addBlockedModal, ev);
           }
         }
-      }, true);
+        return false;
+      });
     }
 
     var thInp = byId(root, 'ag-ns-inp-autoSwitchThreshold');
@@ -16092,9 +17060,91 @@ svg[hidden] {
       });
     }
 
+    // @ag-ide-exclude-start:gemini-reset-announcement
+    var acGeminiResetSw = byId(root, 'ag-ac-sw-geminiResetAnnouncementEnabled');
+    if (acGeminiResetSw) {
+      acGeminiResetSw.addEventListener('click', function () {
+        var nextVal = acGeminiResetSw.getAttribute('aria-checked') !== 'true';
+        var acWin = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+        if (localState.lastData) localState.lastData.geminiResetAnnouncementEnabled = nextVal;
+        if (typeof syncGeminiResetAnnouncementCards === 'function') {
+          syncGeminiResetAnnouncementCards(root, {
+            enabled: nextVal,
+            lang: localState.lastData?.lang || 'zh-CN',
+            locale: localState.lastData?.dateLocale,
+            t: cbs.t,
+            window: acWin,
+            fetch: cbs.fetch,
+            hostTransport: cbs.hostTransport,
+            fetchGeminiResetStatus: cbs.fetchGeminiResetStatus,
+            onOpenExternal: cbs.onOpenExternal,
+            onAction: cbs.onAction
+          });
+        }
+        if (typeof dispatchGeminiResetToggleSync === 'function') {
+          dispatchGeminiResetToggleSync(acWin, nextVal, 'ac-page');
+        }
+        emitAcSwitchWithRollback(acGeminiResetSw, 'geminiResetAnnouncementEnabled', nextVal, { sourceEl: acGeminiResetSw }, function (prevVal) {
+          if (localState.lastData) localState.lastData.geminiResetAnnouncementEnabled = prevVal;
+          if (typeof syncGeminiResetAnnouncementCards === 'function') {
+            syncGeminiResetAnnouncementCards(root, {
+              enabled: prevVal,
+              lang: localState.lastData?.lang || 'zh-CN',
+              t: cbs.t,
+              window: acWin,
+              onOpenExternal: cbs.onOpenExternal,
+              onAction: cbs.onAction
+            });
+          }
+          if (typeof dispatchGeminiResetToggleSync === 'function') {
+            dispatchGeminiResetToggleSync(acWin, prevVal, 'ac-page');
+          }
+        });
+      });
+    }
+
+    (function bindGeminiResetExternalSyncAc() {
+      var acWin = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+      if (!acWin || typeof acWin.addEventListener !== 'function' || container._agAcGeminiResetSyncBound) return;
+      container._agAcGeminiResetSyncBound = true;
+      var onGrToggle = function (ev) {
+        if (container.isConnected === false) {
+          try { acWin.removeEventListener('ag:gemini-reset-announcement-toggle', onGrToggle); } catch { }
+          return;
+        }
+        var detail = ev && ev.detail;
+        if (!detail || typeof detail.enabled !== 'boolean') return;
+        if (detail.source === 'ac-page') return;
+        var swBtn = byId(root, 'ag-ac-sw-geminiResetAnnouncementEnabled');
+        if (swBtn) {
+          swBtn.classList?.toggle?.('is-on', detail.enabled);
+          swBtn.setAttribute?.('aria-checked', detail.enabled ? 'true' : 'false');
+        }
+        if (localState.lastData) localState.lastData.geminiResetAnnouncementEnabled = detail.enabled;
+        if (localState.switchOptimistic) localState.switchOptimistic.delete('geminiResetAnnouncementEnabled');
+        if (typeof syncGeminiResetAnnouncementCards === 'function') {
+          syncGeminiResetAnnouncementCards(root, {
+            enabled: detail.enabled,
+            lang: localState.lastData?.lang || 'zh-CN',
+            locale: localState.lastData?.dateLocale,
+            t: cbs.t,
+            window: acWin,
+            fetch: cbs.fetch,
+            hostTransport: cbs.hostTransport,
+            fetchGeminiResetStatus: cbs.fetchGeminiResetStatus,
+            onOpenExternal: cbs.onOpenExternal,
+            onAction: cbs.onAction
+          });
+        }
+      };
+      acWin.addEventListener('ag:gemini-reset-announcement-toggle', onGrToggle);
+    })();
+    // @ag-ide-exclude-end:gemini-reset-announcement
+
     var acSwitchRowPairs = [
       ['ag-ac-row-perTurnQuotaStatsEnabled', 'ag-ac-sw-perTurnQuotaStatsEnabled'],
       ['ag-ac-row-directBackupAccountQuotaQueryEnabled', 'ag-ac-sw-directBackupAccountQuotaQueryEnabled'],
+      ['ag-ac-row-geminiResetAnnouncementEnabled', 'ag-ac-sw-geminiResetAnnouncementEnabled'],
       ['ag-ns-row-autoSwitchEnabled', 'ag-ns-sw-autoSwitchEnabled'],
       ['ag-ac-row-autoSwitchAutoRestart', 'ag-ns-sw-autoSwitchAutoRestart'],
       ['ag-ac-row-webhookEnabled', 'ag-ns-sw-webhookEnabled']
@@ -16368,6 +17418,29 @@ svg[hidden] {
       acDirectSw.classList.toggle('is-on', directQueryOn);
       acDirectSw.setAttribute('aria-checked', directQueryOn ? 'true' : 'false');
     }
+    var geminiResetOn = resolveAcOptSwitch('geminiResetAnnouncementEnabled', data.geminiResetAnnouncementEnabled === true);
+    var acGeminiResetSwRender = byId(root, 'ag-ac-sw-geminiResetAnnouncementEnabled');
+    if (acGeminiResetSwRender) {
+      acGeminiResetSwRender.classList.toggle('is-on', geminiResetOn);
+      acGeminiResetSwRender.setAttribute('aria-checked', geminiResetOn ? 'true' : 'false');
+    }
+    // @ag-ide-exclude-start:gemini-reset-announcement
+    if (typeof syncGeminiResetAnnouncementCards === 'function') {
+      var acCbs = container._agAcCallbacks || {};
+      syncGeminiResetAnnouncementCards(root, {
+        enabled: geminiResetOn,
+        lang: data.lang || 'zh-CN',
+        locale: data.dateLocale,
+        t: acCbs.t,
+        window: container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null),
+        fetch: acCbs.fetch,
+        hostTransport: acCbs.hostTransport,
+        fetchGeminiResetStatus: acCbs.fetchGeminiResetStatus,
+        onOpenExternal: acCbs.onOpenExternal,
+        onAction: acCbs.onAction
+      });
+    }
+    // @ag-ide-exclude-end:gemini-reset-announcement
     var acBackupNote = byId(root, 'ag-ns-autoswitch-backup-note');
     if (acBackupNote) {
       acBackupNote.hidden = directQueryOn;
@@ -19218,7 +20291,23 @@ svg[hidden] {
       description: extra.sessionFourViewsDesc,
       subpage: 'session',
       targetId: 'ag-ns-row-session-four-views-enabled',
-      keywords: ['four views', 'tabs', '对话', '轨迹', '上下文', 'swarm', '四视角', '标签条']
+      keywords: ['four views', 'tabs', '对话', '时间线', '完整面板', 'swarm', '四视角', '标签条']
+    });
+    add({
+      id: 'cvSession.timelineMagneticSnapEnabled',
+      label: extra.timelineMagneticSnapTitle,
+      description: extra.timelineMagneticSnapDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-timeline-magnetic-snap-enabled',
+      keywords: ['timeline', 'magnetic', 'snap', 'waterfall', 'causal', 'boundary', '时间线', '吸附', '边界', '瀑布', '连线', '因果']
+    });
+    add({
+      id: 'cvSession.secondClickToggleDismissEnabled',
+      label: extra.secondClickToggleDismissTitle,
+      description: extra.secondClickToggleDismissDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-second-click-toggle-dismiss-enabled',
+      keywords: ['second click', 'toggle', 'dismiss', 'deselect', 'close', '二次点击', '原处收起', '取消选中', '关闭详情']
     });
     add({
       id: 'cvSession.profileHomeEnabled',
@@ -19683,6 +20772,14 @@ svg[hidden] {
       subpage: 'accounts',
       targetId: 'ag-ns-row-perTurnQuotaStatsEnabled',
       keywords: ['per turn quota', '额度统计', '每日用量', 'Token']
+    });
+    add({
+      id: 'accounts.geminiResetAnnouncementEnabled',
+      label: tx('ns.geminiReset.title', '显示 Gemini 全员额度重置公告'),
+      description: tx('ns.geminiReset.desc', ''),
+      subpage: 'accounts',
+      targetId: 'ag-ns-row-geminiResetAnnouncementEnabled',
+      keywords: ['gemini resets', '重置公告', '全员重置', 'quota reset announcement']
     });
     add({
       id: 'accounts.quotaAutoStartWeekly',
@@ -20573,7 +21670,12 @@ svg[hidden] {
     normalizeSettingVersion,
     isSettingNewInCurrentVersion,
     resolveSettingSinceVersion,
-    syncSettingVersionBadges
+    syncSettingVersionBadges,
+    validateGeminiResetHttpsUrl: typeof validateGeminiResetHttpsUrl === 'function' ? validateGeminiResetHttpsUrl : undefined,
+    resolveGeminiResetSourceUrl: typeof resolveGeminiResetSourceUrl === 'function' ? resolveGeminiResetSourceUrl : undefined,
+    fetchGeminiResetStatus: typeof fetchGeminiResetStatus === 'function' ? fetchGeminiResetStatus : undefined,
+    syncGeminiResetAnnouncementCards: typeof syncGeminiResetAnnouncementCards === 'function' ? syncGeminiResetAnnouncementCards : undefined,
+    resetGeminiResetAnnouncementStateForTest: typeof resetGeminiResetAnnouncementStateForTest === 'function' ? resetGeminiResetAnnouncementStateForTest : undefined
   };
   exportedApi.AGContextSettingsUI = exportedApi;
   if (typeof globalThis !== 'undefined') {
@@ -20622,6 +21724,11 @@ if (typeof module !== 'undefined' && module.exports) {
     isSettingNewInCurrentVersion,
     resolveSettingSinceVersion,
     syncSettingVersionBadges,
+    validateGeminiResetHttpsUrl,
+    resolveGeminiResetSourceUrl,
+    fetchGeminiResetStatus,
+    syncGeminiResetAnnouncementCards,
+    resetGeminiResetAnnouncementStateForTest,
     AGContextSettingsUI
   };
 }

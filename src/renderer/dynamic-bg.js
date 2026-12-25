@@ -1368,7 +1368,9 @@ html.ag-dynbg-active [data-ag-dynbg-ancestor="true"] {
   background-color: transparent !important;
   background-image: none !important;
 }
-html.ag-dynbg-active [data-ag-dynbg-surface="true"] {
+html.ag-dynbg-active [data-ag-dynbg-surface="true"],
+html.ag-dynbg-active [data-ag-dynbg-stage-content="true"] [data-testid="autoscroll-viewport"],
+html.ag-dynbg-active [data-ag-dynbg-stage-content="true"] [data-testid="message-list"] {
   background-color: transparent !important;
   background-image: none !important;
 }
@@ -1923,6 +1925,250 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
     }
   }
 
+  const MESSAGE_SUBTREE_TESTIDS = new Set([
+    'message-list',
+    'autoscroll-viewport',
+    'agent-response',
+    'assistant-message',
+    'cascade-message'
+  ]);
+
+  const SURFACE_PRUNE_TESTIDS = new Set([
+    'message-list',
+    'autoscroll-viewport',
+    'agent-response',
+    'assistant-message',
+    'cascade-message',
+    'composer',
+    'user-message-bubble'
+  ]);
+
+  const SURFACE_PRUNE_ROLES = new Set([
+    'dialog',
+    'menu',
+    'listbox'
+  ]);
+
+  const STAGE_COMPOSER_SELECTOR = '#antigravity\\.agentSidePanelInputBox, .surface-composer, [data-testid="composer"], [data-testid="agent-input-box"]';
+  const STAGE_EXPLICIT_VIEW_SELECTORS = [
+    '[data-testid="conversation-view"]',
+    '[data-ag-pane-root]',
+    '[data-pane-id]',
+    '.agy-home',
+    'main',
+    '#chat-stage'
+  ];
+  const STAGE_TOKEN_ATTRS = [
+    'data-pane-id',
+    'data-ag-pane-root',
+    'data-cascade-id',
+    'data-conversation-id',
+    'data-session-id',
+    'data-tab-id',
+    'id'
+  ];
+
+  function isMessageSubtreeContainer(node) {
+    if (!node) return false;
+    if (typeof node.getAttribute === 'function') {
+      const tid = String(node.getAttribute('data-testid') || '').trim().toLowerCase();
+      if (tid && MESSAGE_SUBTREE_TESTIDS.has(tid)) return true;
+    }
+    if (node.classList?.contains?.('markdown-body')) return true;
+    const cls = String(node.className || '');
+    if (cls && /\bmarkdown-body\b/.test(cls)) return true;
+    return false;
+  }
+
+  function isInsideMessageSubtree(node, stopAt) {
+    let cur = node;
+    let guard = 0;
+    while (cur && cur !== stopAt && guard < 48) {
+      if (isMessageSubtreeContainer(cur)) return true;
+      cur = cur.parentElement;
+      guard += 1;
+    }
+    return false;
+  }
+
+  function isSurfaceScanPrunedSubtree(node) {
+    if (!node) return true;
+    if (isMessageSubtreeContainer(node)) return true;
+    const tag = String(node.tagName || '').toUpperCase();
+    if (tag === 'PRE' || tag === 'CODE' || tag === 'SVG' || tag === 'CANVAS' || tag === 'STYLE' || tag === 'SCRIPT') {
+      return true;
+    }
+    const id = String(node.id || '');
+    if (id === 'ag-context-meter' || id === 'antigravity.agentSidePanelInputBox') return true;
+    if (typeof node.getAttribute === 'function') {
+      const tid = String(node.getAttribute('data-testid') || '').trim().toLowerCase();
+      if (tid && SURFACE_PRUNE_TESTIDS.has(tid)) return true;
+      const role = String(node.getAttribute('role') || '').trim().toLowerCase();
+      if (role && SURFACE_PRUNE_ROLES.has(role)) return true;
+      if (node.hasAttribute?.('data-aux-pane-focus-scope') || node.hasAttribute?.('data-side-panel-focus-scope')) {
+        return true;
+      }
+    }
+    if (
+      node.classList?.contains?.('surface-composer')
+      || node.classList?.contains?.('surface-composer-card')
+      || node.classList?.contains?.('settings-modal-container')
+      || node.classList?.contains?.('agy-user-bubble')
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  function resolveStageWindowRef(doc, win) {
+    if (win) return win;
+    if (doc?.defaultView) return doc.defaultView;
+    return typeof window !== 'undefined' ? window : null;
+  }
+
+  function normalizeFocusToken(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return '';
+    try {
+      return decodeURIComponent(text).trim();
+    } catch {
+      return text;
+    }
+  }
+
+  function extractFocusedLocationInfo(doc, win) {
+    const targetWin = resolveStageWindowRef(doc, win);
+    const searchCandidates = [];
+    const pathCandidates = [];
+    const loc = targetWin?.location || doc?.location || null;
+    if (loc) {
+      if (typeof loc.search === 'string' && loc.search) searchCandidates.push(loc.search);
+      if (typeof loc.hash === 'string' && loc.hash) {
+        const qIdx = loc.hash.indexOf('?');
+        if (qIdx >= 0) searchCandidates.push(loc.hash.slice(qIdx));
+        pathCandidates.push(loc.hash);
+      }
+      if (typeof loc.pathname === 'string' && loc.pathname) pathCandidates.push(loc.pathname);
+      if (typeof loc.href === 'string' && loc.href) {
+        const qIdx = loc.href.indexOf('?');
+        if (qIdx >= 0) searchCandidates.push(loc.href.slice(qIdx));
+        pathCandidates.push(loc.href);
+      }
+    }
+    if (typeof doc?.URL === 'string' && doc.URL) {
+      const qIdx = doc.URL.indexOf('?');
+      if (qIdx >= 0) searchCandidates.push(doc.URL.slice(qIdx));
+      pathCandidates.push(doc.URL);
+    }
+
+    let focusedToken = '';
+    for (const rawSearch of searchCandidates) {
+      if (!rawSearch) continue;
+      const cleaned = rawSearch.split('#')[0];
+      try {
+        const sp = new URLSearchParams(cleaned.startsWith('?') ? cleaned.slice(1) : cleaned);
+        const val = normalizeFocusToken(sp.get('focused'));
+        if (val) {
+          focusedToken = val;
+          break;
+        }
+      } catch {
+        const m = cleaned.match(/(?:^|[?&])focused=([^&#]+)/);
+        if (m && m[1]) {
+          focusedToken = normalizeFocusToken(m[1]);
+          break;
+        }
+      }
+    }
+
+    let slots = [];
+    for (const rawPath of pathCandidates) {
+      const m = String(rawPath || '').match(/\/c\/([^/?#]+)/i);
+      if (m && m[1]) {
+        const seg = normalizeFocusToken(m[1]);
+        if (seg.includes('+')) {
+          slots = seg.split('+').map(normalizeFocusToken).filter(Boolean);
+        } else if (seg) {
+          slots = [seg];
+        }
+        if (slots.length > 0) break;
+      }
+    }
+    const focusedIndex = focusedToken && slots.length > 1 ? slots.indexOf(focusedToken) : -1;
+    return { focusedToken, slots, focusedIndex };
+  }
+
+  function resolveDeepActiveElement(doc) {
+    let cur = doc?.activeElement || null;
+    let depth = 0;
+    while (cur && cur.shadowRoot && cur.shadowRoot.activeElement && depth < 12) {
+      cur = cur.shadowRoot.activeElement;
+      depth += 1;
+    }
+    return cur;
+  }
+
+  function elementContainsTarget(ancestor, target) {
+    if (!ancestor || !target) return false;
+    if (ancestor === target) return true;
+    if (typeof ancestor.contains === 'function') {
+      try {
+        if (ancestor.contains(target)) return true;
+      } catch { }
+    }
+    let cur = target.parentElement;
+    let guard = 0;
+    while (cur && guard < 48) {
+      if (cur === ancestor) return true;
+      cur = cur.parentElement;
+      guard += 1;
+    }
+    return false;
+  }
+
+  function isElementVisibleForStage(el, win, minWidth, minHeight) {
+    if (!el || el.hidden === true) return false;
+    if (typeof el.getAttribute === 'function' && el.getAttribute('aria-hidden') === 'true') return false;
+    const inlineDisplay = String(el.style?.display || '').trim().toLowerCase();
+    if (inlineDisplay === 'none') return false;
+    const inlineVis = String(el.style?.visibility || '').trim().toLowerCase();
+    if (inlineVis === 'hidden') return false;
+    if (typeof win?.getComputedStyle === 'function') {
+      try {
+        const cs = win.getComputedStyle(el);
+        if (cs) {
+          if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+          if (cs.opacity !== undefined && cs.opacity !== '' && Number.parseFloat(String(cs.opacity)) <= 0.01) return false;
+        }
+      } catch { }
+    }
+    const r = safeRect(el);
+    if (!r) return true;
+    return r.width >= minWidth && r.height >= minHeight;
+  }
+
+  function hasExplicitFocusedAttr(node) {
+    if (!node || typeof node.getAttribute !== 'function') return false;
+    if (node.closest?.('[data-ag-ws-owned="true"]')) return false;
+    return (
+      node.getAttribute('data-focused') === 'true'
+      || node.getAttribute('data-pane-active') === 'true'
+      || node.getAttribute('data-active-pane') === 'true'
+    );
+  }
+
+  function nodeMatchesFocusedToken(node, focusedToken) {
+    if (!node || !focusedToken) return false;
+    if (typeof node.getAttribute === 'function') {
+      for (const attr of STAGE_TOKEN_ATTRS) {
+        const val = normalizeFocusToken(node.getAttribute(attr));
+        if (val && val === focusedToken) return true;
+      }
+    }
+    if (focusedToken === '_new' && node.classList?.contains?.('agy-home')) return true;
+    return false;
+  }
+
   function isExcludedHostNode(node) {
     if (!node || typeof node.closest !== 'function') return false;
     try {
@@ -2053,6 +2299,7 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
         cur = cur.parentElement;
         sbHops += 1;
       }
+      if (isInsideMessageSubtree(el, stageEl)) return true;
       if (containsRightPaneContainer(el)) return true;
       return false;
     };
@@ -2270,8 +2517,9 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
     return false;
   }
 
-  function resolveChatStageElement(doc, getMainStageEl) {
+  function resolveChatStageElement(doc, getMainStageEl, win) {
     if (!doc) return null;
+    const targetWin = resolveStageWindowRef(doc, win);
     const isUsableStage = (el) => {
       if (!el || el === doc.body || el === doc.documentElement) return false;
       if (isExcludedHostNode(el)) return false;
@@ -2279,8 +2527,7 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
       if (cls.includes('agy-shell') || cls.includes('agy-inset-shell')) return false;
       if (typeof el.querySelector === 'function' && el.querySelector('[role="navigation"]')) return false;
       if (containsRightPaneContainer(el)) return false;
-      const r = safeRect(el);
-      return !r || (r.width >= 200 && r.height >= 160);
+      return isElementVisibleForStage(el, targetWin, 200, 160);
     };
 
     if (typeof getMainStageEl === 'function') {
@@ -2291,49 +2538,213 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
     }
     if (typeof doc.querySelector !== 'function') return null;
 
-    try {
-      const comp = doc.querySelector('#antigravity\\.agentSidePanelInputBox, .surface-composer, [data-testid="composer"], [data-testid="agent-input-box"]');
-      if (comp && !isExcludedHostNode(comp)) {
-        let cur = comp.parentElement;
-        let best = null;
-        let hops = 0;
-        while (cur && hops < MAX_STAGE_ANCESTOR_HOPS && cur !== doc.body && cur !== doc.documentElement) {
-          if (isUsableStage(cur)) {
-            const r = safeRect(cur);
-            if (!r || (r.width >= 300 && r.height >= 240)) {
-              best = cur;
-            }
-          } else if (
-            cur.querySelector?.('[role="navigation"]')
-            || String(cur.className || '').includes('agy-inset-shell')
-            || String(cur.className || '').includes('agy-shell')
-            || containsRightPaneContainer(cur)
-          ) {
-            break;
-          }
-          cur = cur.parentElement;
-          hops += 1;
-        }
-        if (best) return best;
-      }
-    } catch { }
-
-    const selectors = [
-      '[data-testid="conversation-view"]',
-      '[data-ag-pane-root]',
-      '[data-pane-id]',
-      'main',
-      '#chat-stage'
-    ];
-    for (const sel of selectors) {
+    const queryAllSafe = (sel) => {
       try {
-        const candidates = typeof doc.querySelectorAll === 'function' ? Array.from(doc.querySelectorAll(sel) || []) : [doc.querySelector(sel)];
-        for (const el of candidates) {
-          if (isUsableStage(el)) return el;
+        if (typeof doc.querySelectorAll === 'function') {
+          return Array.from(doc.querySelectorAll(sel) || []).filter(Boolean);
+        }
+        const one = doc.querySelector(sel);
+        return one ? [one] : [];
+      } catch {
+        return [];
+      }
+    };
+
+    const rawComposers = queryAllSafe(STAGE_COMPOSER_SELECTOR).filter((comp) => (
+      comp
+      && !isExcludedHostNode(comp)
+      && isElementVisibleForStage(comp, targetWin, 1, 1)
+    ));
+    const distinctComposers = rawComposers.filter((comp) => (
+      !rawComposers.some((other) => other !== comp && elementContainsTarget(comp, other))
+    ));
+
+    const explicitViewPool = [];
+    for (const sel of STAGE_EXPLICIT_VIEW_SELECTORS) {
+      for (const el of queryAllSafe(sel)) {
+        if (!explicitViewPool.includes(el) && isUsableStage(el)) {
+          explicitViewPool.push(el);
+        }
+      }
+    }
+    const leafExplicitViews = explicitViewPool.filter((view) => (
+      !explicitViewPool.some((other) => other !== view && elementContainsTarget(view, other))
+    ));
+
+    const containsMultiplePanes = (el) => {
+      if (!el) return false;
+      if (distinctComposers.length > 1) {
+        let compHits = 0;
+        for (const c of distinctComposers) {
+          if (elementContainsTarget(el, c)) {
+            compHits += 1;
+            if (compHits > 1) return true;
+          }
+        }
+      }
+      if (leafExplicitViews.length > 1) {
+        let viewHits = 0;
+        for (const v of leafExplicitViews) {
+          if (elementContainsTarget(el, v)) {
+            viewHits += 1;
+            if (viewHits > 1) return true;
+          }
+        }
+      }
+      return false;
+    };
+
+    const resolveStageFromComposer = (comp) => {
+      let cur = comp.parentElement;
+      let best = null;
+      let hops = 0;
+      while (cur && hops < MAX_STAGE_ANCESTOR_HOPS && cur !== doc.body && cur !== doc.documentElement) {
+        if (containsMultiplePanes(cur)) break;
+        if (isUsableStage(cur)) {
+          const r = safeRect(cur);
+          if (!r || (r.width >= 300 && r.height >= 240)) {
+            best = cur;
+          }
+        } else if (
+          cur.querySelector?.('[role="navigation"]')
+          || String(cur.className || '').includes('agy-inset-shell')
+          || String(cur.className || '').includes('agy-shell')
+          || containsRightPaneContainer(cur)
+        ) {
+          break;
+        }
+        cur = cur.parentElement;
+        hops += 1;
+      }
+      if (best) return best;
+      let fallback = comp.parentElement;
+      let fbHops = 0;
+      while (fallback && fbHops < MAX_STAGE_ANCESTOR_HOPS && fallback !== doc.body && fallback !== doc.documentElement) {
+        if (containsMultiplePanes(fallback)) break;
+        if (isUsableStage(fallback)) return fallback;
+        fallback = fallback.parentElement;
+        fbHops += 1;
+      }
+      return null;
+    };
+
+    const candidateStages = [];
+    const addCandidate = (el) => {
+      if (!el || candidateStages.includes(el) || containsMultiplePanes(el) || !isUsableStage(el)) return;
+      candidateStages.push(el);
+    };
+
+    for (const comp of distinctComposers) {
+      addCandidate(resolveStageFromComposer(comp));
+    }
+    for (const view of leafExplicitViews) {
+      const covered = candidateStages.some((st) => elementContainsTarget(st, view) || elementContainsTarget(view, st));
+      if (!covered) addCandidate(view);
+    }
+    if (candidateStages.length === 0) {
+      for (const el of explicitViewPool) {
+        addCandidate(el);
+      }
+    }
+
+    if (candidateStages.length === 0) return null;
+    if (candidateStages.length === 1) return candidateStages[0];
+
+    const activeEl = resolveDeepActiveElement(doc);
+    const hasValidActiveEl = Boolean(
+      activeEl
+      && activeEl !== doc.body
+      && activeEl !== doc.documentElement
+      && !isExcludedHostNode(activeEl)
+    );
+    const locInfo = extractFocusedLocationInfo(doc, targetWin);
+
+    const isExclusiveAncestorOf = (anc, stage) => (
+      Boolean(anc && anc !== doc.body && anc !== doc.documentElement)
+      && !containsMultiplePanes(anc)
+      && !candidateStages.some((other) => other !== stage && elementContainsTarget(anc, other))
+    );
+
+    const stageMatchesActiveElement = (stage) => {
+      if (!hasValidActiveEl) return false;
+      if (elementContainsTarget(stage, activeEl)) return true;
+      let anc = stage.parentElement;
+      let hops = 0;
+      while (anc && hops < 6 && isExclusiveAncestorOf(anc, stage)) {
+        if (elementContainsTarget(anc, activeEl)) return true;
+        anc = anc.parentElement;
+        hops += 1;
+      }
+      return false;
+    };
+
+    const stageHasFocusedMarker = (stage) => {
+      if (hasExplicitFocusedAttr(stage)) return true;
+      try {
+        if (typeof stage.querySelector === 'function') {
+          const innerFocused = stage.querySelector('[data-focused="true"], [data-pane-active="true"], [data-active-pane="true"]');
+          if (innerFocused && !innerFocused.closest?.('[data-ag-ws-owned="true"]')) return true;
         }
       } catch { }
+      let anc = stage.parentElement;
+      let hops = 0;
+      while (anc && hops < 6 && isExclusiveAncestorOf(anc, stage)) {
+        if (hasExplicitFocusedAttr(anc)) return true;
+        anc = anc.parentElement;
+        hops += 1;
+      }
+      return false;
+    };
+
+    const stageMatchesUrlFocus = (stage) => {
+      if (!locInfo.focusedToken) return false;
+      if (nodeMatchesFocusedToken(stage, locInfo.focusedToken)) return true;
+      try {
+        if (typeof stage.querySelectorAll === 'function') {
+          const tagged = stage.querySelectorAll('[data-pane-id], [data-ag-pane-root], [data-cascade-id], [data-conversation-id], [data-session-id], [data-tab-id], .agy-home');
+          for (const node of tagged || []) {
+            if (nodeMatchesFocusedToken(node, locInfo.focusedToken)) return true;
+          }
+        }
+      } catch { }
+      let anc = stage.parentElement;
+      let hops = 0;
+      while (anc && hops < 6 && isExclusiveAncestorOf(anc, stage)) {
+        if (nodeMatchesFocusedToken(anc, locInfo.focusedToken)) return true;
+        anc = anc.parentElement;
+        hops += 1;
+      }
+      return false;
+    };
+
+    let orderedByLeft = candidateStages;
+    if (locInfo.focusedIndex >= 0 && locInfo.focusedIndex < candidateStages.length) {
+      orderedByLeft = candidateStages.slice().sort((a, b) => {
+        const ra = safeRect(a);
+        const rb = safeRect(b);
+        const la = ra ? ra.left : 0;
+        const lb = rb ? rb.left : 0;
+        return la - lb;
+      });
     }
-    return null;
+
+    let bestStage = candidateStages[0];
+    let bestScore = -1;
+    for (let idx = 0; idx < candidateStages.length; idx += 1) {
+      const stage = candidateStages[idx];
+      let score = 0;
+      if (stageMatchesActiveElement(stage)) score += 1000;
+      if (stageHasFocusedMarker(stage)) score += 500;
+      if (stageMatchesUrlFocus(stage)) score += 300;
+      else if (locInfo.focusedIndex >= 0 && orderedByLeft[locInfo.focusedIndex] === stage) score += 260;
+      if (detectDomThinkingIndicator(doc, stage)) score += 200;
+      if (score > bestScore) {
+        bestScore = score;
+        bestStage = stage;
+      }
+    }
+
+    return bestStage;
   }
 
   function findWelcomeLogoElement(doc, stageEl) {
@@ -2713,7 +3124,7 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
         if (win) {
           const sx = Number(win.screenX);
           const sy = Number(win.screenY);
-          if ((Number.isFinite(sx) && sx <= -10000) || (Number.isFinite(sy) && sy <= -10000)) return true;
+          if ((Number.isFinite(sx) && sx <= -30000) || (Number.isFinite(sy) && sy <= -30000)) return true;
         }
         return false;
       } catch {
@@ -2998,7 +3409,8 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
         restoreColorLogo();
         return;
       }
-      if (mountedColorLogoEl && mountedColorLogoEl.isConnected && replacedOrigLogoEl && replacedOrigLogoEl.isConnected) {
+      const mountedInStage = !stageEl || elementContainsTarget(stageEl, mountedColorLogoEl);
+      if (mountedColorLogoEl && mountedColorLogoEl.isConnected && replacedOrigLogoEl && replacedOrigLogoEl.isConnected && mountedInStage) {
         if (triggerBloom && !isReducedMotionNow()) {
           mountedColorLogoEl.classList?.remove?.('is-intro-bloom');
           try {
@@ -3134,41 +3546,54 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
         } catch { }
 
         const sRect = safeRect(stageEl);
-        if (sRect && sRect.width >= 200 && sRect.height >= 160 && typeof stageEl.querySelectorAll === 'function') {
+        if (sRect && sRect.width >= 200 && sRect.height >= 160 && stageEl.children && stageEl.children.length > 0) {
           try {
-            const innerDivs = Array.from(stageEl.querySelectorAll('div, main, section') || []);
-            for (const d of innerDivs) {
+            const scanStack = [];
+            const rootChildren = Array.from(stageEl.children);
+            for (let idx = rootChildren.length - 1; idx >= 0; idx -= 1) {
+              scanStack.push(rootChildren[idx]);
+            }
+            while (scanStack.length > 0) {
+              const d = scanStack.pop();
               if (!d || d === stageEl) continue;
-              if (d.closest?.('.surface-composer, .surface-composer-card, #antigravity\\.agentSidePanelInputBox, [data-testid="composer"], [role="dialog"], [role="menu"], [role="listbox"], .settings-modal-container, [data-testid="user-message-bubble"], .agy-user-bubble, pre, code, #ag-context-meter, [data-aux-pane-focus-scope], [data-side-panel-focus-scope]')) {
-                continue;
+              if (isSurfaceScanPrunedSubtree(d)) continue;
+              const tag = String(d.tagName || '').toUpperCase();
+              if (tag === 'DIV' || tag === 'MAIN' || tag === 'SECTION') {
+                const r = safeRect(d);
+                if (r) {
+                  const cs = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(d) : null;
+                  const bg = cs?.backgroundColor || '';
+                  const bgImg = cs?.backgroundImage || 'none';
+                  const inlineBg = `${String(d.style?.background || '')} ${String(d.style?.backgroundImage || '')} ${String(d.getAttribute?.('style') || '')}`;
+                  const hasGradient = (bgImg !== 'none' && /gradient/i.test(bgImg)) || /linear-gradient|radial-gradient/i.test(inlineBg);
+                  const cls = String(d.className || '');
+                  const pe = cs?.pointerEvents || '';
+                  const isFadeMask = (pe === 'none' || cls.includes('pointer-events-none'))
+                    && hasGradient
+                    && r.width >= sRect.width * 0.45
+                    && r.height > 0 && r.height <= 160;
+                  if (isFadeMask) {
+                    nextFadeMasks.add(d);
+                    continue;
+                  }
+                  const isLargeSurface = r.width >= sRect.width * 0.72 && r.height >= sRect.height * 0.45;
+                  const compRad = parseFloat(String(cs?.borderTopLeftRadius || cs?.borderRadius || '0'));
+                  const isSquareOuterBox = !(Number.isFinite(compRad) && compRad >= 6);
+                  const isComposerOuterWrap = isSquareOuterBox
+                    && r.width >= sRect.width * 0.35 && r.height >= 40 && r.height <= 300
+                    && Boolean(d.querySelector?.('#antigravity\\.agentSidePanelInputBox, .surface-composer, [data-testid="agent-input-box"], [data-testid="composer"], #composer-status-bar, .ag-csb-pane-clone, #ag-composer-status-bar'))
+                    && !d.matches?.('.surface-composer-card');
+                  const alreadyMarkedSurface = d.getAttribute?.('data-ag-dynbg-surface') === 'true';
+                  if ((isLargeSurface || isComposerOuterWrap) && (alreadyMarkedSurface || (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') || (bgImg && bgImg !== 'none'))) {
+                    nextSurfaces.add(d);
+                  }
+                }
               }
-              const r = safeRect(d);
-              if (!r) continue;
-              const cs = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(d) : null;
-              const bg = cs?.backgroundColor || '';
-              const bgImg = cs?.backgroundImage || 'none';
-              const inlineBg = `${String(d.style?.background || '')} ${String(d.style?.backgroundImage || '')} ${String(d.getAttribute?.('style') || '')}`;
-              const hasGradient = (bgImg !== 'none' && /gradient/i.test(bgImg)) || /linear-gradient|radial-gradient/i.test(inlineBg);
-              const cls = String(d.className || '');
-              const pe = cs?.pointerEvents || '';
-              const isFadeMask = (pe === 'none' || cls.includes('pointer-events-none'))
-                && hasGradient
-                && r.width >= sRect.width * 0.45
-                && r.height > 0 && r.height <= 160;
-              if (isFadeMask) {
-                nextFadeMasks.add(d);
-                continue;
-              }
-              const isLargeSurface = r.width >= sRect.width * 0.72 && r.height >= sRect.height * 0.45;
-              const compRad = parseFloat(String(cs?.borderTopLeftRadius || cs?.borderRadius || '0'));
-              const isSquareOuterBox = !(Number.isFinite(compRad) && compRad >= 6);
-              const isComposerOuterWrap = isSquareOuterBox
-                && r.width >= sRect.width * 0.35 && r.height >= 40 && r.height <= 300
-                && Boolean(d.querySelector?.('#antigravity\\.agentSidePanelInputBox, .surface-composer, [data-testid="agent-input-box"], [data-testid="composer"], #composer-status-bar, .ag-csb-pane-clone, #ag-composer-status-bar'))
-                && !d.matches?.('.surface-composer-card');
-              const alreadyMarkedSurface = d.getAttribute?.('data-ag-dynbg-surface') === 'true';
-              if ((isLargeSurface || isComposerOuterWrap) && (alreadyMarkedSurface || (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') || (bgImg && bgImg !== 'none'))) {
-                nextSurfaces.add(d);
+              if (d.children && d.children.length > 0) {
+                const subChildren = Array.from(d.children);
+                for (let idx = subChildren.length - 1; idx >= 0; idx -= 1) {
+                  scanStack.push(subChildren[idx]);
+                }
               }
             }
           } catch { }
@@ -3432,7 +3857,7 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
           };
           const composers = doc.querySelectorAll('.surface-composer, .surface-composer-card, [data-testid="composer"], [data-testid="agent-input-box"], #antigravity\\.agentSidePanelInputBox');
           for (const comp of composers) {
-            if (!comp || comp.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container')) continue;
+            if (!comp || isInsideMessageSubtree(comp) || comp.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container')) continue;
             if (isToolCardComposer(comp)) continue;
             const rad = getRadiusPx(comp);
             const hasStatusBarInside = containsStatusBar(comp);
@@ -3527,9 +3952,9 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
             }
           }
           if (vpW > 0) {
-            const topDivs = doc.querySelectorAll('header div, [data-testid="titlebar"] div, [data-testid="title-menu-bar"] div, .agy-shell > div:first-child div, body > div div');
+            const topDivs = doc.querySelectorAll('header div, [data-testid="titlebar"] div, [data-testid="title-menu-bar"] div, .agy-shell > div:first-child div, body > div > div');
             for (const d of topDivs) {
-              if (!d || nextWcoBars.has(d) || isButtonLikeEl(d)) continue;
+              if (!d || nextWcoBars.has(d) || isButtonLikeEl(d) || isInsideMessageSubtree(d)) continue;
               if (d.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container')) continue;
               const dr = safeRect(d);
               if (!dr || dr.top > 8 || dr.right < vpW - 4 || dr.width < 72 || dr.width > 220 || dr.height < 24 || dr.height > 56) continue;
@@ -3568,7 +3993,7 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
           }
           const topRightBtns = doc.querySelectorAll('button, [role="button"]');
           for (const b of topRightBtns) {
-            if (!b || b.closest?.('#ag-context-meter, #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-session-status-pill-host, #ag-theme-tri-switch-host, [role="dialog"], [role="navigation"], aside, .bg-sidebar')) continue;
+            if (!b || isInsideMessageSubtree(b) || b.closest?.('#ag-context-meter, #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-session-status-pill-host, #ag-theme-tri-switch-host, [role="dialog"], [role="navigation"], aside, .bg-sidebar')) continue;
             const br = safeRect(b);
             if (!isInTopRightZone(br, 420, 56, 56)) continue;
             if (br.width > 240 || br.height < 16) continue;
@@ -3758,10 +4183,10 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
           if (stageEl && typeof stageEl.querySelectorAll === 'function') {
             const userStepNodes = stageEl.querySelectorAll('[data-testid="user-input-step"], [data-testid="user-message"], [data-message-author-role="user"]');
             for (const step of userStepNodes) {
-              if (!step) continue;
+              if (!step || isInsideMessageSubtree(step, stageEl)) continue;
               const innerCards = step.querySelectorAll?.('div') || [];
               for (const card of innerCards) {
-                if (!card || card.closest?.('.surface-composer, .surface-composer-card, [data-testid="composer"], pre, code, button')) continue;
+                if (!card || isInsideMessageSubtree(card, step) || card.closest?.('.surface-composer, .surface-composer-card, [data-testid="composer"], pre, code, button')) continue;
                 const cr = safeRect(card);
                 if (cr && (cr.width < 48 || cr.height < 24)) continue;
                 if (hasOpaqueBgColor(card)) {
@@ -4228,7 +4653,7 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
     function performLayoutBoundsNotify() {
       if (disposed || !started || !cfg.dynamicBgEnabled || isDocumentHiddenNow()) return false;
       if (!isCanvasRenderActive()) return false;
-      const curStage = resolveChatStageElement(doc, getMainStageEl);
+      const curStage = resolveChatStageElement(doc, getMainStageEl, win);
       const hasDetachedObservedEl = observedLayoutEls.some((el) => el && el.isConnected === false);
       if (curStage && (curStage !== observedStageEl || hasDetachedObservedEl)) {
         applyDomSurfaceMarks(curStage);
@@ -4277,8 +4702,12 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
 
       const useFullViewport = isFullImmersiveThinkingNow();
       if (!useFullViewport) {
-        const liveStage = resolveChatStageElement(doc, getMainStageEl);
+        const liveStage = resolveChatStageElement(doc, getMainStageEl, win);
         const stageEl = (liveStage && liveStage.isConnected !== false) ? liveStage : observedStageEl;
+        if (stageEl && stageEl !== observedStageEl) {
+          applyDomSurfaceMarks(stageEl);
+          ensureStageResizeObserver(stageEl);
+        }
         const r = safeRect(stageEl);
         if (r && r.width >= 160 && r.height >= 120) {
           let mergedTop = r.top;
@@ -4713,7 +5142,8 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
         weights.answering = 0;
       }
 
-      const stageEl = observedStageEl || resolveChatStageElement(doc, getMainStageEl);
+      const liveStage = resolveChatStageElement(doc, getMainStageEl, win);
+      const stageEl = (liveStage && liveStage.isConnected !== false) ? liveStage : observedStageEl;
       syncWelcomeDimEffect(stageEl);
 
       const showWelcomeLogo = isVisuallyActive() && cfg.dynamicBgColorLogo && (
@@ -5096,12 +5526,42 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
       } catch { }
     }
 
+    function handleStageFocusChange(ev) {
+      if (disposed || !isVisuallyActive() || isDocumentHiddenNow()) return;
+      const target = ev?.target;
+      if (target && isExcludedHostNode(target)) return;
+      const nextStage = resolveChatStageElement(doc, getMainStageEl, win);
+      if (!nextStage || nextStage === observedStageEl) return;
+      if (forcedStateForTest) {
+        captureHostBaseColor(nextStage, { allowWhileActive: true });
+        if (isCanvasRenderActive()) {
+          applyDomSurfaceMarks(nextStage);
+          ensureStageResizeObserver(nextStage);
+          syncWelcomeDimEffect(nextStage);
+          const showWelcomeLogo = cfg.dynamicBgColorLogo && (activeState === 'entrance' || activeState === 'typing');
+          if (showWelcomeLogo) {
+            syncColorLogo(nextStage, false);
+          }
+          syncCanvasBoundsNow(true);
+        }
+        return;
+      }
+      syncLifecycle({ forceBounds: true });
+    }
+
     function handleComposerInputEvent(ev) {
       if (!isVisuallyActive()) return;
       if (activeState !== 'entrance' && activeState !== 'typing') return;
       const target = ev?.target;
       if (target && isExcludedHostNode(target)) return;
-      const stageEl = observedStageEl || resolveChatStageElement(doc, getMainStageEl);
+      const liveStage = resolveChatStageElement(doc, getMainStageEl, win);
+      const stageEl = (liveStage && liveStage.isConnected !== false) ? liveStage : observedStageEl;
+      if (stageEl && stageEl !== observedStageEl && isCanvasRenderActive()) {
+        applyDomSurfaceMarks(stageEl);
+        ensureStageResizeObserver(stageEl);
+        syncCanvasBoundsNow(true);
+        if (cfg.dynamicBgColorLogo) syncColorLogo(stageEl, false);
+      }
       const hasInput = detectComposerInputText(doc, stageEl);
       if (hasInput) {
         lastTypingActivityMs = nowMsFn();
@@ -5123,6 +5583,7 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
       if (listenersAttached) return;
       listenersAttached = true;
       doc?.addEventListener?.('visibilitychange', handleVisibilityChange);
+      doc?.addEventListener?.('focusin', handleStageFocusChange, true);
       doc?.addEventListener?.('input', handleComposerInputEvent, true);
       doc?.addEventListener?.('compositionend', handleComposerInputEvent, true);
       doc?.addEventListener?.('transitionrun', handleLayoutTransitionEvent, true);
@@ -5149,6 +5610,7 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
       listenersAttached = false;
       clearBlurHiddenCheckTimer();
       doc?.removeEventListener?.('visibilitychange', handleVisibilityChange);
+      doc?.removeEventListener?.('focusin', handleStageFocusChange, true);
       doc?.removeEventListener?.('input', handleComposerInputEvent, true);
       doc?.removeEventListener?.('compositionend', handleComposerInputEvent, true);
       doc?.removeEventListener?.('transitionrun', handleLayoutTransitionEvent, true);
@@ -5195,7 +5657,7 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
             }
           } else {
             attachGlobalListeners();
-            const stageEl = resolveChatStageElement(doc, getMainStageEl);
+            const stageEl = resolveChatStageElement(doc, getMainStageEl, win);
             captureHostBaseColor(stageEl);
 
             const decision = computeDesiredState(stageEl, runOpts);
@@ -5288,7 +5750,8 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
         entranceSettled = false;
         maybeWakeRaf();
       } else if (prevScope !== cfg.dynamicBgScope && isCanvasRenderActive()) {
-        const stageEl = observedStageEl || resolveChatStageElement(doc, getMainStageEl);
+        const liveStage = resolveChatStageElement(doc, getMainStageEl, win);
+        const stageEl = (liveStage && liveStage.isConnected !== false) ? liveStage : observedStageEl;
         syncRootClasses();
         applyDomSurfaceMarks(stageEl);
         syncCanvasBoundsNow(true);
@@ -5335,7 +5798,7 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
       if (disposed || !started || !cfg.dynamicBgEnabled) return activeState;
       if (!isVisuallyActive()) return activeState;
 
-      const stageEl = resolveChatStageElement(doc, getMainStageEl);
+      const stageEl = resolveChatStageElement(doc, getMainStageEl, win);
       if (isCanvasRenderActive() && stageEl !== observedStageEl) {
         applyDomSurfaceMarks(stageEl);
         ensureStageResizeObserver(stageEl);
@@ -5386,7 +5849,8 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
       const prevDarkHex = hostBaseHex;
       const prevLightHex = hostLightBaseHex;
       isLightTheme = nextLight;
-      const stageEl = observedStageEl || resolveChatStageElement(doc, getMainStageEl);
+      const liveStage = resolveChatStageElement(doc, getMainStageEl, win);
+      const stageEl = (liveStage && liveStage.isConnected !== false) ? liveStage : observedStageEl;
       captureHostBaseColor(stageEl, { allowWhileActive: true });
       const baseColorChanged = hostBaseHex !== prevDarkHex || hostLightBaseHex !== prevLightHex;
       if (!themeFlipped && !baseColorChanged) {
@@ -5419,7 +5883,7 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
     function syncTargets() {
       if (disposed || !started || !cfg.dynamicBgEnabled) return 0;
       if (isVisuallyActive() && activeState === 'entrance' && entranceSettled && canvasEl && canvasEl.isConnected && !canvasNeedsPaint) {
-        const curStage = resolveChatStageElement(doc, getMainStageEl);
+        const curStage = resolveChatStageElement(doc, getMainStageEl, win);
         let nextLight = isLightTheme;
         try { nextLight = Boolean(getIsLightTheme()); } catch { nextLight = isLightTheme; }
         if (curStage === observedStageEl && nextLight === isLightTheme && detectEmptyWelcomeSession(doc, curStage, hostSignal)) {
@@ -7197,6 +7661,7 @@ html[data-ag-thinking-active="true"].ag-dynbg-light [data-ag-dynbg-glass="title-
     normalizeDynamicBgConfig,
     createDefaultDynamicBgConfig,
     createDynamicBgController,
+    resolveChatStageElement,
     findStageAssociatedHeaders,
     buildDynamicBgSettingsCss,
     buildDynamicBgSettingsHtml,
