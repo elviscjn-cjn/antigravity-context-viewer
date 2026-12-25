@@ -245,46 +245,166 @@
     return Boolean(node && String(node.tagName || '').toUpperCase() === 'PRE');
   }
 
-  function getOwnCodeBlocks(preEl) {
-    if (!preEl) return [];
-    const out = [];
-    const walk = (node, depth) => {
-      if (!node || depth > 16) return;
+  const INLINE_HIGHLIGHT_TAGS = new Set([
+    'SPAN', 'BR', 'WBR', 'B', 'I', 'EM', 'STRONG', 'MARK', 'SMALL', 'S', 'U', 'SUB', 'SUP'
+  ]);
+
+  function isInlineHighlightLeaf(node) {
+    if (!node || !isElementLike(node)) return false;
+    const tag = String(node.tagName || '').toUpperCase();
+    if (!INLINE_HIGHLIGHT_TAGS.has(tag)) return false;
+    if (hasCodeLineClass(node) || hasCodeBlockClass(node)) return false;
+    return true;
+  }
+
+  function isFlatHighlightedCodeElement(codeEl) {
+    if (!codeEl || hasCodeBlockClass(codeEl) || hasCodeLineClass(codeEl)) return false;
+    const ch = codeEl.children;
+    const len = ch ? ch.length : 0;
+    if (len === 0) return true;
+    if (len <= 8) {
+      for (let i = 0; i < len; i += 1) {
+        if (!isInlineHighlightLeaf(ch[i])) return false;
+      }
+      return true;
+    }
+    if (!isInlineHighlightLeaf(ch[0])) return false;
+    if (!isInlineHighlightLeaf(ch[1])) return false;
+    if (!isInlineHighlightLeaf(ch[len >> 2])) return false;
+    if (!isInlineHighlightLeaf(ch[len >> 1])) return false;
+    if (!isInlineHighlightLeaf(ch[(len * 3) >> 2])) return false;
+    if (!isInlineHighlightLeaf(ch[len - 2])) return false;
+    if (!isInlineHighlightLeaf(ch[len - 1])) return false;
+    return true;
+  }
+
+  function inspectPreStructureOnce(preEl) {
+    const result = {
+      ownBlocks: [],
+      lineNodes: [],
+      codeEl: null,
+      hasNestedPre: false,
+      hasAnyNestedPre: false,
+      allBlocksPure: false,
+      pureBlockLineTotal: 0,
+      codeElHasNoNestedPre: false
+    };
+    if (!preEl) return result;
+
+    if (!hasCodeBlockClass(preEl) && !hasCodeLineClass(preEl)) {
+      const topChildren = preEl.children;
+      if (topChildren && topChildren.length > 8 && isFlatHighlightedCodeElement(preEl)) {
+        return result;
+      }
+    }
+
+    let hitDepthCap = false;
+    let allBlocksPure = true;
+    let pureBlockLineTotal = 0;
+
+    const walk = (node, depth, insideCodeBlock) => {
+      if (!node) return;
+      if (depth > 24) {
+        hitDepthCap = true;
+        return;
+      }
       const children = node.children || [];
       for (let i = 0; i < children.length; i += 1) {
         const ch = children[i];
         if (!ch || !isElementLike(ch)) continue;
-        if (isPreTag(ch)) continue;
-        if (hasCodeBlockClass(ch)) {
-          out.push(ch);
+        if (isPreTag(ch)) {
+          result.hasAnyNestedPre = true;
+          if (!isExcludedNode(ch)) {
+            result.hasNestedPre = true;
+          }
           continue;
         }
-        walk(ch, depth + 1);
+        if (!insideCodeBlock && hasCodeBlockClass(ch)) {
+          if (depth <= 16) {
+            result.ownBlocks.push(ch);
+          }
+          const cbChildren = ch.children;
+          if (cbChildren && cbChildren.length > 0 && hasCodeLineClass(cbChildren[0]) && hasCodeLineClass(cbChildren[cbChildren.length - 1])) {
+            pureBlockLineTotal += cbChildren.length;
+            continue;
+          }
+          allBlocksPure = false;
+          walk(ch, depth + 1, true);
+          continue;
+        }
+        if (hasCodeLineClass(ch)) {
+          if (depth <= 20) {
+            result.lineNodes.push(ch);
+          }
+          continue;
+        }
+        const tag = String(ch.tagName || '').toUpperCase();
+        if (!insideCodeBlock && tag === 'CODE') {
+          if (!result.codeEl && depth <= 12) {
+            result.codeEl = ch;
+            if (depth <= 1 && isFlatHighlightedCodeElement(ch)) {
+              result.codeElHasNoNestedPre = true;
+              continue;
+            }
+          } else if (depth <= 1 && isFlatHighlightedCodeElement(ch)) {
+            continue;
+          }
+        }
+        walk(ch, depth + 1, insideCodeBlock);
       }
     };
-    walk(preEl, 0);
-    return out;
+
+    walk(preEl, 0, false);
+
+    if (hitDepthCap && !result.hasNestedPre && typeof preEl.querySelectorAll === 'function') {
+      try {
+        const nestedPres = preEl.querySelectorAll('pre');
+        for (let i = 0; i < nestedPres.length; i += 1) {
+          const childPre = nestedPres[i];
+          if (childPre && childPre !== preEl) {
+            result.hasAnyNestedPre = true;
+            if (!isExcludedNode(childPre)) {
+              result.hasNestedPre = true;
+              break;
+            }
+          }
+        }
+      } catch { }
+    }
+
+    if (result.ownBlocks.length > 0) {
+      if (allBlocksPure && pureBlockLineTotal > 0) {
+        result.allBlocksPure = true;
+        result.pureBlockLineTotal = pureBlockLineTotal;
+      } else if (pureBlockLineTotal > 0) {
+        const merged = [];
+        for (let b = 0; b < result.ownBlocks.length; b += 1) {
+          const cb = result.ownBlocks[b];
+          const ch = cb && cb.children;
+          if (ch && ch.length > 0 && hasCodeLineClass(ch[0]) && hasCodeLineClass(ch[ch.length - 1])) {
+            for (let j = 0; j < ch.length; j += 1) merged.push(ch[j]);
+          } else if (cb && typeof cb.querySelectorAll === 'function') {
+            const inner = cb.querySelectorAll('.code-line');
+            for (let j = 0; j < inner.length; j += 1) merged.push(inner[j]);
+          }
+        }
+        if (merged.length > 0) result.lineNodes = merged;
+      }
+    }
+
+    if (result.codeEl && !result.hasAnyNestedPre) {
+      result.codeElHasNoNestedPre = true;
+    }
+
+    return result;
+  }
+
+  function getOwnCodeBlocks(preEl) {
+    return inspectPreStructureOnce(preEl).ownBlocks;
   }
 
   function findOwnCodeElement(preEl) {
-    if (!preEl) return null;
-    let found = null;
-    const walk = (node, depth) => {
-      if (!node || found || depth > 12) return;
-      const children = node.children || [];
-      for (let i = 0; i < children.length; i += 1) {
-        const ch = children[i];
-        if (!ch || !isElementLike(ch)) continue;
-        if (isPreTag(ch)) continue;
-        if (String(ch.tagName || '').toUpperCase() === 'CODE') {
-          found = ch;
-          return;
-        }
-        walk(ch, depth + 1);
-      }
-    };
-    walk(preEl, 0);
-    return found;
+    return inspectPreStructureOnce(preEl).codeEl;
   }
 
   function isPureCodeLineBlock(node) {
@@ -325,49 +445,12 @@
   }
 
   function hasNestedPre(preEl) {
-    if (!preEl) return false;
-    let found = false;
-    let hitDepthCap = false;
-    const walk = (node, depth) => {
-      if (!node || found) return;
-      if (depth > 24) {
-        hitDepthCap = true;
-        return;
-      }
-      const children = node.children || [];
-      for (let i = 0; i < children.length; i += 1) {
-        const ch = children[i];
-        if (!ch || !isElementLike(ch)) continue;
-        if (isPreTag(ch)) {
-          if (!isExcludedNode(ch)) {
-            found = true;
-            return;
-          }
-          continue;
-        }
-        if (isPureCodeLineBlock(ch)) continue;
-        walk(ch, depth + 1);
-      }
-    };
-    walk(preEl, 0);
-    if (found) return true;
-    if (hitDepthCap && typeof preEl.querySelectorAll === 'function') {
-      try {
-        const nestedPres = preEl.querySelectorAll('pre');
-        for (let i = 0; i < nestedPres.length; i += 1) {
-          const childPre = nestedPres[i];
-          if (childPre && childPre !== preEl && !isExcludedNode(childPre)) {
-            return true;
-          }
-        }
-      } catch { }
-    }
-    return false;
+    return inspectPreStructureOnce(preEl).hasNestedPre;
   }
 
-  function extractOwnPlainText(rootEl) {
+  function extractOwnPlainText(rootEl, knownHasNestedPre) {
     if (!rootEl) return '';
-    if (!hasAnyNestedPreElement(rootEl)) {
+    if (knownHasNestedPre === false || (knownHasNestedPre !== true && !hasAnyNestedPreElement(rootEl))) {
       return String(rootEl.textContent || '');
     }
     let buf = '';
@@ -397,8 +480,8 @@
     return buf;
   }
 
-  function syncOwnCodeBlockTargets(preEl, targetState) {
-    const blocks = getOwnCodeBlocks(preEl);
+  function syncOwnCodeBlockTargets(preEl, targetState, knownBlocks) {
+    const blocks = Array.isArray(knownBlocks) ? knownBlocks : getOwnCodeBlocks(preEl);
     for (let i = 0; i < blocks.length; i += 1) {
       const cb = blocks[i];
       if (!cb) continue;
@@ -429,70 +512,37 @@
     return lines;
   }
 
-  function getCodeLineNodes(preEl) {
+  function getCodeLineNodes(preEl, preInfo) {
     if (!preEl) return [];
-    const ownBlocks = getOwnCodeBlocks(preEl);
-    if (ownBlocks.length > 0) {
+    const info = preInfo || inspectPreStructureOnce(preEl);
+    if (info.ownBlocks.length > 0 && info.allBlocksPure) {
       const out = [];
-      for (let b = 0; b < ownBlocks.length; b += 1) {
-        const cb = ownBlocks[b];
-        const ch = cb && cb.children;
-        if (ch && ch.length > 0 && hasCodeLineClass(ch[0]) && hasCodeLineClass(ch[ch.length - 1])) {
+      for (let b = 0; b < info.ownBlocks.length; b += 1) {
+        const ch = info.ownBlocks[b] && info.ownBlocks[b].children;
+        if (ch && ch.length > 0) {
           for (let i = 0; i < ch.length; i += 1) out.push(ch[i]);
-        } else if (cb && typeof cb.querySelectorAll === 'function') {
-          const innerLines = cb.querySelectorAll('.code-line');
-          for (let i = 0; i < innerLines.length; i += 1) out.push(innerLines[i]);
         }
       }
       if (out.length > 0) return out;
     }
-    const out = [];
-    const walk = (node, depth) => {
-      if (!node || depth > 20) return;
-      const children = node.children || [];
-      for (let i = 0; i < children.length; i += 1) {
-        const ch = children[i];
-        if (!ch || !isElementLike(ch)) continue;
-        if (isPreTag(ch)) continue;
-        if (hasCodeLineClass(ch)) {
-          out.push(ch);
-          continue;
-        }
-        walk(ch, depth + 1);
-      }
-    };
-    walk(preEl, 0);
-    return out;
+    return info.lineNodes;
   }
 
-  function countCodeLines(preEl) {
+  function countCodeLines(preEl, preInfo) {
     if (!preEl) return 0;
-    const ownBlocks = getOwnCodeBlocks(preEl);
-    if (ownBlocks.length > 0) {
-      let fastTotal = 0;
-      let allFast = true;
-      for (let b = 0; b < ownBlocks.length; b += 1) {
-        const ch = ownBlocks[b] && ownBlocks[b].children;
-        if (ch && ch.length > 0 && hasCodeLineClass(ch[0]) && hasCodeLineClass(ch[ch.length - 1])) {
-          fastTotal += ch.length;
-        } else {
-          allFast = false;
-          break;
-        }
-      }
-      if (allFast && fastTotal > 0) {
-        lineCountCache.set(preEl, { kind: 'nodes', ref: ownBlocks[0], len: fastTotal, lines: fastTotal });
-        return fastTotal;
-      }
+    const info = preInfo || inspectPreStructureOnce(preEl);
+    if (info.allBlocksPure && info.pureBlockLineTotal > 0) {
+      lineCountCache.set(preEl, { kind: 'nodes', ref: info.ownBlocks[0], len: info.pureBlockLineTotal, lines: info.pureBlockLineTotal });
+      return info.pureBlockLineTotal;
     }
-    const ownLineNodes = getCodeLineNodes(preEl);
-    if (ownLineNodes.length > 0) {
-      const len = ownLineNodes.length;
+    if (info.lineNodes.length > 0) {
+      const len = info.lineNodes.length;
       lineCountCache.set(preEl, { kind: 'qsa', len, lines: len });
       return len;
     }
-    const codeEl = findOwnCodeElement(preEl);
-    const text = codeEl ? extractOwnPlainText(codeEl) : extractOwnPlainText(preEl);
+    const text = info.codeEl
+      ? (info.codeElHasNoNestedPre ? String(info.codeEl.textContent || '') : extractOwnPlainText(info.codeEl, info.hasAnyNestedPre))
+      : (info.hasAnyNestedPre ? extractOwnPlainText(preEl, true) : String(preEl.textContent || ''));
     if (!text) return 0;
     const cached = lineCountCache.get(preEl);
     if (cached && cached.kind === 'text' && cached.textRef === text) {
@@ -526,12 +576,19 @@
 
   function extractCodeText(preEl) {
     if (!preEl) return '';
-    const lineNodes = getCodeLineNodes(preEl);
+    const info = inspectPreStructureOnce(preEl);
+    const lineNodes = getCodeLineNodes(preEl, info);
     if (lineNodes.length > 0) {
       return lineNodes.map(extractLineNodeText).join('\n');
     }
-    const codeEl = findOwnCodeElement(preEl);
-    return codeEl ? extractOwnPlainText(codeEl) : extractOwnPlainText(preEl);
+    if (info.codeEl) {
+      return info.codeElHasNoNestedPre
+        ? String(info.codeEl.textContent || '')
+        : extractOwnPlainText(info.codeEl, info.hasAnyNestedPre);
+    }
+    return info.hasAnyNestedPre
+      ? extractOwnPlainText(preEl, true)
+      : String(preEl.textContent || '');
   }
 
   function isElementLike(node) {
@@ -577,11 +634,12 @@
     return false;
   }
 
-  function shouldSkipPre(preEl) {
+  function shouldSkipPre(preEl, preInfo) {
     if (!preEl || !preEl.parentNode) return true;
     if (isExcludedNode(preEl)) return true;
 
-    if (hasNestedPre(preEl)) return true;
+    const info = preInfo || inspectPreStructureOnce(preEl);
+    if (info.hasNestedPre) return true;
     return false;
   }
 
@@ -1296,7 +1354,7 @@
       }
     }
 
-    function detachBar(preEl, knownBar) {
+    function detachBar(preEl, knownBar, knownOwnBlocks) {
       clearCopyFeedbackTimer(preEl);
       try { copyActionSeqMap.delete(preEl); } catch { }
       const bar = knownBar !== undefined ? knownBar : findExistingBar(preEl);
@@ -1329,7 +1387,7 @@
           preEl.removeAttribute(CODE_COLLAPSE_USER_ATTR);
           preEl.removeAttribute(CODE_COLLAPSE_LINES_ATTR);
         }
-        syncOwnCodeBlockTargets(preEl, null);
+        syncOwnCodeBlockTargets(preEl, null, knownOwnBlocks);
         try { preFingerprintMap.delete(preEl); } catch { }
       } finally {
         ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
@@ -1462,7 +1520,7 @@
         const userState = preRead ? preRead.userState : preEl.getAttribute(CODE_COLLAPSE_USER_ATTR);
         const collapsedStateStr = userState === 'expanded' ? 'false' : 'true';
         preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, collapsedStateStr);
-        const hasInnerCodeBlock = syncOwnCodeBlockTargets(preEl, collapsedStateStr);
+        const hasInnerCodeBlock = syncOwnCodeBlockTargets(preEl, collapsedStateStr, preRead ? preRead.ownBlocks : undefined);
         if (hasInnerCodeBlock) {
           preEl.removeAttribute(CODE_COLLAPSE_PLAIN_ATTR);
         } else {
@@ -1480,18 +1538,25 @@
       if (!preEl || !preEl.parentNode) {
         return { op: 'prune', preEl, enhanced: false };
       }
-      if (shouldSkipPre(preEl)) {
+      if (isExcludedNode(preEl)) {
         const wasEnhanced = barMap.has(preEl) || preEl.getAttribute(CODE_COLLAPSE_ENHANCED_ATTR) === 'true';
         return wasEnhanced
           ? { op: 'detach', preEl, bar: findExistingBar(preEl), enhanced: false }
           : { op: 'noop', preEl, enhanced: false };
       }
-      const lines = countCodeLines(preEl);
+      const info = inspectPreStructureOnce(preEl);
+      if (info.hasNestedPre) {
+        const wasEnhanced = barMap.has(preEl) || preEl.getAttribute(CODE_COLLAPSE_ENHANCED_ATTR) === 'true';
+        return wasEnhanced
+          ? { op: 'detach', preEl, bar: findExistingBar(preEl), ownBlocks: info.ownBlocks, enhanced: false }
+          : { op: 'noop', preEl, enhanced: false };
+      }
+      const lines = countCodeLines(preEl, info);
       const prevFp = preFingerprintMap.get(preEl);
       const alreadyEnhanced = preEl.getAttribute(CODE_COLLAPSE_ENHANCED_ATTR) === 'true';
       const existingBar = findExistingBar(preEl);
       const shouldCollapse = lines > prefs.thresholdLines;
-      const ownBlocks = shouldCollapse ? getOwnCodeBlocks(preEl) : [];
+      const ownBlocks = shouldCollapse ? info.ownBlocks : [];
       const expectedTargetState = preEl.getAttribute(CODE_COLLAPSE_STATE_ATTR) === 'false' ? 'false' : 'true';
       const targetsSynced = !shouldCollapse || ownBlocks.length === 0 || ownBlocks.every(
         (cb) => cb && typeof cb.getAttribute === 'function' && cb.getAttribute(CODE_COLLAPSE_TARGET_ATTR) === expectedTargetState
@@ -1522,12 +1587,13 @@
           nextFp,
           bar: existingBar,
           userState: preEl.getAttribute(CODE_COLLAPSE_USER_ATTR),
+          ownBlocks,
           hasInnerCodeBlock: ownBlocks.length > 0,
           enhanced: true
         };
       }
       if (alreadyEnhanced || barMap.has(preEl)) {
-        return { op: 'detach', preEl, nextFp, bar: existingBar, enhanced: false };
+        return { op: 'detach', preEl, nextFp, bar: existingBar, ownBlocks: info.ownBlocks, enhanced: false };
       }
       return { op: 'fp_only', preEl, nextFp, enhanced: false };
     }
@@ -1612,7 +1678,7 @@
           preFingerprintMap.set(plan.preEl, plan.nextFp);
           attachOrUpdateBar(plan.preEl, plan.lines, plan);
         } else if (plan.op === 'detach') {
-          detachBar(plan.preEl, plan.bar);
+          detachBar(plan.preEl, plan.bar, plan.ownBlocks);
           if (plan.nextFp) preFingerprintMap.set(plan.preEl, plan.nextFp);
         }
       }
@@ -2108,19 +2174,20 @@
         pendingWhileHidden = true;
       }
       bindObserverToBestRoot();
-      const handleVisibilityOrFocusWake = () => {
+      const handleVisibilityOrFocusWake = (ev) => {
         if (!started || !prefs.enabled) return;
         if (isPageHidden()) {
-          if (scanTimer || scanRafId !== null || sliceRafId !== null || sliceTimerId !== null || hasPendingSliceWork()) {
+          if (scanTimer !== null || scanRafId !== null || sliceRafId !== null || sliceTimerId !== null || hasPendingSliceWork()) {
             pendingWhileHidden = true;
           }
-          if (scanTimer) {
+          if (scanTimer !== null) {
             clearTimeout(scanTimer);
             scanTimer = null;
           }
           cancelPendingScanRaf();
           return;
         }
+        if (ev && ev.type === 'blur') return;
         const rootsChanged = bindObserverToBestRoot();
         if (rootsChanged || pendingWhileHidden || hasPendingSliceWork()) {
           pendingWhileHidden = false;
@@ -2137,6 +2204,7 @@
         windowFocusListener = handleVisibilityOrFocusWake;
         focusListenerTarget = focusWin;
         focusWin.addEventListener('focus', windowFocusListener);
+        focusWin.addEventListener('blur', windowFocusListener);
       }
     }
 
@@ -2273,6 +2341,7 @@
       visibilityListener = null;
       if (focusListenerTarget && windowFocusListener && typeof focusListenerTarget.removeEventListener === 'function') {
         try { focusListenerTarget.removeEventListener('focus', windowFocusListener); } catch { }
+        try { focusListenerTarget.removeEventListener('blur', windowFocusListener); } catch { }
       }
       windowFocusListener = null;
       focusListenerTarget = null;
@@ -2306,6 +2375,10 @@
         pendingAddedCount: pendingAddedNodes.size,
         pendingPreQueueLength: pendingPreQueue.length,
         pendingHiddenSync: pendingWhileHidden,
+        scanTimerActive: scanTimer !== null,
+        scanRafActive: scanRafId !== null,
+        sliceRafActive: sliceRafId !== null,
+        sliceTimerActive: sliceTimerId !== null,
         routeEpoch
       }),
       dispose
@@ -2327,6 +2400,8 @@
     readStoredPrefs,
     writeStoredPrefs,
     countNewlinesFast,
+    inspectPreStructureOnce,
+    isWindowMinimizedOffscreen,
     countCodeLines,
     extractCodeText,
     hasNestedPre,
