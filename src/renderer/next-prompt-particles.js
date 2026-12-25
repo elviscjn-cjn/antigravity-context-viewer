@@ -20,6 +20,7 @@
   const CRYSTAL_INITIAL_BLUR_PX = 2.2;
   const HANDOVER_SEC = 0.34;
   const HANDOFF_ALIGN_MS = 190;
+  const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
 
   let composeGenerationSeq = 0;
   const latestGenerationByEl = typeof WeakMap === 'function' ? new WeakMap() : null;
@@ -147,9 +148,14 @@
     } catch { return false; }
   }
 
-  function isDocumentHidden(doc) {
+  function isDocumentHidden(doc, win) {
     try {
-      return Boolean(doc && (doc.visibilityState === 'hidden' || doc.hidden === true));
+      if (doc && (doc.visibilityState === 'hidden' || doc.hidden === true)) return true;
+      const w = win || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+      if (w && (Number(w.screenX) <= MINIMIZED_SCREEN_COORD_THRESHOLD || Number(w.screenY) <= MINIMIZED_SCREEN_COORD_THRESHOLD)) {
+        return true;
+      }
+      return false;
     } catch { return false; }
   }
 
@@ -335,7 +341,7 @@
       reveal();
       return null;
     }
-    if (prefersReducedMotion(win) || isDocumentHidden(doc)) { reveal(); return null; }
+    if (prefersReducedMotion(win) || isDocumentHidden(doc, win)) { reveal(); return null; }
     ensureParticleStyles(doc);
 
     let stage;
@@ -595,7 +601,7 @@
 
     const resumeFromBackground = () => {
       if (stopped || !paused) return;
-      if (isDocumentHidden(doc)) return;
+      if (isDocumentHidden(doc, win)) return;
       if (prefersReducedMotion(win)) {
         finish(true);
         return;
@@ -629,7 +635,7 @@
 
     const onVisibilityChange = () => {
       if (stopped) return;
-      if (isDocumentHidden(doc)) {
+      if (isDocumentHidden(doc, win)) {
         pauseForBackground();
       } else {
         resumeFromBackground();
@@ -650,6 +656,9 @@
       if (listenersCleaned) return;
       listenersCleaned = true;
       try { doc.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
+      try { win?.removeEventListener?.('focus', onVisibilityChange); } catch { }
+      try { win?.removeEventListener?.('resize', onVisibilityChange); } catch { }
+      try { win?.removeEventListener?.('blur', onVisibilityChange); } catch { }
       if (reducedMotionMql) {
         try {
           if (typeof reducedMotionMql.removeEventListener === 'function') {
@@ -663,6 +672,9 @@
     };
 
     try { doc.addEventListener?.('visibilitychange', onVisibilityChange); } catch { }
+    try { win?.addEventListener?.('focus', onVisibilityChange); } catch { }
+    try { win?.addEventListener?.('resize', onVisibilityChange); } catch { }
+    try { win?.addEventListener?.('blur', onVisibilityChange); } catch { }
     try {
       if (win && typeof win.matchMedia === 'function') {
         reducedMotionMql = win.matchMedia('(prefers-reduced-motion: reduce)');
@@ -796,7 +808,7 @@
         disposeInstance({ preserveText: true });
         return;
       }
-      if (isDocumentHidden(doc)) {
+      if (isDocumentHidden(doc, win)) {
         pauseForBackground();
         return;
       }
@@ -948,6 +960,7 @@
     CRYSTAL_INITIAL_BLUR_PX,
     HANDOVER_SEC,
     HANDOFF_ALIGN_MS,
+    MINIMIZED_SCREEN_COORD_THRESHOLD,
     tokenizeText,
     buildTokenSchedule,
     sampleEmitterHeightAt,

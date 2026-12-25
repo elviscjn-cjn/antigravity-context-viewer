@@ -116,6 +116,20 @@ function renderKpiLinkagePills(tl, breakdown) {
   }
 }
 
+function extractAuditCacheWriteTokens(src) {
+  if (!src || typeof src !== 'object') return 0;
+  const raw = src.cacheWriteTokens
+    ?? src.cacheCreationTokens
+    ?? src.cacheCreationInputTokens
+    ?? src.cacheWriteInputTokens
+    ?? src.cache_creation_input_tokens
+    ?? src.cache_creation_tokens
+    ?? src.cacheWrite
+    ?? 0;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 function renderTokenBreakdownWidget(tl, activeCall) {
   const donutSvg = el('ctx-token-donut-svg');
   const listEl = el('ctx-token-breakdown-list');
@@ -124,8 +138,36 @@ function renderTokenBreakdownWidget(tl, activeCall) {
 
   const totals = tl?.sessionTokenTotals || null;
   const freshIn = totals
-    ? Math.max(0, Number(totals.freshInputTokens || totals.inputTokens || 0))
-    : Math.max(0, Number(activeCall?.inputTokens || 0));
+    ? Math.max(0, Number(totals.freshInputTokens ?? totals.inputTokens ?? 0) || 0)
+    : Math.max(0, Number(activeCall?.freshInputTokens ?? activeCall?.inputTokens ?? 0) || 0);
+  const hasExplicitTotalsCacheWrite = Boolean(
+    totals && (
+      totals.cacheWriteTokens != null
+      || totals.cacheCreationTokens != null
+      || totals.cacheCreationInputTokens != null
+      || totals.cacheWriteInputTokens != null
+      || totals.cache_creation_input_tokens != null
+      || totals.cache_creation_tokens != null
+      || totals.cacheWrite != null
+    )
+  );
+  let fallbackCallsCacheWrite = 0;
+  if (totals && !hasExplicitTotalsCacheWrite) {
+    const turnList = Array.isArray(tl?.turns) ? tl.turns : [];
+    for (let ti = 0; ti < turnList.length; ti += 1) {
+      const calls = Array.isArray(turnList[ti]?.calls) ? turnList[ti].calls : [];
+      for (let ci = 0; ci < calls.length; ci += 1) {
+        fallbackCallsCacheWrite += extractAuditCacheWriteTokens(calls[ci]);
+      }
+    }
+    const unlinkedCalls = Array.isArray(tl?.unlinkedSubagentCalls) ? tl.unlinkedSubagentCalls : [];
+    for (let ui = 0; ui < unlinkedCalls.length; ui += 1) {
+      fallbackCallsCacheWrite += extractAuditCacheWriteTokens(unlinkedCalls[ui]);
+    }
+  }
+  const cacheWrite = totals
+    ? (hasExplicitTotalsCacheWrite ? extractAuditCacheWriteTokens(totals) : fallbackCallsCacheWrite)
+    : extractAuditCacheWriteTokens(activeCall);
   const cacheRead = totals
     ? Math.max(0, Number(totals.cacheReadTokens || 0))
     : Math.max(0, Number(activeCall?.cacheReadTokens || 0));
@@ -142,7 +184,7 @@ function renderTokenBreakdownWidget(tl, activeCall) {
   const costSum = tl?.sessionCostSummary || null;
   const costVal = costSum?.hasAnyPriced ? costSum.totalCostUSD : (activeCall?.isPriced ? activeCall.costUSD : null);
   const unpricedCnt = Number(costSum?.unpricedCount || 0);
-  const tokenSig = `${getAuditLangTag()}|${freshIn}|${cacheRead}|${output}|${thinking}|${costVal ?? ''}|${unpricedCnt}`;
+  const tokenSig = `${getAuditLangTag()}|${freshIn}|${cacheWrite}|${cacheRead}|${output}|${thinking}|${costVal ?? ''}|${unpricedCnt}`;
   if (AUDIT_WIDGET_CACHE.tokenSig === tokenSig && listEl.children?.length > 0) {
     AUDIT_WIDGET_CACHE.stats.tokenSkips += 1;
     return;
@@ -151,11 +193,12 @@ function renderTokenBreakdownWidget(tl, activeCall) {
 
   const parts = [
     { key: 'fresh', label: t('session.dual.cacheFresh'), color: 'var(--ag-viz-fresh-mid, #5B8DEF)', val: freshIn },
+    ...(cacheWrite > 0 ? [{ key: 'cacheWrite', label: t('session.dual.cacheWrite'), color: 'var(--ag-viz-cache-write-mid, #C9973F)', val: cacheWrite }] : []),
     { key: 'cache', label: t('session.dual.cacheRead'), color: 'var(--ag-viz-cache-mid, #389A8B)', val: cacheRead },
     { key: 'output', label: t('heat.output'), color: 'var(--ag-viz-output-mid, #9B82E0)', val: regularOutput },
     ...(thinking > 0 ? [{ key: 'thinking', label: t('session.comp.cat.thinking'), color: 'var(--ag-viz-thinking-mid, #D56C9E)', val: thinking }] : [])
   ];
-  const sum = freshIn + cacheRead + output;
+  const sum = freshIn + cacheWrite + cacheRead + output;
 
   const r = 31;
   const strokeW = 8.4;
@@ -249,7 +292,8 @@ function renderTokenBreakdownWidget(tl, activeCall) {
   }
 
   stripEl.replaceChildren();
-  const cacheHitPct = (freshIn + cacheRead) > 0 ? Math.round((cacheRead / (freshIn + cacheRead)) * 1000) / 10 : null;
+  const cacheInputTotal = freshIn + cacheWrite + cacheRead;
+  const cacheHitPct = cacheInputTotal > 0 ? Math.round((cacheRead / cacheInputTotal) * 1000) / 10 : null;
   const stripParts = [];
   if (cacheHitPct != null) stripParts.push(`${t('session.ov.cacheHitLabel')} ${cacheHitPct}%`);
   if (costVal != null && Number.isFinite(Number(costVal))) {

@@ -272,6 +272,20 @@ function renderTrendSparkline(svg, pts, layoutMeta = {}) {
   return { skipped: false, signature: projected.signature, projected };
 }
 
+function extractTrendCacheWriteTokens(src) {
+  if (!src || typeof src !== 'object') return 0;
+  return sanitizeTrendNonNeg(
+    src.cacheWriteTokens
+    ?? src.cacheCreationTokens
+    ?? src.cacheCreationInputTokens
+    ?? src.cacheWriteInputTokens
+    ?? src.cache_creation_input_tokens
+    ?? src.cache_creation_tokens
+    ?? src.cacheWrite
+    ?? 0
+  );
+}
+
 function resolveTrendStepQuickSummary(pt, timelineSrc) {
   if (!pt) return null;
   const trace = timelineSrc?.executionTrace || null;
@@ -298,9 +312,14 @@ function resolveTrendStepQuickSummary(pt, timelineSrc) {
     ? callRec.toolNames.slice(0, 4).join(' · ')
     : '';
   const intent = callRec?.userPromptPreview || pt.modelLabel || pt.label || '—';
+  const cacheReadTok = sanitizeTrendNonNeg(pt.cacheReadTokens ?? callRec?.cacheReadTokens ?? 0);
+  const cacheWriteTok = extractTrendCacheWriteTokens(pt) || extractTrendCacheWriteTokens(callRec);
+  const rawFreshTok = sanitizeTrendNonNeg(pt.freshInputTokens ?? pt.inputTokens ?? callRec?.freshInputTokens ?? callRec?.inputTokens ?? 0);
+  const freshInputTok = pt.freshInputIncludesCacheWrite ? Math.max(0, rawFreshTok - cacheWriteTok) : rawFreshTok;
   const loadedParts = [];
-  if (Number(pt.cacheReadTokens) > 0) loadedParts.push(`${t('session.dual.cacheRead')} ${short(pt.cacheReadTokens)}`);
-  if (Number(pt.freshInputTokens) > 0) loadedParts.push(`${t('session.dual.cacheFresh')} ${short(pt.freshInputTokens)}`);
+  if (cacheReadTok > 0) loadedParts.push(`${t('session.dual.cacheRead')} ${short(cacheReadTok)}`);
+  if (freshInputTok > 0) loadedParts.push(`${t('session.dual.cacheFresh')} ${short(freshInputTok)}`);
+  if (cacheWriteTok > 0) loadedParts.push(`${t('session.dual.cacheWrite')} ${short(cacheWriteTok)}`);
   if (toolsList) loadedParts.push(toolsList);
   const loaded = loadedParts.join(' · ') || '—';
   const actionParts = [];
