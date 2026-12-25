@@ -3144,6 +3144,8 @@
   "quota.unknownModel": "Неизвестная модель",
   "ns.autoCompact.title": "Автоматическая отправка компактной команды при достижении порога",
   "ns.autoCompact.desc": "По умолчанию выключено · Независимо от регидратации; отключение регидратации также отключает это",
+  "ns.autoCompactIdle.title": "Ожидание простоя перед автосжатием",
+  "ns.autoCompactIdle.desc": "Незаметно запускает сжатие в настольном клиенте только при одновременном достижении порога выше и указанных минут простоя (0 — сразу, по умолчанию 5 мин для сохранения тёплого кэша; отдельные терминалы CLI не затрагиваются).",
   "ns.rehydrate.feedbackEnabling": "Включение регидратации после уплотнения…",
   "ns.rehydrate.feedbackDisabling": "Отключение регидратации и автоматического сжатия…",
   "ns.rehydrate.feedbackEnabled": "Регидратация включена · Автоматическая отправка остается ручной",
@@ -5156,6 +5158,8 @@
   "settings.clientLang.alreadyActive": "Уже активно",
   "ns.autoCompact.needRehydrateHint": "Лучше работает с хуком восстановления выше, сейчас он выключен",
   "ns.autoCompact.thresholdSaved": "Порог автосжатия сохранён · {pct}%",
+  "ns.autoCompact.idleSaved": "Время простоя автосжатия сохранено · {min} мин",
+  "ns.autoCompact.triggeredToast": "Контекст {pct}% после {min} мин простоя · автоматически отправлен /compact",
   "ns.subDisabled.needCapsule": "Доступно только в режиме капсулы из 5 слотов",
   "ns.subDisabled.needStatusPill": "Сначала включите капсулу статуса сессии",
   "ns.subDisabled.needAuxDock": "Доступно только при закреплении в правой панели",
@@ -8035,7 +8039,8 @@
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Компонент среды выполнения постоянной защиты не найден. Пожалуйста, переустановите плагин один раз",
     "Standalone Node runtime required by the persistent guard was not found": "Автономная среда выполнения Node, необходимая для постоянной защиты, не найдена",
     "Invalid update proxy mode. Supported values: auto, custom, or direct": "Недопустимый режим прокси обновлений. Поддерживаются: auto, custom или direct",
-    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "URL пользовательского прокси не может быть пустым. Введите корректный URL или переключитесь на Авто/Напрямую"
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "URL пользовательского прокси не может быть пустым. Введите корректный URL или переключитесь на Авто/Напрямую",
+    "Auto-compact idle wait must be a whole number between 0 and 180 minutes": "Время ожидания автосжатия должно быть целым числом от 0 до 180 минут"
   },
   "cmdPalette.cmd_copy_switch_profile": "Скопировать обезличенный отчёт о времени переключения сессий",
   "settingsExtra.sidebarRecentEnabledTitle": "Показывать раздел «Недавние сессии» в боковой панели",

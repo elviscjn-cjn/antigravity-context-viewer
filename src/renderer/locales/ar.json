@@ -3144,6 +3144,8 @@
   "quota.unknownModel": "نموذج غير معروف",
   "ns.autoCompact.title": "إرسال أمر مضغوط تلقائيًا عند العتبة",
   "ns.autoCompact.desc": "معطّل افتراضيًا · مستقل عن استعادة السياق؛ تعطيل استعادة السياق يوقف هذا الخيار أيضًا",
+  "ns.autoCompactIdle.title": "مدة الخمول قبل الضغط التلقائي",
+  "ns.autoCompactIdle.desc": "يُنفّذ الضغط التلقائي بهدوء على سطح المكتب فقط بعد تحقق حد الاستخدام أعلاه وهذه الدقائق من الخمول معًا (0 للتشغيل الفوري، والافتراضي 5 دقائق لتجنب الذاكرة المؤقتة النشطة؛ لا يتم الحقن عبر العمليات في طرفيات CLI المستقلة).",
   "ns.rehydrate.feedbackEnabling": "جارٍ تفعيل استعادة السياق بعد الضغط...",
   "ns.rehydrate.feedbackDisabling": "جارٍ تعطيل استعادة السياق والضغط التلقائي...",
   "ns.rehydrate.feedbackEnabled": "تم تفعيل استعادة السياق · يظل الإرسال التلقائي يدويًا",
@@ -5156,6 +5158,8 @@
   "settings.clientLang.alreadyActive": "مفعّل حالياً",
   "ns.autoCompact.needRehydrateHint": "يعمل بشكل أفضل مع خطاف الاستعادة أعلاه وهو معطّل حالياً",
   "ns.autoCompact.thresholdSaved": "تم حفظ حد الضغط التلقائي · {pct}%",
+  "ns.autoCompact.idleSaved": "تم حفظ مدة خمول الضغط التلقائي · {min} دقيقة",
+  "ns.autoCompact.triggeredToast": "وصل السياق إلى {pct}% بعد خمول {min} دقيقة · تم تشغيل /compact تلقائيًا",
   "ns.subDisabled.needCapsule": "ينطبق فقط على وضع الكبسولة ذات 5 خانات",
   "ns.subDisabled.needStatusPill": "فعّل كبسولة حالة الجلسة أولاً",
   "ns.subDisabled.needAuxDock": "ينطبق فقط عند الإرساء في الشريط الجانبي الأيمن",
@@ -8035,7 +8039,8 @@
     "Persistent guard runtime component not found. Please reinstall the plugin once": "لم يتم العثور على مكون وقت تشغيل الحماية الدائمة. يرجى إعادة تثبيت الإضافة مرة واحدة",
     "Standalone Node runtime required by the persistent guard was not found": "لم يتم العثور على بيئة تشغيل Node المستقلة المطلوبة للحماية الدائمة",
     "Invalid update proxy mode. Supported values: auto, custom, or direct": "وضع وكيل التحديث غير صالح. القيم المدعومة: auto أو custom أو direct",
-    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "لا يمكن ترك عنوان وكيل التحديث المخصص فارغًا. أدخل عنوان وكيل صالحًا أو بدّل إلى تلقائي/مباشر"
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "لا يمكن ترك عنوان وكيل التحديث المخصص فارغًا. أدخل عنوان وكيل صالحًا أو بدّل إلى تلقائي/مباشر",
+    "Auto-compact idle wait must be a whole number between 0 and 180 minutes": "يجب أن تكون مدة انتظار الضغط التلقائي عددًا صحيحًا بين 0 و180 دقيقة"
   },
   "cmdPalette.cmd_copy_switch_profile": "نسخ تقرير توقيت تبديل الجلسة المُنقَّح",
   "settingsExtra.sidebarRecentEnabledTitle": "إظهار قسم «الجلسات الأخيرة» في الشريط الجانبي",

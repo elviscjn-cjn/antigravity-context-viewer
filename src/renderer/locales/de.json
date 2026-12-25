@@ -3144,6 +3144,8 @@
   "quota.unknownModel": "Unbekanntes Modell",
   "ns.autoCompact.title": "Komprimierungsbefehl bei Schwellenwert automatisch senden",
   "ns.autoCompact.desc": "Standardmäßig aus · Unabhängig von der Wiederherstellung; Deaktivieren der Wiederherstellung schaltet dies ebenfalls aus",
+  "ns.autoCompactIdle.title": "Leerlaufzeit vor automatischer Komprimierung",
+  "ns.autoCompactIdle.desc": "Komprimiert auf dem Desktop unauffällig erst, wenn sowohl der obige Schwellenwert als auch diese Leerlaufminuten erreicht sind (0 löst sofort aus, Standard 5 Min. schont warmen Cache; eigenständige CLI-Terminals werden nicht prozessübergreifend injiziert).",
   "ns.rehydrate.feedbackEnabling": "Nachkomprimierungs-Wiederherstellung wird aktiviert…",
   "ns.rehydrate.feedbackDisabling": "Wiederherstellung und Auto-Komprimierung werden deaktiviert…",
   "ns.rehydrate.feedbackEnabled": "Wiederherstellung aktiviert · Auto-Senden bleibt manuell",
@@ -5156,6 +5158,8 @@
   "settings.clientLang.alreadyActive": "Bereits aktiv",
   "ns.autoCompact.needRehydrateHint": "Funktioniert am besten mit dem Wiederherstellungs-Hook oben, derzeit deaktiviert",
   "ns.autoCompact.thresholdSaved": "Auto-Komprimierungsschwelle gespeichert · {pct}%",
+  "ns.autoCompact.idleSaved": "Leerlaufzeit für Auto-Komprimierung gespeichert · {min} Min.",
+  "ns.autoCompact.triggeredToast": "Kontext bei {pct}% nach {min} Min. Leerlauf · /compact automatisch ausgelöst",
   "ns.subDisabled.needCapsule": "Gilt nur im 5-Slot-Kapselmodus",
   "ns.subDisabled.needStatusPill": "Zuerst Sitzungsstatus-Kapsel aktivieren",
   "ns.subDisabled.needAuxDock": "Gilt nur beim Andocken in der rechten Seitenleiste",
@@ -8035,7 +8039,8 @@
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Laufzeitkomponente des dauerhaften Schutzes nicht gefunden. Bitte das Plugin einmal neu installieren",
     "Standalone Node runtime required by the persistent guard was not found": "Eigenständige Node-Laufzeit für den dauerhaften Schutz wurde nicht gefunden",
     "Invalid update proxy mode. Supported values: auto, custom, or direct": "Ungültiger Update-Proxy-Modus. Unterstützte Werte: auto, custom oder direct",
-    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "Die benutzerdefinierte Update-Proxy-URL darf nicht leer sein. Geben Sie eine gültige Proxy-URL ein oder wechseln Sie zu Auto/Direkt"
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "Die benutzerdefinierte Update-Proxy-URL darf nicht leer sein. Geben Sie eine gültige Proxy-URL ein oder wechseln Sie zu Auto/Direkt",
+    "Auto-compact idle wait must be a whole number between 0 and 180 minutes": "Die Wartezeit für die Auto-Komprimierung muss eine ganze Zahl zwischen 0 und 180 Minuten sein"
   },
   "cmdPalette.cmd_copy_switch_profile": "geschwärzten Sitzungswechsel-Zeitbericht kopieren",
   "settingsExtra.sidebarRecentEnabledTitle": "Bereich „Letzte Sitzungen“ in der Seitenleiste anzeigen",

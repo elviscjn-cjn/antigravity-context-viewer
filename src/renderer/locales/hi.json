@@ -3144,6 +3144,8 @@
   "quota.unknownModel": "अज्ञात मॉडल",
   "ns.autoCompact.title": "थ्रेशोल्ड पर ऑटो-सेंड कॉम्पैक्ट कमांड",
   "ns.autoCompact.desc": "डिफ़ॉल्ट रूप से बंद · पुनर्जलीकरण से स्वतंत्र; रीहाइड्रेट को अक्षम करने से यह भी बंद हो जाता है",
+  "ns.autoCompactIdle.title": "ऑटो-कॉम्पैक्ट से पहले निष्क्रिय प्रतीक्षा समय",
+  "ns.autoCompactIdle.desc": "ऊपर दी गई उपयोग सीमा और इस निष्क्रिय मिनट अवधि दोनों के पूरा होने पर ही डेस्कटॉप पर बिना बाधा कॉम्पैक्ट ट्रिगर करता है (0 तुरंत चलाता है, डिफ़ॉल्ट 5 मिनट गर्म कैश बचाता है; स्वतंत्र CLI टर्मिनलों में क्रॉस-प्रोसेस इंजेक्शन नहीं होता).",
   "ns.rehydrate.feedbackEnabling": "पोस्ट-कॉम्पैक्ट रीहाइड्रेट सक्षम करना…",
   "ns.rehydrate.feedbackDisabling": "रीहाइड्रेट और ऑटो-कॉम्पैक्ट को अक्षम किया जा रहा है...",
   "ns.rehydrate.feedbackEnabled": "रीहाइड्रेट सक्षम · ऑटो-भेजना मैनुअल रहता है",
@@ -5156,6 +5158,8 @@
   "settings.clientLang.alreadyActive": "वर्तमान में सक्रिय",
   "ns.autoCompact.needRehydrateHint": "ऊपर दिए गए रिकवरी हुक के साथ बेहतर काम करता है जो अभी बंद है",
   "ns.autoCompact.thresholdSaved": "ऑटो-कॉम्पैक्ट सीमा सहेजी गई · {pct}%",
+  "ns.autoCompact.idleSaved": "ऑटो-कॉम्पैक्ट निष्क्रिय प्रतीक्षा सहेजी गई · {min} मिनट",
+  "ns.autoCompact.triggeredToast": "{min} मिनट निष्क्रिय रहने के बाद संदर्भ {pct}% पर · /compact स्वतः ट्रिगर हुआ",
   "ns.subDisabled.needCapsule": "केवल 5-स्लॉट कैप्सूल मोड में लागू",
   "ns.subDisabled.needStatusPill": "पहले सेशन स्थिति कैप्सूल सक्षम करें",
   "ns.subDisabled.needAuxDock": "केवल दाएँ साइडबार में डॉक होने पर लागू",
@@ -8035,7 +8039,8 @@
     "Persistent guard runtime component not found. Please reinstall the plugin once": "स्थायी सुरक्षा रनटाइम घटक नहीं मिला। कृपया प्लगइन को एक बार फिर से इंस्टॉल करें",
     "Standalone Node runtime required by the persistent guard was not found": "स्थायी सुरक्षा के लिए आवश्यक स्वतंत्र Node रनटाइम नहीं मिला",
     "Invalid update proxy mode. Supported values: auto, custom, or direct": "अमान्य अपडेट प्रॉक्सी मोड। समर्थित मान: auto, custom या direct",
-    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "कस्टम अपडेट प्रॉक्सी URL खाली नहीं हो सकता। मान्य प्रॉक्सी URL दर्ज करें या ऑटो/डायरेक्ट चुनें"
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "कस्टम अपडेट प्रॉक्सी URL खाली नहीं हो सकता। मान्य प्रॉक्सी URL दर्ज करें या ऑटो/डायरेक्ट चुनें",
+    "Auto-compact idle wait must be a whole number between 0 and 180 minutes": "ऑटो-कॉम्पैक्ट प्रतीक्षा समय 0 से 180 मिनट के बीच पूर्णांक होना चाहिए"
   },
   "cmdPalette.cmd_copy_switch_profile": "संशोधित सत्र-स्विच समय रिपोर्ट कॉपी करें",
   "settingsExtra.sidebarRecentEnabledTitle": "साइडबार में \"हाल के सत्र\" अनुभाग दिखाएँ",

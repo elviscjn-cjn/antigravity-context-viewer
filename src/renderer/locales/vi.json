@@ -3144,6 +3144,8 @@
   "quota.unknownModel": "Người mẫu không xác định",
   "ns.autoCompact.title": "Tự động gửi lệnh thu gọn ở ngưỡng",
   "ns.autoCompact.desc": "Tắt theo mặc định · Không phụ thuộc vào việc bù nước; vô hiệu hóa bù nước cũng tắt tính năng này",
+  "ns.autoCompactIdle.title": "Thời gian chờ nhàn rỗi trước khi tự động nén",
+  "ns.autoCompactIdle.desc": "Chỉ tự động nén âm thầm trên bản máy tính khi đạt đồng thời ngưỡng sử dụng phía trên và số phút nhàn rỗi này (0 là chạy ngay, mặc định 5 phút để tránh bộ nhớ đệm còn nóng; không chèn liên tiến trình vào cửa sổ CLI độc lập).",
   "ns.rehydrate.feedbackEnabling": "Đang bật tính năng bù nước sau thu gọn…",
   "ns.rehydrate.feedbackDisabling": "Đang tắt chức năng bù nước và tự động nén…",
   "ns.rehydrate.feedbackEnabled": "Đã bật bù nước · Tự động gửi hướng dẫn sử dụng",
@@ -5156,6 +5158,8 @@
   "settings.clientLang.alreadyActive": "Đang áp dụng",
   "ns.autoCompact.needRehydrateHint": "Hoạt động tốt nhất cùng hook khôi phục ở trên, hiện đang tắt",
   "ns.autoCompact.thresholdSaved": "Đã lưu ngưỡng nén tự động · {pct}%",
+  "ns.autoCompact.idleSaved": "Đã lưu thời gian chờ tự động nén · {min} phút",
+  "ns.autoCompact.triggeredToast": "Ngữ cảnh đạt {pct}% sau {min} phút nhàn rỗi · Đã tự động gửi /compact",
   "ns.subDisabled.needCapsule": "Chỉ áp dụng cho chế độ viên nang 5 khe",
   "ns.subDisabled.needStatusPill": "Hãy bật viên nang trạng thái phiên trước",
   "ns.subDisabled.needAuxDock": "Chỉ áp dụng khi gắn vào thanh bên phải",
@@ -8035,7 +8039,8 @@
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Không tìm thấy thành phần runtime bảo vệ thường trú. Vui lòng cài lại plugin một lần",
     "Standalone Node runtime required by the persistent guard was not found": "Không tìm thấy runtime Node độc lập cần thiết cho bảo vệ thường trú",
     "Invalid update proxy mode. Supported values: auto, custom, or direct": "Chế độ proxy cập nhật không hợp lệ. Giá trị hỗ trợ: auto, custom hoặc direct",
-    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "URL proxy cập nhật tùy chỉnh không được để trống. Hãy nhập URL hợp lệ hoặc chuyển sang Tự động/Trực tiếp"
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "URL proxy cập nhật tùy chỉnh không được để trống. Hãy nhập URL hợp lệ hoặc chuyển sang Tự động/Trực tiếp",
+    "Auto-compact idle wait must be a whole number between 0 and 180 minutes": "Thời gian chờ tự động nén phải là số nguyên từ 0 đến 180 phút"
   },
   "cmdPalette.cmd_copy_switch_profile": "Sao chép báo cáo thời gian chuyển phiên đã ẩn danh",
   "settingsExtra.sidebarRecentEnabledTitle": "Hiển thị mục \"Phiên gần đây\" ở thanh bên",
