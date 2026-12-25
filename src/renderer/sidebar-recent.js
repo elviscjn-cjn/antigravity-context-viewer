@@ -2026,6 +2026,199 @@
     '[data-radix-popper-content-wrapper] > *'
   ].join(', ');
 
+  const CHAT_STREAM_TESTIDS = new Set(['conversation-view', 'chat-pane', 'message-list']);
+  const CHAT_STREAM_TAGS = new Set(['PRE', 'CODE']);
+  const CHAT_STREAM_MRU_MAX = 8;
+  const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
+
+  function isWindowMinimizedOffscreen(winObj) {
+    if (!winObj) return false;
+    try {
+      const sx = winObj.screenX;
+      if (sx !== undefined && sx !== null && sx !== '') {
+        const nx = Number(sx);
+        if (Number.isFinite(nx) && nx <= MINIMIZED_SCREEN_COORD_THRESHOLD) return true;
+      }
+      const sy = winObj.screenY;
+      if (sy !== undefined && sy !== null && sy !== '') {
+        const ny = Number(sy);
+        if (Number.isFinite(ny) && ny <= MINIMIZED_SCREEN_COORD_THRESHOLD) return true;
+      }
+    } catch { }
+    return false;
+  }
+
+  function isChatStreamContainerNode(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
+    if (tag && CHAT_STREAM_TAGS.has(tag)) return true;
+    const tid = typeof el.getAttribute === 'function' ? el.getAttribute('data-testid') : '';
+    if (tid && CHAT_STREAM_TESTIDS.has(tid)) return true;
+    if (el.classList && typeof el.classList.contains === 'function') {
+      if (el.classList.contains('markdown-body') || el.classList.contains('prose')) return true;
+    } else {
+      const cls = typeof el.className === 'string' ? el.className : '';
+      if (cls && /(?:^|\s)(?:markdown-body|prose)(?:\s|$)/.test(cls)) return true;
+    }
+    return false;
+  }
+
+  function isNativePortalOrMenuNode(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (typeof el.getAttribute === 'function') {
+      const role = el.getAttribute('role');
+      if (role === 'menu' || role === 'dialog') return true;
+      const slot = el.getAttribute('data-slot');
+      if (slot === 'popover-content' || slot === 'dropdown-menu-content') return true;
+    }
+    if (typeof el.hasAttribute === 'function') {
+      if (
+        el.hasAttribute('data-radix-menu-content')
+        || el.hasAttribute('data-radix-popover-content')
+        || el.hasAttribute('data-radix-popper-content-wrapper')
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function hasChildElements(node) {
+    if (!node) return false;
+    if (typeof node.childElementCount === 'number') {
+      return node.childElementCount > 0;
+    }
+    if (node.children && typeof node.children.length === 'number') {
+      return node.children.length > 0;
+    }
+    return true;
+  }
+
+  function createChatStreamSubtreeDetector(ownerDoc) {
+    const cache = new WeakMap();
+    const mruList = [];
+    const mruSet = new Set();
+
+    function rememberContainer(container) {
+      if (!container || container.isConnected === false) return;
+      if (mruSet.has(container)) {
+        const idx = mruList.indexOf(container);
+        if (idx > 0) {
+          mruList.splice(idx, 1);
+          mruList.unshift(container);
+        }
+        return;
+      }
+      for (let i = mruList.length - 1; i >= 0; i -= 1) {
+        if (mruList[i].isConnected === false) {
+          mruSet.delete(mruList[i]);
+          mruList.splice(i, 1);
+        }
+      }
+      mruList.unshift(container);
+      mruSet.add(container);
+      while (mruList.length > CHAT_STREAM_MRU_MAX) {
+        const evicted = mruList.pop();
+        mruSet.delete(evicted);
+      }
+    }
+
+    function isInsideChatStreamSubtree(node) {
+      if (!node || typeof node !== 'object') return false;
+      const el = node.nodeType === 1 ? node : (node.parentElement || node.parentNode || null);
+      if (!el || el.nodeType !== 1) return false;
+      const docRef = ownerDoc || el.ownerDocument || null;
+      if (el === docRef?.body || el === docRef?.documentElement) return false;
+      const topTag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
+      if (topTag === 'BODY' || topTag === 'HTML') return false;
+
+      const parentRef = el.parentElement || el.parentNode || null;
+      const cached = cache.get(el);
+      if (cached && cached.parent === parentRef) {
+        if (cached.inside) {
+          if (cached.container && cached.container.isConnected !== false) {
+            return true;
+          }
+        } else if (!isChatStreamContainerNode(el)) {
+          return false;
+        }
+      }
+
+      let cur = el;
+      let guard = 0;
+      let matchedContainer = null;
+      const trail = [];
+      while (cur && cur.nodeType === 1 && guard < 48) {
+        if (cur === docRef?.body || cur === docRef?.documentElement) break;
+        const curTag = typeof cur.tagName === 'string' ? cur.tagName.toUpperCase() : '';
+        if (curTag === 'BODY' || curTag === 'HTML') break;
+        if (isNativePortalOrMenuNode(cur)) {
+          matchedContainer = null;
+          break;
+        }
+        if (mruSet.has(cur)) {
+          if (cur.isConnected !== false) {
+            matchedContainer = cur;
+            break;
+          }
+          mruSet.delete(cur);
+          const idx = mruList.indexOf(cur);
+          if (idx >= 0) mruList.splice(idx, 1);
+        }
+        if (cur !== el) {
+          const curParent = cur.parentElement || cur.parentNode || null;
+          const curHit = cache.get(cur);
+          if (curHit && curHit.parent === curParent) {
+            if (curHit.inside && curHit.container && curHit.container.isConnected !== false) {
+              matchedContainer = curHit.container;
+              break;
+            }
+            if (!curHit.inside && !isChatStreamContainerNode(cur)) {
+              matchedContainer = null;
+              break;
+            }
+          }
+        }
+        if (isChatStreamContainerNode(cur)) {
+          matchedContainer = cur;
+          rememberContainer(cur);
+          break;
+        }
+        trail.push(cur);
+        cur = cur.parentElement || cur.parentNode || null;
+        guard += 1;
+      }
+
+      const inside = Boolean(matchedContainer);
+      if (inside && matchedContainer) {
+        const mcParent = matchedContainer.parentElement || matchedContainer.parentNode || null;
+        cache.set(matchedContainer, { parent: mcParent, inside: true, container: matchedContainer });
+      }
+      for (let i = 0; i < trail.length; i += 1) {
+        const t = trail[i];
+        cache.set(t, {
+          parent: t.parentElement || t.parentNode || null,
+          inside,
+          container: matchedContainer
+        });
+      }
+      return inside;
+    }
+
+    function clear() {
+      mruList.length = 0;
+      mruSet.clear();
+    }
+
+    return { isInsideChatStreamSubtree, clear };
+  }
+
+  const defaultChatStreamDetector = createChatStreamSubtreeDetector(null);
+
+  function isInsideChatStreamSubtree(node) {
+    return defaultChatStreamDetector.isInsideChatStreamSubtree(node);
+  }
+
   function detectNativeSidebarCustomizerMenu(node, win) {
     if (!node || node.nodeType !== 1 || isElementHiddenOrClosed(node)) return false;
     if (node.getAttribute?.('data-ag-ws-owned') === 'true') return false;
@@ -3153,6 +3346,7 @@
     let syncTimerId = null;
     let relTimeIntervalId = null;
     let pendingHiddenSync = false;
+    const chatStreamDetector = createChatStreamSubtreeDetector(doc);
     const actionTimers = new Set();
     const locallyRemovedIds = new Set();
     const renderedItemsById = new Map();
@@ -3262,7 +3456,11 @@
     }
 
     function isPageHiddenNow() {
-      try { return Boolean(doc && (doc.hidden === true || doc.visibilityState === 'hidden')); } catch { return false; }
+      try {
+        if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+        if (isWindowMinimizedOffscreen(win || doc?.defaultView)) return true;
+      } catch { }
+      return false;
     }
 
     function isReducedMotionNow() {
@@ -5672,6 +5870,34 @@
       }
     }
 
+    function onWindowBlur() {
+      if (disposed || !started) return;
+      if (isPageHiddenNow()) {
+        pendingHiddenSync = true;
+        if (submenuSource === 'detached-native') {
+          closeSubmenu();
+        }
+        suspendObserverForHidden();
+      }
+    }
+
+    function onWindowFocus() {
+      if (disposed || !started) return;
+      if (isPageHiddenNow()) {
+        pendingHiddenSync = true;
+        if (submenuSource === 'detached-native') {
+          closeSubmenu();
+        }
+        suspendObserverForHidden();
+        return;
+      }
+      resumeObserverFromHidden();
+      if (pendingHiddenSync) {
+        pendingHiddenSync = false;
+        scheduleSync();
+      }
+    }
+
     function onWinResize() {
       if (disposed || !started || !submenuEl || submenuEl.isConnected === false) return;
       if (submenuAnchorEl && submenuAnchorEl.isConnected !== false) {
@@ -5715,48 +5941,75 @@
           }
           let needMenuScan = false;
           let needSectionSync = false;
-          for (const m of mutations) {
-            if (m.type !== 'childList') continue;
-            if (m.target?.closest?.(`[data-testid="${SECTION_TESTID}"], [data-testid="${SUBMENU_TESTID}"]`)) {
+          for (let mi = 0; mi < mutations.length; mi += 1) {
+            const m = mutations[mi];
+            if (!m || m.type !== 'childList') continue;
+            const target = m.target;
+            if (chatStreamDetector.isInsideChatStreamSubtree(target)) {
               continue;
             }
-            const added = Array.from(m.addedNodes || []);
-            const removed = Array.from(m.removedNodes || []);
-            const onlyOwn = added.every((n) => n?.getAttribute?.(MENU_ENTRY_ATTR) === 'true' || n?.getAttribute?.(RECENT_ATTR))
-              && removed.every((n) => n?.getAttribute?.(MENU_ENTRY_ATTR) === 'true' || n?.getAttribute?.(RECENT_ATTR));
+            if (target === sectionEl || target === submenuEl || (target !== doc.body && target?.closest?.(`[data-testid="${SECTION_TESTID}"], [data-testid="${SUBMENU_TESTID}"]`))) {
+              continue;
+            }
+            const added = m.addedNodes;
+            const removed = m.removedNodes;
+            const addedLen = added ? added.length : 0;
+            const removedLen = removed ? removed.length : 0;
+            if (addedLen === 0 && removedLen === 0) continue;
+            let onlyOwn = true;
+            for (let ai = 0; ai < addedLen; ai += 1) {
+              const an = added[ai];
+              if (!(an?.getAttribute?.(MENU_ENTRY_ATTR) === 'true' || an?.getAttribute?.(RECENT_ATTR))) {
+                onlyOwn = false;
+                break;
+              }
+            }
+            if (onlyOwn) {
+              for (let ri = 0; ri < removedLen; ri += 1) {
+                const rn = removed[ri];
+                if (!(rn?.getAttribute?.(MENU_ENTRY_ATTR) === 'true' || rn?.getAttribute?.(RECENT_ATTR))) {
+                  onlyOwn = false;
+                  break;
+                }
+              }
+            }
             if (onlyOwn) continue;
 
-            for (const n of added) {
+            for (let ai = 0; ai < addedLen; ai += 1) {
+              const n = added[ai];
               if (!n || n.nodeType !== 1) continue;
-              if (n.getAttribute?.('role') === 'menu'
-                || n.getAttribute?.('role') === 'dialog'
-                || n.hasAttribute?.('data-radix-menu-content')
-                || n.hasAttribute?.('data-radix-popover-content')
-                || n.hasAttribute?.('data-radix-popper-content-wrapper')
-                || n.getAttribute?.('data-slot') === 'popover-content'
-                || n.getAttribute?.('data-slot') === 'dropdown-menu-content'
-                || n.querySelector?.(NATIVE_MENU_CANDIDATE_SELECTOR)) {
+              if (isChatStreamContainerNode(n) && !isNativePortalOrMenuNode(n)) continue;
+              const canQueryDesc = hasChildElements(n);
+              if (!needMenuScan && (
+                isNativePortalOrMenuNode(n)
+                || (canQueryDesc && n.querySelector?.(NATIVE_MENU_CANDIDATE_SELECTOR))
+              )) {
                 needMenuScan = true;
               }
-              if (enabled && (
+              if (enabled && !needSectionSync && (
                 n.getAttribute?.('data-testid') === 'conversation-row-sidebar'
                 || n.getAttribute?.('data-testid') === 'conversation-list-sidebar'
-                || n.querySelector?.(`${NATIVE_ROW_SELECTOR}, ${SIDEBAR_LIST_SELECTOR}`)
+                || (canQueryDesc && n.querySelector?.(`${NATIVE_ROW_SELECTOR}, ${SIDEBAR_LIST_SELECTOR}`))
               )) {
                 needSectionSync = true;
               }
             }
-            for (const n of removed) {
+            for (let ri = 0; ri < removedLen; ri += 1) {
+              const n = removed[ri];
               if (!n || n.nodeType !== 1) continue;
               if (submenuNativeMenuEl && (n === submenuNativeMenuEl || n.contains?.(submenuNativeMenuEl))) {
                 handleNativeMenuClosed();
               }
-              if (enabled && (
-                n.getAttribute?.('data-testid') === 'conversation-row-sidebar'
-                || n.getAttribute?.('data-testid') === 'conversation-list-sidebar'
-                || n.querySelector?.(`${NATIVE_ROW_SELECTOR}, ${SIDEBAR_LIST_SELECTOR}`)
-              )) {
-                needSectionSync = true;
+              if (isChatStreamContainerNode(n) && !isNativePortalOrMenuNode(n)) continue;
+              if (enabled && !needSectionSync) {
+                const canQueryDesc = hasChildElements(n);
+                if (
+                  n.getAttribute?.('data-testid') === 'conversation-row-sidebar'
+                  || n.getAttribute?.('data-testid') === 'conversation-list-sidebar'
+                  || (canQueryDesc && n.querySelector?.(`${NATIVE_ROW_SELECTOR}, ${SIDEBAR_LIST_SELECTOR}`))
+                ) {
+                  needSectionSync = true;
+                }
               }
             }
           }
@@ -5790,7 +6043,8 @@
       try { win?.addEventListener?.('ag-sidebar-batch-mutated', onBatchMutated); } catch { }
       try { win?.addEventListener?.('storage', onStorageEvent); } catch { }
       try { win?.addEventListener?.('popstate', onRouteOrFocus); } catch { }
-      try { win?.addEventListener?.('focus', onRouteOrFocus); } catch { }
+      try { win?.addEventListener?.('blur', onWindowBlur); } catch { }
+      try { win?.addEventListener?.('focus', onWindowFocus); } catch { }
       try { win?.addEventListener?.('resize', onWinResize); } catch { }
       if (isPageHiddenNow()) {
         pendingHiddenSync = true;
@@ -5933,6 +6187,7 @@
         fallbackMenuHub = null;
       }
       renderedItemsById.clear();
+      chatStreamDetector.clear();
       pendingHiddenSync = false;
       observerSuspended = false;
       statusFilterYieldActive = false;
@@ -5962,7 +6217,8 @@
       try { win?.removeEventListener?.('ag-sidebar-batch-mutated', onBatchMutated); } catch { }
       try { win?.removeEventListener?.('storage', onStorageEvent); } catch { }
       try { win?.removeEventListener?.('popstate', onRouteOrFocus); } catch { }
-      try { win?.removeEventListener?.('focus', onRouteOrFocus); } catch { }
+      try { win?.removeEventListener?.('blur', onWindowBlur); } catch { }
+      try { win?.removeEventListener?.('focus', onWindowFocus); } catch { }
       try { win?.removeEventListener?.('resize', onWinResize); } catch { }
 
       if (doc && typeof doc.querySelectorAll === 'function') {
@@ -6019,7 +6275,10 @@
         statusIconEnabled,
         statusReserveSpace,
         renderedIds: lastRenderedIds.slice(),
-        yieldedByFilter: Boolean(sectionEl && sectionEl.getAttribute?.('data-yielded-by-filter') === 'true')
+        yieldedByFilter: Boolean(sectionEl && sectionEl.getAttribute?.('data-yielded-by-filter') === 'true'),
+        observerSuspended,
+        relTimeTimerActive: relTimeIntervalId !== null,
+        pendingHiddenSync
       }),
       dispose
     };
@@ -6059,6 +6318,8 @@
     armNativeRenameBridge,
     disarmNativeRenameBridge,
     getRecentControllerForDocument,
+    isInsideChatStreamSubtree,
+    isWindowMinimizedOffscreen,
     buildSidebarRecentCss,
     createSidebarRecentController
   };
