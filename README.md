@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.56 (2026-12-25)</b> · Adds Antigravity 2.43.1 Gemini Helium auto-start badges &amp; multi-pool anti-starvation guards, repairs drifted CLI context configs on idempotent unlocks &amp; blocks staging vault restores, preserves trailing custom Markdown in Project Memory, upgrades Context Menu Hub, Dynamic Background &amp; Color Picker for 2.43.1 split panes and zero-reflow 120Hz chats, and delivers continued performance and stability optimizations · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.57 (2026-12-25)</b> · Bridges all Config Backup &amp; Cross-Device Sync routes over Electron Preload IPC for <code>--disk-only</code> ASAR installations (#557), triggers background auto-sync notifications on IPC setting updates, and delivers continued performance and stability optimizations · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>

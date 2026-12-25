@@ -296,6 +296,7 @@ const TEST_FILES = [
   'tests/rsi-w4-pro6-vscode-ext-and-ide-bridge.test.js',
   'tests/meter-star-verify-resilience.test.js',
   'tests/meter-orb-ttft-slash-guard.test.js',
+  'tests/meter-issue557-disk-only-config-backup-ipc.test.js',
   'tests/rsi-w28-pro6-colors-and-community-cache.test.js',
   'tests/rsi-w28-pro5-dynamic-bg-dualpane-120hz.test.js',
   'tests/rsi-w28-pro4-context-menu-dualpane.test.js',
