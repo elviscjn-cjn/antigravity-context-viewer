@@ -675,7 +675,8 @@ test('桥接通道与安全边界：preload 暴露 getQuota，main IPC 校验来
 
   const liveHostSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'live-host.js'), 'utf8');
   assert.match(liveHostSrc, /'\/quota'/);
-  assert.match(liveHostSrc, /req\.url === '\/quota'/);
+  assert.match(liveHostSrc, /const routePath = stripRouteQueryAndHash\(req\.url\)/);
+  assert.match(liveHostSrc, /routePath === '\/quota'/);
 });
 
 test('PR #66 加固：额度 IPC 拒绝渲染进程伪造 origin/userStatus 且 401 失败不覆盖有效账号快照', async (t) => {
