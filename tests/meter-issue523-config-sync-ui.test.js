@@ -666,9 +666,9 @@ test('核心全链路交互：导出下载/复制、导入预览/确认、Gist/W
   assert.equal(root.getElementById('ag-cbs-sw-remoteControlAllowSwitch').getAttribute('aria-checked'), 'true');
 });
 
-test('21 国语言全量契约与热切换零残留验证', async () => {
+test('32 国语言全量契约与热切换零残留验证', async () => {
   const i18n = loadI18nRuntime();
-  assert.equal(PANEL_LANGUAGES.length, 21);
+  assert.equal(PANEL_LANGUAGES.length, 32);
 
   for (const key of REQUIRED_KEYS) {
     assert.ok(i18n.panelI18n[key], `PANEL_I18N 缺少键 ${key}`);

@@ -1,0 +1,18 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "Panou pentru fereastra de context, utilizarea tokenurilor, viteza de generare și cotele Antigravity în VS Code",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "Context și cotă",
+  "cmd.openDashboard": "Antigravity Context Viewer: Deschide panoul",
+  "cmd.openQuota": "Antigravity Context Viewer: Deschide panoul de cote",
+  "cmd.openTokens": "Antigravity Context Viewer: Deschide istoricul tokenurilor",
+  "cmd.refresh": "Antigravity Context Viewer: Reîmprospătează acum",
+  "cmd.selectSession": "Antigravity Context Viewer: Selectează sesiunea",
+  "cmd.switchAccount": "Antigravity Context Viewer: Comută contul",
+  "cmd.exportSession": "Antigravity Context Viewer: Exportă sesiunea",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "Intervalul de interogare în milisecunde pentru actualizarea barei de stare și a sesiunilor.",
+  "config.showStatusBar": "Afișează indicatorul live de context și cotă Antigravity în bara de stare VS Code.",
+  "config.defaultPanel": "Panoul implicit deschis la lansarea Antigravity Context Viewer.",
+  "config.lowQuotaThresholdPct": "Avertizează în bara de stare când procentul de cotă rămas scade la sau sub acest prag."
+}

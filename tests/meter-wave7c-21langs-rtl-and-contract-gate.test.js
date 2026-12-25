@@ -22,13 +22,14 @@ const meterCore = require(path.join(LIB_DIR, 'meter-core.js'));
 const meterAccounts = require(path.join(LIB_DIR, 'meter-accounts.js'));
 const protoPackD = require(path.join(RENDERER_DIR, 'fsp-proto', 'proto-pack-d.js'));
 
-const EXPECTED_21_LANGS = Object.freeze([
+const EXPECTED_32_LANGS = Object.freeze([
   'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
-  'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO'
+  'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO',
+  'es-419', 'bn', 'cs', 'fi', 'fil', 'kk', 'ms', 'ro', 'si', 'sv', 'uz'
 ]);
 
 const BASE_3_LANGS = Object.freeze(['zh-CN', 'zh-TW', 'en']);
-const EXTRA_18_LANGS = Object.freeze(EXPECTED_21_LANGS.filter((c) => !BASE_3_LANGS.includes(c)));
+const EXTRA_29_LANGS = Object.freeze(EXPECTED_32_LANGS.filter((c) => !BASE_3_LANGS.includes(c)));
 
 const KNOWN_EMPTY_BASE_KEYS = new Set([
   'quota.board.geminiSub',
@@ -73,7 +74,7 @@ let cachedExtraBundles = null;
 function getExtraBundles() {
   if (!cachedExtraBundles) {
     cachedExtraBundles = {};
-    for (const code of EXTRA_18_LANGS) {
+    for (const code of EXTRA_29_LANGS) {
       const fp = path.join(LOCALES_DIR, `${code}.json`);
       cachedExtraBundles[code] = JSON.parse(fs.readFileSync(fp, 'utf8'));
     }
@@ -156,15 +157,15 @@ function createRendererI18nSandbox() {
   return ctx.__W7C_API__;
 }
 
-test.describe('Group 1: 21 国语言全量 7,049+ 键结构同构性与占位符严格对齐', () => {
-  test('1.1 面板 21 国语言清单、18 份扩展 JSON 文件与源词典规模达标 (>= 7049 键, >= 126 短语)', () => {
+test.describe('Group 1: 32 国语言全量 7,049+ 键结构同构性与占位符严格对齐', () => {
+  test('1.1 面板 32 国语言清单、29 份扩展 JSON 文件与源词典规模达标 (>= 7049 键, >= 126 短语)', () => {
     const listedCodes = checkLocales.PANEL_LANGUAGES.map((l) => l.code);
-    assert.equal(listedCodes.length, 21, '面板语言总数必须为 21');
-    assert.deepEqual(listedCodes, [...EXPECTED_21_LANGS], '21 国语言代码顺序与集合必须与规范完全一致');
+    assert.equal(listedCodes.length, 32, '面板语言总数必须为 32');
+    assert.deepEqual(listedCodes, [...EXPECTED_32_LANGS], '32 国语言代码顺序与集合必须与规范完全一致');
 
     const diskJsonFiles = fs.readdirSync(LOCALES_DIR).filter((f) => f.endsWith('.json')).sort();
-    const expectedExtraFiles = EXTRA_18_LANGS.map((c) => `${c}.json`).sort();
-    assert.deepEqual(diskJsonFiles, expectedExtraFiles, 'src/renderer/locales 下必须恰好包含 18 份扩展语言 JSON');
+    const expectedExtraFiles = EXTRA_29_LANGS.map((c) => `${c}.json`).sort();
+    assert.deepEqual(diskJsonFiles, expectedExtraFiles, 'src/renderer/locales 下必须恰好包含 29 份扩展语言 JSON');
 
     const catalog = getCatalog();
     const keyCount = Object.keys(catalog.keyMap).length;
@@ -173,7 +174,7 @@ test.describe('Group 1: 21 国语言全量 7,049+ 键结构同构性与占位符
     assert.ok(phraseCount >= 126, `源词典短语数应 >= 126，实际 ${phraseCount}`);
   });
 
-  test('1.2 全部 18 份扩展 JSON 与基准键集合 100% 同构 (无缺键、无多余孤立键、__phrases__ 完备)', () => {
+  test('1.2 全部 29 份扩展 JSON 与基准键集合 100% 同构 (无缺键、无多余孤立键、__phrases__ 完备)', () => {
     const catalog = getCatalog();
     const baseKeys = Object.keys(catalog.keyMap);
     const baseKeySet = new Set(baseKeys);
@@ -181,7 +182,7 @@ test.describe('Group 1: 21 国语言全量 7,049+ 键结构同构性与占位符
     const bundles = getExtraBundles();
 
     const structuralDiffs = [];
-    for (const code of EXTRA_18_LANGS) {
+    for (const code of EXTRA_29_LANGS) {
       const bundle = bundles[code];
       assert.equal(typeof bundle, 'object', `${code}.json 必须是 JSON 对象`);
       const bundleKeys = Object.keys(bundle).filter((k) => k !== '__phrases__');
@@ -208,7 +209,7 @@ test.describe('Group 1: 21 国语言全量 7,049+ 键结构同构性与占位符
     assert.deepEqual(structuralDiffs, [], `发现扩展语言结构不同构: ${JSON.stringify(structuralDiffs.slice(0, 3))}`);
   });
 
-  test('1.3 21 国语言 x 7,049+ 键与 126 短语 {placeholder} 集合 100% 严格一致', () => {
+  test('1.3 32 国语言 x 7,049+ 键与 126 短语 {placeholder} 集合 100% 严格一致', () => {
     const catalog = getCatalog();
     const baseKeys = Object.keys(catalog.keyMap);
     const basePhrases = Object.keys(catalog.phraseToId);
@@ -227,7 +228,7 @@ test.describe('Group 1: 21 国语言全量 7,049+ 键结构同构性与占位符
         }
       }
 
-      for (const code of EXTRA_18_LANGS) {
+      for (const code of EXTRA_29_LANGS) {
         const val = bundles[code][k];
         const actualPh = extractPlaceholderList(val);
         if (!isMonthTitleAllowedVariant(k, actualPh) && expectedPh.join(',') !== actualPh.join(',')) {
@@ -236,7 +237,7 @@ test.describe('Group 1: 21 国语言全量 7,049+ 键结构同构性与占位符
       }
     }
 
-    for (const code of EXTRA_18_LANGS) {
+    for (const code of EXTRA_29_LANGS) {
       const phrasesObj = bundles[code].__phrases__ || {};
       for (const enPhrase of basePhrases) {
         const expectedPh = extractPlaceholderList(enPhrase);
@@ -254,7 +255,7 @@ test.describe('Group 1: 21 国语言全量 7,049+ 键结构同构性与占位符
     );
   });
 
-  test('1.4 21 国语言全量译文零未闭合单花括号、零 HTML 注入破损、零控制字符乱码、零非法空串', () => {
+  test('1.4 32 国语言全量译文零未闭合单花括号、零 HTML 注入破损、零控制字符乱码、零非法空串', () => {
     const catalog = getCatalog();
     const baseKeys = Object.keys(catalog.keyMap);
     const bundles = getExtraBundles();
@@ -302,7 +303,7 @@ test.describe('Group 1: 21 国语言全量 7,049+ 键结构同构性与占位符
       auditValue('zh-CN', k, src.zh, baseAllowsHtml, expectsNonEmpty);
       auditValue('zh-TW', k, src.tw, baseAllowsHtml, expectsNonEmpty);
       auditValue('en', k, src.en, baseAllowsHtml, expectsNonEmpty);
-      for (const code of EXTRA_18_LANGS) {
+      for (const code of EXTRA_29_LANGS) {
         auditValue(code, k, bundles[code][k], baseAllowsHtml, expectsNonEmpty);
       }
     }
@@ -313,15 +314,15 @@ test.describe('Group 1: 21 国语言全量 7,049+ 键结构同构性与占位符
     assert.deepEqual(emptyViolations.slice(0, 5), [], `发现非预期空译文 (共 ${emptyViolations.length} 处)`);
   });
 
-  test('1.5 Sidecar 面板 (sidecar-i18n.json) 与 VS Code (ide/vscode/i18n.js & package.nls*.json) 21 国语言对齐', () => {
+  test('1.5 Sidecar 面板 (sidecar-i18n.json) 与 VS Code (ide/vscode/i18n.js & package.nls*.json) 32 国语言对齐', () => {
     const sidecarDict = JSON.parse(fs.readFileSync(path.join(SIDECAR_DIR, 'sidecar-i18n.json'), 'utf8'));
     const sidecarLangs = Object.keys(sidecarDict);
-    for (const code of EXPECTED_21_LANGS) {
+    for (const code of EXPECTED_32_LANGS) {
       assert.ok(sidecarLangs.includes(code), `sidecar-i18n.json 缺少语言 ${code}`);
     }
     const baseSidecarKeys = Object.keys(sidecarDict.en);
     assert.ok(baseSidecarKeys.length >= 190, `sidecar-i18n.json 键数应 >= 190，实际 ${baseSidecarKeys.length}`);
-    for (const code of EXPECTED_21_LANGS) {
+    for (const code of EXPECTED_32_LANGS) {
       const langObj = sidecarDict[code];
       for (const k of baseSidecarKeys) {
         assert.equal(typeof langObj[k], 'string', `sidecar-i18n[${code}].${k} 必须为字符串`);
@@ -334,11 +335,11 @@ test.describe('Group 1: 21 国语言全量 7,049+ 键结构同构性与占位符
       }
     }
 
-    assert.deepEqual([...vscodeI18n.SUPPORTED_VSCODE_LOCALES], [...EXPECTED_21_LANGS]);
+    assert.deepEqual([...vscodeI18n.SUPPORTED_VSCODE_LOCALES], [...EXPECTED_32_LANGS]);
     const enWebviewStrings = vscodeI18n.getWebviewLocaleStrings('en');
     const enKeys = Object.keys(enWebviewStrings);
     assert.ok(enKeys.length >= 10, 'VS Code Webview 词典应包含核心键');
-    for (const code of EXPECTED_21_LANGS) {
+    for (const code of EXPECTED_32_LANGS) {
       const locStrings = vscodeI18n.getWebviewLocaleStrings(code);
       assert.deepEqual(Object.keys(locStrings).sort(), enKeys.slice().sort(), `VS Code Webview 词典 ${code} 键集合须与英文一致`);
       for (const k of enKeys) {
@@ -348,8 +349,8 @@ test.describe('Group 1: 21 国语言全量 7,049+ 键结构同构性与占位符
 
     const baseNls = JSON.parse(fs.readFileSync(path.join(VSCODE_DIR, 'package.nls.json'), 'utf8'));
     const baseNlsKeys = Object.keys(baseNls).sort();
-    const nlsFiles = fs.readdirSync(VSCODE_DIR).filter((f) => /^package\.nls(?:\.[a-z-]+)?\.json$/.test(f)).sort();
-    assert.ok(nlsFiles.length >= 21, `VS Code package.nls 文件数应 >= 21，实际 ${nlsFiles.length}`);
+    const nlsFiles = fs.readdirSync(VSCODE_DIR).filter((f) => /^package\.nls(?:\.[a-z0-9-]+)?\.json$/.test(f)).sort();
+    assert.ok(nlsFiles.length >= 32, `VS Code package.nls 文件数应 >= 32，实际 ${nlsFiles.length}`);
     for (const nf of nlsFiles) {
       const data = JSON.parse(fs.readFileSync(path.join(VSCODE_DIR, nf), 'utf8'));
       assert.deepEqual(Object.keys(data).sort(), baseNlsKeys, `${nf} 键集合须与 package.nls.json 一致`);
@@ -421,7 +422,10 @@ test.describe('Group 2: 极长语言膨胀系数与复杂脚本防破版边界�
       { code: 'ru', re: /[\u0400-\u04ff]/, minRatio: 0.80 },
       { code: 'uk', re: /[\u0400-\u04ff]/, minRatio: 0.80 },
       { code: 'ja', re: /[\u3040-\u30ff\u4e00-\u9fff]/, minRatio: 0.80 },
-      { code: 'ko', re: /[\uac00-\ud7af\u1100-\u11ff]/, minRatio: 0.80 }
+      { code: 'ko', re: /[\uac00-\ud7af\u1100-\u11ff]/, minRatio: 0.80 },
+      { code: 'bn', re: /[\u0980-\u09ff]/, minRatio: 0.80 },
+      { code: 'kk', re: /[\u0400-\u04ff]/, minRatio: 0.80 },
+      { code: 'si', re: /[\u0d80-\u0dff]/, minRatio: 0.80 }
     ];
 
     for (const spec of scriptSpecs) {
@@ -443,7 +447,7 @@ test.describe('Group 2: 极长语言膨胀系数与复杂脚本防破版边界�
     }
   });
 
-  test('2.3 高频紧凑槽位 (顶栏胶囊 / 导航分页 / 表格列头 / 状态短词) 在 21 国语言下无超长破版译文', () => {
+  test('2.3 高频紧凑槽位 (顶栏胶囊 / 导航分页 / 表格列头 / 状态短词) 在 32 国语言下无超长破版译文', () => {
     const catalog = getCatalog();
     const bundles = getExtraBundles();
     const compactSlotBudgets = [
@@ -472,7 +476,7 @@ test.describe('Group 2: 极长语言膨胀系数与复杂脚本防破版边界�
     const overflows = [];
     for (const slot of compactSlotBudgets) {
       assert.ok(catalog.keyMap[slot.key], `紧凑槽位键 ${slot.key} 必须存在于词典`);
-      for (const code of EXPECTED_21_LANGS) {
+      for (const code of EXPECTED_32_LANGS) {
         const val = code === 'zh-CN'
           ? catalog.keyMap[slot.key].zh
           : (code === 'zh-TW'
@@ -488,7 +492,7 @@ test.describe('Group 2: 极长语言膨胀系数与复杂脚本防破版边界�
   });
 });
 
-test.describe('Group 3: src/renderer/i18n.js 21 语言插值压测与 RTL 数值隔离沙盒', () => {
+test.describe('Group 3: src/renderer/i18n.js 32 语言插值压测与 RTL 数值隔离沙盒', () => {
   const api = createRendererI18nSandbox();
   const panelKeys = Object.keys(api.PANEL_I18N);
   const parameterizedKeys = panelKeys.filter((k) => {
@@ -496,12 +500,12 @@ test.describe('Group 3: src/renderer/i18n.js 21 语言插值压测与 RTL 数值
     return /\{\w+\}/.test(String(e?.en || e?.['zh-CN'] || ''));
   });
 
-  test('3.1 沙盒成功加载 21 国语言配置、别名归一化与 RTL / DateLocale 判定准确', () => {
-    assert.equal(api.PANEL_LANGUAGES.length, 21);
+  test('3.1 沙盒成功加载 32 国语言配置、别名归一化与 RTL / DateLocale 判定准确', () => {
+    assert.equal(api.PANEL_LANGUAGES.length, 32);
     assert.ok(panelKeys.length >= 2500, `PANEL_I18N 键数应 >= 2500，实际 ${panelKeys.length}`);
     assert.ok(parameterizedKeys.length >= 150, `带占位符键数应 >= 150，实际 ${parameterizedKeys.length}`);
 
-    for (const code of EXPECTED_21_LANGS) {
+    for (const code of EXPECTED_32_LANGS) {
       assert.equal(api.normalizePanelLanguage(code), code);
       assert.equal(api.isRtlPanelLanguage(code), code === 'ar', `${code} RTL 判定错误`);
       assert.ok(typeof api.getPanelDateLocale(code) === 'string' && api.getPanelDateLocale(code).length >= 2);
@@ -513,9 +517,12 @@ test.describe('Group 3: src/renderer/i18n.js 21 语言插值压测与 RTL 数值
     assert.equal(api.normalizePanelLanguage('pt'), 'pt-BR');
     assert.equal(api.normalizePanelLanguage('no'), 'nb-NO');
     assert.equal(api.normalizePanelLanguage('in'), 'id');
+    assert.equal(api.normalizePanelLanguage('es-419'), 'es-419');
+    assert.equal(api.normalizePanelLanguage('es-MX'), 'es-419');
+    assert.equal(api.normalizePanelLanguage('tl'), 'fil');
   });
 
-  test('3.2 21 种语言 x 全量带参键极端载荷压测 (0 / 100% / 超长文件名 / $& / $1 / $$ / <script>) 零异常且零吃字', () => {
+  test('3.2 32 种语言 x 全量带参键极端载荷压测 (0 / 100% / 超长文件名 / $& / $1 / $$ / <script>) 零异常且零吃字', () => {
     const extremeFile = 'workspace_super_long_nested_module_' + 'segment_'.repeat(24) + 'contract_audit.ts';
     const extremeCases = [
       { label: 'zero', val: '0' },
@@ -529,7 +536,7 @@ test.describe('Group 3: src/renderer/i18n.js 21 语言插值压测与 RTL 数值
     const leftoverBraceFailures = [];
     const dollarBugFailures = [];
 
-    for (const code of EXPECTED_21_LANGS) {
+    for (const code of EXPECTED_32_LANGS) {
       api.setCurrentLang(code);
       assert.equal(api.getCurrentLang(), code);
 
@@ -614,7 +621,7 @@ test.describe('Group 3: src/renderer/i18n.js 21 语言插值压测与 RTL 数值
     );
     assert.ok(htmlOut.includes('\u2066$45.50\u2069'), 'HTML 文本节点内的金额应被正确隔离');
 
-    for (const code of EXPECTED_21_LANGS.filter((c) => c !== 'ar')) {
+    for (const code of EXPECTED_32_LANGS.filter((c) => c !== 'ar')) {
       const plain = 'Window 5H · 100% · $12.34 · 2026-12-21';
       assert.equal(api.isolateRtlNumericSegments(plain, code), plain, `非 RTL 语言 ${code} 不得插入双向隔离符`);
     }
@@ -624,12 +631,12 @@ test.describe('Group 3: src/renderer/i18n.js 21 语言插值压测与 RTL 数值
   });
 });
 
-test.describe('Group 4: VS Code webview-html.js 21 语言方向性、CSP Nonce 与转义契约', () => {
-  test('4.1 全部 21 种语言精确输出 dir="rtl" (仅 ar) 与 dir="ltr" (其余 20 语) 及 CSP Nonce', () => {
+test.describe('Group 4: VS Code webview-html.js 32 语言方向性、CSP Nonce 与转义契约', () => {
+  test('4.1 全部 32 种语言精确输出 dir="rtl" (仅 ar) 与 dir="ltr" (其余 31 语) 及 CSP Nonce', () => {
     const nonce = 'w7cNonceA1b2C3d4E5f6G7h8';
     const cspSource = 'vscode-webview://contract-test-origin';
 
-    for (const code of EXPECTED_21_LANGS) {
+    for (const code of EXPECTED_32_LANGS) {
       const html = webviewHtml.buildWebviewHtml({
         cspSource,
         coreUri: 'vscode-webview://host/meter-core.js',
@@ -1174,7 +1181,7 @@ test.describe('Group 7: PRO 徽标配色、会员头像圆环、轻量字重与�
       }
     }
     const bundles = getExtraBundles();
-    for (const code of EXTRA_18_LANGS) {
+    for (const code of EXTRA_29_LANGS) {
       for (const vk of required4Views) {
         assert.ok(
           typeof bundles[code][vk] === 'string' && bundles[code][vk].trim().length > 0,
@@ -1297,7 +1304,7 @@ test.describe('Group 8: 渲染层无障碍动画、后台暂停契约与全局�
     assert.ok((stylesCss.match(/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/g) || []).length >= 10);
   });
 
-  test('8.3 全局多语言词典净度防线：21 国面板/Sidecar/VS Code 词典零违禁旧词、零个人路径、零真实邮箱', () => {
+  test('8.3 全局多语言词典净度防线：32 国面板/Sidecar/VS Code 词典零违禁旧词、零个人路径、零真实邮箱', () => {
     const catalog = getCatalog();
     const bundles = getExtraBundles();
     const violations = [];
@@ -1320,7 +1327,7 @@ test.describe('Group 8: 渲染层无障碍动画、后台暂停契约与全局�
       checkText('base:zh-TW', k, v.tw);
       checkText('base:en', k, v.en);
     }
-    for (const code of EXTRA_18_LANGS) {
+    for (const code of EXTRA_29_LANGS) {
       const b = bundles[code];
       for (const [k, v] of Object.entries(b)) {
         if (k === '__phrases__' && v && typeof v === 'object') {

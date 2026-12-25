@@ -539,11 +539,11 @@ test('3. 设置页 PR 入口、compare 直达、#161 社区留言板与复制 AI
   inlineSettingsCtrl.dispose();
 });
 
-test('4. 21 国语言 100% 完整覆盖，zh-CN / en / ja / ar 切换在三处入口即时生效且无禁用词', () => {
+test('4. 32 国语言 100% 完整覆盖，zh-CN / en / ja / ar 切换在三处入口即时生效且无禁用词', () => {
   const i18n = loadI18nRuntime();
   const forbiddenRe = /全景驾驶舱|驾驶舱|武器库/;
 
-  assert.equal(PANEL_LANGUAGES.length, 21);
+  assert.equal(PANEL_LANGUAGES.length, 32);
   for (const spec of PANEL_LANGUAGES) {
     const code = spec.code;
     for (const key of REQUIRED_QUICK_PORTAL_KEYS) {

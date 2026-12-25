@@ -4332,7 +4332,7 @@ test('PR #191 回归：推断绑定企业账号允许回退至正确客户端、
     vm.createContext(sandbox);
     vm.runInContext(`${i18nSrc}\nglobalThis.__TEST_I18N__ = { PANEL_LANGUAGES, setPanelLanguage: (c) => { currentPanelLanguage = c; }, translateBackendText, t };`, sandbox);
     const { PANEL_LANGUAGES, setPanelLanguage, translateBackendText } = sandbox.globalThis.__TEST_I18N__;
-    assert.equal(PANEL_LANGUAGES.length, 21, '应覆盖全部 21 种面板语言');
+    assert.equal(PANEL_LANGUAGES.length, 32, '应覆盖全部 32 种面板语言');
 
     const msg401 = '刷新 Token 失败 (HTTP 401: Unauthorized)，登录凭据已失效或客户端不匹配，请点击「立即重新授权」或「添加账号」重新登录';
     const msg429 = '刷新 Token 失败 (HTTP 429): Too Many Requests';

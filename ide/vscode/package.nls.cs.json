@@ -1,0 +1,18 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "Přehled kontextového okna, využití tokenů, rychlosti generování a kvót pro Antigravity ve VS Code",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "Kontext a kvóta",
+  "cmd.openDashboard": "Antigravity Context Viewer: Otevřít přehled",
+  "cmd.openQuota": "Antigravity Context Viewer: Otevřít panel kvót",
+  "cmd.openTokens": "Antigravity Context Viewer: Otevřít historii tokenů",
+  "cmd.refresh": "Antigravity Context Viewer: Obnovit nyní",
+  "cmd.selectSession": "Antigravity Context Viewer: Vybrat relaci",
+  "cmd.switchAccount": "Antigravity Context Viewer: Přepnout účet",
+  "cmd.exportSession": "Antigravity Context Viewer: Exportovat relaci",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "Interval dotazování v milisekundách pro aktualizaci stavového řádku a relací.",
+  "config.showStatusBar": "Zobrazit živý indikátor kontextu a kvóty Antigravity ve stavovém řádku VS Code.",
+  "config.defaultPanel": "Výchozí panel otevřený při spuštění Antigravity Context Viewer.",
+  "config.lowQuotaThresholdPct": "Upozornit ve stavovém řádku, když procento zbývající kvóty klesne na tuto hranici nebo pod ni."
+}

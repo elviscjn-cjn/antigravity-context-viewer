@@ -509,26 +509,40 @@ test('修复3-系统通知等待退出码与输出校验，失败写日志且不
   assert.ok(decodedPs.includes('AntigravityContextViewer') && decodedPs.includes('2.39.0'));
 });
 
-test('修复3-全部20种语言通知文案完整、优先级回退正确且消灭硬编码中文通知', async (t) => {
+test('修复3-全部32种语言通知文案完整、优先级回退正确且消灭硬编码中文通知', async (t) => {
   assert.equal(typeof hostGuard.formatGuardNotification, 'function', '必须导出 formatGuardNotification');
   assert.equal(typeof hostGuard.resolveNotificationLanguage, 'function', '必须导出 resolveNotificationLanguage');
+  assert.equal(typeof hostGuard.normalizeNotificationLang, 'function', '必须导出 normalizeNotificationLang');
 
-  const all20 = [
+  const all32 = [
     'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
-    'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO'
+    'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO',
+    'es-419', 'bn', 'cs', 'fi', 'fil', 'kk', 'ms', 'ro', 'si', 'sv', 'uz'
   ];
-  const kinds = ['restart_required', 'ready_restart_required', 'recovered', 'incompatible', 'locked_retry'];
-  for (const lang of all20) {
+  const kinds = ['restart_required', 'ready_restart_required', 'recovered', 'incompatible', 'locked_retry', 'relaunch_stopped'];
+  for (const lang of all32) {
     for (const kind of kinds) {
       const msg = hostGuard.formatGuardNotification(kind, { version: '2.39.0' }, { lang });
       assert.ok(msg && typeof msg.title === 'string' && msg.title.trim().length > 0, `${lang}/${kind} title 不能为空`);
       assert.ok(typeof msg.body === 'string' && msg.body.trim().length > 0, `${lang}/${kind} body 不能为空`);
-      assert.ok(msg.body.includes('2.39.0'), `${lang}/${kind} body 应包含版本号 2.39.0`);
+      if (kind !== 'relaunch_stopped') {
+        assert.ok(msg.body.includes('2.39.0'), `${lang}/${kind} body 应包含版本号 2.39.0`);
+      }
       if (lang !== 'zh-CN' && lang !== 'zh-TW' && lang !== 'ja') {
         assert.ok(!/[\u4e00-\u9fff]/.test(msg.title + msg.body), `${lang}/${kind} 不得混入中文字符`);
       }
+      if (lang === 'bn') assert.ok(/[\u0980-\u09ff]/.test(msg.title + msg.body), `bn/${kind} 应使用孟加拉文`);
+      if (lang === 'kk') assert.ok(/[\u0400-\u04ff]/.test(msg.title + msg.body), `kk/${kind} 应使用哈萨克西里尔文`);
+      if (lang === 'si') assert.ok(/[\u0d80-\u0dff]/.test(msg.title + msg.body), `si/${kind} 应使用僧伽罗文`);
     }
   }
+  assert.equal(hostGuard.normalizeNotificationLang('es-419'), 'es-419');
+  assert.equal(hostGuard.normalizeNotificationLang('es-MX'), 'es-419');
+  assert.equal(hostGuard.normalizeNotificationLang('es-AR'), 'es-419');
+  assert.equal(hostGuard.normalizeNotificationLang('es-ES'), 'es');
+  assert.equal(hostGuard.normalizeNotificationLang('tl'), 'fil');
+  assert.equal(hostGuard.normalizeNotificationLang('tl-PH'), 'fil');
+  assert.equal(hostGuard.normalizeNotificationLang('cz'), 'cs');
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-polish-lang-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -537,6 +551,39 @@ test('修复3-全部20种语言通知文案完整、优先级回退正确且消�
   fs.mkdirSync(stateDir, { recursive: true });
   fs.writeFileSync(settingsPath, JSON.stringify({ uiPreferences: { panelLanguage: 'ko' } }), 'utf8');
   assert.equal(hostGuard.resolveNotificationLanguage({ stateDir, settingsPath, systemLocale: 'en-US' }), 'ko', '有面板语言时优先使用面板语言');
+
+  const collector = require('../lib/meter-collector');
+  for (const code of all32) {
+    collector.savePluginSettings({ panelLanguage: code }, { settingsPath });
+    const loaded = collector.getPluginSettings({ settingsPath });
+    assert.equal(loaded.panelLanguage, code);
+    assert.equal(loaded.panelLanguageExplicit, true);
+  }
+  for (const resetPayload of [
+    { panelLanguage: 'auto' },
+    { panelLanguage: null },
+    { uiPreferences: { panelLanguage: null } },
+    { uiPreferences: { panelLanguage: 'auto' } }
+  ]) {
+    collector.savePluginSettings({ panelLanguage: 'es-419' }, { settingsPath });
+    assert.equal(collector.getPluginSettings({ settingsPath }).panelLanguageExplicit, true);
+    collector.savePluginSettings(resetPayload, { settingsPath });
+    const afterReset = collector.getPluginSettings({ settingsPath });
+    assert.equal(afterReset.panelLanguageExplicit, false);
+    const rawSaved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    assert.equal(rawSaved.uiPreferences?.panelLanguage, undefined);
+  }
+
+  const { pathToFileURL } = require('node:url');
+  const sidecarMod = await import(pathToFileURL(path.join(__dirname, '..', 'sidecars', 'panel', 'main.mjs')).href);
+  for (const code of all32) {
+    const b = sidecarMod.resolveSidecarLanguageBundle({ panelLanguage: code });
+    assert.equal(b.panelLanguage, code);
+    assert.equal(b.isRtl, code === 'ar');
+  }
+  assert.equal(sidecarMod.resolveSidecarLanguageBundle({ panelLanguage: 'es-MX' }).panelLanguage, 'es-419');
+  assert.equal(sidecarMod.resolveSidecarLanguageBundle({ panelLanguage: 'tl-PH' }).panelLanguage, 'fil');
+  assert.equal(sidecarMod.resolveSidecarLanguageBundle({ panelLanguage: 'cz' }).panelLanguage, 'cs');
 
   fs.writeFileSync(settingsPath, JSON.stringify({ uiPreferences: { panelLanguage: 'follow' } }), 'utf8');
   fs.writeFileSync(path.join(stateDir, 'modules.json'), JSON.stringify({

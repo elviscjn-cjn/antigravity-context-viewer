@@ -357,7 +357,7 @@ test('Issue #482 (Bug 1): Full Studio keydown preserves typing H, /, [, ], Ctrl+
   assert.equal(r.nonEditCtrlK.qFocused, true, 'Ctrl+K should focus #fsp-q');
 });
 
-test('Issue #482 (Bug 2): insights.unattributedAccount is localized across all 21 languages with zero Chinese fallback leakage', () => {
+test('Issue #482 (Bug 2): insights.unattributedAccount is localized across all 32 languages with zero Chinese fallback leakage', () => {
   const insightsSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'insights-and-views.js'), 'utf8');
   assert.ok(!insightsSrc.includes("copy.unattributedAccount || '无法归属的历史'"), 'Must not fall back to hardcoded Simplified Chinese literal');
 
@@ -382,7 +382,7 @@ test('Issue #482 (Bug 2): insights.unattributedAccount is localized across all 2
 
   const localesDir = path.join(ROOT, 'src', 'renderer', 'locales');
   const localeFiles = fs.readdirSync(localesDir).filter((f) => f.endsWith('.json')).sort();
-  assert.equal(localeFiles.length, 18, 'Expected 18 external locale JSON files (21 total languages)');
+  assert.equal(localeFiles.length, 29, 'Expected 29 external locale JSON files (32 total languages)');
   for (const file of localeFiles) {
     const json = JSON.parse(fs.readFileSync(path.join(localesDir, file), 'utf8'));
     const val = json['insights.unattributedAccount'];

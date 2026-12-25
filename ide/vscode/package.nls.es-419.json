@@ -1,0 +1,18 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "Panel de ventana de contexto, uso de tokens, velocidad de generación y cuotas de Antigravity en VS Code",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "Contexto y cuota",
+  "cmd.openDashboard": "Antigravity Context Viewer: Abrir panel",
+  "cmd.openQuota": "Antigravity Context Viewer: Abrir panel de cuotas",
+  "cmd.openTokens": "Antigravity Context Viewer: Abrir historial de tokens",
+  "cmd.refresh": "Antigravity Context Viewer: Actualizar ahora",
+  "cmd.selectSession": "Antigravity Context Viewer: Seleccionar sesión",
+  "cmd.switchAccount": "Antigravity Context Viewer: Cambiar de cuenta",
+  "cmd.exportSession": "Antigravity Context Viewer: Exportar sesión",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "Intervalo de consulta en milisegundos para actualizar la barra de estado y las sesiones.",
+  "config.showStatusBar": "Mostrar el indicador en vivo de contexto y cuota de Antigravity en la barra de estado de VS Code.",
+  "config.defaultPanel": "Panel predeterminado que se muestra al abrir Antigravity Context Viewer.",
+  "config.lowQuotaThresholdPct": "Mostrar advertencia en la barra de estado cuando el porcentaje de cuota restante baje a este umbral o menos."
+}

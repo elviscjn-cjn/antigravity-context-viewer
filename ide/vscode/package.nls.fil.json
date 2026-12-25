@@ -1,0 +1,18 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "Dashboard ng context window, paggamit ng token, bilis ng generation at quota para sa Antigravity sa VS Code",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "Konteksto at Quota",
+  "cmd.openDashboard": "Antigravity Context Viewer: Buksan ang Dashboard",
+  "cmd.openQuota": "Antigravity Context Viewer: Buksan ang Quota Panel",
+  "cmd.openTokens": "Antigravity Context Viewer: Buksan ang Kasaysayan ng Token",
+  "cmd.refresh": "Antigravity Context Viewer: I-refresh Ngayon",
+  "cmd.selectSession": "Antigravity Context Viewer: Pumili ng Session",
+  "cmd.switchAccount": "Antigravity Context Viewer: Lumipat ng Account",
+  "cmd.exportSession": "Antigravity Context Viewer: I-export ang Session",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "Agwat ng pag-poll sa millisecond para sa mga update ng status bar at session.",
+  "config.showStatusBar": "Ipakita ang live na indicator ng konteksto at quota ng Antigravity sa status bar ng VS Code.",
+  "config.defaultPanel": "Default na panel na binubuksan kapag inilulunsad ang Antigravity Context Viewer webview.",
+  "config.lowQuotaThresholdPct": "Magbigay ng babala sa status bar kapag bumaba ang natitirang porsyento ng quota sa antas na ito o mas mababa."
+}

@@ -1,0 +1,18 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "VS Code ішіндегі Antigravity үшін мәнмәтін терезесі, токен шығыны, генерация жылдамдығы және квота тақтасы",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "Мәнмәтін және квота",
+  "cmd.openDashboard": "Antigravity Context Viewer: Тақтаны ашу",
+  "cmd.openQuota": "Antigravity Context Viewer: Квота панелін ашу",
+  "cmd.openTokens": "Antigravity Context Viewer: Токен тарихын ашу",
+  "cmd.refresh": "Antigravity Context Viewer: Қазір жаңарту",
+  "cmd.selectSession": "Antigravity Context Viewer: Сессияны таңдау",
+  "cmd.switchAccount": "Antigravity Context Viewer: Аккаунтты ауыстыру",
+  "cmd.exportSession": "Antigravity Context Viewer: Сессияны экспорттау",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "Күй жолағы мен сессия жаңартуларына арналған сұрау аралығы (миллисекундпен).",
+  "config.showStatusBar": "VS Code күй жолағында Antigravity мәнмәтіні мен квотасының тікелей көрсеткішін көрсету.",
+  "config.defaultPanel": "Antigravity Context Viewer ашылған кезде көрсетілетін әдепкі панель.",
+  "config.lowQuotaThresholdPct": "Қалған квота пайызы осы шекке дейін немесе одан төмен түскенде күй жолағында ескерту."
+}

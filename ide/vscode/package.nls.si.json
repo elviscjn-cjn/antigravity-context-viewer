@@ -1,0 +1,18 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "VS Code තුළ Antigravity සඳහා සන්දර්භ කවුළුව, ටෝකන් භාවිතය, උත්පාදන වේගය සහ කෝටා පුවරුව",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "සන්දර්භය සහ කෝටාව",
+  "cmd.openDashboard": "Antigravity Context Viewer: පුවරුව විවෘත කරන්න",
+  "cmd.openQuota": "Antigravity Context Viewer: කෝටා පුවරුව විවෘත කරන්න",
+  "cmd.openTokens": "Antigravity Context Viewer: ටෝකන් ඉතිහාසය විවෘත කරන්න",
+  "cmd.refresh": "Antigravity Context Viewer: දැන් යාවත්කාලීන කරන්න",
+  "cmd.selectSession": "Antigravity Context Viewer: සැසිය තෝරන්න",
+  "cmd.switchAccount": "Antigravity Context Viewer: ගිණුම මාරු කරන්න",
+  "cmd.exportSession": "Antigravity Context Viewer: සැසිය නිර්යාත කරන්න",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "තත්ත්ව තීරුව සහ සැසි යාවත්කාලීන කිරීම් සඳහා මිලි තත්පරවලින් විමසුම් පරතරය.",
+  "config.showStatusBar": "VS Code තත්ත්ව තීරුවේ සජීවී Antigravity සන්දර්භ සහ කෝටා දර්ශකය පෙන්වන්න.",
+  "config.defaultPanel": "Antigravity Context Viewer දියත් කරන විට විවෘත වන පෙරනිමි පුවරුව.",
+  "config.lowQuotaThresholdPct": "ඉතිරි කෝටා ප්‍රතිශතය මෙම සීමාවට හෝ ඊට පහළට වැටුණු විට තත්ත්ව තීරුවේ අනතුරු අඟවන්න."
+}
