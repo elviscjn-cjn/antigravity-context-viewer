@@ -30,6 +30,8 @@ const TEST_FILES = [
   'tests/release-workflow-native-signing.test.js',
   'tests/meter-issue530-update-proxy.test.js',
   'tests/meter-cli-launcher.test.js',
+  'tests/meter-cli-usage-breakdown-csv-cost.test.js',
+  'tests/meter-wave11c-cli-and-release-contract-gate.test.js',
   'tests/meter-cli-monitor.test.js',
   'tests/meter-cli-adapter.test.js',
   'tests/meter-cli-ui.test.js',

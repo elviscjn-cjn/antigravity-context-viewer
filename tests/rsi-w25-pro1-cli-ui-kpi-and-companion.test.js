@@ -33,7 +33,7 @@ function httpGetJson(url) {
 }
 
 function createDashboardVmHarness(fetchHandler) {
-  const html = cliUi.renderDashboardHtml({ csrfToken: 'w25-csrf-token-1234' });
+  const html = cliUi.renderDashboardHtml({ csrfToken: 'w25-csrf-token-1234', lang: 'zh-CN' });
   const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   assert.ok(scriptMatches.length >= 1);
   const scriptCode = scriptMatches[scriptMatches.length - 1][1];

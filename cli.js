@@ -4721,106 +4721,702 @@ async function runLiveCommand(cdpOptions = {}, customPath = null, options = {}) 
 const CLI_VALUE_FLAGS = new Set([
   '--path', '--backup', '--port', '--proxy-url', '--bypass', '--out', '--name',
   '--mode', '--limit', '--tier', '--title', '--context', '--brand', '--lang',
-  '--account', '-a', '--model', '--session', '--cwd', '--interval', '--cli-path',
+  '--account', '-a', '--model', '--since', '--until', '--session', '--cwd', '--interval', '--cli-path',
   '--ag-dir', '--cli-dir', '--state-dir', '--plugin-dir', '--target-pid', '--proxy-script'
 ]);
 
 const CLI_BOOLEAN_FLAGS = new Set([
   '--force', '--all', '--cli', '--no-cli-sync', '--no-sync', '--previous', '--in-place', '--no-shortcut',
-  '--export', '--today', '--week', '--month', '--json', '--compact', '--once', '--dry-run',
+  '--export', '--today', '--week', '--month', '--json', '--csv', '--compact', '--once', '--dry-run',
   '--clear', '--sync-cli-settings', '--no-open', '--relaunch', '--force-relaunch', '--no-launch', '--force-mac-asar', '--disk-only',
   '--check', '--check-only', '--beta', '--live', '--watch', '--install', '--quiet-no-window', '--silent', '--persistent', '--live-only', '--no-daemon', '--no-autostart', '--chinese', '--no-chinese', '--keep-alive',
   '--add-to-dock', '--keep-dock', '--no-relaunch', '--no-tun',
   '--sidecar-only', '--restore-asar', '--no-launcher', '--keep-launcher', '--pure-meter-only'
 ]);
 
-const CLI_KNOWN_COMMANDS = new Set([
-  'install', 'install-plugin', 'migrate-to-plugin', 'uninstall-plugin', 'plugin-status',
-  'update', 'recover', 'live', 'watch', 'stop-watch', 'restore', 'uninstall',
-  'autostart-status', 'autostart:enable', 'autostart:disable',
-  'launcher:install', 'launcher:status', 'launcher:remove', 'launcher:run',
-  'guard-status', 'guard:enable', 'guard:disable',
-  'install-cli', 'restore-cli', 'status-cli',
-  'unlock-status', 'unlock', 'unlock-restore',
-  'enhance-status', 'enhance', 'enhance-restore',
-  'rehydrate-status', 'rehydrate:enable', 'rehydrate:disable', 'rehydrate:remove', 'rehydrate:install-python',
-  'autoguard-status', 'autoguard:enable', 'autoguard:disable', 'autoguard:remove',
-  'modules', 'chinese:enable', 'chinese:disable',
-  'proxy:enable', 'proxy:disable', 'proxy:set', 'proxy:test', 'proxy:launch', 'proxy:launcher',
-  'quota-snapshot', 'usage', 'monitor', 'launch-cli', 'context-set', 'context-status',
-  'ui', 'dashboard', 'statusline',
-  'status', 'check'
-]);
+const CLI_COMMAND_CATALOG = [
+  {
+    id: 'recommended-setup',
+    title: {
+      en: 'Recommended Setup',
+      'zh-CN': '推荐安装与插件'
+    },
+    commands: [
+      {
+        name: 'install-plugin',
+        args: '[--sidecar-only] [--restore-asar] [--no-launcher] [--plugin-dir <dir>]',
+        desc: {
+          en: '[Recommended] Install disk-free plugin to ~/.gemini/config/plugins/context-viewer (no app.asar patch)',
+          'zh-CN': '[推荐] 免改盘安装插件到 ~/.gemini/config/plugins/context-viewer（不修改 app.asar）'
+        }
+      },
+      {
+        name: 'migrate-to-plugin',
+        args: '[--plugin-dir <dir>]',
+        desc: {
+          en: 'Install plugin and restore legacy app.asar patch',
+          'zh-CN': '安装插件并还原旧版 app.asar 补丁'
+        }
+      },
+      {
+        name: 'uninstall-plugin',
+        args: '[--keep-launcher] [--plugin-dir <dir>]',
+        desc: {
+          en: 'Uninstall plugin and strip managed launch arguments',
+          'zh-CN': '卸载插件并剥离受管启动参数'
+        }
+      },
+      {
+        name: 'plugin-status',
+        args: '[--plugin-dir <dir>]',
+        desc: {
+          en: 'Show plugin install status, debug port, and launcher proxy status',
+          'zh-CN': '查看插件安装状态、调试端口与代理启动器状态'
+        }
+      },
+      {
+        name: 'install',
+        args: '[--path <app.asar>] [--pure-meter-only] [--force-mac-asar]',
+        desc: {
+          en: 'Legacy persistent app.asar patch and hot-inject into running window',
+          'zh-CN': '旧版持久化 app.asar 补丁安装并热注入当前运行窗口'
+        }
+      }
+    ]
+  },
+  {
+    id: 'live-monitoring',
+    title: {
+      en: 'Live & Monitoring',
+      'zh-CN': '实时挂载、守护与监控'
+    },
+    commands: [
+      {
+        name: 'live',
+        args: '[--port <port>] [--relaunch] [--no-launch] [--chinese]',
+        desc: {
+          en: 'Disk-free CDP hot attach (auto-launches or relaunches if debug port is closed)',
+          'zh-CN': '免改盘 CDP 热挂载（未开启调试端口时支持自动拉起/重开）'
+        }
+      },
+      {
+        name: 'watch',
+        args: '[--port <port>] [--relaunch] [--no-launch] [--persistent] [--live-only] [--chinese]',
+        desc: {
+          en: 'Disk-free or persistent watch daemon for automatic re-attach and recovery',
+          'zh-CN': '免改盘或常驻恢复守护模式'
+        }
+      },
+      {
+        name: 'stop-watch',
+        args: '',
+        desc: {
+          en: 'Stop the running watch daemon and local bridge service',
+          'zh-CN': '停止正在运行的 watch 守护进程与本地桥接服务'
+        }
+      },
+      {
+        name: 'ui',
+        args: '[--port <port>] [--no-open]',
+        desc: {
+          en: 'Start standalone local web dashboard on 127.0.0.1 (independent of desktop app)',
+          'zh-CN': '启动独立本地可视化看板（仅监听 127.0.0.1，脱离桌面端独立运行）'
+        }
+      },
+      {
+        name: 'dashboard',
+        args: '[--port <port>] [--no-open]',
+        desc: {
+          en: 'Alias for ui; start the standalone local web dashboard on 127.0.0.1',
+          'zh-CN': 'ui 命令别名：启动独立本地可视化看板（仅监听 127.0.0.1）'
+        }
+      },
+      {
+        name: 'guard-status',
+        args: '[--path <app.asar>] [--json]',
+        desc: {
+          en: 'Inspect post-update host guard status and boundaries',
+          'zh-CN': '查看宿主更新后自动恢复常驻状态与边界'
+        }
+      },
+      {
+        name: 'guard:enable',
+        args: '[--path <app.asar>] [--port <port>] [--live-only]',
+        desc: {
+          en: 'Enable host-update auto-recovery guard and silent login autostart',
+          'zh-CN': '一次性启用宿主更新常驻守护与静默登录自启'
+        }
+      },
+      {
+        name: 'guard:disable',
+        args: '[--path <app.asar>]',
+        desc: {
+          en: 'Disable host-update guard and clean up login autostart and background processes',
+          'zh-CN': '停用宿主更新常驻守护并清理登录自启与后台进程'
+        }
+      },
+      {
+        name: 'autostart-status',
+        args: '',
+        desc: {
+          en: 'Check login autostart status (macOS LaunchAgent / Windows Run key)',
+          'zh-CN': '查看登录自启状态（macOS LaunchAgent 与 Windows Run 键）'
+        }
+      },
+      {
+        name: 'autostart:enable',
+        args: '[--port <port>] [--live-only] [--no-launch] [--relaunch] [--chinese] [--keep-alive] [--force]',
+        desc: {
+          en: 'Register login autostart to run disk-free watch attach on sign-in',
+          'zh-CN': '写入登录自启项，登录后自动执行 watch 免改盘挂载'
+        }
+      },
+      {
+        name: 'autostart:disable',
+        args: '',
+        desc: {
+          en: 'Remove login autostart entry without stopping the current watch process',
+          'zh-CN': '移除登录自启项（不影响当前正在运行的 watch）'
+        }
+      },
+      {
+        name: 'launcher:install',
+        args: '[--port <port>] [--add-to-dock]',
+        desc: {
+          en: 'Create macOS Dock/Finder one-click launch-and-attach .app launcher',
+          'zh-CN': '生成 macOS Dock/Finder 一键启动挂载入口 (.app)'
+        }
+      },
+      {
+        name: 'launcher:status',
+        args: '[--json]',
+        desc: {
+          en: 'Check macOS Dock launcher installation and pinned status',
+          'zh-CN': '查看 macOS Dock 启动器安装与固定状态'
+        }
+      },
+      {
+        name: 'launcher:remove',
+        args: '[--keep-dock]',
+        desc: {
+          en: 'Remove macOS Dock .app launcher',
+          'zh-CN': '移除 macOS Dock 启动器 (.app)'
+        }
+      },
+      {
+        name: 'launcher:run',
+        args: '[--port <port>] [--no-tun] [--force-relaunch]',
+        desc: {
+          en: 'Launch and attach Antigravity via the macOS Dock launcher',
+          'zh-CN': '通过 Dock 启动器拉起并挂载 Antigravity'
+        }
+      }
+    ]
+  },
+  {
+    id: 'cli-companion',
+    title: {
+      en: 'CLI Companion',
+      'zh-CN': 'CLI 终端伴侣与用量'
+    },
+    commands: [
+      {
+        name: 'install-cli',
+        args: '',
+        desc: {
+          en: 'Integrate agy CLI wrapper for live terminal context display (preserves proxy, args, and exit code)',
+          'zh-CN': '适配终端直接敲 agy 即常驻显示本会话上下文（保留代理、参数与退出码）'
+        }
+      },
+      {
+        name: 'restore-cli',
+        args: '',
+        desc: {
+          en: 'Losslessly restore agy launch script and settings.json status line',
+          'zh-CN': '无损还原 agy 启动脚本与 settings.json 状态行'
+        }
+      },
+      {
+        name: 'status-cli',
+        args: '',
+        desc: {
+          en: 'Inspect agy launch chain and terminal live monitor status',
+          'zh-CN': '查看 agy 启动链路与终端常驻监控状态'
+        }
+      },
+      {
+        name: 'statusline',
+        args: '',
+        desc: {
+          en: 'Print a compact single-line metric summary for terminal statusLine rendering',
+          'zh-CN': '输出供终端状态行 (agy statusLine) 渲染的紧凑指标单行'
+        }
+      },
+      {
+        name: 'monitor',
+        args: '[--session <id>] [--cwd <dir>] [--compact] [--interval <ms>] [--once] [--json]',
+        desc: {
+          en: 'Live terminal monitor for CLI session context and token usage',
+          'zh-CN': '终端常驻监视 CLI 会话上下文与用量（独立于桌面客户端）'
+        }
+      },
+      {
+        name: 'usage',
+        args: '[daily|monthly] [--today|--week|--month|--all] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--account <q>] [--model <q>] [--json|--csv]',
+        desc: {
+          en: 'Read-only terminal query of cumulative, daily, or monthly token usage and reference costs (supports CSV/JSON export)',
+          'zh-CN': '在终端只读查询累计/按日/按月 Token 消耗与参考费用（口径与面板一致，支持 CSV/JSON 导出）'
+        }
+      },
+      {
+        name: 'quota-snapshot',
+        args: '[--account <email>] [--export]',
+        desc: {
+          en: 'Query quota once and record to local ledger (--export reads local ledger only)',
+          'zh-CN': '查询一次额度并记账（需已开启直查）；--export 仅读取本地账本'
+        }
+      },
+      {
+        name: 'launch-cli',
+        args: '[--account <email>] [--model <id>] [--cwd <dir>] [--dry-run] [--json]',
+        desc: {
+          en: 'Launch isolated agy CLI with a specific account without overwriting desktop credentials',
+          'zh-CN': '以指定账号独立启动 agy CLI（凭据隔离，不覆盖桌面客户端）'
+        }
+      },
+      {
+        name: 'context-set',
+        args: '--model <id> --mode <default|fixed|dynamic> [--limit N] [--clear] [--sync-cli-settings]',
+        desc: {
+          en: 'Configure per-model CLI context window preference',
+          'zh-CN': '配置 CLI 按模型自定义上下文偏好'
+        }
+      },
+      {
+        name: 'context-status',
+        args: '[--model <id>] [--json]',
+        desc: {
+          en: 'Inspect per-model CLI context preferences and binary gate status',
+          'zh-CN': '查看 CLI 按模型上下文偏好与二进制门禁状态'
+        }
+      }
+    ]
+  },
+  {
+    id: 'proxy-network',
+    title: {
+      en: 'Proxy & Network',
+      'zh-CN': '代理与网络'
+    },
+    commands: [
+      {
+        name: 'proxy:enable',
+        args: '[--proxy-url <url>] [--path <app.asar>]',
+        desc: {
+          en: 'Enable TUN-free proxy after validating reachability and update launch entries',
+          'zh-CN': '校验并开启免 TUN 代理，同时同步启动入口'
+        }
+      },
+      {
+        name: 'proxy:disable',
+        args: '',
+        desc: {
+          en: 'Disable TUN-free proxy and remove managed proxy launch arguments',
+          'zh-CN': '关闭免 TUN 代理并清除插件写入的代理启动参数'
+        }
+      },
+      {
+        name: 'proxy:set',
+        args: '<url> [--path <app.asar>]',
+        desc: {
+          en: 'Save or update the configured proxy URL (http/https/socks5)',
+          'zh-CN': '设置或更新代理地址（支持 http/https/socks5）'
+        }
+      },
+      {
+        name: 'proxy:test',
+        args: '[url]',
+        desc: {
+          en: 'Run layered connectivity health checks against the configured or given proxy URL',
+          'zh-CN': '分层检测已配置或指定代理地址的连通性'
+        }
+      },
+      {
+        name: 'proxy:launch',
+        args: '[url] [--bypass <list>] [--port <cdp>]',
+        desc: {
+          en: 'Launch Antigravity directly with a local proxy without modifying app.asar',
+          'zh-CN': '免改盘直接以本地代理启动 Antigravity（不改 app.asar，跨版本可用）'
+        }
+      },
+      {
+        name: 'proxy:launcher',
+        args: '[url] [--no-shortcut]',
+        desc: {
+          en: 'Generate a standalone TUN-free launcher script (includes desktop shortcut on Windows)',
+          'zh-CN': '生成独立免 TUN 启动器（Windows 默认附桌面快捷方式）'
+        }
+      }
+    ]
+  },
+  {
+    id: 'kernel-extensions',
+    title: {
+      en: 'Kernel & Extensions',
+      'zh-CN': '内核增强与扩展'
+    },
+    commands: [
+      {
+        name: 'modules',
+        args: '[--path <app.asar>]',
+        desc: {
+          en: 'Show unified status overview of installed modules (meter, localization, proxy)',
+          'zh-CN': '查看 Antigravity 统一模块状态总览（监控、汉化、代理）'
+        }
+      },
+      {
+        name: 'chinese:enable',
+        args: '[--live]',
+        desc: {
+          en: 'Enable Simplified Chinese client UI (uses disk-free CDP injection with --live or macOS protection)',
+          'zh-CN': '开启客户端简体中文界面（--live 或 macOS 签名保护下自动走 CDP 免改盘注入）'
+        }
+      },
+      {
+        name: 'chinese:disable',
+        args: '[--live]',
+        desc: {
+          en: 'Disable Simplified Chinese client UI (reload or restart window in disk-free mode)',
+          'zh-CN': '关闭客户端简体中文界面（免改盘模式下刷新或重启窗口恢复英文）'
+        }
+      },
+      {
+        name: 'unlock-status',
+        args: '[--cli] [--path <bin>]',
+        desc: {
+          en: 'Check desktop and agy CLI context-limit unlock status',
+          'zh-CN': '检查桌面端与 agy CLI 上下文调整状态'
+        }
+      },
+      {
+        name: 'unlock',
+        args: '[--cli] --mode <default|fixed|dynamic> [--limit N]',
+        desc: {
+          en: 'Adjust desktop or CLI context length limit',
+          'zh-CN': '调整上下文长度上限'
+        }
+      },
+      {
+        name: 'unlock-restore',
+        args: '[--cli] [--path <bin>]',
+        desc: {
+          en: 'Restore original official binary',
+          'zh-CN': '恢复官方原版二进制'
+        }
+      },
+      {
+        name: 'enhance-status',
+        args: '',
+        desc: {
+          en: 'Check system prompt slimming and Chinese title kernel enhancement status',
+          'zh-CN': '检查系统提示词精简与中文标题内核状态'
+        }
+      },
+      {
+        name: 'enhance',
+        args: '[--tier 0-4] [--title on|off] [--context default|512k|900k|dynamic] [--lang zh-CN|en] [--brand english|hidden|translated]',
+        desc: {
+          en: 'Configure kernel prompt slimming, title localization, and context presets',
+          'zh-CN': '配置系统提示词精简、中文标题与上下文预设'
+        }
+      },
+      {
+        name: 'enhance-restore',
+        args: '',
+        desc: {
+          en: 'Restore default system prompt, English title, and default context settings',
+          'zh-CN': '还原系统提示词、英文标题与默认上下文'
+        }
+      },
+      {
+        name: 'rehydrate-status',
+        args: '',
+        desc: {
+          en: 'Check AGY lossy-compression rehydrate hook and Python 3.10+ status',
+          'zh-CN': '检查「改善 AGY 有损压缩」与 Python 3.10+ 状态'
+        }
+      },
+      {
+        name: 'rehydrate:enable',
+        args: '',
+        desc: {
+          en: 'Enable AGY lossy-compression rehydrate hook in hooks.json',
+          'zh-CN': '开启「改善 AGY 有损压缩」（写入 hooks.json）'
+        }
+      },
+      {
+        name: 'rehydrate:disable',
+        args: '',
+        desc: {
+          en: 'Disable AGY lossy-compression rehydrate hook while keeping scripts',
+          'zh-CN': '停用「改善 AGY 有损压缩」（保留脚本与其他配置）'
+        }
+      },
+      {
+        name: 'rehydrate:remove',
+        args: '',
+        desc: {
+          en: 'Uninstall AGY lossy-compression rehydrate hook and remove scripts',
+          'zh-CN': '卸载移除「改善 AGY 有损压缩」并清理脚本'
+        }
+      },
+      {
+        name: 'rehydrate:install-python',
+        args: '',
+        desc: {
+          en: 'Install or verify the Python 3.10+ runtime required by rehydrate',
+          'zh-CN': '自动安装或校验「改善 AGY 有损压缩」所需的 Python 3.10+ 运行环境'
+        }
+      },
+      {
+        name: 'autoguard-status',
+        args: '',
+        desc: {
+          en: 'Check Auto smart-approval guard hook status',
+          'zh-CN': '检查「Auto 智能审批护栏 (Win10 可用)」状态'
+        }
+      },
+      {
+        name: 'autoguard:enable',
+        args: '[--mode smart|strict_auto|guard_only]',
+        desc: {
+          en: 'Enable Auto smart-approval PreToolUse hook and input bar option',
+          'zh-CN': '开启 Auto 智能审批 PreToolUse Hook 与输入栏选项'
+        }
+      },
+      {
+        name: 'autoguard:disable',
+        args: '',
+        desc: {
+          en: 'Disable Auto smart-approval guard while keeping scripts',
+          'zh-CN': '停用 Auto 智能审批（保留脚本与其他配置）'
+        }
+      },
+      {
+        name: 'autoguard:remove',
+        args: '',
+        desc: {
+          en: 'Uninstall Auto smart-approval guard and clean up hook scripts',
+          'zh-CN': '卸载移除 Auto 智能审批并清理 Hook 脚本'
+        }
+      }
+    ]
+  },
+  {
+    id: 'diagnostics-recovery',
+    title: {
+      en: 'Diagnostics & Recovery',
+      'zh-CN': '诊断、更新与恢复'
+    },
+    commands: [
+      {
+        name: 'status',
+        args: '[--port <port>]',
+        desc: {
+          en: 'Inspect installation status and live conversation context usage',
+          'zh-CN': '查看安装状态与当前对话实时上下文用量'
+        }
+      },
+      {
+        name: 'check',
+        args: '[--port <port>]',
+        desc: {
+          en: 'Run prerequisite environment health checks',
+          'zh-CN': '执行前置环境健康检查'
+        }
+      },
+      {
+        name: 'update',
+        args: '[--check] [--beta] [--live|--watch|--install] [--json]',
+        desc: {
+          en: 'Check and apply verified updates (disk-free hot refresh without modifying Git repos)',
+          'zh-CN': '在线检查并校验更新（免改盘同步热刷新，不误改 Git 仓库）'
+        }
+      },
+      {
+        name: 'recover',
+        args: '[--path <app.asar>] [--check-only] [--json]',
+        desc: {
+          en: 'Detect host update overwrites and automatically recover plugin configuration',
+          'zh-CN': '检测并在宿主更新覆盖后自动备份恢复插件配置'
+        }
+      },
+      {
+        name: 'restore',
+        args: '[--all]',
+        desc: {
+          en: 'Uninstall legacy app.asar patch and restore backup (--all also restores kernel enhancements)',
+          'zh-CN': '卸载并恢复备份（--all 含还原内核增强）'
+        }
+      },
+      {
+        name: 'uninstall',
+        args: '[--all]',
+        desc: {
+          en: 'Alias for restore; uninstall legacy app.asar patch and restore backup',
+          'zh-CN': 'restore 命令别名：卸载并恢复备份（--all 含还原内核增强）'
+        }
+      }
+    ]
+  }
+];
+
+const CLI_KNOWN_COMMANDS = new Set(
+  CLI_COMMAND_CATALOG.flatMap(group => group.commands.map(entry => entry.name))
+);
 
 const CLI_POS_ARG_COMMANDS = new Set(['proxy:set', 'proxy:test', 'proxy:launch', 'proxy:launcher']);
+const CLI_USAGE_SUBMODES = new Set(['daily', 'monthly']);
 
-function printUsage() {
-  console.log(`用法:
-  node cli.js install-plugin [--sidecar-only] [--restore-asar] [--no-launcher] [--plugin-dir <dir>]
-                                            安装插件到 ~/.gemini/config/plugins/context-viewer
-  node cli.js migrate-to-plugin [--plugin-dir <dir>]
-                                            安装插件并还原旧版 app.asar 补丁
-  node cli.js uninstall-plugin [--keep-launcher] [--plugin-dir <dir>]
-                                            卸载插件并剥离受管启动参数
-  node cli.js plugin-status [--plugin-dir <dir>]
-                                            查看插件安装状态、调试端口与代理启动器状态
-  node cli.js ui [--port <port>] [--no-open]   启动独立本地可视化看板 (仅监听 127.0.0.1，脱离桌面端独立运行)
-  node cli.js statusline                      输出供终端状态行 (agy statusLine) 渲染的紧凑指标单行
-  node cli.js install-cli                     适配终端直接敲 agy 即常驻显示本会话上下文 (保留代理、参数与退出码)
-  node cli.js restore-cli                     无损还原 agy 启动脚本与 settings.json 状态行
-  node cli.js status-cli                      查看 agy 启动链路与终端常驻监控状态
-  node cli.js quota-snapshot [--account <email>] [--export]  查询一次额度并记账（需已开启直查）。--export 仅读取本地账本
-  node cli.js usage [--today|--week|--month|--all] [--account <q>] [--model <q>] [--json]
-                                            在终端只读查询累计 Token 消耗 (口径与面板一致)
-  node cli.js monitor [--session <id>] [--cwd <dir>] [--compact] [--interval <ms>] [--once] [--json]
-                                            终端常驻监视 CLI 会话上下文与用量 (独立于桌面客户端)
-  node cli.js launch-cli [--account <email>] [--model <id>] [--cwd <dir>] [--dry-run] [--json]
-                                            以指定账号独立启动 agy CLI（凭据隔离，不覆盖桌面客户端）
-  node cli.js context-set --model <id> --mode <default|fixed|dynamic> [--limit N] [--clear] [--sync-cli-settings]
-                                            配置 CLI 按模型自定义上下文偏好
-  node cli.js context-status [--model <id>] [--json]
-                                            查看 CLI 按模型上下文偏好与二进制门禁状态
-  node cli.js watch [--port <port>] [--relaunch] [--no-launch] [--persistent] [--live-only] [--chinese]  免改盘或常驻恢复守护模式
-  node cli.js stop-watch                    停止正在运行的 watch 守护进程与本地桥接服务
-  node cli.js guard-status [--path <app.asar>] [--json]  查看宿主更新后自动恢复常驻状态与边界
-  node cli.js guard:enable [--path <app.asar>] [--port <port>] [--live-only]  一次性启用宿主更新常驻守护与静默登录自启
-  node cli.js guard:disable [--path <app.asar>]  停用宿主更新常驻守护并清理登录自启与后台进程
-  node cli.js autostart-status              查看登录自启状态 · macOS LaunchAgent 与 Windows Run 键
-  node cli.js autostart:enable [--port <port>] [--live-only] [--no-launch] [--relaunch] [--chinese] [--keep-alive] [--force]  写入登录自启项，登录后自动执行 watch 免改盘挂载
-  node cli.js autostart:disable             移除登录自启项 · 不影响当前正在运行的 watch
-  node cli.js launcher:install [--port <port>] [--add-to-dock]  生成 macOS Dock/Finder 一键启动挂载入口 (.app)
-  node cli.js launcher:status [--json]      查看 macOS Dock 启动器安装与固定状态
-  node cli.js launcher:remove [--keep-dock] 移除 macOS Dock 启动器 (.app)
-  node cli.js launcher:run [--port <port>] [--no-tun] [--force-relaunch]  通过 Dock 启动器拉起并挂载 Antigravity
-  node cli.js live [--port <port>] [--relaunch] [--no-launch] [--chinese]   免改盘 CDP 热挂载（未开启调试端口时支持自动拉起/重开）
-  node cli.js update [--check] [--beta] [--live|--watch|--install] [--json]  在线检查并校验更新（免改盘同步热刷新，不误改 Git 仓库）
-  node cli.js chinese:enable [--live]       开启客户端简体中文界面（--live 或 macOS 签名保护下自动走 CDP 免改盘注入）
-  node cli.js chinese:disable [--live]      关闭客户端简体中文界面（免改盘模式下刷新或重启窗口恢复英文）
-  node cli.js install [--path <app.asar>] [--pure-meter-only] [--force-mac-asar]  持久化安装并热注入当前运行窗口
-  node cli.js recover [--path <app.asar>] [--check-only] [--json]  检测并在宿主更新覆盖后自动备份恢复插件配置
-  node cli.js status [--port <port>]        查看安装状态与当前对话实时上下文用量
-  node cli.js check [--port <port>]         执行前置环境健康检查
-  node cli.js restore [--all]               卸载并恢复备份 (--all 含还原内核增强)
-  node cli.js proxy:launch [url] [--bypass <list>] [--port <cdp>]  免改盘直接以本地代理启动 Antigravity（不改 app.asar，跨版本可用）
-  node cli.js proxy:launcher [url] [--no-shortcut]   生成独立免 TUN 启动器（Windows 默认附桌面快捷方式）
-  node cli.js unlock-status [--cli] [--path <bin>]  检查桌面端与 agy CLI 上下文调整状态
-  node cli.js unlock [--cli] --mode <default|fixed|dynamic> [--limit N]  调整上下文长度上限
-  node cli.js unlock-restore [--cli] [--path <bin>] 恢复官方原版二进制
-  node cli.js enhance-status                检查系统提示词精简与中文标题内核状态
-  node cli.js enhance [--tier 0-4] [--title on|off] [--context default|512k|900k|dynamic] [--lang zh-CN|en] [--brand english|hidden|translated]
-  node cli.js enhance-restore               还原系统提示词、英文标题与默认上下文
-  node cli.js rehydrate-status              检查「改善 AGY 有损压缩」与 Python 3.10+ 状态
-  node cli.js rehydrate:enable              开启「改善 AGY 有损压缩」(写入 hooks.json)
-  node cli.js rehydrate:disable             停用「改善 AGY 有损压缩」(保留脚本与其他配置)
-  node cli.js rehydrate:remove              卸载移除「改善 AGY 有损压缩」并清理脚本
-  node cli.js autoguard-status              检查「Auto 智能审批护栏 (Win10 可用)」状态
-  node cli.js autoguard:enable [--mode smart|strict_auto|guard_only]
-                                            开启 Auto 智能审批 PreToolUse Hook 与输入栏选项
-  node cli.js autoguard:disable             停用 Auto 智能审批 (保留脚本与其他配置)
-  node cli.js autoguard:remove              卸载移除 Auto 智能审批并清理 Hook 脚本`);
+function normalizeCliLocale(raw) {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toLowerCase();
+  if (!cleaned) return null;
+  if (cleaned.startsWith('zh')) return 'zh-CN';
+  return 'en';
+}
+
+function extractLangFlagFromArgs(args = []) {
+  for (let i = 0; i < args.length; i++) {
+    const a = String(args[i] ?? '');
+    if (a === '--lang' && i + 1 < args.length) {
+      const next = String(args[i + 1] ?? '').trim();
+      if (next && !next.startsWith('-')) return next;
+    } else if (a.startsWith('--lang=')) {
+      const val = a.slice('--lang='.length).trim();
+      if (val) return val;
+    }
+  }
+  return null;
+}
+
+function resolveCliLocale(args = [], env = process.env, systemLocale) {
+  const fromFlag = extractLangFlagFromArgs(args);
+  if (fromFlag) return normalizeCliLocale(fromFlag);
+
+  const envSources = [env?.LC_ALL, env?.LC_MESSAGES, env?.LANG];
+  for (const candidate of envSources) {
+    const normalized = normalizeCliLocale(candidate);
+    if (normalized) return normalized;
+  }
+
+  let detectedSystem = systemLocale;
+  if (detectedSystem === undefined) {
+    try {
+      detectedSystem = Intl.DateTimeFormat().resolvedOptions().locale;
+    } catch {
+      detectedSystem = 'en';
+    }
+  }
+  return normalizeCliLocale(detectedSystem) || 'en';
+}
+
+function formatUsage({ locale, args = [], env = process.env, systemLocale } = {}) {
+  const resolvedLocale = normalizeCliLocale(locale) || resolveCliLocale(args, env, systemLocale);
+  const isZh = resolvedLocale === 'zh-CN';
+  const lines = isZh
+    ? [
+        'Antigravity Context Viewer 命令行工具',
+        '用法: node cli.js <command> [options]',
+        '',
+        '推荐免改盘安装（不修改 app.asar）:',
+        '  node cli.js install-plugin',
+        '',
+        '通用选项:',
+        '  -h, --help          显示帮助信息并退出',
+        '  --lang <zh-CN|en>   指定帮助显示语言'
+      ]
+    : [
+        'Antigravity Context Viewer CLI',
+        'Usage: node cli.js <command> [options]',
+        '',
+        'Recommended disk-free setup (does not patch app.asar):',
+        '  node cli.js install-plugin',
+        '',
+        'Global Options:',
+        '  -h, --help          Show this help message and exit',
+        '  --lang <en|zh-CN>   Override CLI help language'
+      ];
+
+  for (const group of CLI_COMMAND_CATALOG) {
+    lines.push('');
+    lines.push(`${isZh ? group.title['zh-CN'] : group.title.en}:`);
+    for (const entry of group.commands) {
+      const invocation = entry.args ? `node cli.js ${entry.name} ${entry.args}` : `node cli.js ${entry.name}`;
+      const description = isZh ? entry.desc['zh-CN'] : entry.desc.en;
+      if (invocation.length <= 42) {
+        lines.push(`  ${invocation.padEnd(44)}${description}`);
+      } else {
+        lines.push(`  ${invocation}`);
+        lines.push(`                                              ${description}`);
+      }
+    }
+  }
+
+  return lines.join('\n');
+}
+
+function formatCliArgError(parsedArgs, locale = 'en') {
+  const isZh = normalizeCliLocale(locale) === 'zh-CN';
+  const arg = parsedArgs?.unknownArg ?? '';
+  switch (parsedArgs?.reason) {
+    case 'missing_command':
+      return isZh
+        ? `缺少子命令，请先指定命令再传参数: ${arg}`
+        : `Missing command before option: ${arg}`;
+    case 'missing_flag_value':
+      return isZh
+        ? `缺少参数值 (missing_flag_value): ${arg}`
+        : `Missing value for option (missing_flag_value): ${arg}`;
+    case 'missing_value':
+      return isZh
+        ? `参数缺少值: ${arg}`
+        : `Missing value for option: ${arg}`;
+    case 'unknown_command':
+      return isZh
+        ? `未知命令: ${arg}`
+        : `Unknown command: ${arg}`;
+    case 'unknown_flag':
+      return isZh
+        ? `未知参数: ${arg}`
+        : `Unknown option: ${arg}`;
+    case 'unexpected_arg':
+      return isZh
+        ? `多余参数: ${arg}`
+        : `Unexpected argument: ${arg}`;
+    default:
+      return isZh
+        ? `未知或无效参数: ${arg}`
+        : `Unknown or invalid argument: ${arg}`;
+  }
+}
+
+function printUsage(options = {}) {
+  console.log(formatUsage(options));
 }
 
 function parseCliArgs(args = []) {
+  if (!Array.isArray(args) || args.length === 0) {
+    return { cmd: 'help', showHelp: true, exitCode: 0, reason: 'no_args', unknownArg: null };
+  }
+
+  for (let i = 0; i < args.length; i++) {
+    const a = String(args[i] ?? '');
+    if (a === '--help' || a === '-h') {
+      return { cmd: 'help', showHelp: true, exitCode: 0, reason: 'help', unknownArg: null };
+    }
+  }
+
   let cmd = null;
   let positionalExtraCount = 0;
   const flagValues = Object.create(null);
@@ -4832,16 +5428,13 @@ function parseCliArgs(args = []) {
 
   for (let i = 0; i < args.length; i++) {
     const a = String(args[i] ?? '');
-    if (a === '--help' || a === '-h') {
-      return { cmd: 'help', showHelp: true, exitCode: 1, reason: 'help', unknownArg: null };
-    }
     if (a.startsWith('-')) {
       const eqIdx = a.indexOf('=');
       if (eqIdx > 0) {
         const flagName = a.slice(0, eqIdx);
         const eqValue = a.slice(eqIdx + 1);
         if (CLI_VALUE_FLAGS.has(flagName)) {
-          if (!eqValue || eqValue.startsWith('-')) {
+          if (!eqValue.trim() || eqValue.startsWith('-')) {
             return { cmd: 'unknown', showHelp: true, exitCode: 1, reason: 'missing_flag_value', unknownArg: flagName };
           }
           flagValues[flagName] = eqValue;
@@ -4857,7 +5450,7 @@ function parseCliArgs(args = []) {
           return { cmd: 'unknown', showHelp: true, exitCode: 1, reason: 'missing_value', unknownArg: a };
         }
         const nextVal = String(args[i + 1] ?? '');
-        if (!nextVal || nextVal.startsWith('-')) {
+        if (!nextVal.trim() || nextVal.startsWith('-')) {
           return { cmd: 'unknown', showHelp: true, exitCode: 1, reason: 'missing_flag_value', unknownArg: a };
         }
         flagValues[a] = nextVal;
@@ -4883,6 +5476,12 @@ function parseCliArgs(args = []) {
       normalizedArgs.push(lower);
       continue;
     }
+    if (cmd === 'usage' && positionalExtraCount === 0 && CLI_USAGE_SUBMODES.has(a.toLowerCase())) {
+      positionalExtraCount++;
+      positionals.push(a.toLowerCase());
+      normalizedArgs.push(a.toLowerCase());
+      continue;
+    }
     if (CLI_POS_ARG_COMMANDS.has(cmd) && positionalExtraCount === 0) {
       positionalExtraCount++;
       positionals.push(a);
@@ -4892,8 +5491,12 @@ function parseCliArgs(args = []) {
     return { cmd: 'unknown', showHelp: true, exitCode: 1, reason: 'unexpected_arg', unknownArg: a };
   }
 
+  if (!cmd) {
+    return { cmd: 'unknown', showHelp: true, exitCode: 1, reason: 'missing_command', unknownArg: String(args[0] ?? '') };
+  }
+
   return {
-    cmd: cmd || 'install',
+    cmd,
     showHelp: false,
     exitCode: 0,
     reason: null,
@@ -4942,13 +5545,12 @@ async function main() {
   const args = process.argv.slice(2);
   const parsedArgs = parseCliArgs(args);
   if (parsedArgs.showHelp) {
-    if (parsedArgs.reason === 'missing_flag_value' || parsedArgs.reason === 'missing_value') {
-      console.error(`缺少参数值 (${parsedArgs.reason}): ${parsedArgs.unknownArg}`);
-    } else if (parsedArgs.unknownArg) {
-      console.error(`未知或无效参数: ${parsedArgs.unknownArg}`);
+    const locale = resolveCliLocale(args);
+    if (parsedArgs.unknownArg || parsedArgs.exitCode !== 0) {
+      console.error(formatCliArgError(parsedArgs, locale));
     }
-    printUsage();
-    process.exitCode = parsedArgs.exitCode || 1;
+    printUsage({ locale });
+    process.exitCode = parsedArgs.exitCode ?? 1;
     return;
   }
   const cmd = parsedArgs.cmd;
@@ -6001,27 +6603,44 @@ async function main() {
       console.log(`   - 本地代理: ${redactProxyUrl(res.proxyUrl)}`);
     }
   } else if (cmd === 'usage') {
-    const { queryCliUsage, formatCliUsageText } = require(resolveLibModule('meter-cli-monitor'));
-    let period = 'all';
-    if (hasFlag('--today')) period = 'today';
-    else if (hasFlag('--week')) period = 'week';
-    else if (hasFlag('--month')) period = 'month';
+    const { queryCliUsage, formatCliUsageText, formatCliUsageCsv } = require(resolveLibModule('meter-cli-monitor'));
     const wantJson = hasFlag('--json');
-    const res = await queryCliUsage({
-      period,
-      account: getFlag('--account', '-a') ?? null,
-      model: getFlag('--model') ?? null,
-      agDir: getFlag('--ag-dir') || undefined,
-      agCliDir: getFlag('--cli-dir') || undefined,
-      stateDir: getFlag('--state-dir') || undefined,
-      readOnly: true
-    });
-    if (wantJson) {
-      console.log(JSON.stringify(res, null, 2));
+    const wantCsv = hasFlag('--csv');
+    if (wantJson && wantCsv) {
+      console.error('错误: --json 与 --csv 不能同时使用');
+      process.exitCode = 1;
     } else {
-      console.log(formatCliUsageText(res));
+      const mode = parsedArgs.positionals[0] || 'summary';
+      let period = 'all';
+      if (hasFlag('--today')) period = 'today';
+      else if (hasFlag('--week')) period = 'week';
+      else if (hasFlag('--month')) period = 'month';
+      const res = await queryCliUsage({
+        mode,
+        period,
+        since: getFlag('--since'),
+        until: getFlag('--until'),
+        account: getFlag('--account', '-a'),
+        model: getFlag('--model'),
+        agDir: getFlag('--ag-dir') || undefined,
+        agCliDir: getFlag('--cli-dir') || undefined,
+        stateDir: getFlag('--state-dir') || undefined,
+        readOnly: true
+      });
+      if (wantJson) {
+        console.log(JSON.stringify(res, null, 2));
+      } else if (wantCsv) {
+        if (res.ok) {
+          if (res.partialHistory) console.error('部分历史 / Partial history: archive unavailable');
+          console.log(formatCliUsageCsv(res));
+        } else {
+          console.error(res.error || '查询失败');
+        }
+      } else {
+        console.log(formatCliUsageText(res));
+      }
+      if (!res.ok) process.exitCode = 1;
     }
-    if (!res.ok) process.exitCode = 1;
   } else if (cmd === 'monitor') {
     const { runCliMonitor } = require(resolveLibModule('meter-cli-monitor'));
     const intervalVal = getFlag('--interval');
@@ -6335,7 +6954,7 @@ async function main() {
   } else if (cmd === 'check') {
     await cmdCheck(customPath, cdpOptions);
   } else {
-    printUsage();
+    printUsage({ locale: resolveCliLocale(args) });
     process.exitCode = 1;
   }
 }
@@ -6349,6 +6968,11 @@ module.exports = {
   readStatuslineStdinJson,
   parseCliArgs,
   getParsedFlagValue,
+  CLI_KNOWN_COMMANDS,
+  CLI_COMMAND_CATALOG,
+  resolveCliLocale,
+  formatUsage,
+  printUsage,
   cmdStatus,
   cmdCheck,
   queryLiveWindow,

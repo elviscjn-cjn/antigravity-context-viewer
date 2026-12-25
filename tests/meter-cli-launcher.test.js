@@ -386,22 +386,130 @@ test('CLI 启动模块 9: 探测 ~/.gemini/bin/agy 与 detectCliBinary 原生二
   }
 });
 
-test('cli.js rejects --help, -h, and unknown args/commands with non-zero exit, prints usage only, and performs zero writes or live injection', () => {
+test('cli.js defaults to safe grouped bilingual help on bare run, exits 0 on help flags, rejects flag-only/invalid args with exit 1, and covers all CLI_KNOWN_COMMANDS', () => {
   const { spawnSync } = require('node:child_process');
-  const { parseCliArgs } = require('../cli');
+  const { parseCliArgs, CLI_KNOWN_COMMANDS, CLI_COMMAND_CATALOG, resolveCliLocale, formatUsage } = require('../cli');
 
-  assert.equal(parseCliArgs([]).cmd, 'install');
-  assert.equal(parseCliArgs(['--path', 'a.asar']).cmd, 'install');
+  // Safe bare invocation defaults to help with exitCode 0
+  assert.deepEqual(parseCliArgs([]), {
+    cmd: 'help',
+    showHelp: true,
+    exitCode: 0,
+    reason: 'no_args',
+    unknownArg: null
+  });
+  assert.deepEqual(parseCliArgs(['--help']), {
+    cmd: 'help',
+    showHelp: true,
+    exitCode: 0,
+    reason: 'help',
+    unknownArg: null
+  });
+  assert.deepEqual(parseCliArgs(['-h']), {
+    cmd: 'help',
+    showHelp: true,
+    exitCode: 0,
+    reason: 'help',
+    unknownArg: null
+  });
+  assert.deepEqual(parseCliArgs(['status', '-h']), {
+    cmd: 'help',
+    showHelp: true,
+    exitCode: 0,
+    reason: 'help',
+    unknownArg: null
+  });
+  assert.deepEqual(parseCliArgs(['--lang', 'en', '--help']), {
+    cmd: 'help',
+    showHelp: true,
+    exitCode: 0,
+    reason: 'help',
+    unknownArg: null
+  });
+  for (const helpAfterValueFlag of [
+    ['install', '--lang', '--help'],
+    ['install', '--path', '-h'],
+    ['uninstall', '--lang', '--help'],
+    ['uninstall', '--path', '-h'],
+    ['uninstall', '--state-dir', '--help'],
+    ['--lang', '--help']
+  ]) {
+    assert.deepEqual(parseCliArgs(helpAfterValueFlag), {
+      cmd: 'help',
+      showHelp: true,
+      exitCode: 0,
+      reason: 'help',
+      unknownArg: null
+    }, `${JSON.stringify(helpAfterValueFlag)} must resolve to help before consuming option values`);
+  }
+
+  // Flag-only invocations without a subcommand must be rejected explicitly (not defaulted to install)
+  assert.deepEqual(parseCliArgs(['--path', 'a.asar']), {
+    cmd: 'unknown',
+    showHelp: true,
+    exitCode: 1,
+    reason: 'missing_command',
+    unknownArg: '--path'
+  });
+
+  // Explicit subcommands continue to parse cleanly
+  assert.equal(parseCliArgs(['install', '--path', 'a.asar', '--pure-meter-only']).cmd, 'install');
   assert.equal(parseCliArgs(['install', '--path', 'a.asar', '--pure-meter-only']).exitCode, 0);
   assert.equal(parseCliArgs(['status', '--port', '58321']).cmd, 'status');
   assert.equal(parseCliArgs(['proxy:set', 'http://127.0.0.1:7890', '--path', 'a.asar']).cmd, 'proxy:set');
-  assert.equal(parseCliArgs(['--help']).showHelp, true);
-  assert.equal(parseCliArgs(['--help']).exitCode, 1);
-  assert.equal(parseCliArgs(['-h']).showHelp, true);
+
+  // Invalid flags, commands, and missing values are rejected
   assert.equal(parseCliArgs(['--unknown']).showHelp, true);
+  assert.equal(parseCliArgs(['--unknown']).exitCode, 1);
   assert.equal(parseCliArgs(['unknown-cmd']).showHelp, true);
+  assert.equal(parseCliArgs(['unknown-cmd']).exitCode, 1);
   assert.equal(parseCliArgs(['status', '--unknown']).showHelp, true);
   assert.equal(parseCliArgs(['install', '--port']).reason, 'missing_value');
+  for (const [argv, missingFlag] of [
+    [['install', '--lang', '--force'], '--lang'],
+    [['install', '--path', '--pure-meter-only'], '--path'],
+    [['install', '--port', '   '], '--port'],
+    [['uninstall', '--path', '--all'], '--path'],
+    [['uninstall', '--state-dir', '--force'], '--state-dir']
+  ]) {
+    assert.deepEqual(parseCliArgs(argv), {
+      cmd: 'unknown',
+      showHelp: true,
+      exitCode: 1,
+      reason: 'missing_flag_value',
+      unknownArg: missingFlag
+    }, `${JSON.stringify(argv)} must reject missing value without dispatching command`);
+  }
+
+  // Locale resolution precedence: --lang > LC_ALL > LC_MESSAGES > LANG > system locale
+  assert.equal(resolveCliLocale(['--lang', 'zh-CN'], { LC_ALL: 'en_US.UTF-8', LANG: 'en_US.UTF-8' }, 'en-US'), 'zh-CN');
+  assert.equal(resolveCliLocale(['--lang=en'], { LC_ALL: 'zh_CN.UTF-8', LANG: 'zh_CN.UTF-8' }, 'zh-CN'), 'en');
+  assert.equal(resolveCliLocale([], { LC_ALL: 'zh_CN.UTF-8', LANG: 'en_US.UTF-8' }, 'en-US'), 'zh-CN');
+  assert.equal(resolveCliLocale([], { LC_ALL: 'C', LANG: 'zh_CN.UTF-8' }, 'zh-CN'), 'en');
+  assert.equal(resolveCliLocale([], { LC_MESSAGES: 'zh_SG.UTF-8', LANG: 'en_US.UTF-8' }, 'en-US'), 'zh-CN');
+  assert.equal(resolveCliLocale([], { LANG: 'zh_CN.UTF-8' }, 'en-US'), 'zh-CN');
+  assert.equal(resolveCliLocale([], { LANG: 'en_US.UTF-8' }, 'zh-CN'), 'en');
+  assert.equal(resolveCliLocale([], {}, 'zh-CN'), 'zh-CN');
+  assert.equal(resolveCliLocale([], {}, 'en-US'), 'en');
+
+  // Catalog completeness: 60 commands, zero duplicates, 100% present in both English and Simplified Chinese usage
+  const catalogCommands = CLI_COMMAND_CATALOG.flatMap(g => g.commands.map(c => c.name));
+  assert.equal(catalogCommands.length, 60, 'CLI_COMMAND_CATALOG must list all 60 commands');
+  assert.equal(CLI_KNOWN_COMMANDS.size, 60, 'CLI_KNOWN_COMMANDS must contain 60 unique commands');
+  const enUsage = formatUsage({ locale: 'en' });
+  const zhUsage = formatUsage({ locale: 'zh-CN' });
+  for (const cmdName of CLI_KNOWN_COMMANDS) {
+    assert.ok(enUsage.includes(`node cli.js ${cmdName}`), `English usage must include ${cmdName}`);
+    assert.ok(zhUsage.includes(`node cli.js ${cmdName}`), `Chinese usage must include ${cmdName}`);
+  }
+  for (const previouslyOmitted of [
+    'uninstall', 'rehydrate:install-python', 'modules',
+    'proxy:enable', 'proxy:disable', 'proxy:set', 'proxy:test', 'dashboard'
+  ]) {
+    assert.ok(CLI_KNOWN_COMMANDS.has(previouslyOmitted), `${previouslyOmitted} must be registered`);
+    assert.ok(enUsage.includes(`node cli.js ${previouslyOmitted}`), `English usage must include ${previouslyOmitted}`);
+    assert.ok(zhUsage.includes(`node cli.js ${previouslyOmitted}`), `Chinese usage must include ${previouslyOmitted}`);
+  }
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cli-help-'));
   try {
@@ -416,38 +524,96 @@ test('cli.js rejects --help, -h, and unknown args/commands with non-zero exit, p
       installMod.install = async () => { log('install'); throw new Error('must not call install'); };
       installMod.tryHotInject = async () => { log('tryHotInject'); throw new Error('must not call tryHotInject'); };
       installMod.tryHotInjectDetailed = async () => { log('tryHotInjectDetailed'); throw new Error('must not call tryHotInjectDetailed'); };
+      const restoreMod = require(path.resolve(${JSON.stringify(path.join(__dirname, '..', 'lib', 'restore.js'))}));
+      restoreMod.restore = async () => { log('restore'); throw new Error('must not call restore'); };
+      restoreMod.tryHotDispose = async () => { log('tryHotDispose'); throw new Error('must not call tryHotDispose'); };
       const localApi = require(path.resolve(${JSON.stringify(path.join(__dirname, '..', 'lib', 'local-api.js'))}));
       localApi.discoverAntigravityCdp = async () => { log('discoverCdp'); throw new Error('must not call discoverCdp'); };
     `, 'utf8');
 
-    const env = {
+    const baseEnv = {
       ...process.env,
       AG_METER_STATE_DIR: path.join(tmpDir, 'state'),
       AG_METER_TEST_MODE: '1',
       APPDATA: path.join(tmpDir, 'appdata'),
       LOCALAPPDATA: path.join(tmpDir, 'localappdata')
     };
+    delete baseEnv.LC_ALL;
+    delete baseEnv.LC_MESSAGES;
 
-    const cases = [
+    const enEnv = { ...baseEnv, LANG: 'en_US.UTF-8' };
+    const zhEnv = { ...baseEnv, LANG: 'zh_CN.UTF-8' };
+
+    const safeHelpCases = [
+      [],
       ['--help'],
       ['-h'],
-      ['--unknown-flag'],
-      ['unknown-subcommand'],
-      ['status', '--unknown-flag'],
-      ['install', '--bad-arg']
+      ['status', '--help'],
+      ['install', '--lang', '--help'],
+      ['install', '--path', '-h'],
+      ['uninstall', '--lang', '--help'],
+      ['uninstall', '--path', '-h']
     ];
-    for (const argv of cases) {
-      const res = spawnSync(
+    for (const argv of safeHelpCases) {
+      const resEn = spawnSync(
         process.execPath,
         ['-r', spyFile, path.join(__dirname, '..', 'cli.js'), ...argv],
-        { cwd: path.resolve(__dirname, '..'), env, encoding: 'utf8', windowsHide: true }
+        { cwd: path.resolve(__dirname, '..'), env: enEnv, encoding: 'utf8', windowsHide: true }
       );
-      assert.notEqual(res.status, 0, `args ${JSON.stringify(argv)} must exit non-zero`);
-      assert.match(res.stdout, /用法:/, `args ${JSON.stringify(argv)} must print usage`);
-      assert.doesNotMatch(res.stdout, /正在安装|已通过 CDP 热注入/, `args ${JSON.stringify(argv)} must not trigger install/live`);
+      assert.equal(resEn.status, 0, `args ${JSON.stringify(argv)} (en) must exit 0`);
+      assert.equal(resEn.stderr.trim(), '', `args ${JSON.stringify(argv)} (en) must not write stderr`);
+      assert.match(resEn.stdout, /Usage: node cli\.js <command> \[options\]/, `args ${JSON.stringify(argv)} (en) must print English usage`);
+      assert.match(resEn.stdout, /Recommended Setup:/, `args ${JSON.stringify(argv)} (en) must print grouped English categories`);
+      assert.doesNotMatch(resEn.stdout, /正在安装|已通过 CDP 热注入|已完成卸载还原/, `args ${JSON.stringify(argv)} must not trigger install/uninstall/live`);
+
+      const resZh = spawnSync(
+        process.execPath,
+        ['-r', spyFile, path.join(__dirname, '..', 'cli.js'), ...argv],
+        { cwd: path.resolve(__dirname, '..'), env: zhEnv, encoding: 'utf8', windowsHide: true }
+      );
+      assert.equal(resZh.status, 0, `args ${JSON.stringify(argv)} (zh) must exit 0`);
+      assert.equal(resZh.stderr.trim(), '', `args ${JSON.stringify(argv)} (zh) must not write stderr`);
+      assert.match(resZh.stdout, /用法: node cli\.js <command> \[options\]/, `args ${JSON.stringify(argv)} (zh) must print Chinese usage`);
+      assert.match(resZh.stdout, /推荐安装与插件:/, `args ${JSON.stringify(argv)} (zh) must print grouped Chinese categories`);
+      assert.doesNotMatch(resZh.stdout, /正在安装|已通过 CDP 热注入|已完成卸载还原/, `args ${JSON.stringify(argv)} (zh) must not trigger install/uninstall/live`);
     }
-    assert.equal(fs.existsSync(triggerLog), false, 'Help/unknown args must trigger zero install/live/CDP calls');
-    assert.equal(fs.existsSync(path.join(tmpDir, 'state')), false, 'Help/unknown args must not create stateDir files');
+
+    const errorCases = [
+      ['--unknown-flag'],
+      ['unknown-subcommand'],
+      ['--path', 'a.asar'],
+      ['status', '--unknown-flag'],
+      ['install', '--bad-arg'],
+      ['install', '--port'],
+      ['install', '--lang', '--force'],
+      ['install', '--path', '--pure-meter-only'],
+      ['uninstall', '--path', '--all'],
+      ['uninstall', '--state-dir', '--force']
+    ];
+    for (const argv of errorCases) {
+      const resEn = spawnSync(
+        process.execPath,
+        ['-r', spyFile, path.join(__dirname, '..', 'cli.js'), ...argv],
+        { cwd: path.resolve(__dirname, '..'), env: enEnv, encoding: 'utf8', windowsHide: true }
+      );
+      assert.equal(resEn.status, 1, `args ${JSON.stringify(argv)} (en) must exit 1`);
+      assert.ok(resEn.stderr.trim().length > 0, `args ${JSON.stringify(argv)} (en) must print localized error to stderr`);
+      assert.doesNotMatch(resEn.stderr, /未知或无效参数|缺少子命令|参数缺少值/, `args ${JSON.stringify(argv)} (en) stderr must be English`);
+      assert.match(resEn.stdout, /Usage:/, `args ${JSON.stringify(argv)} (en) must print usage`);
+      assert.doesNotMatch(resEn.stdout, /正在安装|已通过 CDP 热注入|已完成卸载还原/, `args ${JSON.stringify(argv)} must not trigger install/uninstall/live`);
+
+      const resZh = spawnSync(
+        process.execPath,
+        ['-r', spyFile, path.join(__dirname, '..', 'cli.js'), ...argv],
+        { cwd: path.resolve(__dirname, '..'), env: zhEnv, encoding: 'utf8', windowsHide: true }
+      );
+      assert.equal(resZh.status, 1, `args ${JSON.stringify(argv)} (zh) must exit 1`);
+      assert.ok(resZh.stderr.trim().length > 0, `args ${JSON.stringify(argv)} (zh) must print localized error to stderr`);
+      assert.match(resZh.stdout, /用法:/, `args ${JSON.stringify(argv)} (zh) must print Chinese usage`);
+    }
+
+    assert.equal(fs.existsSync(triggerLog), false, 'Bare/help/unknown args must trigger zero install/live/CDP calls');
+    assert.equal(fs.existsSync(path.join(tmpDir, 'state')), false, 'Bare/help/unknown args must not create stateDir files');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
