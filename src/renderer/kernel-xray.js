@@ -1158,6 +1158,43 @@
   }
 
   const chatBadgeSyncCache = new WeakMap();
+  const EMPTY_SCAN_COOLDOWN_MS = 1800;
+  const SPLIT_PANE_ID_ATTRS = Object.freeze([
+    'data-ag-cascade-id',
+    'data-cascade-id',
+    'data-session-id',
+    'data-conversation-id'
+  ]);
+  const STREAMING_CONTENT_TAGS = new Set([
+    'PRE',
+    'CODE',
+    'KBD',
+    'SAMP',
+    'TABLE',
+    'TBODY',
+    'THEAD',
+    'TFOOT',
+    'TR',
+    'TD',
+    'TH',
+    'BLOCKQUOTE',
+    'UL',
+    'OL',
+    'LI',
+    'H1',
+    'H2',
+    'H3',
+    'H4',
+    'H5',
+    'H6',
+    'TEXTAREA',
+    'SVG',
+    'PATH',
+    'CANVAS',
+    'MATH'
+  ]);
+  const STREAMING_CONTENT_CLASS_RE = /(?:^|[\s_-])(?:markdown(?:-body|-content)?|prose|hljs|prism|shiki|monaco|cm-editor|cm-content|cm-line|code-?block|code-editor|syntax-highlight|katex|mermaid)(?:$|[\s_-])/i;
+  const STREAMING_CONTENT_TESTID_RE = /(?:code-?block|markdown|message-content|thinking-content|reasoning-content)/i;
 
   function ensureChatBadgeStyle(doc) {
     if (!doc || typeof doc.createElement !== 'function') return;
@@ -1217,6 +1254,27 @@
     return false;
   }
 
+  function isInsideStreamingContent(node) {
+    let cur = node && node.nodeType === 1 ? node : (node?.parentElement || node?.parentNode || null);
+    while (cur) {
+      if (cur.nodeType === 1) {
+        const tag = String(cur.tagName || '').toUpperCase();
+        if (STREAMING_CONTENT_TAGS.has(tag)) return true;
+        if (typeof cur.getAttribute === 'function') {
+          if (cur.getAttribute('contenteditable') === 'true') return true;
+          const role = String(cur.getAttribute('role') || '').toLowerCase();
+          if (role === 'textbox' || role === 'code') return true;
+          const testId = String(cur.getAttribute('data-testid') || '');
+          if (testId && STREAMING_CONTENT_TESTID_RE.test(testId)) return true;
+        }
+        const cls = String(cur.className || '');
+        if (cls && STREAMING_CONTENT_CLASS_RE.test(cls)) return true;
+      }
+      cur = cur.parentElement || cur.parentNode || null;
+    }
+    return false;
+  }
+
   function extractOwnLabelText(el) {
     if (!el) return '';
     const rawChildren = el.childNodes && typeof el.childNodes.length === 'number'
@@ -1246,6 +1304,270 @@
     return node.isConnected === undefined ? true : node.isConnected === true;
   }
 
+  function isNodeContainedIn(ancestor, target) {
+    if (!ancestor || !target) return false;
+    if (ancestor === target) return true;
+    if (typeof ancestor.contains === 'function') {
+      try {
+        return Boolean(ancestor.contains(target));
+      } catch { }
+    }
+    let cur = target;
+    while (cur) {
+      if (cur === ancestor) return true;
+      cur = cur.parentElement || cur.parentNode || null;
+    }
+    return false;
+  }
+
+  function normalizeSessionIdValue(raw) {
+    const str = String(raw || '').trim();
+    if (!str) return '';
+    const qIdx = str.indexOf('?');
+    if (qIdx >= 0) {
+      const searchPart = str.slice(qIdx + 1).split('#')[0];
+      const focusedMatch = searchPart.match(/(?:^|&)focused=([^&]+)/);
+      if (focusedMatch && focusedMatch[1]) {
+        try {
+          return decodeURIComponent(focusedMatch[1]).trim();
+        } catch {
+          return focusedMatch[1].trim();
+        }
+      }
+    }
+    const cleanPath = str.split('?')[0].split('#')[0].trim();
+    const routeMatch = cleanPath.match(/\/c\/([^/]+)/);
+    const candidate = routeMatch ? routeMatch[1] : cleanPath;
+    if (!candidate || candidate.includes('+')) return '';
+    return candidate;
+  }
+
+  function extractRouteSplitInfo(doc, opts) {
+    const loc = opts?.window?.location || doc?.defaultView?.location || (typeof window !== 'undefined' ? window.location : null);
+    if (!loc) return { paneIds: [], focusedId: '' };
+    const pathname = String(loc.pathname || '');
+    const search = String(loc.search || '');
+    const paneIds = [];
+    const routeMatch = pathname.match(/\/c\/([^/?#]+)/);
+    if (routeMatch && routeMatch[1]) {
+      for (const part of routeMatch[1].split('+')) {
+        const clean = String(part || '').trim();
+        if (clean) paneIds.push(clean);
+      }
+    }
+    let focusedId = '';
+    const focusedMatch = search.match(/(?:^\?|&)focused=([^&#]+)/);
+    if (focusedMatch && focusedMatch[1]) {
+      try {
+        focusedId = decodeURIComponent(focusedMatch[1]).trim();
+      } catch {
+        focusedId = focusedMatch[1].trim();
+      }
+    }
+    return { paneIds, focusedId };
+  }
+
+  function readSingleElementSessionId(el) {
+    if (!el || typeof el.getAttribute !== 'function') return '';
+    for (const attr of SPLIT_PANE_ID_ATTRS) {
+      const val = normalizeSessionIdValue(el.getAttribute(attr));
+      if (val) return val;
+    }
+    return '';
+  }
+
+  function readExplicitPaneSessionId(pane, allPanes) {
+    if (!pane) return '';
+    const ownId = readSingleElementSessionId(pane);
+    if (ownId) return ownId;
+    let cur = pane.parentElement || pane.parentNode || null;
+    for (let depth = 0; depth < 6 && cur; depth += 1) {
+      if (cur.nodeType === 1) {
+        const wrapsOther = Array.isArray(allPanes) && allPanes.some((other) => other && other !== pane && isNodeContainedIn(cur, other));
+        if (wrapsOther) break;
+        const ancId = readSingleElementSessionId(cur);
+        if (ancId) return ancId;
+      }
+      cur = cur.parentElement || cur.parentNode || null;
+    }
+    return '';
+  }
+
+  function isPaneFocused(pane, allPanes, doc) {
+    if (!pane || typeof pane.getAttribute !== 'function') return false;
+    if (pane.getAttribute('data-focused') === 'true' || pane.getAttribute('data-active') === 'true') return true;
+    let cur = pane.parentElement || pane.parentNode || null;
+    for (let depth = 0; depth < 6 && cur; depth += 1) {
+      if (cur.nodeType === 1) {
+        const wrapsOther = Array.isArray(allPanes) && allPanes.some((other) => other && other !== pane && isNodeContainedIn(cur, other));
+        if (wrapsOther) break;
+        if (typeof cur.getAttribute === 'function' && (cur.getAttribute('data-focused') === 'true' || cur.getAttribute('data-active') === 'true')) {
+          return true;
+        }
+      }
+      cur = cur.parentElement || cur.parentNode || null;
+    }
+    const activeEl = doc?.activeElement || null;
+    if (activeEl && isNodeContainedIn(pane, activeEl)) {
+      const alsoInOther = Array.isArray(allPanes) && allPanes.some((other) => other && other !== pane && isNodeContainedIn(other, activeEl));
+      if (!alsoInOther) return true;
+    }
+    return false;
+  }
+
+  function listVisibleChatPanes(doc) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return [];
+    const selectors = [
+      '[data-testid="conversation-view"]',
+      '[data-testid="chat-pane"]',
+      '[data-pane-id]'
+    ];
+    for (const sel of selectors) {
+      let raw = [];
+      try {
+        raw = Array.from(doc.querySelectorAll(sel) || []);
+      } catch {
+        raw = [];
+      }
+      const visible = raw.filter((el) => el && el.nodeType === 1 && el.hidden !== true && isNodeConnectedSafe(el) && !isInsidePluginOwnedTree(el));
+      if (visible.length > 0) {
+        return visible.filter((cand) => !visible.some((other) => other !== cand && isNodeContainedIn(cand, other)));
+      }
+    }
+    return [];
+  }
+
+  function resolveChatBadgeScope(doc, snap, opts = {}) {
+    const requestedSessionId = normalizeSessionIdValue(
+      opts?.sessionId || snap?.sessionId || snap?.conversationId || snap?.cascadeId || ''
+    );
+    const routeInfo = extractRouteSplitInfo(doc, opts);
+    const explicitScope = opts?.container || opts?.scopeEl || opts?.paneEl || snap?.container || snap?.scopeEl || snap?.paneEl || null;
+    if (explicitScope && isNodeConnectedSafe(explicitScope) && explicitScope.hidden !== true) {
+      const explicitSid = requestedSessionId || readExplicitPaneSessionId(explicitScope, [explicitScope]);
+      return {
+        root: explicitScope,
+        isolated: true,
+        multiPane: false,
+        sessionId: explicitSid,
+        requestedSessionId,
+        routeFocusedId: routeInfo.focusedId,
+        unmatchedSession: false
+      };
+    }
+
+    const panes = listVisibleChatPanes(doc);
+    if (panes.length === 0) {
+      return {
+        root: doc,
+        isolated: false,
+        multiPane: false,
+        sessionId: requestedSessionId,
+        requestedSessionId,
+        routeFocusedId: routeInfo.focusedId,
+        unmatchedSession: false
+      };
+    }
+
+    const paneMeta = panes.map((pane, idx) => {
+      const explicitSid = readExplicitPaneSessionId(pane, panes);
+      const slotSid = (!explicitSid && routeInfo.paneIds.length === panes.length) ? routeInfo.paneIds[idx] : '';
+      return {
+        pane,
+        sessionId: explicitSid || slotSid || ''
+      };
+    });
+
+    if (panes.length === 1) {
+      const only = paneMeta[0];
+      if (requestedSessionId && only.sessionId && only.sessionId !== requestedSessionId) {
+        return {
+          root: null,
+          isolated: true,
+          multiPane: false,
+          sessionId: requestedSessionId,
+          requestedSessionId,
+          routeFocusedId: routeInfo.focusedId,
+          unmatchedSession: true
+        };
+      }
+      return {
+        root: only.pane,
+        isolated: true,
+        multiPane: false,
+        sessionId: requestedSessionId || only.sessionId,
+        requestedSessionId,
+        routeFocusedId: routeInfo.focusedId,
+        unmatchedSession: false
+      };
+    }
+
+    if (requestedSessionId) {
+      const bySession = paneMeta.find((item) => item.sessionId === requestedSessionId);
+      if (bySession) {
+        return {
+          root: bySession.pane,
+          isolated: true,
+          multiPane: true,
+          sessionId: requestedSessionId,
+          requestedSessionId,
+          routeFocusedId: routeInfo.focusedId,
+          unmatchedSession: false
+        };
+      }
+      const anyExplicitSid = paneMeta.some((item) => Boolean(item.sessionId));
+      if (anyExplicitSid) {
+        return {
+          root: null,
+          isolated: true,
+          multiPane: true,
+          sessionId: requestedSessionId,
+          requestedSessionId,
+          routeFocusedId: routeInfo.focusedId,
+          unmatchedSession: true
+        };
+      }
+    }
+
+    if (routeInfo.focusedId) {
+      const byRouteFocus = paneMeta.find((item) => item.sessionId === routeInfo.focusedId);
+      if (byRouteFocus) {
+        return {
+          root: byRouteFocus.pane,
+          isolated: true,
+          multiPane: true,
+          sessionId: byRouteFocus.sessionId,
+          requestedSessionId,
+          routeFocusedId: routeInfo.focusedId,
+          unmatchedSession: false
+        };
+      }
+    }
+
+    const byDomFocus = paneMeta.find((item) => isPaneFocused(item.pane, panes, doc));
+    if (byDomFocus) {
+      return {
+        root: byDomFocus.pane,
+        isolated: true,
+        multiPane: true,
+        sessionId: byDomFocus.sessionId || requestedSessionId,
+        requestedSessionId,
+        routeFocusedId: routeInfo.focusedId,
+        unmatchedSession: false
+      };
+    }
+
+    return {
+      root: null,
+      isolated: true,
+      multiPane: true,
+      sessionId: requestedSessionId,
+      requestedSessionId,
+      routeFocusedId: routeInfo.focusedId,
+      unmatchedSession: true
+    };
+  }
+
   function isBadgeAdjacentToTarget(target, badge) {
     if (!target || !badge) return false;
     if (target.nextSibling === badge) return true;
@@ -1256,10 +1578,11 @@
     return false;
   }
 
-  function isValidCachedBadgeEntry(entry) {
+  function isValidCachedBadgeEntry(entry, scopeRoot = null) {
     if (!entry || !entry.target || !entry.badge) return false;
     if (!isNodeConnectedSafe(entry.target) || !isNodeConnectedSafe(entry.badge)) return false;
-    if (isInsidePluginOwnedTree(entry.target)) return false;
+    if (isInsidePluginOwnedTree(entry.target) || isInsideStreamingContent(entry.target)) return false;
+    if (scopeRoot && scopeRoot.nodeType === 1 && !isNodeContainedIn(scopeRoot, entry.target)) return false;
     if (!isBadgeAdjacentToTarget(entry.target, entry.badge)) return false;
     const ownText = extractOwnLabelText(entry.target);
     if (!ownText || ownText.length > 28) return false;
@@ -1284,6 +1607,42 @@
         }
       }
       cur = cur.parentElement || cur.parentNode || null;
+    }
+    return false;
+  }
+
+  function isStreamingContentMutation(mutation) {
+    const tgt = mutation?.target || null;
+    if (tgt && isInsideStreamingContent(tgt)) return true;
+    if (mutation?.type === 'characterData') {
+      const parent = tgt?.parentElement || tgt?.parentNode || null;
+      if (parent && isInsideStreamingContent(parent)) return true;
+      const txt = parent ? extractOwnLabelText(parent) : String(tgt?.nodeValue ?? tgt?.textContent ?? '').trim();
+      if (!txt || txt.length > 28 || !NATIVE_RUNNING_TEXT_RE.test(txt)) return true;
+      return false;
+    }
+    const added = mutation?.addedNodes;
+    const removed = mutation?.removedNodes;
+    if (added && added.length > 0 && (!removed || removed.length === 0)) {
+      let allStreamingContent = true;
+      for (let i = 0; i < added.length; i += 1) {
+        const an = added[i];
+        if (!an) continue;
+        if (an.nodeType === 3) {
+          const txt = String(an.nodeValue ?? an.textContent ?? '').trim();
+          if (txt && txt.length <= 28 && NATIVE_RUNNING_TEXT_RE.test(txt)) {
+            allStreamingContent = false;
+            break;
+          }
+          continue;
+        }
+        if (an.nodeType === 1) {
+          if (isInsideStreamingContent(an)) continue;
+          allStreamingContent = false;
+          break;
+        }
+      }
+      if (allStreamingContent) return true;
     }
     return false;
   }
@@ -1313,11 +1672,12 @@
         }
       }
     }
+    if (tgt && isInsideStreamingContent(tgt)) return false;
     const added = mutation?.addedNodes;
     if (added && added.length > 0) {
       for (let i = 0; i < added.length; i += 1) {
         const an = added[i];
-        if (!an || isInsidePluginOwnedTree(an)) continue;
+        if (!an || isInsidePluginOwnedTree(an) || isInsideStreamingContent(an)) continue;
         if (an.nodeType === 3) {
           const txt = String(an.nodeValue ?? an.textContent ?? '').trim();
           if (txt && txt.length <= 28 && NATIVE_RUNNING_TEXT_RE.test(txt)) return true;
@@ -1335,6 +1695,7 @@
     }
     if (mutation?.type === 'characterData' && tgt) {
       const parent = tgt.parentElement || tgt.parentNode || null;
+      if (parent && isInsideStreamingContent(parent)) return false;
       const txt = parent ? extractOwnLabelText(parent) : String(tgt.nodeValue ?? tgt.textContent ?? '').trim();
       if (txt && txt.length <= 28 && NATIVE_RUNNING_TEXT_RE.test(txt)) return true;
     }
@@ -1371,63 +1732,149 @@
     return removed;
   }
 
-  function syncChatRunningBadge(doc, snap) {
+  function isCachedScopeStillValid(cached, doc, explicitScope, requestedSessionId, routeFocusedId) {
+    if (!cached) return false;
+    if (explicitScope && cached.scopeRoot !== explicitScope) return false;
+    if (requestedSessionId !== cached.requestedSessionId) return false;
+    if (routeFocusedId !== cached.routeFocusedId) return false;
+    if (cached.scopeRoot && cached.scopeRoot !== doc) {
+      if (!isNodeConnectedSafe(cached.scopeRoot) || cached.scopeRoot.hidden === true) return false;
+      if (cached.multiPane && !requestedSessionId && !routeFocusedId && !isPaneFocused(cached.scopeRoot, null, doc)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function syncChatRunningBadge(doc, snap, opts = {}) {
     if (!doc || typeof doc.querySelectorAll !== 'function') {
-      return { mounted: 0, cleared: 0, text: '', skipped: false, cacheHit: false };
+      return { mounted: 0, cleared: 0, text: '', skipped: false, cacheHit: false, negativeCacheHit: false };
     }
     const isHidden = doc.visibilityState === 'hidden';
     const cached = chatBadgeSyncCache.get(doc) || null;
+    const nowMs = Number.isFinite(Number(opts?.nowMs))
+      ? Number(opts.nowMs)
+      : (typeof opts?.now === 'function' ? Number(opts.now()) : Date.now());
+    const cooldownMs = Number.isFinite(Number(opts?.emptyScanCooldownMs)) && Number(opts.emptyScanCooldownMs) >= 0
+      ? Number(opts.emptyScanCooldownMs)
+      : EMPTY_SCAN_COOLDOWN_MS;
+    const forceScan = Boolean(opts?.forceScan);
 
     if (!snap || !snap.isRunning || !snap.chatMicroBadgeText) {
       if (cached && cached.idleCleared && (!cached.badges || cached.badges.length === 0)) {
-        return { mounted: 0, cleared: 0, text: '', skipped: true, cacheHit: true };
+        return { mounted: 0, cleared: 0, text: '', skipped: true, cacheHit: true, negativeCacheHit: false };
       }
       const cleared = clearChatRunningBadges(doc);
-      chatBadgeSyncCache.set(doc, { idleCleared: true, sig: '', badges: [], entries: [] });
-      return { mounted: 0, cleared, text: '', skipped: false, cacheHit: false };
+      chatBadgeSyncCache.set(doc, {
+        idleCleared: true,
+        sig: '',
+        badges: [],
+        entries: [],
+        scopeRoot: null,
+        sessionId: '',
+        requestedSessionId: '',
+        routeFocusedId: '',
+        multiPane: false,
+        emptyScanAt: 0,
+        emptyScanCooldownMs: cooldownMs
+      });
+      return { mounted: 0, cleared, text: '', skipped: false, cacheHit: false, negativeCacheHit: false };
     }
 
     const text = String(snap.chatMicroBadgeText).trim();
     const layerCode = snap.activeLayerCode || 'L2';
-    const sig = `${layerCode}|${text}|${isHidden ? 'hidden' : 'visible'}`;
+    const requestedSessionId = normalizeSessionIdValue(
+      opts?.sessionId || snap?.sessionId || snap?.conversationId || snap?.cascadeId || ''
+    );
+    const routeInfo = extractRouteSplitInfo(doc, opts);
+    const explicitScope = opts?.container || opts?.scopeEl || opts?.paneEl || snap?.container || snap?.scopeEl || snap?.paneEl || null;
+    const sig = `${requestedSessionId}|${routeInfo.focusedId}|${layerCode}|${text}|${isHidden ? 'hidden' : 'visible'}`;
 
-    if (cached && !cached.idleCleared && Array.isArray(cached.entries) && cached.entries.length > 0) {
-      const validEntries = cached.entries.filter(isValidCachedBadgeEntry);
-      if (validEntries.length === cached.entries.length) {
-        if (cached.sig === sig) {
-          return { mounted: validEntries.length, cleared: 0, text, skipped: true, cacheHit: true };
-        }
-        if (isHidden) {
+    if (
+      !forceScan
+      && cached
+      && !cached.idleCleared
+      && isCachedScopeStillValid(cached, doc, explicitScope, requestedSessionId, routeInfo.focusedId)
+    ) {
+      if (Array.isArray(cached.entries) && cached.entries.length > 0) {
+        const validEntries = cached.entries.filter((entry) => isValidCachedBadgeEntry(entry, cached.scopeRoot));
+        if (validEntries.length === cached.entries.length) {
+          if (cached.sig === sig) {
+            return { mounted: validEntries.length, cleared: 0, text, skipped: true, cacheHit: true, negativeCacheHit: false };
+          }
+          if (isHidden) {
+            for (const entry of validEntries) {
+              try {
+                entry.badge.removeAttribute?.('aria-live');
+                entry.badge.setAttribute?.('data-kx-motion-paused', 'true');
+              } catch { }
+            }
+            cached.sig = sig;
+            return { mounted: validEntries.length, cleared: 0, text, skipped: true, cacheHit: true, negativeCacheHit: false };
+          }
           for (const entry of validEntries) {
-            try { entry.badge.setAttribute?.('data-kx-motion-paused', 'true'); } catch { }
+            const b = entry.badge;
+            if (b.textContent !== text) b.textContent = text;
+            b.setAttribute?.('data-kx-layer', layerCode);
+            b.removeAttribute?.('aria-live');
+            b.removeAttribute?.('data-kx-motion-paused');
           }
           cached.sig = sig;
-          return { mounted: validEntries.length, cleared: 0, text, skipped: true, cacheHit: true };
+          return { mounted: validEntries.length, cleared: 0, text, skipped: false, cacheHit: true, negativeCacheHit: false };
         }
-        for (const entry of validEntries) {
-          const b = entry.badge;
-          if (b.textContent !== text) b.textContent = text;
-          b.setAttribute?.('data-kx-layer', layerCode);
-          b.removeAttribute?.('data-kx-motion-paused');
-        }
+      } else if (
+        Array.isArray(cached.entries)
+        && cached.entries.length === 0
+        && Number(cached.emptyScanAt) > 0
+        && (nowMs - cached.emptyScanAt) < cooldownMs
+      ) {
         cached.sig = sig;
-        return { mounted: validEntries.length, cleared: 0, text, skipped: false, cacheHit: true };
+        return { mounted: 0, cleared: 0, text, skipped: true, cacheHit: true, negativeCacheHit: true };
       }
     }
 
     if (isHidden && cached && Array.isArray(cached.badges) && cached.badges.length > 0) {
       for (const b of cached.badges) {
-        try { b?.setAttribute?.('data-kx-motion-paused', 'true'); } catch { }
+        try {
+          b?.removeAttribute?.('aria-live');
+          b?.setAttribute?.('data-kx-motion-paused', 'true');
+        } catch { }
       }
       cached.sig = sig;
-      return { mounted: cached.badges.length, cleared: 0, text, skipped: true, cacheHit: true };
+      return { mounted: cached.badges.length, cleared: 0, text, skipped: true, cacheHit: true, negativeCacheHit: false };
+    }
+
+    const scope = resolveChatBadgeScope(doc, snap, opts);
+    if (!scope.root || scope.unmatchedSession) {
+      let cleared = 0;
+      const strayBadges = Array.from(doc.querySelectorAll(`[${CHAT_BADGE_ATTR}="true"]`) || []);
+      for (const b of strayBadges) {
+        try {
+          b.remove?.();
+          cleared += 1;
+        } catch { }
+      }
+      chatBadgeSyncCache.set(doc, {
+        idleCleared: false,
+        sig,
+        badges: [],
+        entries: [],
+        scopeRoot: null,
+        sessionId: scope.sessionId,
+        requestedSessionId: scope.requestedSessionId,
+        routeFocusedId: scope.routeFocusedId,
+        multiPane: scope.multiPane,
+        emptyScanAt: nowMs,
+        emptyScanCooldownMs: cooldownMs
+      });
+      return { mounted: 0, cleared, text, skipped: false, cacheHit: false, negativeCacheHit: false, unmatchedScope: true };
     }
 
     ensureChatBadgeStyle(doc);
-    const candidates = Array.from(doc.querySelectorAll('span, div, p, status, small') || []);
+    const candidates = Array.from(scope.root.querySelectorAll('span, div, p, status, small') || []);
     const matchedTargets = [];
     for (const el of candidates) {
-      if (!el || isInsidePluginOwnedTree(el)) continue;
+      if (!el || isInsidePluginOwnedTree(el) || isInsideStreamingContent(el)) continue;
       const ownText = extractOwnLabelText(el);
       if (!ownText || ownText.length > 28) continue;
       if (!NATIVE_RUNNING_TEXT_RE.test(ownText)) continue;
@@ -1435,7 +1882,7 @@
     }
 
     const leafTargets = matchedTargets.filter((cand) => !matchedTargets.some((other) => other !== cand && typeof cand.contains === 'function' && cand.contains(other)));
-    const targets = leafTargets.slice(-2);
+    const targets = scope.isolated ? leafTargets.slice(-1) : leafTargets.slice(-2);
     const activeBadgeSet = new Set();
     const entries = [];
     let mounted = 0;
@@ -1456,7 +1903,6 @@
         badge.className = CHAT_BADGE_CLASS;
         badge.setAttribute(CHAT_BADGE_ATTR, 'true');
         badge.setAttribute('data-ag-plugin-owned', 'true');
-        badge.setAttribute('aria-live', 'polite');
         if (parent && typeof parent.insertBefore === 'function') {
           parent.insertBefore(badge, target.nextSibling || null);
         } else if (typeof target.appendChild === 'function') {
@@ -1466,6 +1912,9 @@
       if (badge) {
         if (badge.textContent !== text) badge.textContent = text;
         badge.setAttribute('data-kx-layer', layerCode);
+        badge.removeAttribute?.('aria-live');
+        if (scope.sessionId) badge.setAttribute?.('data-kx-session-id', scope.sessionId);
+        else badge.removeAttribute?.('data-kx-session-id');
         if (isHidden) badge.setAttribute('data-kx-motion-paused', 'true');
         else badge.removeAttribute?.('data-kx-motion-paused');
         activeBadgeSet.add(badge);
@@ -1484,8 +1933,20 @@
         } catch { }
       }
     }
-    chatBadgeSyncCache.set(doc, { idleCleared: false, sig, badges: Array.from(activeBadgeSet), entries });
-    return { mounted, cleared, text, skipped: false, cacheHit: false };
+    chatBadgeSyncCache.set(doc, {
+      idleCleared: false,
+      sig,
+      badges: Array.from(activeBadgeSet),
+      entries,
+      scopeRoot: scope.root,
+      sessionId: scope.sessionId,
+      requestedSessionId: scope.requestedSessionId,
+      routeFocusedId: scope.routeFocusedId,
+      multiPane: scope.multiPane,
+      emptyScanAt: entries.length === 0 ? nowMs : 0,
+      emptyScanCooldownMs: cooldownMs
+    });
+    return { mounted, cleared, text, skipped: false, cacheHit: false, negativeCacheHit: false };
   }
 
   function installChatRunningBadgeObserver(doc, getSnapshotFn, opts = {}) {
@@ -1493,24 +1954,40 @@
       return { syncNow: () => ({ mounted: 0, cleared: 0, text: '' }), dispose: () => {} };
     }
     const ObserverCtor = opts.MutationObserver || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
+    const defaultCooldownMs = Number.isFinite(Number(opts?.emptyScanCooldownMs)) && Number(opts.emptyScanCooldownMs) >= 0
+      ? Number(opts.emptyScanCooldownMs)
+      : EMPTY_SCAN_COOLDOWN_MS;
+    const readNowMs = () => (
+      typeof opts?.now === 'function'
+        ? Number(opts.now())
+        : (Number.isFinite(Number(opts?.nowMs)) ? Number(opts.nowMs) : Date.now())
+    );
     let disposed = false;
     let timer = null;
     let observer = null;
+    let pendingForceScan = false;
 
-    const syncNow = () => {
+    const syncNow = (syncOpts = null) => {
       if (disposed) return { mounted: 0, cleared: 0, text: '' };
       try {
-        return syncChatRunningBadge(doc, getSnapshotFn());
+        return syncChatRunningBadge(doc, getSnapshotFn(), {
+          ...opts,
+          nowMs: readNowMs(),
+          ...(syncOpts || {})
+        });
       } catch {
         return { mounted: 0, cleared: 0, text: '' };
       }
     };
 
-    const scheduleSync = () => {
+    const scheduleSync = (forceScan = false) => {
+      if (forceScan) pendingForceScan = true;
       if (disposed || timer != null || doc.visibilityState === 'hidden') return;
       timer = setTimeout(() => {
         timer = null;
-        if (!disposed && doc.visibilityState !== 'hidden') syncNow();
+        const useForce = pendingForceScan;
+        pendingForceScan = false;
+        if (!disposed && doc.visibilityState !== 'hidden') syncNow({ forceScan: useForce });
       }, Number(opts.debounceMs) > 0 ? Number(opts.debounceMs) : 120);
     };
 
@@ -1521,6 +1998,7 @@
           try { clearTimeout(timer); } catch { }
           timer = null;
         }
+        pendingForceScan = false;
         const cached = chatBadgeSyncCache.get(doc) || null;
         const badges = cached && Array.isArray(cached.badges) && cached.badges.length > 0
           ? cached.badges
@@ -1536,7 +2014,7 @@
         for (const b of badges) {
           try { b?.removeAttribute?.('data-kx-motion-paused'); } catch { }
         }
-        syncNow();
+        syncNow({ forceScan: true });
       }
     };
 
@@ -1552,13 +2030,45 @@
             && !cached.idleCleared
             && Array.isArray(cached.entries)
             && cached.entries.length > 0
-            && cached.entries.every(isValidCachedBadgeEntry)
+            && cached.entries.every((entry) => isValidCachedBadgeEntry(entry, cached.scopeRoot))
+          );
+          const isIdleCached = Boolean(cached && cached.idleCleared);
+          const nowMs = readNowMs();
+          const activeCooldownMs = Number.isFinite(Number(cached?.emptyScanCooldownMs))
+            ? Number(cached.emptyScanCooldownMs)
+            : defaultCooldownMs;
+          const inNegativeCooldown = Boolean(
+            cached
+            && !cached.idleCleared
+            && Array.isArray(cached.entries)
+            && cached.entries.length === 0
+            && Number(cached.emptyScanAt) > 0
+            && (nowMs - cached.emptyScanAt) < activeCooldownMs
           );
           for (const m of mutations || []) {
             const tgt = m?.target;
             if (tgt && (isInsidePluginOwnedTree(tgt) || isNonChatUiRegion(tgt))) continue;
-            if (hasValidCache && !mutationTouchesRunningTarget(m, cached.entries)) continue;
-            scheduleSync();
+            if (!hasValidCache && isStreamingContentMutation(m)) continue;
+            if (hasValidCache) {
+              if (!mutationTouchesRunningTarget(m, cached.entries)) continue;
+              scheduleSync(false);
+              break;
+            }
+            if (isIdleCached) {
+              if (!mutationTouchesRunningTarget(m, null)) continue;
+              const curSnap = getSnapshotFn();
+              if (!curSnap || !curSnap.isRunning || !curSnap.chatMicroBadgeText) continue;
+              scheduleSync(true);
+              break;
+            }
+            if (inNegativeCooldown) {
+              if (!mutationTouchesRunningTarget(m, null)) continue;
+              cached.emptyScanAt = 0;
+              scheduleSync(true);
+              break;
+            }
+            if (m?.type === 'characterData' && !mutationTouchesRunningTarget(m, null)) continue;
+            scheduleSync(false);
             break;
           }
         });
@@ -1579,6 +2089,7 @@
           try { clearTimeout(timer); } catch { }
           timer = null;
         }
+        pendingForceScan = false;
         try { doc.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
         if (observer) {
           try { observer.disconnect(); } catch { }
@@ -1595,6 +2106,7 @@
     CLOUD_REVIEW_TOOLS,
     CHAT_BADGE_ATTR,
     CHAT_BADGE_CLASS,
+    EMPTY_SCAN_COOLDOWN_MS,
     kxT,
     formatTokCompact,
     formatDurCompact,
@@ -1603,6 +2115,8 @@
     formatToolTarget,
     computeKernelXraySignature,
     buildKernelXraySnapshot,
+    isInsideStreamingContent,
+    resolveChatBadgeScope,
     syncChatRunningBadge,
     clearChatRunningBadges,
     installChatRunningBadgeObserver

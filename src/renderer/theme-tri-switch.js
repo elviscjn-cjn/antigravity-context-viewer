@@ -1003,7 +1003,7 @@
       const isWinHiddenNow = () => {
         try {
           if (doc.hidden || doc.visibilityState === 'hidden') return true;
-          if (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000) return true;
+          if (Number(win.screenX) <= -30000 || Number(win.screenY) <= -30000) return true;
         } catch { }
         return false;
       };
