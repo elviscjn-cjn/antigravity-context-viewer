@@ -45,6 +45,7 @@
   const PROGRESSIVE_LIST_THRESHOLD = 60;
   const PROGRESSIVE_INITIAL_BATCH = 50;
   const HOST_STYLE_CACHE_TTL_MS = 2000;
+  const SEARCH_INPUT_DEBOUNCE_MS = 80;
   const MAX_CACHED_THREADS = 12;
   const TICKER_SPEED_OPTIONS = Object.freeze([0.5, 1, 1.5, 2]);
   const TICKER_LANE_ITEM_LIMIT = 14;
@@ -252,6 +253,7 @@
       authNeededComment: 'Connect GitHub to post directly to #{number}',
       authNeededIssue: 'Connect GitHub to publish this new topic directly',
       authNeededPr: 'Connect GitHub to create this PR directly',
+      authNeededReact: 'Connect GitHub to add reactions',
       authBtnConnect: 'Passwordless GitHub Auth',
       authBtnConnecting: 'Authorizing...',
       authBtnCopyAndOpen: 'Copy & Open GitHub',
@@ -319,6 +321,7 @@
       reactEyes: 'Eyes',
       reactAddAria: 'Add reaction',
       reactSyncedToast: 'Reaction synced to GitHub',
+      reactFailedToast: 'Failed to sync reaction: {msg}',
       noThreadSelectedTitle: 'No topic selected',
       noThreadSelectedSub: 'Click any Issue or PR on the left to read details and reply.'
     }),
@@ -460,6 +463,7 @@
       authNeededComment: '\u9700\u8981\u514d\u5bc6\u8fde\u63a5 GitHub \u8d26\u53f7\u624d\u80fd\u76f4\u63a5\u56de\u5e16\u81f3 #{number}',
       authNeededIssue: '\u9700\u8981\u514d\u5bc6\u8fde\u63a5 GitHub \u8d26\u53f7\u624d\u80fd\u5728\u63d2\u4ef6\u5185\u76f4\u63a5\u5f00\u65b0\u8bdd\u9898',
       authNeededPr: '\u9700\u8981\u514d\u5bc6\u8fde\u63a5 GitHub \u8d26\u53f7\u624d\u80fd\u5728\u63d2\u4ef6\u5185\u76f4\u63a5\u521b\u5efa PR',
+      authNeededReact: '\u9700\u8981\u514d\u5bc6\u8fde\u63a5 GitHub \u8d26\u53f7\u624d\u80fd\u6dfb\u52a0\u8868\u60c5\u56de\u5e94',
       authBtnConnect: '\u6d4f\u89c8\u5668\u514d\u5bc6\u8fde\u63a5 GitHub',
       authBtnConnecting: '\u6388\u6743\u4e2d...',
       authBtnCopyAndOpen: '\u590d\u5236\u8349\u7a3f\u53bb GitHub \u6253\u5f00',
@@ -527,6 +531,7 @@
       reactEyes: '\u5173\u6ce8',
       reactAddAria: '\u6dfb\u52a0\u8868\u60c5\u56de\u5e94',
       reactSyncedToast: '\u5df2\u540c\u6b65\u8868\u60c5\u56de\u5e94\u81f3 GitHub',
+      reactFailedToast: '\u8868\u60c5\u56de\u5e94\u540c\u6b65\u5931\u8d25: {msg}',
       noThreadSelectedTitle: '\u672a\u9009\u4e2d\u8bdd\u9898',
       noThreadSelectedSub: '\u70b9\u51fb\u5de6\u4fa7\u4efb\u610f Issue \u6216 PR \u5361\u7247\u5373\u53ef\u5c55\u5f00\u8be6\u60c5\u4e0e\u56de\u5e16.'
     }),
@@ -668,6 +673,7 @@
       authNeededComment: '\u9700\u8981\u514d\u5bc6\u9023\u63a5 GitHub \u5e33\u865f\u624d\u80fd\u76f4\u63a5\u56de\u5e16\u81f3 #{number}',
       authNeededIssue: '\u9700\u8981\u514d\u5bc6\u9023\u63a5 GitHub \u5e33\u865f\u624d\u80fd\u5728\u63d2\u4ef6\u5167\u76f4\u63a5\u958b\u65b0\u8a71\u984c',
       authNeededPr: '\u9700\u8981\u514d\u5bc6\u9023\u63a5 GitHub \u5e33\u865f\u624d\u80fd\u5728\u63d2\u4ef6\u5167\u76f4\u63a5\u5efa\u7acb PR',
+      authNeededReact: '\u9700\u8981\u514d\u5bc6\u9023\u63a5 GitHub \u5e33\u865f\u624d\u80fd\u65b0\u589e\u8868\u60c5\u56de\u61c9',
       authBtnConnect: '\u700f\u89bd\u5668\u514d\u5bc6\u9023\u63a5 GitHub',
       authBtnConnecting: '\u6388\u6b0a\u4e2d...',
       authBtnCopyAndOpen: '\u8907\u88fd\u8349\u7a3f\u53bb GitHub \u958b\u555f',
@@ -735,6 +741,7 @@
       reactEyes: '\u95dc\u6ce8',
       reactAddAria: '\u65b0\u589e\u8868\u60c5\u56de\u61c9',
       reactSyncedToast: '\u5df2\u540c\u6b65\u8868\u60c5\u56de\u61c9\u81f3 GitHub',
+      reactFailedToast: '\u8868\u60c5\u56de\u61c9\u540c\u6b65\u5931\u6557: {msg}',
       noThreadSelectedTitle: '\u672a\u9078\u53d6\u8a71\u984c',
       noThreadSelectedSub: '\u9ede\u64ca\u5de6\u5074\u4efb\u610f Issue \u6216 PR \u5361\u7247\u5373\u53ef\u5c55\u958b\u8a73\u60c5\u8207\u56de\u5e16.'
     })
@@ -3516,7 +3523,7 @@
       pointer-events: none;
       transform: translate3d(-50%, 8px, 0);
       transition: opacity 150ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-      will-change: opacity, transform;
+      will-change: auto;
     }
     .ag-cl-jump-bottom-pill.is-compact {
       height: 24px;
@@ -3528,6 +3535,7 @@
       opacity: 1;
       pointer-events: auto;
       transform: translate3d(-50%, 0, 0);
+      will-change: opacity, transform;
     }
     .ag-cl-jump-bottom-pill:hover {
       background: var(--cl-surface-hover);
@@ -5818,6 +5826,7 @@
     }
 
     function clearSearchQueryAndInputDom() {
+      cancelSearchDebounceTimer();
       storeState.searchQuery = '';
       if (pageShell?.searchInput) {
         pageShell.searchInput.value = '';
@@ -6877,52 +6886,142 @@
     }
 
     async function sendReaction({ targetType = 'comment', number, commentId = 0, content = '+1' }, surfaceEl = null) {
+      if (disposed) return { ok: false, reason: 'disposed', message: '' };
       const targetNum = Number(number || storeState.activeThreadNumber || ISSUE_NUMBER);
       const reactKey = `${targetType}:${targetType === 'comment' ? commentId : targetNum}:${content}`;
-      const alreadyReacted = Boolean(storeState.localReactedKeys[reactKey]);
+      if (inFlightReactionKeys.has(reactKey)) {
+        return { ok: false, reason: 'busy', message: '' };
+      }
 
-      if (!alreadyReacted) {
+      const hasPrevReactedKey = Object.prototype.hasOwnProperty.call(storeState.localReactedKeys, reactKey);
+      const prevReacted = Boolean(storeState.localReactedKeys[reactKey]);
+      const entry = threadDetailsMap.get(targetNum);
+      let commentSnap = null;
+      let entryThreadSnap = null;
+      let listThreadSnap = null;
+      let didOptimisticUpdate = false;
+
+      if (!prevReacted) {
+        didOptimisticUpdate = true;
         storeState.localReactedKeys[reactKey] = true;
         persistLocalLikes();
         bumpThreadMutationEpoch(targetNum);
-        const entry = threadDetailsMap.get(targetNum);
         if (targetType === 'comment' && entry && Array.isArray(entry.comments)) {
           const match = entry.comments.find((c) => Number(c.commentId) === Number(commentId));
           if (match) {
-            if (!match.reactions) match.reactions = normalizeReactionsMap(match);
+            const baseMap = normalizeReactionsMap(match);
+            commentSnap = {
+              target: match,
+              reactions: { ...baseMap },
+              reactionsCount: Number(match.reactionsCount) || 0
+            };
+            match.reactions = { ...baseMap };
             match.reactions[content] = (Number(match.reactions[content]) || 0) + 1;
-            match.reactionsCount = Math.max(match.reactionsCount + 1, sumReactionsMap(match.reactions));
+            match.reactionsCount = Math.max(commentSnap.reactionsCount + 1, sumReactionsMap(match.reactions));
           }
         } else if (targetType === 'issue') {
           if (entry && entry.thread) {
-            entry.thread.reactions = { ...normalizeReactionsMap(entry.thread) };
+            const baseMap = normalizeReactionsMap(entry.thread);
+            entryThreadSnap = {
+              target: entry.thread,
+              reactions: { ...baseMap },
+              reactionsCount: Number(entry.thread.reactionsCount) || 0
+            };
+            entry.thread.reactions = { ...baseMap };
             entry.thread.reactions[content] = (Number(entry.thread.reactions[content]) || 0) + 1;
-            entry.thread.reactionsCount = Math.max(entry.thread.reactionsCount + 1, sumReactionsMap(entry.thread.reactions));
+            entry.thread.reactionsCount = Math.max(entryThreadSnap.reactionsCount + 1, sumReactionsMap(entry.thread.reactions));
           }
           const inList = storeState.threads.find((t) => t.number === targetNum);
           if (inList && inList !== entry?.thread) {
-            inList.reactions = { ...normalizeReactionsMap(inList) };
+            const baseMap = normalizeReactionsMap(inList);
+            listThreadSnap = {
+              target: inList,
+              reactions: { ...baseMap },
+              reactionsCount: Number(inList.reactionsCount) || 0
+            };
+            inList.reactions = { ...baseMap };
             inList.reactions[content] = (Number(inList.reactions[content]) || 0) + 1;
-            inList.reactionsCount = Math.max(inList.reactionsCount + 1, sumReactionsMap(inList.reactions));
+            inList.reactionsCount = Math.max(listThreadSnap.reactionsCount + 1, sumReactionsMap(inList.reactions));
           }
         }
       }
 
       updateReactionsInPlace(surfaceEl || pageEl, targetType, targetNum, commentId);
 
-      const res = await invokeCommentChannelPayload({
-        action: 'react',
-        targetType,
-        number: targetNum,
-        ...(targetType === 'comment' ? { commentId } : {}),
-        content
-      });
-      if (res && res.ok) {
-        const toastTarget = surfaceEl || (viewState.fullPageOpen ? pageEl : floatingEl);
-        if (toastTarget) showToastOn(toastTarget, ex('reactSyncedToast'));
+      inFlightReactionKeys.add(reactKey);
+      let res = null;
+      try {
+        res = await invokeCommentChannelPayload({
+          action: 'react',
+          targetType,
+          number: targetNum,
+          ...(targetType === 'comment' ? { commentId } : {}),
+          content
+        });
+      } catch (err) {
+        res = { ok: false, reason: 'transport_error', message: err?.message || 'transport_failed' };
+      } finally {
+        inFlightReactionKeys.delete(reactKey);
+      }
+
+      if (res && res.ok === true) {
+        if (!disposed) {
+          const toastTarget = surfaceEl || (viewState.fullPageOpen ? pageEl : floatingEl);
+          if (toastTarget) showToastOn(toastTarget, ex('reactSyncedToast'));
+        }
         return { ok: true, content };
       }
-      return { ok: false, reason: res?.reason || 'react_failed', message: res?.message || '' };
+
+      if (didOptimisticUpdate) {
+        if (hasPrevReactedKey && prevReacted) {
+          storeState.localReactedKeys[reactKey] = true;
+        } else {
+          delete storeState.localReactedKeys[reactKey];
+        }
+        persistLocalLikes();
+        if (commentSnap) {
+          commentSnap.target.reactions = { ...commentSnap.reactions };
+          commentSnap.target.reactionsCount = commentSnap.reactionsCount;
+        }
+        if (entryThreadSnap) {
+          entryThreadSnap.target.reactions = { ...entryThreadSnap.reactions };
+          entryThreadSnap.target.reactionsCount = entryThreadSnap.reactionsCount;
+        }
+        if (listThreadSnap) {
+          listThreadSnap.target.reactions = { ...listThreadSnap.reactions };
+          listThreadSnap.target.reactionsCount = listThreadSnap.reactionsCount;
+        }
+        bumpThreadMutationEpoch(targetNum);
+        if (!disposed) {
+          updateReactionsInPlace(surfaceEl || pageEl, targetType, targetNum, commentId);
+        }
+      }
+
+      if (disposed) {
+        return { ok: false, reason: res?.reason || 'react_failed', message: res?.message || '' };
+      }
+
+      const toastTarget = surfaceEl || (viewState.fullPageOpen ? pageEl : floatingEl);
+      if (isAuthMissingReason(res)) {
+        storeState.authReady = false;
+        storeState.showAuthPrompt = true;
+        storeState.authPromptContext = 'comment';
+        storeState.pendingAction = {
+          type: 'react',
+          targetType,
+          number: targetNum,
+          commentId,
+          content
+        };
+        rerenderActiveSurfaces();
+        const authMsg = ex('authNeededReact');
+        if (toastTarget) showToastOn(toastTarget, authMsg);
+        return { ok: false, reason: res?.reason || res?.errorCode || 'auth_required', message: authMsg };
+      }
+
+      const errMsg = ex('reactFailedToast', { msg: res?.message || res?.reason || 'unknown' });
+      if (toastTarget) showToastOn(toastTarget, errMsg);
+      return { ok: false, reason: res?.reason || 'react_failed', message: errMsg };
     }
 
     async function invokeCreateIssueBackend(payload) {
@@ -7017,9 +7116,11 @@
     }
 
     function isAuthMissingReason(res) {
-      const reason = String(res?.reason || '').toLowerCase();
+      if (res?.requiresAuth === true) return true;
+      const reason = String(res?.reason || res?.errorCode || '').toLowerCase();
       return (
         reason === 'auth_required'
+        || reason === 'auth_expired'
         || reason === 'auth_failed'
         || reason === 'gh_unavailable'
         || reason === 'gh_not_authenticated'
@@ -7494,6 +7595,13 @@
         await submitNewIssue(pending.payload, surfaceEl);
       } else if (pending.type === 'pr') {
         await submitNewPr(pending.payload, surfaceEl);
+      } else if (pending.type === 'react') {
+        await sendReaction({
+          targetType: pending.targetType,
+          number: pending.number,
+          commentId: pending.commentId,
+          content: pending.content
+        }, surfaceEl);
       }
     }
 
@@ -7703,10 +7811,23 @@
     let isInternalMount = false;
     let segDisposers = [];
     let persistentSegDisposers = [];
-    let activeToastTimers = [];
+    const activeToastTimers = new Set();
+    const toastTimerByEl = typeof WeakMap === 'function' ? new WeakMap() : null;
+    const inFlightReactionKeys = new Set();
+    let searchDebounceTimer = null;
+    let searchPendingTrailing = false;
+    let searchComposing = false;
     let activeDropdownCloser = null;
     const activePointerSessionCleanups = new Set();
     let progressiveRenderHandle = null;
+
+    function cancelSearchDebounceTimer() {
+      if (searchDebounceTimer) {
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = null;
+      }
+      searchPendingTrailing = false;
+    }
 
     function isImeComposingEvent(ev) {
       return Boolean(ev && (ev.isComposing || ev.keyCode === 229));
@@ -7859,10 +7980,22 @@
       return false;
     }
 
+    function clearToastTimerFor(toast) {
+      if (!toast) return;
+      const prevTid = toastTimerByEl ? toastTimerByEl.get(toast) : toast._agToastHideTimer;
+      if (prevTid) {
+        try { clearTimeout(prevTid); } catch { }
+        activeToastTimers.delete(prevTid);
+        if (toastTimerByEl) toastTimerByEl.delete(toast);
+        else toast._agToastHideTimer = null;
+      }
+    }
+
     function showToastOn(rootEl, msg, opts = {}) {
-      if (!rootEl) return;
+      if (disposed || !rootEl) return;
       const toast = rootEl.querySelector?.('.ag-cl-toast');
       if (!toast) return;
+      clearToastTimerFor(toast);
       toast.replaceChildren();
       const txtSpan = doc.createElement('span');
       txtSpan.textContent = sanitizePlainText(msg, 120);
@@ -7880,9 +8013,17 @@
       }
       toast.classList.add('is-visible');
       const tid = setTimeout(() => {
-        try { toast.classList.remove('is-visible'); } catch { }
+        activeToastTimers.delete(tid);
+        const curTid = toastTimerByEl ? toastTimerByEl.get(toast) : toast._agToastHideTimer;
+        if (curTid === tid) {
+          if (toastTimerByEl) toastTimerByEl.delete(toast);
+          else toast._agToastHideTimer = null;
+          try { toast.classList.remove('is-visible'); } catch { }
+        }
       }, opts && opts.actionLabel ? 5000 : 2600);
-      activeToastTimers.push(tid);
+      activeToastTimers.add(tid);
+      if (toastTimerByEl) toastTimerByEl.set(toast, tid);
+      else toast._agToastHideTimer = tid;
     }
 
     function buildResilienceMessageText() {
@@ -9649,6 +9790,7 @@
         const msg = doc.createElement('span');
         if (context === 'issue') msg.textContent = ex('authNeededIssue');
         else if (context === 'pr') msg.textContent = ex('authNeededPr');
+        else if (storeState.pendingAction?.type === 'react') msg.textContent = ex('authNeededReact');
         else msg.textContent = ex('authNeededComment', { number: storeState.activeThreadNumber || ISSUE_NUMBER });
         textWrap.appendChild(msg);
       }
@@ -12053,20 +12195,75 @@
       });
       hubLeft.appendChild(threadListEl);
 
-      searchInput.addEventListener('input', () => {
-        if (searchInput.value === storeState.searchQuery) return;
-        storeState.searchQuery = searchInput.value;
+      const applySearchQueryNow = (nextVal) => {
+        cancelSearchDebounceTimer();
+        if (disposed) return;
+        const normalized = String(nextVal == null ? '' : nextVal);
+        searchClearBtn.hidden = !normalized;
+        if (normalized === storeState.searchQuery) return;
+        storeState.searchQuery = normalized;
         storeState.renderedThreadLimit = LEFT_LIST_PAGE_SIZE;
-        searchClearBtn.hidden = !storeState.searchQuery;
         populateThreadListContainer(threadListEl, leftCountBadge, true);
+      };
+
+      const scheduleSearchWindow = (hasPendingTrailing) => {
+        if (searchDebounceTimer) {
+          clearTimeout(searchDebounceTimer);
+          searchDebounceTimer = null;
+        }
+        searchPendingTrailing = Boolean(hasPendingTrailing);
+        searchDebounceTimer = setTimeout(() => {
+          const shouldFlush = searchPendingTrailing;
+          searchDebounceTimer = null;
+          searchPendingTrailing = false;
+          if (disposed || searchComposing) return;
+          if (shouldFlush) {
+            applySearchQueryNow(searchInput.value);
+          }
+        }, SEARCH_INPUT_DEBOUNCE_MS);
+      };
+
+      searchInput.addEventListener('compositionstart', () => {
+        searchComposing = true;
+        cancelSearchDebounceTimer();
+      });
+      searchInput.addEventListener('compositionend', () => {
+        searchComposing = false;
+        applySearchQueryNow(searchInput.value);
+      });
+      searchInput.addEventListener('keydown', (ev) => {
+        if (ev?.key === 'Enter' && !searchComposing && !isImeComposingEvent(ev)) {
+          ev.preventDefault();
+          applySearchQueryNow(searchInput.value);
+        }
+      });
+      searchInput.addEventListener('input', (ev) => {
+        const curVal = String(searchInput.value == null ? '' : searchInput.value);
+        searchClearBtn.hidden = !curVal;
+        if (searchComposing || isImeComposingEvent(ev)) {
+          cancelSearchDebounceTimer();
+          return;
+        }
+        if (!curVal) {
+          applySearchQueryNow('');
+          return;
+        }
+        if (!searchDebounceTimer) {
+          if (curVal !== storeState.searchQuery) {
+            storeState.searchQuery = curVal;
+            storeState.renderedThreadLimit = LEFT_LIST_PAGE_SIZE;
+            populateThreadListContainer(threadListEl, leftCountBadge, true);
+          }
+          scheduleSearchWindow(false);
+          return;
+        }
+        scheduleSearchWindow(true);
       });
       searchClearBtn.addEventListener('click', () => {
+        cancelSearchDebounceTimer();
         if (!storeState.searchQuery && !searchInput.value) return;
-        storeState.searchQuery = '';
-        storeState.renderedThreadLimit = LEFT_LIST_PAGE_SIZE;
         searchInput.value = '';
-        searchClearBtn.hidden = true;
-        populateThreadListContainer(threadListEl, leftCountBadge, true);
+        applySearchQueryNow('');
         try { searchInput.focus(); } catch { }
       });
 
@@ -14160,7 +14357,10 @@
       for (const tid of activeToastTimers) {
         try { clearTimeout(tid); } catch { }
       }
-      activeToastTimers = [];
+      activeToastTimers.clear();
+      inFlightReactionKeys.clear();
+      cancelSearchDebounceTimer();
+      searchComposing = false;
       try { closeFullPage({ viaNativeNav: true }); } catch { }
       try { closeFloatingCard({ restoreFocus: false }); } catch { }
       if (listenersBound && doc && win) {
@@ -14228,6 +14428,7 @@
       selectThread,
       postMessage,
       sendReaction,
+      showToastOn,
       setTickerSpeed,
       setLeftPaneCollapsed,
       toggleLeftPaneCollapsed,
