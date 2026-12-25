@@ -12,6 +12,8 @@
   const SIDEBAR_SWEEP_ZONE_SELECTOR = '[data-testid="conversation-list-sidebar"], [data-testid="ag-sidebar-status-filter-results"], [data-testid="ag-sidebar-recent-section"], [data-testid="left-sidebar"]';
   const NON_SIDEBAR_CONTENT_SELECTOR = '[data-testid="conversation-view"], [data-testid="chat-composer"], [data-testid="chat-messages"], [data-testid="conversation-messages"], [data-testid="agent-input-box"], .monaco-editor, .surface-composer, main, [data-pane-id]';
   const SIDEBAR_BOUNDS_CACHE_TTL_MS = 500;
+  const SIDEBAR_SWEEP_X_MARGIN_PX = 24;
+  const OFF_SCREEN_MINIMIZED_COORD = -30000;
   const CHECKBOX_ATTR = 'data-ag-batch-checkbox';
   const ROW_BOUND_ATTR = 'data-ag-batch-row-bound';
   const PLUGIN_OWNED_ATTR = 'data-ag-ws-owned';
@@ -290,12 +292,42 @@
     return en;
   }
 
-  function resolveSweepHintCopy(lang) {
+  function detectMacSweepPlatform(winRef, optionsRef) {
+    if (optionsRef && typeof optionsRef.isMac === 'boolean') {
+      return optionsRef.isMac;
+    }
+    let nav = (optionsRef && optionsRef.navigator) || null;
+    const hasOwnWinNav = Boolean(
+      winRef
+      && typeof winRef === 'object'
+      && Object.prototype.hasOwnProperty.call(winRef, 'navigator')
+    );
+    if (!nav && winRef && typeof winRef === 'object') {
+      nav = hasOwnWinNav ? (winRef.navigator || null) : (winRef.navigator || null);
+    }
+    if (!nav && !hasOwnWinNav) {
+      nav = (rootScope && rootScope.navigator) || (typeof navigator !== 'undefined' ? navigator : null);
+    }
+    const rawPlatform = String(
+      (optionsRef && optionsRef.platform)
+      || (nav && nav.userAgentData && nav.userAgentData.platform)
+      || (nav && nav.platform)
+      || ''
+    );
+    const rawUa = String((nav && nav.userAgent) || '');
+    if (/mac/i.test(rawPlatform)) return true;
+    if (/macintosh|mac\s*os\s*x/i.test(rawUa) && !/iphone|ipad|ipod/i.test(rawUa)) return true;
+    return false;
+  }
+
+  function resolveSweepHintCopy(lang, isMac = false) {
     const __AG_TR__ = (zhCn, zhTw, en) => resolveSweepHintPhrase(zhCn, zhTw, en, lang);
+    const keycapText = isMac ? '\u2318 Cmd' : 'Ctrl';
+    const baseTitle = __AG_TR__('按住 Ctrl 扫过会话即可多选', '按住 Ctrl 掃過工作階段即可多選', 'Hold Ctrl and sweep across rows to multi-select');
     return {
-      ctrlKey: 'Ctrl',
+      ctrlKey: keycapText,
       sweepLabel: __AG_TR__('扫过即选', '掃過即選', 'Sweep'),
-      sweepTitle: __AG_TR__('按住 Ctrl 扫过会话即可多选', '按住 Ctrl 掃過工作階段即可多選', 'Hold Ctrl and sweep across rows to multi-select')
+      sweepTitle: isMac ? String(baseTitle || '').replace(/\bCtrl\b/g, keycapText) : baseTitle
     };
   }
 
@@ -1626,6 +1658,13 @@
     let cachedSidebarBounds = null;
     let ctrlHoverSweepRaf = null;
     let pendingCtrlHoverSweepEvent = null;
+    let deferredMutationSyncOnWake = false;
+    let visibilityWakeHandler = null;
+    let windowFocusWakeHandler = null;
+
+    function isMacSweepPlatform() {
+      return detectMacSweepPlatform(win, options);
+    }
 
     function getActiveLang() {
       return typeof options.getLang === 'function' ? (options.getLang() || currentLang) : currentLang;
@@ -1980,7 +2019,7 @@
         }
       }
 
-      const sweepCopy = resolveSweepHintCopy(getActiveLang());
+      const sweepCopy = resolveSweepHintCopy(getActiveLang(), isMacSweepPlatform());
       headerBarEl.setAttribute('data-theme', theme);
       if (sweepState.ctrlPressed) headerBarEl.setAttribute('data-ctrl-pressed', 'true');
       else headerBarEl.removeAttribute('data-ctrl-pressed');
@@ -3308,9 +3347,30 @@
       }
     }
 
+    function isBatchWindowHiddenOrMinimized() {
+      try {
+        if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+        if (win) {
+          const sx = Number(win.screenX);
+          const sy = Number(win.screenY);
+          if ((Number.isFinite(sx) && sx <= OFF_SCREEN_MINIMIZED_COORD) || (Number.isFinite(sy) && sy <= OFF_SCREEN_MINIMIZED_COORD)) {
+            return true;
+          }
+          const sl = Number(win.screenLeft);
+          const st = Number(win.screenTop);
+          if ((Number.isFinite(sl) && sl <= OFF_SCREEN_MINIMIZED_COORD) || (Number.isFinite(st) && st <= OFF_SCREEN_MINIMIZED_COORD)) {
+            return true;
+          }
+        }
+        return false;
+      } catch {
+        return false;
+      }
+    }
+
     function cancelPendingBatchMutationSync() {
       if (mutationSyncTimer !== null) {
-        clearTimeout(mutationSyncTimer);
+        try { (win?.clearTimeout || clearTimeout)(mutationSyncTimer); } catch { }
         mutationSyncTimer = null;
       }
       if (mutationSyncRaf !== null) {
@@ -3324,25 +3384,64 @@
 
     function scheduleBatchMutationSync() {
       if (disposed || !started) return;
-      if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return;
+      if (isBatchWindowHiddenOrMinimized()) {
+        deferredMutationSyncOnWake = true;
+        cancelPendingBatchMutationSync();
+        return;
+      }
       if (mutationSyncTimer !== null || mutationSyncRaf !== null) return;
-      mutationSyncTimer = setTimeout(() => {
+      const setT = (win && typeof win.setTimeout === 'function') ? win.setTimeout.bind(win) : setTimeout;
+      mutationSyncTimer = setT(() => {
         mutationSyncTimer = null;
         if (disposed || !started) return;
-        if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return;
+        if (isBatchWindowHiddenOrMinimized()) {
+          deferredMutationSyncOnWake = true;
+          return;
+        }
         const raf = (win && typeof win.requestAnimationFrame === 'function')
           ? win.requestAnimationFrame.bind(win)
           : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
         if (raf) {
           mutationSyncRaf = raf(() => {
             mutationSyncRaf = null;
-            if (!disposed && started) syncUI();
+            if (disposed || !started) return;
+            if (isBatchWindowHiddenOrMinimized()) {
+              deferredMutationSyncOnWake = true;
+              return;
+            }
+            syncUI();
           });
         } else {
           syncUI();
         }
       }, MUTATION_SYNC_DEBOUNCE_MS);
       mutationSyncTimer?.unref?.();
+    }
+
+    function flushDeferredBatchSyncOnWake() {
+      if (disposed || !started) return;
+      if (isBatchWindowHiddenOrMinimized()) return;
+      invalidateSidebarBoundsCache();
+      const headerDisconnected = Boolean((entryVisible || selectionMode) && (!headerBarEl || headerBarEl.isConnected === false));
+      if (!deferredMutationSyncOnWake && !headerDisconnected) return;
+      deferredMutationSyncOnWake = false;
+      cancelPendingBatchMutationSync();
+      const raf = (win && typeof win.requestAnimationFrame === 'function')
+        ? win.requestAnimationFrame.bind(win)
+        : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (raf) {
+        mutationSyncRaf = raf(() => {
+          mutationSyncRaf = null;
+          if (disposed || !started) return;
+          if (isBatchWindowHiddenOrMinimized()) {
+            deferredMutationSyncOnWake = true;
+            return;
+          }
+          syncUI();
+        });
+      } else {
+        syncUI();
+      }
     }
 
     let isSyncingBatchDom = false;
@@ -3396,8 +3495,28 @@
       return false;
     }
 
-    function isPureCtrlModifier(ev) {
-      return Boolean(ev && ev.ctrlKey && !ev.altKey && !ev.shiftKey && !ev.metaKey);
+    function isPureSweepModifier(ev) {
+      if (!ev || ev.altKey || ev.shiftKey) return false;
+      if (isMacSweepPlatform()) {
+        return Boolean((ev.metaKey && !ev.ctrlKey) || (ev.ctrlKey && !ev.metaKey));
+      }
+      return Boolean(ev.ctrlKey && !ev.metaKey);
+    }
+
+    function isSweepModifierKeyName(key) {
+      if (key === 'Control') return true;
+      if (isMacSweepPlatform() && (key === 'Meta' || key === 'OS')) return true;
+      return false;
+    }
+
+    function hasActiveSweepModifier(ev) {
+      if (!ev) return false;
+      if (isMacSweepPlatform()) return Boolean(ev.ctrlKey || ev.metaKey);
+      return Boolean(ev.ctrlKey);
+    }
+
+    function isDragSweepInProgress() {
+      return Boolean(sweepState.active && (sweepState.mode === 'ctrl-drag' || sweepState.mode === 'selection-drag'));
     }
 
     function isNoModifier(ev) {
@@ -3506,14 +3625,18 @@
     }
 
     function getCachedSidebarBounds(nowMs) {
-      if (cachedSidebarBounds && (nowMs - cachedSidebarBounds.updatedAt) < SIDEBAR_BOUNDS_CACHE_TTL_MS) {
-        return cachedSidebarBounds;
+      if (cachedSidebarBounds) {
+        if ((nowMs - cachedSidebarBounds.updatedAt) < SIDEBAR_BOUNDS_CACHE_TTL_MS) {
+          return cachedSidebarBounds;
+        }
+        if (sweepState.active && !cachedSidebarBounds.empty) {
+          return cachedSidebarBounds;
+        }
       }
-      let left = Infinity;
-      let top = Infinity;
-      let right = -Infinity;
-      let bottom = -Infinity;
-      let foundRect = false;
+      const winW = Number(win?.innerWidth || doc?.documentElement?.clientWidth || 0) || 0;
+      const maxSidebarWidth = winW > 400 ? winW * 0.85 : Infinity;
+      const allRects = [];
+      const narrowRects = [];
       for (const el of collectSidebarSweepContainers()) {
         if (typeof el.getBoundingClientRect !== 'function') continue;
         let rect = null;
@@ -3521,17 +3644,35 @@
         if (!rect || !Number.isFinite(rect.left) || !Number.isFinite(rect.top) || !Number.isFinite(rect.right) || !Number.isFinite(rect.bottom)) {
           continue;
         }
-        if ((rect.right - rect.left) <= 0 || (rect.bottom - rect.top) <= 0) continue;
+        const width = rect.right - rect.left;
+        const height = rect.bottom - rect.top;
+        if (width <= 0 || height <= 0) continue;
+        allRects.push(rect);
+        if (width < maxSidebarWidth) narrowRects.push(rect);
+      }
+      const targetRects = narrowRects.length > 0 ? narrowRects : allRects;
+      let left = Infinity;
+      let top = Infinity;
+      let right = -Infinity;
+      let bottom = -Infinity;
+      for (const rect of targetRects) {
         if (rect.left < left) left = rect.left;
         if (rect.top < top) top = rect.top;
         if (rect.right > right) right = rect.right;
         if (rect.bottom > bottom) bottom = rect.bottom;
-        foundRect = true;
       }
-      cachedSidebarBounds = foundRect
+      cachedSidebarBounds = targetRects.length > 0
         ? { empty: false, left, top, right, bottom, updatedAt: nowMs }
         : { empty: true, left: 0, top: 0, right: 0, bottom: 0, updatedAt: nowMs };
       return cachedSidebarBounds;
+    }
+
+    function isClientXOutsideSidebarFast(ev) {
+      if (!ev || typeof ev.clientX !== 'number' || !Number.isFinite(ev.clientX)) return false;
+      const bounds = getCachedSidebarBounds(Date.now());
+      if (!bounds || bounds.empty) return false;
+      return ev.clientX > (bounds.right + SIDEBAR_SWEEP_X_MARGIN_PX)
+        || ev.clientX < (bounds.left - SIDEBAR_SWEEP_X_MARGIN_PX);
     }
 
     function isPointInsideBounds(x, y, bounds) {
@@ -3541,6 +3682,8 @@
 
     function isEventInsideSidebarSweepBounds(ev) {
       if (!ev) return false;
+      if (isSweepRowElement(ev.target)) return true;
+      if (!isDragSweepInProgress() && isClientXOutsideSidebarFast(ev)) return false;
       if (isNodeInSidebarSweepZone(ev.target)) return true;
       if (isNodeInNonSidebarContentZone(ev.target)) return false;
       if (Number.isFinite(ev.clientX) && Number.isFinite(ev.clientY)) {
@@ -3552,6 +3695,7 @@
 
     function findSweepRowAtEvent(ev) {
       if (!ev) return null;
+      if (!isSweepRowElement(ev.target) && isClientXOutsideSidebarFast(ev)) return null;
       if (!isEventInsideSidebarSweepBounds(ev)) return null;
       if (
         doc
@@ -3710,9 +3854,10 @@
       if (!payload || disposed || !started) return;
       if (!canAcceptSweepInteraction()) return;
       if (sweepState.ctrlComboUsed) return;
-      if (isEditableTarget(doc?.activeElement) || isEditableTarget(payload.target)) return;
-      if (!isPureCtrlModifier(payload)) return;
+      if (!isPureSweepModifier(payload)) return;
       if (typeof payload.buttons === 'number' && payload.buttons !== 0) return;
+      if (isClientXOutsideSidebarFast(payload)) return;
+      if (isEditableTarget(doc?.activeElement) || isEditableTarget(payload.target)) return;
       if (!isEventInsideSidebarSweepBounds(payload)) return;
 
       let hit = null;
@@ -3760,7 +3905,7 @@
         cancelPendingCtrlHoverSweepRaf();
         return;
       }
-      if (isEditableTarget(doc?.activeElement) || isEditableTarget(ev?.target)) {
+      if (!isPureSweepModifier(ev)) {
         cancelPendingCtrlHoverSweepRaf();
         if (sweepState.active && sweepState.mode === 'ctrl-hover') {
           endSweepSession({ suppressNextClick: false });
@@ -3771,15 +3916,19 @@
         cancelPendingCtrlHoverSweepRaf();
         return;
       }
-      if (!isPureCtrlModifier(ev)) {
+      if (typeof ev.buttons === 'number' && ev.buttons !== 0) {
+        cancelPendingCtrlHoverSweepRaf();
+        return;
+      }
+      if (isClientXOutsideSidebarFast(ev)) {
+        cancelPendingCtrlHoverSweepRaf();
+        return;
+      }
+      if (isEditableTarget(doc?.activeElement) || isEditableTarget(ev?.target)) {
         cancelPendingCtrlHoverSweepRaf();
         if (sweepState.active && sweepState.mode === 'ctrl-hover') {
           endSweepSession({ suppressNextClick: false });
         }
-        return;
-      }
-      if (typeof ev.buttons === 'number' && ev.buttons !== 0) {
-        cancelPendingCtrlHoverSweepRaf();
         return;
       }
       if (!isEventInsideSidebarSweepBounds(ev)) {
@@ -3846,6 +3995,9 @@
         if (sweepClickSuppressHandler) {
           try { doc.removeEventListener('click', sweepClickSuppressHandler, true); } catch { }
         }
+        if (visibilityWakeHandler) {
+          try { doc.removeEventListener('visibilitychange', visibilityWakeHandler); } catch { }
+        }
       }
       if (win && typeof win.removeEventListener === 'function') {
         if (sweepBlurHandler) {
@@ -3853,6 +4005,9 @@
         }
         if (sweepWinPointerUpHandler) {
           try { win.removeEventListener('pointerup', sweepWinPointerUpHandler); } catch { }
+        }
+        if (windowFocusWakeHandler) {
+          try { win.removeEventListener('focus', windowFocusWakeHandler); } catch { }
         }
       }
       batchKeydownHandler = null;
@@ -3865,6 +4020,8 @@
       sweepPointerCancelHandler = null;
       sweepClickSuppressHandler = null;
       sweepBlurHandler = null;
+      visibilityWakeHandler = null;
+      windowFocusWakeHandler = null;
       if (observer) {
         try { observer.disconnect(); } catch { }
         observer = null;
@@ -3896,8 +4053,8 @@
           ) {
             return;
           }
-          if (ev.key === 'Control') {
-            if (!ev.altKey && !ev.shiftKey && !ev.metaKey && !isEditableTarget(doc?.activeElement)) {
+          if (isSweepModifierKeyName(ev.key)) {
+            if (!ev.altKey && !ev.shiftKey && !(ev.ctrlKey && ev.metaKey) && !isEditableTarget(doc?.activeElement)) {
               if (!sweepState.ctrlPressed) {
                 sweepState.ctrlPressed = true;
                 sweepState.ctrlComboUsed = false;
@@ -3908,7 +4065,7 @@
                 syncCtrlPressedVisual();
               }
             }
-          } else if (ev.ctrlKey) {
+          } else if (hasActiveSweepModifier(ev)) {
             cancelPendingCtrlHoverSweepRaf();
             sweepState.ctrlComboUsed = true;
             sweepState.ctrlAnchorRow = null;
@@ -4001,7 +4158,8 @@
       if (!sweepKeyupHandler && typeof doc.addEventListener === 'function') {
         sweepKeyupHandler = (ev) => {
           if (disposed || !ev) return;
-          if (ev.key === 'Control' || !ev.ctrlKey) {
+          if (!hasActiveSweepModifier(ev) || isSweepModifierKeyName(ev.key)) {
+            if (hasActiveSweepModifier(ev)) return;
             cancelPendingCtrlHoverSweepRaf();
             sweepState.ctrlPressed = false;
             sweepState.ctrlComboUsed = false;
@@ -4029,7 +4187,7 @@
           const hit = findSweepRowFromNode(ev.target);
           if (!hit) return;
 
-          if (isPureCtrlModifier(ev) && !isEditableTarget(ev.target)) {
+          if (isPureSweepModifier(ev) && !isEditableTarget(ev.target)) {
             sweepState.ctrlPressed = true;
             sweepState.ctrlComboUsed = false;
             sweepState.ctrlAnchorRow = null;
@@ -4051,14 +4209,33 @@
       if (!sweepPointerMoveHandler && typeof doc.addEventListener === 'function') {
         sweepPointerMoveHandler = (ev) => {
           if (disposed || !ev) return;
-          if (sweepState.active && (sweepState.mode === 'ctrl-drag' || sweepState.mode === 'selection-drag')) {
+          if (isDragSweepInProgress()) {
             handleDragSweepMoveEvent(ev);
+            return;
+          }
+          const hasPureMod = isPureSweepModifier(ev);
+          if (!hasPureMod) {
+            if (sweepState.active && sweepState.mode === 'ctrl-hover') {
+              endSweepSession({ suppressNextClick: false });
+            }
+            if (sweepState.ctrlPressed && !hasActiveSweepModifier(ev)) {
+              sweepState.ctrlPressed = false;
+              syncCtrlPressedVisual();
+            }
+            if (ctrlHoverSweepRaf !== null) cancelPendingCtrlHoverSweepRaf();
+            return;
+          }
+          if (!sweepState.ctrlPressed) {
+            sweepState.ctrlPressed = true;
+            syncCtrlPressedVisual();
+          }
+          if (isClientXOutsideSidebarFast(ev)) {
+            if (ctrlHoverSweepRaf !== null) cancelPendingCtrlHoverSweepRaf();
             return;
           }
           if (
             !sweepState.active
             && canAcceptSweepInteraction()
-            && isPureCtrlModifier(ev)
             && !isEditableTarget(doc?.activeElement)
             && typeof ev.buttons === 'number'
             && (ev.buttons & 1) !== 0
@@ -4069,13 +4246,7 @@
               return;
             }
           }
-          if (isPureCtrlModifier(ev) || (sweepState.active && sweepState.mode === 'ctrl-hover')) {
-            if (isPureCtrlModifier(ev) && !sweepState.ctrlPressed) {
-              sweepState.ctrlPressed = true;
-              syncCtrlPressedVisual();
-            }
-            handleCtrlHoverSweepEvent(ev);
-          }
+          handleCtrlHoverSweepEvent(ev);
         };
         doc.addEventListener('pointermove', sweepPointerMoveHandler, true);
       }
@@ -4083,13 +4254,18 @@
       if (!sweepPointerOverHandler && typeof doc.addEventListener === 'function') {
         sweepPointerOverHandler = (ev) => {
           if (disposed || !ev) return;
-          if (sweepState.active && (sweepState.mode === 'ctrl-drag' || sweepState.mode === 'selection-drag')) {
+          if (isDragSweepInProgress()) {
             handleDragSweepMoveEvent(ev);
             return;
           }
-          if (isPureCtrlModifier(ev) && (typeof ev.buttons !== 'number' || ev.buttons === 0)) {
-            handleCtrlHoverSweepEvent(ev);
+          if (!isPureSweepModifier(ev) || (typeof ev.buttons === 'number' && ev.buttons !== 0)) {
+            return;
           }
+          if (isClientXOutsideSidebarFast(ev)) {
+            if (ctrlHoverSweepRaf !== null) cancelPendingCtrlHoverSweepRaf();
+            return;
+          }
+          handleCtrlHoverSweepEvent(ev);
         };
         doc.addEventListener('pointerover', sweepPointerOverHandler, true);
       }
@@ -4159,6 +4335,23 @@
           };
           win.addEventListener('pointerup', sweepWinPointerUpHandler);
         }
+        if (!windowFocusWakeHandler) {
+          windowFocusWakeHandler = () => {
+            flushDeferredBatchSyncOnWake();
+          };
+          win.addEventListener('focus', windowFocusWakeHandler);
+        }
+      }
+
+      if (!visibilityWakeHandler && typeof doc.addEventListener === 'function') {
+        visibilityWakeHandler = () => {
+          if (isBatchWindowHiddenOrMinimized()) {
+            cancelPendingBatchMutationSync();
+            return;
+          }
+          flushDeferredBatchSyncOnWake();
+        };
+        doc.addEventListener('visibilitychange', visibilityWakeHandler);
       }
 
       if (!filterRenderedHandler) {
@@ -4168,6 +4361,11 @@
         if (evtTarget) {
           filterRenderedHandler = () => {
             if (disposed || !started) return;
+            if (isBatchWindowHiddenOrMinimized()) {
+              deferredMutationSyncOnWake = true;
+              cancelPendingBatchMutationSync();
+              return;
+            }
             syncUI();
           };
           evtTarget.addEventListener('ag-sidebar-filter-rendered', filterRenderedHandler);
@@ -4181,6 +4379,11 @@
         if (evtTarget) {
           recentRenderedHandler = () => {
             if (disposed || !started) return;
+            if (isBatchWindowHiddenOrMinimized()) {
+              deferredMutationSyncOnWake = true;
+              cancelPendingBatchMutationSync();
+              return;
+            }
             syncUI();
           };
           evtTarget.addEventListener('ag-sidebar-recent-rendered', recentRenderedHandler);
@@ -4243,7 +4446,13 @@
       if (MutationObs && doc?.body && !observer) {
         observer = new MutationObs((mutations) => {
           if (disposed || !started || isSyncingBatchDom) return;
-          if (doc.hidden === true || doc.visibilityState === 'hidden') return;
+          if (isBatchWindowHiddenOrMinimized()) {
+            if (mutations && mutations.length > 0) {
+              deferredMutationSyncOnWake = true;
+            }
+            cancelPendingBatchMutationSync();
+            return;
+          }
           let shouldSync = false;
           for (let i = 0; i < mutations.length; i += 1) {
             const m = mutations[i];
@@ -4320,6 +4529,7 @@
       ensureHeaderBar();
       ensureActionDock();
       if (undoBannerEl) syncUndoBannerUI();
+      deferredMutationSyncOnWake = false;
       } finally {
         isSyncingBatchDom = prevSyncing;
       }
@@ -4449,6 +4659,22 @@
     }
 
     let batchKeydownHandler = null;
+    function isDockLayoutElementVisible(el) {
+      if (!el || el.hidden === true) return false;
+      if (typeof el.getAttribute === 'function' && el.getAttribute('aria-hidden') === 'true') return false;
+      if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) return false;
+      let cur = el.parentElement || el.parentNode;
+      let depth = 0;
+      while (cur && depth < 12) {
+        if (cur.hidden === true) return false;
+        if (typeof cur.getAttribute === 'function' && cur.getAttribute('aria-hidden') === 'true') return false;
+        if (cur.style && (cur.style.display === 'none' || cur.style.visibility === 'hidden')) return false;
+        cur = cur.parentElement || cur.parentNode;
+        depth += 1;
+      }
+      return true;
+    }
+
     function syncDockSafePosition() {
       if (disposed || !dockEl || !doc || typeof doc.querySelector !== 'function') return null;
       const winH = Number(win?.innerHeight || doc?.documentElement?.clientHeight || 0) || 0;
@@ -4456,47 +4682,114 @@
       const convCandidates = typeof doc.querySelectorAll === 'function'
         ? Array.from(doc.querySelectorAll('[data-testid="conversation-view"]'))
         : [doc.querySelector('[data-testid="conversation-view"]')].filter(Boolean);
-      const convView = convCandidates.find((el) => {
-        if (!el || el.hidden || typeof el.getBoundingClientRect !== 'function') return false;
+
+      let minConvLeft = Infinity;
+      let maxConvRight = -Infinity;
+      let hasVisibleConv = false;
+      for (const el of convCandidates) {
+        if (!isDockLayoutElementVisible(el) || typeof el.getBoundingClientRect !== 'function') continue;
         const r = el.getBoundingClientRect();
-        return Boolean(r && r.width > 240 && r.height > 80);
-      }) || convCandidates[0] || null;
+        if (!r || !Number.isFinite(r.left) || !Number.isFinite(r.right)) continue;
+        const w = Number.isFinite(r.width) ? r.width : (r.right - r.left);
+        const h = Number.isFinite(r.height) ? r.height : (r.bottom - r.top);
+        if (w > 160 && h > 80) {
+          if (r.left < minConvLeft) minConvLeft = r.left;
+          if (r.right > maxConvRight) maxConvRight = r.right;
+          hasVisibleConv = true;
+        }
+      }
+      if (!hasVisibleConv && convCandidates[0] && isDockLayoutElementVisible(convCandidates[0]) && typeof convCandidates[0].getBoundingClientRect === 'function') {
+        const fallbackRect = convCandidates[0].getBoundingClientRect();
+        const fw = fallbackRect ? (Number.isFinite(fallbackRect.width) ? fallbackRect.width : (fallbackRect.right - fallbackRect.left)) : 0;
+        if (fallbackRect && fw > 160 && Number.isFinite(fallbackRect.left) && Number.isFinite(fallbackRect.right)) {
+          minConvLeft = fallbackRect.left;
+          maxConvRight = fallbackRect.right;
+          hasVisibleConv = true;
+        }
+      }
+
       let centerX = winW > 0 ? Math.round(winW / 2) : null;
       let bottomPx = 138;
 
-      if (convView && typeof convView.getBoundingClientRect === 'function') {
-        const cr = convView.getBoundingClientRect();
-        if (cr && cr.width > 240) {
-          let effRight = cr.right;
-          const ovList = typeof doc.querySelectorAll === 'function'
-            ? Array.from(doc.querySelectorAll('[data-testid="overview-panel"], [data-testid="overview-panel-host"]'))
-            : [];
-          for (const ovEl of ovList) {
-            if (!ovEl || ovEl.hidden || typeof ovEl.getBoundingClientRect !== 'function') continue;
-            const ovR = ovEl.getBoundingClientRect();
-            if (ovR && ovR.width > 60 && ovR.height > 60 && ovR.left > cr.left + 160 && ovR.left < effRight) {
-              effRight = ovR.left;
-            }
+      if (hasVisibleConv && maxConvRight > minConvLeft) {
+        let effRight = maxConvRight;
+        const ovList = typeof doc.querySelectorAll === 'function'
+          ? Array.from(doc.querySelectorAll('[data-testid="overview-panel"], [data-testid="overview-panel-host"]'))
+          : [];
+        for (const ovEl of ovList) {
+          if (!isDockLayoutElementVisible(ovEl) || typeof ovEl.getBoundingClientRect !== 'function') continue;
+          const ovR = ovEl.getBoundingClientRect();
+          const ovW = ovR ? (Number.isFinite(ovR.width) ? ovR.width : (ovR.right - ovR.left)) : 0;
+          const ovH = ovR ? (Number.isFinite(ovR.height) ? ovR.height : (ovR.bottom - ovR.top)) : 0;
+          if (ovR && ovW > 60 && ovH > 60 && ovR.left > minConvLeft + 160 && ovR.left < effRight) {
+            effRight = ovR.left;
           }
-          centerX = Math.round((cr.left + effRight) / 2);
+        }
+        centerX = Math.round((minConvLeft + effRight) / 2);
+      }
+
+      if (winH > 0) {
+        const composerBoxes = [];
+        const addComposerBox = (box) => {
+          if (!box || !isDockLayoutElementVisible(box) || typeof box.getBoundingClientRect !== 'function') return;
+          if (dockEl && typeof dockEl.contains === 'function' && dockEl.contains(box)) return;
+          if (modalBackdropEl && typeof modalBackdropEl.contains === 'function' && modalBackdropEl.contains(box)) return;
+          if (headerBarEl && typeof headerBarEl.contains === 'function' && headerBarEl.contains(box)) return;
+          if (!composerBoxes.includes(box)) composerBoxes.push(box);
+        };
+
+        const resolveComposerShell = (el) => {
+          if (!el) return null;
+          if (typeof el.closest === 'function') {
+            const surfaceShell = el.closest('.surface-composer');
+            if (surfaceShell) return surfaceShell;
+            const genericShell = el.closest('[data-testid="chat-composer"], [data-testid="agent-input-box"], [data-testid*="composer" i], form, [class*="rounded-2xl"], [class*="rounded-xl"]');
+            if (genericShell) return genericShell;
+          }
+          return el;
+        };
+
+        const explicitComposers = typeof doc.querySelectorAll === 'function'
+          ? Array.from(doc.querySelectorAll('.surface-composer, [data-testid="chat-composer"], [data-testid="agent-input-box"], [data-testid*="composer" i], [class*="composer" i]'))
+          : [doc.querySelector('.surface-composer, [data-testid="chat-composer"], [data-testid="agent-input-box"], [data-testid*="composer" i], [class*="composer" i]')].filter(Boolean);
+        for (const compEl of explicitComposers) {
+          addComposerBox(resolveComposerShell(compEl));
+        }
+
+        const rawEditors = typeof doc.querySelectorAll === 'function'
+          ? Array.from(doc.querySelectorAll('textarea, [contenteditable="true"]'))
+          : [];
+        for (const edEl of rawEditors) {
+          const cls = String(edEl?.className || '');
+          if (cls.includes('ag-sbm-input') || cls.includes('ag-cp-input') || cls.includes('ag-scc-search-input')) {
+            continue;
+          }
+          addComposerBox(resolveComposerShell(edEl));
+        }
+
+        let maxRequiredBottomPx = 0;
+        const maxAllowedBottomPx = Math.max(122, Math.min(Math.round(winH * 0.75), Math.max(138, winH - 72)));
+        for (const box of composerBoxes) {
+          const br = box.getBoundingClientRect();
+          if (!br || !Number.isFinite(br.top) || !Number.isFinite(br.bottom)) continue;
+          const bw = Number.isFinite(br.width) ? br.width : (br.right - br.left);
+          const bh = Number.isFinite(br.height) ? br.height : (br.bottom - br.top);
+          if (bw <= 80 || bh <= 24) continue;
+          if (br.bottom <= winH * 0.45 || br.top >= winH || br.top <= 24) continue;
+          if (hasVisibleConv && Number.isFinite(br.right) && Number.isFinite(br.left)) {
+            if (br.right <= minConvLeft + 8 || br.left >= maxConvRight - 8) continue;
+          }
+          const occupiedFromBottom = Math.round(winH - br.top + 14);
+          if (occupiedFromBottom > maxRequiredBottomPx) {
+            maxRequiredBottomPx = occupiedFromBottom;
+          }
+        }
+
+        if (maxRequiredBottomPx > 0) {
+          bottomPx = Math.max(122, Math.min(maxAllowedBottomPx, maxRequiredBottomPx));
         }
       }
-      const rawComposers = typeof doc.querySelectorAll === 'function'
-        ? Array.from(doc.querySelectorAll('textarea, [contenteditable="true"]'))
-        : [];
-      const composerCandidate = doc.querySelector('[data-testid*="composer" i], [class*="composer" i]')
-        || rawComposers.find((el) => {
-          const cls = String(el?.className || '');
-          return !cls.includes('ag-sbm-input') && !cls.includes('ag-cp-input') && !cls.includes('ag-scc-search-input');
-        })
-        || null;
-      if (composerCandidate && typeof composerCandidate.getBoundingClientRect === 'function' && winH > 0) {
-        const box = (typeof composerCandidate.closest === 'function' && composerCandidate.closest('[data-testid*="composer" i], form, [class*="rounded-2xl"], [class*="rounded-xl"]')) || composerCandidate;
-        const br = typeof box.getBoundingClientRect === 'function' ? box.getBoundingClientRect() : composerCandidate.getBoundingClientRect();
-        if (br && br.height > 24 && br.top > winH * 0.42) {
-          bottomPx = Math.max(122, Math.min(Math.round(winH * 0.48), Math.round(winH - br.top + 14)));
-        }
-      }
+
       if (dockEl.style) {
         if (centerX !== null && winW > 0) {
           const halfSafe = Math.min(220, Math.max(120, Math.floor(winW / 2) - 12));
@@ -4517,10 +4810,16 @@
       }
       if (started) {
         syncUI();
+        if (!cachedSidebarBounds && !isBatchWindowHiddenOrMinimized()) {
+          getCachedSidebarBounds(Date.now());
+        }
         return api;
       }
       started = true;
       syncUI();
+      if (!cachedSidebarBounds && !isBatchWindowHiddenOrMinimized()) {
+        getCachedSidebarBounds(Date.now());
+      }
       return api;
     }
 
@@ -4537,10 +4836,14 @@
         }
         return false;
       }
+      invalidateSidebarBoundsCache();
       if (!started) {
         start();
       } else {
         syncUI();
+        if (!cachedSidebarBounds && !isBatchWindowHiddenOrMinimized()) {
+          getCachedSidebarBounds(Date.now());
+        }
       }
       return true;
     }
@@ -4583,6 +4886,7 @@
       undoInFlight = false;
       tagInputComposing = false;
       modalTargetInputComposing = false;
+      deferredMutationSyncOnWake = false;
       cancelPendingCtrlHoverSweepRaf();
       invalidateSidebarBoundsCache();
       confirmPreviewSeq += 1;
@@ -4638,7 +4942,10 @@
         hasPendingSync: Boolean(mutationSyncTimer !== null || mutationSyncRaf !== null),
         hasPendingDockPosition: Boolean(dockPositionRaf !== null),
         hasPendingCtrlHoverSweep: Boolean(ctrlHoverSweepRaf !== null),
-        dockResizeListening: Boolean(dockResizeHandler)
+        dockResizeListening: Boolean(dockResizeHandler),
+        isWindowSleeping: isBatchWindowHiddenOrMinimized(),
+        deferredMutationSyncOnWake,
+        isMacPlatform: isMacSweepPlatform()
       }),
       selectSession: (sid, ev = null) => handleRowSelectionToggle(sid, ev),
       selectAllVisible,
@@ -4691,6 +4998,8 @@
     BATCH_ICONS_SVG,
     buildSessionBatchCss,
     resolveBatchCopy,
+    resolveSweepHintCopy,
+    detectMacSweepPlatform,
     normalizeInlineTagsInput,
     extractRowSessionId,
     isRowVisibleInCurrentFilter,
