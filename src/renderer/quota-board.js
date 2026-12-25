@@ -931,12 +931,29 @@
   function qbResolveRowAutoStartBadge(rowInfo, summary, nowMs) {
     if (!summary || typeof summary !== 'object' || summary.weeklyEnabled !== true) return null;
     if (!rowInfo || rowInfo.noPermission) return null;
-    const poolKey = rowInfo.poolKey || null;
+    const rawPoolKey = typeof rowInfo.poolKey === 'string' && rowInfo.poolKey.trim()
+      ? rowInfo.poolKey.trim()
+      : (typeof rowInfo.sharedKey === 'string' && rowInfo.sharedKey.trim() ? rowInfo.sharedKey.trim() : null);
+    const poolKey = rawPoolKey || null;
     const windowKey = rowInfo.windowKey || null;
     if (!poolKey || (windowKey !== 'weekly' && windowKey !== '5h')) return null;
     if (windowKey === '5h' && summary.fiveHourEnabled !== true) return null;
 
-    const poolSummary = summary.pools && typeof summary.pools === 'object' ? summary.pools[poolKey] : null;
+    let poolSummary = summary.pools && typeof summary.pools === 'object' ? summary.pools[poolKey] : null;
+    if (!poolSummary && summary.enabled !== false && (!summary.channel || summary.channel === 'conversation_ls')
+        && Array.isArray(summary.enabledPools) && summary.enabledPools.includes(poolKey)) {
+      const fallbackState = summary.accountBlocked === true ? 'paused' : 'armed';
+      const fallbackReason = summary.accountBlocked === true ? String(summary.accountBlockedReason || 'account_blocked') : '';
+      const fallbackUntil = summary.accountBlocked === true ? qbNormalizeEpochMsOrNull(summary.accountBlockedUntilMs) : null;
+      poolSummary = {
+        poolKey,
+        selected: true,
+        windows: {
+          weekly: { enabled: true, state: fallbackState, reason: fallbackReason, untilMs: fallbackUntil },
+          '5h': { enabled: summary.fiveHourEnabled === true, state: summary.fiveHourEnabled === true ? fallbackState : 'off', reason: fallbackReason, untilMs: fallbackUntil }
+        }
+      };
+    }
     if (!poolSummary || poolSummary.selected !== true) return null;
     const winSummary = poolSummary.windows && typeof poolSummary.windows === 'object' ? poolSummary.windows[windowKey] : null;
     if (!winSummary || winSummary.enabled !== true) return null;
@@ -1437,12 +1454,12 @@
     const autoStartSummary = qbReadAutoStartSummary(accountScopeKey, safeNowMs, opts);
 
     const isStandaloneGeminiVariant = (p) => {
-      const pk = String(p?.poolKey || '').toLowerCase();
+      const pk = String(p?.poolKey || p?.sharedKey || '').toLowerCase();
       if (pk === 'shared_gemini_main') return false;
-      if (pk.includes('carbon') || pk.includes('argon') || pk.includes('helium') || pk.includes('m670') || pk.includes('m667') || pk.includes('m417') || pk.includes('m668') || pk.includes('m681')) return true;
+      if (pk.includes('carbon') || pk.includes('argon') || pk.includes('helium') || pk.includes('m670') || pk.includes('m667') || pk.includes('m417') || pk.includes('m668') || pk.includes('m681') || pk.includes('m556') || pk.includes('m557') || pk.includes('m558') || pk.includes('m559')) return true;
       return (p?.buckets || []).some(b => {
         const bid = String(b?.bucketId || '').toLowerCase();
-        return bid.includes('carbon') || bid.includes('argon') || bid.includes('helium') || bid.includes('m670') || bid.includes('m667') || bid.includes('m417') || bid.includes('m668') || bid.includes('m681');
+        return bid.includes('carbon') || bid.includes('argon') || bid.includes('helium') || bid.includes('m670') || bid.includes('m667') || bid.includes('m417') || bid.includes('m668') || bid.includes('m681') || bid.includes('m556') || bid.includes('m557') || bid.includes('m558') || bid.includes('m559');
       });
     };
     const isGeminiMainPool = (p) => {
@@ -1621,8 +1638,9 @@
       const normalizedWindowKey = isEnterpriseSharedRow
         ? (isPaygRow ? 'payg' : 'shared')
         : (normWindowTag === '7d' ? 'weekly' : (normWindowTag === '5h' ? '5h' : (normWindowTag === '24h' ? 'daily' : (bucket?.windowKey || '5h'))));
+      const resolvedPoolKey = pool?.poolKey || pool?.sharedKey || null;
       const autoStartBadge = isEnterpriseSharedRow ? null : qbResolveRowAutoStartBadge({
-        poolKey: pool?.poolKey || null,
+        poolKey: resolvedPoolKey,
         windowKey: normalizedWindowKey,
         noPermission,
         isFullUnstarted: autoStartSummary?.weeklyEnabled && coreRef?.isQuotaAutoStartDisplayTarget?.(pool, bucket, safeNowMs)
@@ -1634,7 +1652,7 @@
         groupId,
         groupTitle,
         groupSubtitle,
-        poolKey: pool?.poolKey || null,
+        poolKey: resolvedPoolKey,
         bucketId: bucket?.bucketId || null,
         windowKey: normalizedWindowKey,
         title,
