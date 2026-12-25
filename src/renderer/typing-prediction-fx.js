@@ -14,6 +14,7 @@
   const BASE_PARTICLE_COUNT = 38;
   const BASE_REVEAL_SOFTNESS = 0.72;
 
+  const PREDICTION_EFFORTS = Object.freeze(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']);
   const VALID_TRIGGER_MODES = Object.freeze(['always-focus', 'prediction-only']);
   const VALID_PREDICT_BACKENDS = Object.freeze(['host_account', 'external_models', 'custom_endpoint', 'local_only']);
 
@@ -40,6 +41,9 @@
     predictExternalModel: 'auto',
     predictCustomBaseUrl: '',
     predictCustomModel: '',
+    predictMaxTokens: 96,
+    predictInlineMaxTokens: 64,
+    predictReasoningEffort: '',
     predictCustomApiKey: '',
     predictStrictIsolation: true
   });
@@ -590,6 +594,12 @@
       'zh-TW': '本機 Ollama / LM Studio 可留空',
       en: 'Optional for local Ollama / LM Studio'
     }),
+    'typingPredictionFx.generation.title': Object.freeze({ 'zh-CN': '高级预测参数', 'zh-TW': '進階預測參數', en: 'Advanced prediction settings' }),
+    'typingPredictionFx.generation.effort': Object.freeze({ 'zh-CN': '推理强度', 'zh-TW': '推理強度', en: 'Reasoning effort' }),
+    'typingPredictionFx.generation.default': Object.freeze({ 'zh-CN': '模型默认', 'zh-TW': '模型預設值', en: 'Model default' }),
+    'typingPredictionFx.generation.next': Object.freeze({ 'zh-CN': '下一句预测 Token 上限', 'zh-TW': '下一句預測 Token 上限', en: 'Next message token limit' }),
+    'typingPredictionFx.generation.inline': Object.freeze({ 'zh-CN': '实时补全 Token 上限', 'zh-TW': '即時補全 Token 上限', en: 'Inline completion token limit' }),
+    'typingPredictionFx.generation.truncated': Object.freeze({ 'zh-CN': '模型在生成建议前已达到输出上限。请提高对应的 Token 上限或降低推理强度。', 'zh-TW': '模型已達輸出上限，未產生建議。請提高對應的 Token 上限或降低推理強度。', en: 'The model reached the output limit before producing a suggestion. Raise the token limit or lower the reasoning effort.' }),
     'typingPredictionFx.predictStrictIsolation.title': Object.freeze({
       'zh-CN': '严格隔离主账号',
       'zh-TW': '嚴格隔離主帳號',
@@ -943,6 +953,8 @@
     const predictCustomApiKey = typeof src.predictCustomApiKey === 'string'
       ? src.predictCustomApiKey.trim().slice(0, 512)
       : '';
+    const limit = (value, fallback) =>
+      Number.isInteger(value) && value > 0 && value <= 4096 ? value : fallback;
     const predictStrictIsolation = typeof src.predictStrictIsolation === 'boolean'
       ? src.predictStrictIsolation
       : TYPING_PREDICTION_FX_DEFAULTS.predictStrictIsolation;
@@ -963,6 +975,9 @@
       predictCustomBaseUrl,
       predictCustomModel,
       predictCustomApiKey,
+      predictMaxTokens: limit(src.predictMaxTokens, 96),
+      predictInlineMaxTokens: limit(src.predictInlineMaxTokens, 64),
+      predictReasoningEffort: PREDICTION_EFFORTS.includes(src.predictReasoningEffort) ? src.predictReasoningEffort : '',
       predictStrictIsolation
     };
   }
@@ -5387,6 +5402,19 @@
   min-width: 220px;
   max-width: 280px;
 }
+.ag-tfx-generation {
+  width: 100%;
+  margin-top: 8px;
+}
+.ag-tfx-generation > summary {
+  cursor: pointer;
+  color: var(--ag-ns-text-primary);
+  font-size: 12px;
+}
+.ag-tfx-generation .ag-tfx-select {
+  width: 100%;
+  min-width: 0;
+}
 .ag-tfx-field-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -5588,6 +5616,26 @@
               <input type="password" id="ag-tfx-inp-predictCustomApiKey" class="ag-ns-input ag-tfx-input" data-ag-tfx-input="predictCustomApiKey" autocomplete="off" spellcheck="false" data-i18n-placeholder="typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder" placeholder="${tr('typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder')}" />
             </label>
           </div>
+          <details id="ag-tfx-generation" class="ag-tfx-generation">
+            <summary data-i18n="typingPredictionFx.generation.title">${tr('typingPredictionFx.generation.title')}</summary>
+            <div class="ag-tfx-field-grid">
+              <div class="ag-tfx-field">
+                <label class="ag-tfx-field-label" for="ag-tfx-effort" data-i18n="typingPredictionFx.generation.effort">${tr('typingPredictionFx.generation.effort')}</label>
+                <select id="ag-tfx-effort" class="ag-ns-select ag-tfx-select">
+                  <option value="" data-i18n="typingPredictionFx.generation.default">${tr('typingPredictionFx.generation.default')}</option>
+                  ${PREDICTION_EFFORTS.map(e => `<option value="${e}">${e}</option>`).join('')}
+                </select>
+              </div>
+              <label class="ag-tfx-field">
+                <span class="ag-tfx-field-label" data-i18n="typingPredictionFx.generation.next">${tr('typingPredictionFx.generation.next')}</span>
+                <input type="number" min="1" max="4096" step="1" id="ag-tfx-inp-predictMaxTokens" class="ag-ns-input ag-tfx-input" />
+              </label>
+              <label class="ag-tfx-field">
+                <span class="ag-tfx-field-label" data-i18n="typingPredictionFx.generation.inline">${tr('typingPredictionFx.generation.inline')}</span>
+                <input type="number" min="1" max="4096" step="1" id="ag-tfx-inp-predictInlineMaxTokens" class="ag-ns-input ag-tfx-input" />
+              </label>
+            </div>
+          </details>
         </div>
 
         <div id="ag-tfx-row-predict-strict-isolation" class="ag-ns-row is-switch-row" data-ag-tfx-switch-row="predictStrictIsolation" hidden>
@@ -5966,6 +6014,22 @@
       }
     });
 
+    const effort = findInRoot(root, 'ag-tfx-effort');
+    effort?.addEventListener?.('change', () => onPatch({ predictReasoningEffort: effort.value }));
+    for (const key of ['predictMaxTokens', 'predictInlineMaxTokens']) {
+      const input = findInRoot(root, 'ag-tfx-inp-' + key);
+      input?.addEventListener?.('change', () => {
+        if (input.value && !input.checkValidity()) {
+          input.reportValidity();
+          input.value = String(sec.__agTfxLastCfg?.[key] ?? TYPING_PREDICTION_FX_DEFAULTS[key]);
+          return;
+        }
+        const value = input.value ? Number(input.value) : TYPING_PREDICTION_FX_DEFAULTS[key];
+        input.value = String(value);
+        onPatch({ [key]: value });
+      });
+    }
+
     const textInputDefs = [
       { id: 'ag-tfx-inp-predictCustomBaseUrl', key: 'predictCustomBaseUrl' },
       { id: 'ag-tfx-inp-predictCustomModel', key: 'predictCustomModel' },
@@ -6150,7 +6214,8 @@
     }
 
     const backendPanel = findInRoot(root, 'ag-tfx-predict-backend-panel');
-    if (backendPanel) backendPanel.hidden = !cfg.predictEnabled;
+    const predictionActive = cfg.predictEnabled || opts.nextPromptEnabled === true;
+    if (backendPanel) backendPanel.hidden = !predictionActive;
 
     const enhanceSelectFn = typeof opts.enhanceSelect === 'function' ? opts.enhanceSelect : null;
 
@@ -6247,6 +6312,17 @@
     syncTextInput('ag-tfx-inp-predictCustomModel', cfg.predictCustomModel, '');
     syncTextInput('ag-tfx-inp-predictCustomApiKey', cfg.predictCustomApiKey, 'typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder');
 
+    const generation = findInRoot(root, 'ag-tfx-generation');
+    if (generation) generation.hidden = !isCustomEp || /:generateContent(?:[?#]|$)/i.test(cfg.predictCustomBaseUrl);
+    const effort = findInRoot(root, 'ag-tfx-effort');
+    if (effort) {
+      effort.value = cfg.predictReasoningEffort;
+      if (enhanceSelectFn) enhanceSelectFn(effort);
+      effort._agNsDdCtrl?.sync?.();
+    }
+    syncTextInput('ag-tfx-inp-predictMaxTokens', cfg.predictMaxTokens);
+    syncTextInput('ag-tfx-inp-predictInlineMaxTokens', cfg.predictInlineMaxTokens);
+
     const diagErrBox = findInRoot(root, 'ag-tfx-predict-diag-error');
     const diagErrText = findInRoot(root, 'ag-tfx-predict-diag-error-text');
     if (diagErrBox && diagErrText) {
@@ -6280,7 +6356,11 @@
           }
         }
       }
-      if (failureReason) {
+      if (isCustomEp && predictionActive && (failureReason === 'prediction_output_limit'
+          || (opts.nextPromptEnabled && opts.nextPromptReason === 'prediction_output_limit'))) {
+        diagErrText.textContent = resolveText('typingPredictionFx.generation.truncated', lang, tFn);
+        diagErrBox.hidden = false;
+      } else if (failureReason) {
         diagErrText.textContent = `AI Error: ${failureReason}`;
         diagErrBox.hidden = false;
       } else {
@@ -6438,7 +6518,8 @@
         page: 'settings',
         subpage: 'appearance',
         targetId: 'ag-tfx-row-predict-custom-endpoint',
-        keywords: ['custom endpoint', 'openai compatible', 'ollama', 'lm studio', 'vllm', 'base url', tx('typingPredictionFx.predictBackend.customEndpoint', '')]
+        keywords: ['custom endpoint', 'openai compatible', 'ollama', 'lm studio', 'vllm', 'base url', 'reasoning_effort', 'max_tokens',
+          tx('typingPredictionFx.generation.title', ''), tx('typingPredictionFx.generation.effort', ''), tx('typingPredictionFx.predictBackend.customEndpoint', '')]
       },
       {
         id: 'typingPredictionFx.predictStrictIsolation',

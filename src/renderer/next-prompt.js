@@ -2536,7 +2536,8 @@
       const sug = String(res?.suggestion || '').trim();
       if (!res?.ok || !sug) {
         const failReason = res?.reason || res?.error || 'empty';
-        const isTransientMissing = failReason === 'missing_assistant_reply' || failReason === 'missing_real_user_turn' || !res?.ok;
+        const isTransientMissing = failReason !== 'prediction_output_limit'
+          && (failReason === 'missing_assistant_reply' || failReason === 'missing_real_user_turn' || !res?.ok);
         if (isTransientMissing && !nextPromptState._retriedTurnKeys?.has?.(turnKey)) {
           if (!nextPromptState._retriedTurnKeys) nextPromptState._retriedTurnKeys = new Set();
           addBoundedSetEntry(nextPromptState._retriedTurnKeys, turnKey, NEXT_PROMPT_TURN_KEY_MAX);

@@ -2949,6 +2949,14 @@
       return enabled;
     }
 
+    function resetPredictionCache() {
+      cache.clear();
+      cooldownUntil = 0;
+      lastFailureReason = '';
+      lastFailureAt = 0;
+      clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'generation_settings_changed' });
+    }
+
     function setPredictBackend(nextBackend) {
       const norm = typeof nextBackend === 'string' && nextBackend.trim() ? nextBackend.trim() : null;
       const prev = resolvePredictBackend();
@@ -3022,6 +3030,7 @@
       mount,
       dispose,
       setEnabled,
+      resetPredictionCache,
       setPredictBackend,
       getPredictBackend: resolvePredictBackend,
       isEnabled: () => enabled && started && !disposed,

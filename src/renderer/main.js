@@ -51102,6 +51102,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         predictExternalModel: 'auto',
         predictCustomBaseUrl: '',
         predictCustomModel: '',
+        predictMaxTokens: 96,
+        predictInlineMaxTokens: 64,
+        predictReasoningEffort: '',
         predictCustomApiKey: '',
         predictStrictIsolation: true
       }
@@ -51200,7 +51203,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       && typeof nextRaw === 'object'
       && Object.prototype.hasOwnProperty.call(nextRaw, 'predictCustomApiKey')
     );
+    const previous = typingPredictionFxConfig;
     typingPredictionFxConfig = normalizeTypingPredictionFxLocal(merged);
+    if (['predictMaxTokens', 'predictInlineMaxTokens', 'predictReasoningEffort'].some(
+      key => previous?.[key] !== typingPredictionFxConfig[key]
+    )) {
+      typingPredictorCtrl?.resetPredictionCache?.();
+      if (typeof nextPromptLruCache !== 'undefined') nextPromptLruCache.clear();
+      if (typeof nextPromptState !== 'undefined') {
+        if (nextPromptState.lastDiagnostics?.reason === 'prediction_output_limit') {
+          nextPromptState.attemptedTurnKeys.delete(nextPromptState.lastDiagnostics.turnKey);
+          nextPromptState.lastDiagnostics = null;
+        }
+        nextPromptState.seq++;
+        nextPromptState.inFlight = false;
+        nextPromptInFlightBySig.clear();
+      }
+    }
     if (!opts.fromHostRestore && !opts.fromCrossView) {
       typingPredictionFxUserEditSeq += 1;
     }
@@ -51268,6 +51287,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       predictExternalModel: typingPredictionFxConfig?.predictExternalModel || defCfg.predictExternalModel,
       predictCustomBaseUrl: typingPredictionFxConfig?.predictCustomBaseUrl || '',
       predictCustomModel: typingPredictionFxConfig?.predictCustomModel || '',
+      predictMaxTokens: typingPredictionFxConfig.predictMaxTokens,
+      predictInlineMaxTokens: typingPredictionFxConfig.predictInlineMaxTokens,
+      predictReasoningEffort: typingPredictionFxConfig.predictReasoningEffort,
       predictCustomApiKey: typingPredictionFxConfig?.predictCustomApiKey || '',
       predictStrictIsolation: typeof typingPredictionFxConfig?.predictStrictIsolation === 'boolean'
         ? typingPredictionFxConfig.predictStrictIsolation
@@ -54463,6 +54485,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             },
             quickPortalMeta: getQuickPortalRuntimeMeta(),
             quotaProbe: quotaProbeUi,
+            nextPromptReason: typeof nextPromptState !== 'undefined' ? nextPromptState.lastDiagnostics?.reason : '',
             typingPredictorDiagnostics: (typingPredictorCtrl && typeof typingPredictorCtrl.getDiagnostics === 'function')
               ? typingPredictorCtrl.getDiagnostics()
               : null,
