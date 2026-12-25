@@ -698,7 +698,7 @@
         card.insertBefore(choicesList, models);
         update();
         const handleEscape = (ev) => {
-          if (!ev || ev.key !== 'Escape') return;
+          if (!ev || ev.isComposing || ev.keyCode === 229 || ev.key !== 'Escape') return;
           if (!choicesList.isConnected) {
             closeChoices();
             return;
