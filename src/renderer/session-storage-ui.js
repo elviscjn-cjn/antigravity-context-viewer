@@ -10,6 +10,7 @@
   const TOPBAR_PILL_ID = 'ag-topbar-storage-pill';
   const TOPBAR_POPOVER_ID = 'ag-topbar-storage-popover';
   const CLEANUP_MODAL_ID = 'ag-storage-cleanup-modal';
+  const BOOKMARKS_CHANGED_EVENT = 'ag:session-bookmarks-changed';
 
   const KB_BYTES = 1024;
   const MB_BYTES = 1024 * 1024;
@@ -43,7 +44,8 @@
     check: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
     pulse: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 20 9 4 6 12 2 12"/></svg>',
     copy: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
-    filter: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>'
+    filter: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>',
+    bookmark: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>'
   });
 
   function formatTemplate(str, vars) {
@@ -136,7 +138,22 @@
       mdTopHeading: __AG_TR__('## Top 3 空间占用会话', '## Top 3 Largest Sessions'),
       mdTopItem: __AG_TR__('- #{rank} {title}: {total}（附件 {media}，可回收 {reclaim}）', '- #{rank} {title}: {total} (Media {media}, Reclaimable {reclaim})'),
       copySessionSummaryTip: __AG_TR__('复制当前会话磁盘占用摘要', 'Copy current session storage summary'),
-      copiedSessionSummaryTip: __AG_TR__('已复制当前会话占用摘要', 'Copied session storage summary')
+      copiedSessionSummaryTip: __AG_TR__('已复制当前会话占用摘要', 'Copied session storage summary'),
+      pluginBarLabel: __AG_TR__('插件写入与书签管控', 'Plugin Storage & Bookmarks'),
+      pluginSummaryWithOrphans: __AG_TR__('插件磁盘写入 {total} · 书签 {count} 条（{bmSize}，含 {orphans} 条失效孤儿书签 {orphanSize}）', 'Plugin writes {total} · {count} bookmarks ({bmSize}, {orphans} orphans {orphanSize})'),
+      pluginSummaryClean: __AG_TR__('插件磁盘写入 {total} · 书签 {count} 条（{bmSize}，全部有效）', 'Plugin writes {total} · {count} bookmarks ({bmSize}, all active)'),
+      pluginSummaryEmpty: __AG_TR__('插件磁盘写入 {total} · 暂无持久化书签', 'Plugin writes {total} · No persisted bookmarks'),
+      pruneOrphanBookmarksBtn: __AG_TR__('清理孤儿书签 ({count})', 'Prune Orphans ({count})'),
+      pruneOrphanBookmarksEmptyBtn: __AG_TR__('无孤儿书签', 'No Orphans'),
+      clearAllBookmarksBtn: __AG_TR__('清空全部书签', 'Clear All Bookmarks'),
+      clearAllBookmarksConfirmBtn: __AG_TR__('再次点击确认清空', 'Click Again to Clear'),
+      reclaimBookmarksBusy: __AG_TR__('正在备份至回收保险箱并清理书签...', 'Backing up to vault and cleaning bookmarks...'),
+      reclaimOrphanDoneMsg: __AG_TR__('已清理 {count} 条失效孤儿书签（释放 {size}），已自动备份可一键还原', 'Pruned {count} orphan bookmarks ({size} reclaimed); undoable backup saved'),
+      reclaimAllBookmarksDoneMsg: __AG_TR__('已清空全部 {count} 条持久化书签（释放 {size}），已自动备份可一键还原', 'Cleared all {count} persisted bookmarks ({size} reclaimed); undoable backup saved'),
+      reclaimBookmarksZeroMsg: __AG_TR__('当前没有需要清理的持久化书签', 'No persisted bookmarks needed cleanup'),
+      restoreBookmarksDoneMsg: __AG_TR__('已从备份保险箱还原 {count} 条持久化书签（{size}）', 'Restored {count} persisted bookmarks ({size}) from backup vault'),
+      popoverBookmarkRow: __AG_TR__('持久化书签', 'Persisted Bookmarks'),
+      popoverBookmarkVal: __AG_TR__('{count} 条 · {size}', '{count} items · {size}')
     };
   }
 
@@ -659,6 +676,24 @@
         color: var(--ag-st-fg);
         flex-shrink: 0;
       }
+      .ag-st-plugin-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding-top: 7px;
+        margin-bottom: 10px;
+        border-top: 1px dashed var(--ag-st-border);
+        font-size: 11px;
+        line-height: 1.35;
+        color: var(--ag-st-muted);
+      }
+      .ag-st-plugin-row-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+      }
       .ag-st-open-center-btn {
         appearance: none;
         width: 100%;
@@ -1091,6 +1126,77 @@
       .ag-scc-chip-btn[data-copied="true"] {
         color: var(--ag-scc-ok-fg);
         background: var(--ag-scc-ok-bg);
+      }
+      .ag-scc-chip-btn[data-tone="danger"]:hover:not(:disabled) {
+        color: #f87171;
+        border-color: rgba(239, 68, 68, 0.36);
+        background: rgba(239, 68, 68, 0.11);
+      }
+      #${CLEANUP_MODAL_ID}[data-theme="light"] .ag-scc-chip-btn[data-tone="danger"]:hover:not(:disabled) {
+        color: #b91c1c;
+        border-color: rgba(220, 38, 38, 0.32);
+        background: rgba(220, 38, 38, 0.08);
+      }
+      .ag-scc-chip-btn[data-armed="true"] {
+        color: #f87171;
+        background: rgba(239, 68, 68, 0.16);
+        border-color: rgba(239, 68, 68, 0.55);
+        font-weight: 500;
+      }
+      #${CLEANUP_MODAL_ID}[data-theme="light"] .ag-scc-chip-btn[data-armed="true"] {
+        color: #b91c1c;
+        background: rgba(220, 38, 38, 0.12);
+        border-color: rgba(220, 38, 38, 0.45);
+      }
+      .ag-scc-chip-btn:disabled {
+        opacity: 0.48;
+        cursor: not-allowed;
+        transform: none;
+      }
+      .ag-scc-plugin-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+        padding: 8px 18px;
+        border-bottom: 1px solid var(--ag-scc-border);
+        background: var(--ag-scc-surface);
+      }
+      .ag-scc-plugin-left {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+        flex: 1 1 260px;
+      }
+      .ag-scc-plugin-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: var(--ag-scc-fg);
+        white-space: nowrap;
+      }
+      .ag-scc-plugin-meta {
+        font-size: 11px;
+        font-weight: 400;
+        font-variant-numeric: tabular-nums;
+        color: var(--ag-scc-muted);
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 100%;
+      }
+      .ag-scc-plugin-actions {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
       }
       .ag-scc-heavy-media-pill {
         display: inline-flex;
@@ -1581,11 +1687,38 @@
       selectedIds: new Set(),
       pendingAutoSelectOnFirstFetch: false,
       busy: false,
+      clearBookmarksArmed: false,
       lastTxId: '',
       feedbackText: '',
       feedbackTone: 'ok'
     };
     let copiedResetTimer = null;
+    let clearBookmarksArmTimer = null;
+
+    function resetClearBookmarksArm() {
+      modalState.clearBookmarksArmed = false;
+      if (clearBookmarksArmTimer) {
+        clearTimeout(clearBookmarksArmTimer);
+        clearBookmarksArmTimer = null;
+      }
+    }
+
+    function emitBookmarksChanged(bookmarks, reason) {
+      try {
+        if (!win || typeof win.dispatchEvent !== 'function') return;
+        const detail = {
+          ...(Array.isArray(bookmarks) ? { bookmarks } : {}),
+          ...(reason ? { reason } : {})
+        };
+        if (typeof win.CustomEvent === 'function') {
+          win.dispatchEvent(new win.CustomEvent(BOOKMARKS_CHANGED_EVENT, { detail }));
+        } else if (typeof CustomEvent === 'function') {
+          win.dispatchEvent(new CustomEvent(BOOKMARKS_CHANGED_EVENT, { detail }));
+        } else {
+          win.dispatchEvent({ type: BOOKMARKS_CHANGED_EVENT, detail });
+        }
+      } catch { }
+    }
 
     function resolveThemeNow() {
       if (typeof options.getTheme === 'function') {
@@ -1942,12 +2075,22 @@
 
       computedTotals.sessionCount = sessions.length;
       const incomingTotals = raw.totals && typeof raw.totals === 'object' ? raw.totals : null;
+      const incomingPluginStorage = raw.pluginStorage && typeof raw.pluginStorage === 'object'
+        ? {
+            ...raw.pluginStorage,
+            bookmarks: raw.pluginStorage.bookmarks && typeof raw.pluginStorage.bookmarks === 'object'
+              ? { ...raw.pluginStorage.bookmarks }
+              : null,
+            files: Array.isArray(raw.pluginStorage.files) ? raw.pluginStorage.files.map((f) => ({ ...f })) : []
+          }
+        : (storageSnapshot.pluginStorage || null);
       storageSnapshot = {
         totals: incomingTotals
           ? { ...computedTotals, ...incomingTotals, sessionCount: incomingTotals.sessionCount ?? sessions.length }
           : computedTotals,
         sessions,
-        sessionById
+        sessionById,
+        pluginStorage: incomingPluginStorage
       };
     }
 
@@ -2378,6 +2521,27 @@
         list.appendChild(row);
       }
       popoverEl.appendChild(list);
+
+      const sessBmCount = Math.max(0, Number(sessStats.bookmarkCount) || 0);
+      if (sessBmCount > 0) {
+        const bmRow = doc.createElement('div');
+        bmRow.className = 'ag-st-plugin-row';
+        bmRow.setAttribute('data-testid', 'ag-topbar-storage-bookmark-row');
+        const bmLeft = doc.createElement('span');
+        bmLeft.className = 'ag-st-plugin-row-left';
+        bmLeft.innerHTML = `${SVG_ICONS.bookmark}<span></span>`;
+        const bmLeftLabel = bmLeft.querySelector('span');
+        if (bmLeftLabel) bmLeftLabel.textContent = copy.popoverBookmarkRow;
+        const bmVal = doc.createElement('span');
+        bmVal.className = 'ag-st-cat-val';
+        bmVal.textContent = formatTemplate(copy.popoverBookmarkVal, {
+          count: sessBmCount,
+          size: formatFullBytes(Number(sessStats.bookmarkBytes) || 0)
+        });
+        bmRow.appendChild(bmLeft);
+        bmRow.appendChild(bmVal);
+        popoverEl.appendChild(bmRow);
+      }
 
       const openBtn = doc.createElement('button');
       openBtn.type = 'button';
@@ -2885,6 +3049,65 @@
       healthBar.appendChild(healthActions);
       drawer.appendChild(healthBar);
 
+      const pluginBar = doc.createElement('div');
+      pluginBar.id = 'ag-scc-plugin-storage-bar';
+      pluginBar.className = 'ag-scc-plugin-bar';
+
+      const pluginLeft = doc.createElement('div');
+      pluginLeft.className = 'ag-scc-plugin-left';
+      const pluginTitle = doc.createElement('span');
+      pluginTitle.className = 'ag-scc-plugin-title';
+      pluginTitle.innerHTML = `${SVG_ICONS.bookmark}<span></span>`;
+      const pluginTitleSpan = pluginTitle.querySelector('span');
+      const pluginMeta = doc.createElement('span');
+      pluginMeta.id = 'ag-scc-plugin-storage-summary';
+      pluginMeta.className = 'ag-scc-plugin-meta';
+      pluginLeft.appendChild(pluginTitle);
+      pluginLeft.appendChild(pluginMeta);
+      pluginBar.appendChild(pluginLeft);
+
+      const pluginActions = doc.createElement('div');
+      pluginActions.className = 'ag-scc-plugin-actions';
+
+      const pruneOrphansBtn = doc.createElement('button');
+      pruneOrphansBtn.type = 'button';
+      pruneOrphansBtn.id = 'ag-scc-prune-orphan-bookmarks-btn';
+      pruneOrphansBtn.className = 'ag-scc-chip-btn';
+      pruneOrphansBtn.addEventListener('click', () => {
+        resetClearBookmarksArm();
+        handleReclaimBookmarks('orphans');
+      });
+      pluginActions.appendChild(pruneOrphansBtn);
+
+      const clearAllBookmarksBtn = doc.createElement('button');
+      clearAllBookmarksBtn.type = 'button';
+      clearAllBookmarksBtn.id = 'ag-scc-clear-all-bookmarks-btn';
+      clearAllBookmarksBtn.className = 'ag-scc-chip-btn';
+      clearAllBookmarksBtn.setAttribute('data-tone', 'danger');
+      clearAllBookmarksBtn.addEventListener('click', () => {
+        if (modalState.busy) return;
+        if (!modalState.clearBookmarksArmed) {
+          modalState.clearBookmarksArmed = true;
+          if (clearBookmarksArmTimer) clearTimeout(clearBookmarksArmTimer);
+          clearBookmarksArmTimer = setTimeout(() => {
+            clearBookmarksArmTimer = null;
+            modalState.clearBookmarksArmed = false;
+            if (!disposed && modalRoot && modalRoot.isConnected !== false) {
+              renderCleanupModalContents();
+            }
+          }, 5000);
+          clearBookmarksArmTimer?.unref?.();
+          renderCleanupModalContents();
+          return;
+        }
+        resetClearBookmarksArm();
+        handleReclaimBookmarks('all');
+      });
+      pluginActions.appendChild(clearAllBookmarksBtn);
+
+      pluginBar.appendChild(pluginActions);
+      drawer.appendChild(pluginBar);
+
       const toolbar = doc.createElement('div');
       toolbar.className = 'ag-scc-toolbar';
 
@@ -3010,6 +3233,11 @@
         healthMeta,
         hugeChipBtn,
         copyHealthBtn,
+        pluginBar,
+        pluginTitleSpan,
+        pluginMeta,
+        pruneOrphansBtn,
+        clearAllBookmarksBtn,
         sortButtons,
         searchInput,
         selectAllBtn,
@@ -3136,6 +3364,65 @@
       const copyBtnLabel = modalRefs.copyHealthBtn.querySelector('span');
       if (copyBtnLabel) {
         copyBtnLabel.textContent = modalState.copiedRecently ? copy.copiedHealthBtn : copy.copyHealthBtn;
+      }
+
+      if (modalRefs.pluginBar) {
+        const ps = storageSnapshot.pluginStorage || null;
+        const bmInfo = ps && ps.bookmarks ? ps.bookmarks : null;
+        const pluginTotalBytes = Math.max(0, Number(ps?.totalBytes) || 0);
+        const bmCount = Math.max(0, Number(bmInfo?.totalCount) || 0);
+        const bmBytes = Math.max(0, Number(bmInfo?.bytes) || 0);
+        const bmExists = Boolean(bmInfo?.exists);
+        const orphanCount = Math.max(0, Number(bmInfo?.orphanCount) || 0);
+        const orphanBytes = Math.max(0, Number(bmInfo?.orphanBytes) || 0);
+        const canReclaimBackend = typeof options.onReclaimStorage === 'function';
+
+        if (modalRefs.pluginTitleSpan) modalRefs.pluginTitleSpan.textContent = copy.pluginBarLabel;
+        if (modalRefs.pluginMeta) {
+          if (orphanCount > 0) {
+            modalRefs.pluginMeta.textContent = formatTemplate(copy.pluginSummaryWithOrphans, {
+              total: formatFullBytes(pluginTotalBytes),
+              count: bmCount,
+              bmSize: formatFullBytes(bmBytes),
+              orphans: orphanCount,
+              orphanSize: formatFullBytes(orphanBytes)
+            });
+          } else if (bmCount > 0) {
+            modalRefs.pluginMeta.textContent = formatTemplate(copy.pluginSummaryClean, {
+              total: formatFullBytes(pluginTotalBytes),
+              count: bmCount,
+              bmSize: formatFullBytes(bmBytes)
+            });
+          } else {
+            modalRefs.pluginMeta.textContent = formatTemplate(copy.pluginSummaryEmpty, {
+              total: formatFullBytes(pluginTotalBytes)
+            });
+          }
+          modalRefs.pluginMeta.setAttribute('title', modalRefs.pluginMeta.textContent);
+        }
+        if (modalRefs.pruneOrphansBtn) {
+          modalRefs.pruneOrphansBtn.disabled = modalState.busy || !canReclaimBackend || orphanCount <= 0;
+          modalRefs.pruneOrphansBtn.textContent = orphanCount > 0
+            ? formatTemplate(copy.pruneOrphanBookmarksBtn, { count: orphanCount })
+            : copy.pruneOrphanBookmarksEmptyBtn;
+          if (orphanCount > 0) modalRefs.pruneOrphansBtn.setAttribute('data-active', 'true');
+          else modalRefs.pruneOrphansBtn.removeAttribute('data-active');
+        }
+        if (modalRefs.clearAllBookmarksBtn) {
+          const hasAnyBookmarks = bmCount > 0 || bmExists;
+          if (!hasAnyBookmarks && modalState.clearBookmarksArmed) {
+            resetClearBookmarksArm();
+          }
+          modalRefs.clearAllBookmarksBtn.disabled = modalState.busy || !canReclaimBackend || !hasAnyBookmarks;
+          modalRefs.clearAllBookmarksBtn.textContent = modalState.clearBookmarksArmed
+            ? copy.clearAllBookmarksConfirmBtn
+            : copy.clearAllBookmarksBtn;
+          if (modalState.clearBookmarksArmed) {
+            modalRefs.clearAllBookmarksBtn.setAttribute('data-armed', 'true');
+          } else {
+            modalRefs.clearAllBookmarksBtn.removeAttribute('data-armed');
+          }
+        }
       }
 
       const sortLabels = {
@@ -3361,6 +3648,59 @@
       return task;
     }
 
+    async function handleReclaimBookmarks(mode = 'orphans') {
+      if (disposed || modalState.busy || typeof options.onReclaimStorage !== 'function') return;
+      const copy = getCopy();
+      modalState.busy = true;
+      modalState.feedbackText = copy.reclaimBookmarksBusy;
+      renderCleanupModalContents();
+
+      try {
+        const res = await Promise.resolve(options.onReclaimStorage({
+          action: 'reclaimBookmarks',
+          mode: mode === 'all' ? 'all' : 'orphans',
+          confirmed: true
+        }));
+        if (disposed) return;
+        modalState.busy = false;
+        if (res && res.ok) {
+          const removedCount = Math.max(0, Number(res.removedCount) || 0);
+          const reclaimedBytes = Math.max(0, Number(res.reclaimedBytes) || 0);
+          modalState.lastTxId = String(res.txId || '');
+          if (res.pluginStorage && typeof res.pluginStorage === 'object') {
+            storageSnapshot = { ...storageSnapshot, pluginStorage: res.pluginStorage };
+          }
+          if (removedCount > 0 || reclaimedBytes > 0) {
+            modalState.feedbackText = formatTemplate(
+              mode === 'all' ? copy.reclaimAllBookmarksDoneMsg : copy.reclaimOrphanDoneMsg,
+              { count: removedCount, size: formatFullBytes(reclaimedBytes) }
+            );
+            emitBookmarksChanged(res.bookmarks, mode === 'all' ? 'storage-clear-all' : 'storage-prune-orphans');
+          } else {
+            modalState.feedbackText = copy.reclaimBookmarksZeroMsg;
+          }
+          await refreshStatsFromProvider({ force: true });
+          if (disposed) return;
+        } else {
+          modalState.lastTxId = '';
+          modalState.feedbackText = formatTemplate(copy.reclaimErrorMsg, {
+            reason: String(res?.error || res?.errorCode || 'unknown')
+          });
+        }
+      } catch (err) {
+        if (disposed) return;
+        modalState.busy = false;
+        modalState.lastTxId = '';
+        modalState.feedbackText = formatTemplate(copy.reclaimErrorMsg, {
+          reason: String(err?.message || err)
+        });
+      }
+
+      if (!disposed && modalRoot && modalRoot.isConnected !== false) {
+        renderCleanupModalContents();
+      }
+    }
+
     async function handleExecuteReclaim() {
       if (disposed || modalState.busy || typeof options.onReclaimStorage !== 'function') return;
       const ids = Array.from(modalState.selectedIds);
@@ -3423,10 +3763,22 @@
         modalState.busy = false;
         if (res && res.ok) {
           modalState.lastTxId = '';
-          modalState.feedbackText = formatTemplate(copy.restoreDoneMsg, {
-            size: formatFullBytes(res.restoredBytes || 0),
-            files: Number(res.restoredFileCount) || 0
-          });
+          const restoredBookmarks = Array.isArray(res.restoredBookmarks) ? res.restoredBookmarks : null;
+          const restoredSessionsCount = Array.isArray(res.restoredSessions) ? res.restoredSessions.length : 0;
+          if (restoredBookmarks && restoredSessionsCount === 0) {
+            modalState.feedbackText = formatTemplate(copy.restoreBookmarksDoneMsg, {
+              count: Number(res.restoredBookmarkCount) || restoredBookmarks.length,
+              size: formatFullBytes(res.restoredBytes || 0)
+            });
+          } else {
+            modalState.feedbackText = formatTemplate(copy.restoreDoneMsg, {
+              size: formatFullBytes(res.restoredBytes || 0),
+              files: Number(res.restoredFileCount) || 0
+            });
+          }
+          if (restoredBookmarks) {
+            emitBookmarksChanged(restoredBookmarks, 'storage-restore');
+          }
           await refreshStatsFromProvider({ force: true });
           if (disposed) return;
         } else {
@@ -3538,6 +3890,7 @@
 
     function closeCleanupCenter(closeOpts = {}) {
       modalState.pendingAutoSelectOnFirstFetch = false;
+      resetClearBookmarksArm();
       if (keydownHandler && doc && typeof doc.removeEventListener === 'function') {
         try { doc.removeEventListener('keydown', keydownHandler, true); } catch { }
       }
@@ -3915,6 +4268,7 @@
         clearTimeout(copiedResetTimer);
         copiedResetTimer = null;
       }
+      resetClearBookmarksArm();
       closeCleanupCenter({ restoreFocus: false });
       removeTopbarPill();
       removeAllSidebarBadges();
