@@ -288,6 +288,7 @@ const TEST_FILES = [
   'tests/rsi-w4-pro6-vscode-ext-and-ide-bridge.test.js',
   'tests/meter-star-verify-resilience.test.js',
   'tests/meter-orb-ttft-slash-guard.test.js',
+  'tests/meter-issue555-autocompact-threshold-input.test.js',
   'tests/rsi-w24-pro6-sidebar-split-perf.test.js',
   'tests/rsi-w24-pro5-pill-branch-export.test.js',
   'tests/rsi-w24-pro4-gate-orb-perf.test.js',

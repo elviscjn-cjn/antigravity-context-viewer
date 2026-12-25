@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.51 (2026-12-25)</b> · Stabilizes single-slot custom model slugs across inline effort changes, enforces auto-quota gates &amp; IPv6 <code>[::1]</code> loopbacks in IDE bridge, serializes multi-image community uploads with 409 retries, isolates Next Prompt caches per account &amp; Antigravity 2.43.1 split pane, eliminates 120Hz streaming observer &amp; AXTree churn, preserves <code>_new</code> split-pane slots across branches and sidebar navigation, and delivers continued performance and stability optimizations · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.52 (2026-12-25)</b> · Fixes the auto-compact threshold number input staying locked as <code>disabled</code> after enabling auto-compaction in native Settings (#555), and delivers continued performance and stability optimizations · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>

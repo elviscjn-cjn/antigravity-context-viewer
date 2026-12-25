@@ -1,50 +1,56 @@
-# v1.1.51
+# v1.1.52
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.51_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.51_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.51_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.51.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.52_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.52_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.52_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.52.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **单槽位外部模型恒定路由 slug 与 IDE 桥接安全风控闭环**. 为单槽位外部模型锚定初始 `baseEffort` 以保证内联切换推理强度前后模型 `slug` 恒定不变, 并在切至 `none` 档位后保留内联强度切换条; 为 IDE 状态栏后台轮询接入 `enforceAutoQuotaGate` 自动查额门禁, 同时补齐 `[::1]` IPv6 本地回环校验与 `stateDir` 全链路透传.
-- **社区多图并发上传串行防冲突、安装器摘要原子闭环与 IPv6 NO_PROXY 支持**. 为社区回帖多图并发粘贴上传引入同仓库串行队列与 HTTP 409 退避重试并对齐身份展示与提交凭据优先级; 闭环原生插件安装器 `plugin.json` 摘要校验时序与延迟恢复文件原子写入; 支持 `host-guard` 语言配置候选回退、128 位 IPv6 CIDR `NO_PROXY` 匹配与明文 HTTP 代理隧道套接字回收.
-- **下一句预测跨账号及 Antigravity 2.43.1 双栏隔离**. 为前后端下一句输入预测缓存键拼入活跃账号指纹并在 OAuth Token 刷新落盘前重读合并最新账号库; 兼容 `2.43.1` 的 `CORTEX_STEP_TYPE_*` 步骤与原生 Gemini 外部协议, 并将运行态停止按钮检测收敛至当前输入框所属分栏容器.
-- **120Hz 流式观察器与 macOS 辅助功能树减负及 2.43.1 双栏侧栏/分支保护**. 在常态启用模式下跳过对话流内部 120Hz 流式子节点变更对 `plugin-gate` 的注册表重算, 并将悬浮球拖拽全局监听改为仅按住拖拽期间按需挂载; 移除会话状态标签按钮常驻 `aria-live` 属性以降低 macOS 辅助功能树序列化开销; 在会话分支跳转、会话导出与侧边栏导航中保留 `2.43.1` 双栏 `_new` 槽位并保护含点版本号导出文件名, 继续优化整体流畅性与稳定性.
+- **修复原生设置页自动压缩阈值数字框开启后被锁死的问题 (#555)**. 将原生设置页自动压缩忙碌态对齐为慢保存阈值 (`compactPrefsSlowBusy || isRehydrateBusy`) 并在保存完成 `finally` 阶段同步刷新原生设置控件状态, 同时仅在输入框回车或失焦提交 (`commit`) 且数值变更时执行持久化保存, 避免按键输入过程中被中途置灰打断并继续优化.
 
 ### 致谢
 
+- 感谢 @Aemilia-Lia 反馈并精准分析 Issue #555.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1151-en">
+<details id="v1152-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.51_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.51_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.51_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.51.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.52_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.52_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.52_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.52.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Stable Single-Slot Model Slugs & IDE Bridge Quota/IPv6 Guards**. Anchored initial `baseEffort` on single-slot custom models so inline reasoning-effort switches keep model `slug` identifiers stable while preserving inline effort pills when switched to `none`, and enforced `enforceAutoQuotaGate`, `[::1]` loopback Origin validation, and `stateDir` propagation in `ide-bridge`.
-- **Serialized Multi-Image Community Uploads, Atomic Installer Digests & IPv6 NO_PROXY**. Added per-repository upload serialization with HTTP 409 backoff retries and unified credential precedence in `meter-community-submit`, ensured atomic deferred-restore writes and `plugin.json` marker digest alignment in `native-plugin-installer`, and added candidate language fallbacks, 128-bit IPv6 CIDR `NO_PROXY` matching, and HTTP tunnel socket cleanup.
-- **Per-Account & Antigravity 2.43.1 Split-Pane Next-Prompt Isolation**. Keyed frontend and backend Next Prompt caches by active account identity with atomic OAuth store merges after token refreshes, parsed `2.43.1` `CORTEX_STEP_TYPE_*` steps and native Gemini requests, and scoped active-generation detection to the focused split pane.
-- **120Hz Observer & macOS AXTree Relief Plus 2.43.1 Split-Pane Navigation Protection**. Bypassed 120Hz streaming chat subtree churn in `plugin-gate` when unsuspended, registered floating-orb drag window listeners strictly on demand, removed persistent `aria-live` attributes from `status-pill` buttons, preserved `_new` split-pane slots across turn branching and sidebar navigation, and protected dotted version stems in session export filenames with continued performance and stability optimizations.
+- **Native Settings Auto-Compact Threshold Input Unlock (#555)**. Aligned `status.autoCompactBusy` with `compactPrefsSlowBusy || isRehydrateBusy`, refreshed native settings controls unconditionally when preference saves settle, and deferred `autoCompactThreshold` persistence to `blur` / `Enter` commit events so intermediate keystrokes never re-disable the input, alongside continued performance and stability optimizations.
 
 ### Credits
 
+- Thanks to @Aemilia-Lia for reporting and diagnosing Issue #555.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.52 - 2026-12-25
+
+### 简体中文
+- 修复原生设置页开启「达到阈值时自动发送压缩命令」后阈值数字输入框停留在禁用态无法编辑的问题, 并避免输入途中按键抢发保存打断编辑 (#555).
+- 继续优化整体流畅性与稳定性.
+
+### English
+- Fixed the auto-compact threshold number input remaining disabled after enabling auto-compaction in native Settings and deferred threshold persistence to commit events (#555).
+- Delivered continued performance and stability optimizations.
 
 ## v1.1.51 - 2026-12-25
 
