@@ -490,16 +490,27 @@ function createProjectMemory(deps) {
     startScopeProbe();
 
     let lastEscapeExitAt = 0;
+    let isImeComposing = false;
+    let lastImeEscapeAt = 0;
+    const isImeCompositionEvent = (ev) => Boolean(ev && (ev.isComposing || ev.keyCode === 229 || isImeComposing));
     const handleEscapeOrCancel = (ev, fromCancelEvent = false) => {
+      if (fromCancelEvent && (isImeComposing || (Date.now() - lastImeEscapeAt) < 200)) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        return;
+      }
       if (busy) {
         ev.preventDefault?.();
         ev.stopPropagation?.();
+        ev.stopImmediatePropagation?.();
         return;
       }
       if (interactiveState && (interactiveState.mode === 'edit' || interactiveState.mode === 'delete')) {
         ev.preventDefault?.();
         ev.stopPropagation?.();
+        ev.stopImmediatePropagation?.();
         if (!fromCancelEvent) lastEscapeExitAt = Date.now();
+        isImeComposing = false;
         interactiveState = null;
         if (lastData) render(lastData, { forceDetail: true, exitInteractive: true });
         return;
@@ -511,6 +522,18 @@ function createProjectMemory(deps) {
     };
     dialog.addEventListener('cancel', (ev) => handleEscapeOrCancel(ev, true));
     dialog.addEventListener('keydown', (ev) => {
+      if (ev.isComposing || ev.keyCode === 229) {
+        if (ev.key === 'Escape' || ev.keyCode === 229) {
+          lastImeEscapeAt = Date.now();
+          ev.stopPropagation?.();
+        }
+        return;
+      }
+      if (isImeComposing && ev.key === 'Escape') {
+        lastImeEscapeAt = Date.now();
+        ev.stopPropagation?.();
+        return;
+      }
       if (ev.key === 'Escape') {
         if (busy || (interactiveState && (interactiveState.mode === 'edit' || interactiveState.mode === 'delete'))) {
           handleEscapeOrCancel(ev, false);
@@ -585,8 +608,16 @@ function createProjectMemory(deps) {
       if (next.ok) {
         if (next.workspacePath) boundWorkspacePath = next.workspacePath;
         body.querySelector('.ag-ws-error')?.remove();
+        if (action === 'edit' && Array.isArray(next.notes) && params?.id && selected === params.id && !next.notes.some(n => n.id === selected)) {
+          const normalizedEdited = String(params.text ?? '').replace(/\s*[\r\n]+\s*/g, ' ').trim();
+          const matched = next.notes.find(n => n.text === normalizedEdited || n.text === params.text);
+          if (matched) selected = matched.id;
+        }
         const exitInteractive = action === 'edit' || action === 'delete' || action === 'toggle';
-        if (exitInteractive) interactiveState = null;
+        if (exitInteractive) {
+          isImeComposing = false;
+          interactiveState = null;
+        }
         render(next, { forceDetail: exitInteractive, exitInteractive });
       } else {
         let msg = $('.ag-ws-error', body);
@@ -817,8 +848,23 @@ function createProjectMemory(deps) {
           edit.value = current.text;
           edit.maxLength = current.source === 'agent' ? 32768 : 600;
           edit.setAttribute('aria-label', memoryTitle());
+          edit.addEventListener('compositionstart', () => { isImeComposing = true; });
+          edit.addEventListener('compositionend', () => { isImeComposing = false; });
+          edit.addEventListener('keydown', (ev) => {
+            if (ev.isComposing || ev.keyCode === 229 || isImeCompositionEvent(ev)) {
+              if (ev.key === 'Escape' || ev.keyCode === 229) {
+                lastImeEscapeAt = Date.now();
+                ev.stopPropagation?.();
+              }
+              return;
+            }
+            if (ev.key === 'Escape') {
+              handleEscapeOrCancel(ev, false);
+            }
+          });
           const saveBtn = button(tr('projMem.save'), () => change('edit', { id: current.id, previous: current.text, text: edit.value }));
           const cancelBtn = button(tr('projMem.cancel'), () => {
+            isImeComposing = false;
             interactiveState = null;
             render(lastData || data, { forceDetail: true, exitInteractive: true });
           });
