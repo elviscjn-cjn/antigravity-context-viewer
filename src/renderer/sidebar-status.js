@@ -3538,6 +3538,8 @@
         const absorbConvViewsFromMutations = (mutations) => {
           if (!mutations) return;
           for (let i = 0; i < mutations.length; i += 1) {
+            // A message batch cannot mount a sibling pane. Avoid walking every message in it.
+            if (mutations[i]?.target?.getAttribute?.('data-testid') === 'message-list') continue;
             const added = mutations[i]?.addedNodes;
             if (!added) continue;
             for (let j = 0; j < added.length; j += 1) {
@@ -3646,6 +3648,7 @@
           return null;
         };
 
+        refreshCachedConvViews();
         fallbackObserver = new MO((mutations) => {
           if (disposed || !started || !mutations || mutations.length === 0) return;
           refreshCachedConvViews(false, mutations);

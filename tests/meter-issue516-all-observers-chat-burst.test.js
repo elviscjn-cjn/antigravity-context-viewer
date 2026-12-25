@@ -1293,6 +1293,7 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
     observerTimerSchedules: env.counters.observerTimerSchedules
   }));
 
+  assert.equal(env.counters.observerConversationScans, 0, 'Message batches must not rescan the document for conversation views');
   assert.ok(maxMs < 15, `单次 2,000 节点会话切换同步回调耗时应 < 15ms，实际 max=${maxMs}ms, all=${JSON.stringify(perSwitchMs)}`);
   assert.equal(env.counters.largeContainerTextReads, 0, '风暴期间对大消息容器/气泡的 .textContent 全量读取必须为 0');
   assert.equal(env.counters.docWildcardQsaCalls, 0, '风暴期间严禁触发 document.querySelectorAll("*") 全文档重扫');
