@@ -1820,8 +1820,22 @@
         drag = { id: e.pointerId, r, x0: lx, y0: ly, x1: lx, y1: ly, active: false };
       });
 
+      const cancelDrag = (expectedPid) => {
+        if (!drag) return;
+        if (expectedPid != null && drag.id !== expectedPid) return;
+        const pid = drag.id;
+        drag = null;
+        try { cv.releasePointerCapture(pid); } catch (_) {}
+        drawBox(null);
+      };
+      st._cancelLanesDrag = () => cancelDrag(null);
+
       cv.addEventListener('pointermove', (e) => {
         if (!drag || drag.id !== e.pointerId) return;
+        if (e.isTrusted !== false && e.pointerType === 'mouse' && e.buttons === 0) {
+          cancelDrag(e.pointerId);
+          return;
+        }
         const g = cv._geo;
         const lx = clamp((e.clientX - drag.r.left) * (g.W / Math.max(1, drag.r.width)), g.x0, g.W);
         const ly = clamp((e.clientY - drag.r.top) * (g.H / Math.max(1, drag.r.height)), 0, g.H);
@@ -1877,7 +1891,8 @@
         else drawBox(null);
       };
       cv.addEventListener('pointerup', end);
-      cv.addEventListener('pointercancel', end);
+      cv.addEventListener('pointercancel', (e) => cancelDrag(e.pointerId));
+      cv.addEventListener('lostpointercapture', (e) => cancelDrag(e.pointerId));
     }
 
     function shiftLaneOffset(delta) {
@@ -2439,6 +2454,10 @@
         if (!geo) return;
 
         if (anim.drag && anim.drag.pointerId === e.pointerId) {
+          if (e.isTrusted !== false && e.pointerType === 'mouse' && e.buttons === 0) {
+            finishDrag(e, true);
+            return;
+          }
           const d = anim.drag;
           const p = getLocal(e, d.rect);
           const dist = Math.hypot(p.x - d.rawX0, p.y - d.rawY0);
@@ -2549,6 +2568,7 @@
 
       cv.addEventListener('pointerup', (e) => finishDrag(e, false));
       cv.addEventListener('pointercancel', (e) => finishDrag(e, true));
+      cv.addEventListener('lostpointercapture', (e) => finishDrag(e, true));
 
       cv.addEventListener('pointerleave', () => {
         if (anim.drag && anim.drag.active) return;
@@ -2581,6 +2601,22 @@
           }
         }
       });
+    }
+
+    const onWinBlur11 = () => {
+      if (st.agAnim.drag) {
+        const pid = st.agAnim.drag.pointerId;
+        st.agAnim.drag = null;
+        if (st.agCanvas) {
+          st.agCanvas.style.cursor = 'grab';
+          if (pid != null) { try { st.agCanvas.releasePointerCapture(pid); } catch (_) {} }
+          paintAgMulti(st.agCanvas);
+        }
+      }
+      if (typeof st._cancelLanesDrag === 'function') st._cancelLanesDrag();
+    };
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('blur', onWinBlur11);
     }
 
     function clearFilter() {
@@ -2980,6 +3016,10 @@
         if (ro) { ro.disconnect(); ro = null; }
         cardEl.removeEventListener('click', onCardClick);
         cardEl.removeEventListener('keydown', onCardKeyDown);
+        if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+          window.removeEventListener('blur', onWinBlur11);
+        }
+        onWinBlur11();
         hideTip();
         delete cardEl._agpD11;
       }
