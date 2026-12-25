@@ -5877,3 +5877,535 @@ test('Issue #296 回归: meter-main accounts-action openExternal 不抛 Referenc
     }
   }
 });
+
+test('refreshAccountQuota 身份核验与缓存/切号锁保护：中途切号不污染账号A及SQLite账本、缺失/错配邮箱拒绝、缓存与切号锁不误报updated', async () => {
+  const collectorMod = require('../lib/meter-collector');
+  const quotaLedgerMod = require('../lib/meter-quota-ledger');
+  const tmpDir = makeTempDir('acv-refresh-identity-guard-');
+  const emailA = 'account.alpha@example.com';
+  const emailB = 'account.beta@example.com';
+  const scopeA = accountsMod.buildAccountScopeKey(emailA);
+  const scopeB = accountsMod.buildAccountScopeKey(emailB);
+  const origin = 'https://127.0.0.1:59821';
+  const t0 = Date.UTC(2026, 11, 20, 10, 0, 0);
+  const reset5hIso = new Date(t0 + 4 * 3600 * 1000).toISOString();
+  const reset7dIso = new Date(t0 + 6 * 24 * 3600 * 1000).toISOString();
+
+  const makeUserStatus = (email, tierId, tierName) => ({
+    userStatus: {
+      email,
+      name: email === emailA ? 'Account Alpha' : 'Account Beta',
+      userTier: { id: tierId, name: tierName },
+      cascadeModelConfigData: { clientModelConfigs: [] }
+    }
+  });
+  const makeQuotaSummary = (g5h, g7d) => ({
+    response: {
+      groups: [
+        {
+          displayName: 'Gemini Models',
+          buckets: [
+            { bucketId: 'gemini-5h', window: '5h', remainingFraction: g5h, resetTime: reset5hIso },
+            { bucketId: 'gemini-weekly', window: 'weekly', remainingFraction: g7d, resetTime: reset7dIso }
+          ]
+        }
+      ]
+    }
+  });
+
+  collectorMod.resetQuotaHostCacheForTest();
+  let currentHost = { email: emailA, tierId: 'g1-pro-tier', tierName: 'AI Pro', g5h: 0.9, g7d: 0.95 };
+
+  try {
+    const mgr = accountsMod.createAccountsManager({
+      stateDir: tmpDir,
+      hostOnlyBoundary: true,
+      fetchActiveHostSnapshot: async ({ force, manual, accountScopeKey, nowMs }) => collectorMod.fetchQuotaSnapshotFromHost({
+        origin,
+        force: Boolean(force),
+        manual: manual !== false,
+        source: 'manual_account_refresh',
+        expectedAccountScopeKey: accountScopeKey,
+        nowMs,
+        bypassAutoQuotaGateForTest: true,
+        connect: async () => ({
+          call: async (method) => (
+            method === 'GetUserStatus'
+              ? makeUserStatus(currentHost.email, currentHost.tierId, currentHost.tierName)
+              : makeQuotaSummary(currentHost.g5h, currentHost.g7d)
+          )
+        })
+      })
+    });
+
+    const st = mgr.loadStore();
+    st.accounts[emailA] = {
+      email: emailA,
+      name: 'Account Alpha',
+      accountScopeKey: scopeA,
+      credential: {}
+    };
+    st.accounts[emailB] = {
+      email: emailB,
+      name: 'Account Beta',
+      accountScopeKey: scopeB,
+      credential: {}
+    };
+    st.activeAccountEmail = emailA;
+    mgr.saveStore(st);
+
+    const initRes = await mgr.refreshAccountQuota(emailA, { force: true, manual: true, nowMs: t0 });
+    assert.equal(initRes.ok, true);
+    assert.equal(initRes.status, 'updated');
+    assert.equal(mgr.loadStore().accounts[emailA].tierName, 'AI Pro');
+    assert.equal(
+      initRes.account.quotaSnapshot.pools[0].buckets.find(b => b.windowKey === '5h').remainingFraction,
+      0.9
+    );
+    const readLedger = () => JSON.parse(quotaLedgerMod.exportQuotaLedgerJson({ stateDir: tmpDir, accountScopeKey: scopeA }));
+    const ledgerBefore = readLedger();
+    assert.equal(ledgerBefore.snapshots.length, 2, '基线应写入 5h 与 weekly 共 2 条快照');
+
+    currentHost = { email: emailB, tierId: 'g1-ultra-tier', tierName: 'Google AI Ultra', g5h: 0.2, g7d: 0.4 };
+    const switchMismatchRes = await mgr.refreshAccountQuota(emailA, { force: true, manual: true, nowMs: t0 + 60000 });
+    assert.equal(switchMismatchRes.ok, false);
+    assert.equal(switchMismatchRes.status, 'error');
+    assert.equal(switchMismatchRes.accountIdentityMismatch, true);
+    assert.equal(switchMismatchRes.reason, 'account_mismatch');
+
+    const storeAfterSwitch = mgr.loadStore();
+    assert.equal(storeAfterSwitch.accounts[emailA].tierName, 'AI Pro', '账号 A 档位不得被账号 B 覆盖');
+    assert.equal(
+      storeAfterSwitch.accounts[emailA].quotaSnapshot.pools[0].buckets.find(b => b.windowKey === '5h').remainingFraction,
+      0.9,
+      '账号 A 5h 剩余额度必须保持 0.9'
+    );
+    const ledgerAfterSwitch = readLedger();
+    assert.equal(ledgerAfterSwitch.snapshots.length, 2, '中途切号不得向账号 A 账本写入跨账号快照');
+    assert.deepEqual(ledgerAfterSwitch.slots, ledgerBefore.slots, '中途切号不得改变账号 A 账本槽位');
+    assert.equal(
+      ledgerAfterSwitch.slots.every(s => Number(s.consumed_pct || s.consumed_pp || 0) === 0),
+      true,
+      '中途切号不得在账号 A 账本中捏造消耗下降'
+    );
+
+    const sampleSnap = storeAfterSwitch.accounts[emailA].quotaSnapshot;
+    const missingEmailRes = await mgr.refreshAccountQuota(emailA, {
+      force: true,
+      manual: true,
+      nowMs: t0 + 120000,
+      fetchActiveHostSnapshot: async () => ({ ok: true, accountScopeKey: scopeA, fetchedAtMs: t0 + 120000, snapshot: sampleSnap })
+    });
+    assert.equal(missingEmailRes.ok, false);
+    assert.equal(missingEmailRes.reason, 'unverified_account');
+
+    const wrongEmailRes = await mgr.refreshAccountQuota(emailA, {
+      force: true,
+      manual: true,
+      nowMs: t0 + 130000,
+      fetchActiveHostSnapshot: async () => ({ ok: true, email: emailB, accountScopeKey: scopeA, fetchedAtMs: t0 + 130000, snapshot: sampleSnap })
+    });
+    assert.equal(wrongEmailRes.ok, false);
+    assert.equal(wrongEmailRes.reason, 'account_mismatch');
+
+    const wrongScopeRes = await mgr.refreshAccountQuota(emailA, {
+      force: true,
+      manual: true,
+      nowMs: t0 + 140000,
+      fetchActiveHostSnapshot: async () => ({ ok: true, email: emailA, accountScopeKey: scopeB, fetchedAtMs: t0 + 140000, snapshot: sampleSnap })
+    });
+    assert.equal(wrongScopeRes.ok, false);
+    assert.equal(wrongScopeRes.reason, 'account_mismatch');
+
+    const switchedFlagRes = await mgr.refreshAccountQuota(emailA, {
+      force: true,
+      manual: true,
+      nowMs: t0 + 150000,
+      fetchActiveHostSnapshot: async () => ({ ok: true, email: emailA, accountScopeKey: scopeA, accountSwitched: true, fetchedAtMs: t0 + 150000, snapshot: sampleSnap })
+    });
+    assert.equal(switchedFlagRes.ok, false);
+    assert.equal(switchedFlagRes.reason, 'account_switched');
+
+    const unverifiedFlagRes = await mgr.refreshAccountQuota(emailA, {
+      force: true,
+      manual: true,
+      nowMs: t0 + 160000,
+      fetchActiveHostSnapshot: async () => ({ ok: true, email: emailA, accountScopeKey: scopeA, identityVerified: false, fetchedAtMs: t0 + 160000, snapshot: sampleSnap })
+    });
+    assert.equal(unverifiedFlagRes.ok, false);
+    assert.equal(unverifiedFlagRes.reason, 'unverified_account');
+
+    const cachedRes = await mgr.refreshAccountQuota(emailA, {
+      force: true,
+      manual: true,
+      nowMs: t0 + 170000,
+      fetchActiveHostSnapshot: async () => ({
+        ok: true,
+        email: emailA,
+        accountScopeKey: scopeA,
+        identityVerified: true,
+        fromCacheOnly: true,
+        dataFreshness: 'auto_quota_gated_cache',
+        fetchedAtMs: t0,
+        snapshot: sampleSnap
+      })
+    });
+    assert.equal(cachedRes.ok, false);
+    assert.equal(cachedRes.status, 'cached');
+    assert.notEqual(cachedRes.status, 'updated');
+    assert.equal(mgr.getAccountRefreshStatus(emailA).state, 'cached');
+    assert.equal(readLedger().snapshots.length, 2);
+
+    const switchLockPath = mgr.getPaths().switchLockPath;
+    fs.writeFileSync(switchLockPath, JSON.stringify({ pid: process.pid, acquiredAtMs: Date.now() }), 'utf8');
+    try {
+      const lockedRes = await mgr.refreshAccountQuota(emailA, {
+        force: true,
+        manual: true,
+        nowMs: t0 + 180000,
+        fetchActiveHostSnapshot: async () => ({
+          ok: true,
+          email: emailA,
+          accountScopeKey: scopeA,
+          identityVerified: true,
+          fetchedAtMs: t0 + 180000,
+          snapshot: sampleSnap
+        })
+      });
+      assert.equal(lockedRes.ok, false);
+      assert.equal(lockedRes.status, 'blocked');
+      assert.equal(lockedRes.reason, 'switch_lock_active');
+      assert.equal(lockedRes.switchLocked, true);
+      assert.notEqual(mgr.getAccountRefreshStatus(emailA).state, 'updated');
+      assert.equal(mgr.getAccountRefreshStatus(emailA).state, 'blocked');
+    } finally {
+      try { fs.unlinkSync(switchLockPath); } catch {}
+    }
+
+    assert.equal(
+      readLedger().snapshots.length,
+      2,
+      '所有被拒绝的刷新路径完成后，账号 A SQLite 账本快照总数仍应为 2'
+    );
+  } finally {
+    collectorMod.resetQuotaHostCacheForTest();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('被动轮询渲染层与采集器联合回归：宿主从 A 切到 B 后连续两次被动轮询应收敛到 B，不展示跨账号缓存且显式刷新仍严格拒绝', async () => {
+  const vm = require('node:vm');
+  const collectorMod = require('../lib/meter-collector');
+  const accountsMod = require('../lib/meter-accounts');
+  const core = require('../lib/meter-core');
+  const RENDERER_SOURCE = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-renderer.js'), 'utf8');
+
+  collectorMod.resetQuotaHostCacheForTest();
+
+  const emailA = 'passive.alpha@example.com';
+  const emailB = 'passive.beta@example.com';
+  const scopeA = accountsMod.buildAccountScopeKey(emailA);
+  const scopeB = accountsMod.buildAccountScopeKey(emailB);
+  const origin = 'https://127.0.0.1:59441';
+  const t0 = 1776000000000;
+
+  let hostEmail = emailA;
+  let hostTierId = 'g1-pro-tier';
+  let hostTierName = 'Google AI Pro';
+  let hostFrac5h = 0.85;
+  let hostFrac7d = 0.90;
+  let hostNowMs = t0;
+
+  const makeUserStatus = (email, tierId, tierName) => ({
+    userStatus: {
+      email,
+      userTier: { id: tierId, name: tierName },
+      planStatus: { planInfo: { planName: tierName } },
+      cascadeModelConfigData: {
+        clientModelConfigs: [
+          {
+            label: 'Gemini 3.1 Pro (High)',
+            modelOrAlias: { model: 'MODEL_PLACEHOLDER_M37' },
+            quotaInfo: { remainingFraction: hostFrac5h, resetTime: new Date(hostNowMs + 3 * 3600 * 1000).toISOString() }
+          }
+        ],
+        clientModelSorts: []
+      }
+    }
+  });
+  const makeQuotaSummary = (frac5h, frac7d) => ({
+    response: {
+      groups: [
+        {
+          groupId: 'shared_gemini_main',
+          models: ['MODEL_PLACEHOLDER_M37'],
+          buckets: [
+            {
+              bucketId: 'b_5h',
+              remainingFraction: frac5h,
+              resetTime: new Date(hostNowMs + 3 * 3600 * 1000).toISOString(),
+              windowDurationSeconds: 18000
+            },
+            {
+              bucketId: 'b_7d',
+              remainingFraction: frac7d,
+              resetTime: new Date(hostNowMs + 72 * 3600 * 1000).toISOString(),
+              windowDurationSeconds: 604800
+            }
+          ]
+        }
+      ]
+    }
+  });
+  const fakeConnect = async () => ({
+    call: async (method) => {
+      if (method === 'GetUserStatus') return makeUserStatus(hostEmail, hostTierId, hostTierName);
+      return makeQuotaSummary(hostFrac5h, hostFrac7d);
+    }
+  });
+
+  const elements = new Map();
+  const makeEl = (tagName = 'div', id = '') => {
+    const attrs = new Map();
+    const evs = new Map();
+    const clsSet = new Set();
+    let innerHtmlStr = '';
+    const node = {
+      tagName: String(tagName || 'div').toUpperCase(),
+      nodeType: 1,
+      id: id || '',
+      style: { setProperty() {}, removeProperty() {}, getPropertyValue() { return ''; }, getPropertyPriority() { return ''; }, display: '' },
+      children: [], options: [], selectedOptions: [], hidden: false, disabled: false,
+      textContent: '', value: '', title: '', className: '', dataset: {},
+      parentElement: null, nextElementSibling: null, isConnected: true,
+      classList: {
+        add(c) { clsSet.add(c); node.className = Array.from(clsSet).join(' '); },
+        remove(c) { clsSet.delete(c); node.className = Array.from(clsSet).join(' '); },
+        toggle(c, f) { if (f === undefined ? !clsSet.has(c) : f) clsSet.add(c); else clsSet.delete(c); node.className = Array.from(clsSet).join(' '); },
+        contains(c) { return clsSet.has(c); }
+      },
+      addEventListener(k, fn) { if (!evs.has(k)) evs.set(k, []); evs.get(k).push(fn); },
+      removeEventListener(k, fn) { evs.get(k)?.splice?.(evs.get(k).indexOf(fn), 1); },
+      dispatchEvent(ev) { for (const fn of (evs.get(ev?.type) || [])) fn(ev || { type: '' }); },
+      click() { node.dispatchEvent({ type: 'click', stopPropagation() {}, preventDefault() {} }); },
+      focus() {},
+      setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id') { node.id = String(v); elements.set(node.id, node); } },
+      getAttribute(k) { return attrs.get(k) ?? null; },
+      removeAttribute(k) { attrs.delete(k); },
+      appendChild(c) {
+        if (c) {
+          c.parentElement = node;
+          c.isConnected = node.isConnected;
+          if (!node.children.includes(c)) node.children.push(c);
+          node.firstChild = node.children[0] || null;
+          if (node.options && !node.options.includes(c)) node.options.push(c);
+        }
+        return c;
+      },
+      insertBefore(c, ref) {
+        if (!c) return c;
+        c.parentElement = node;
+        c.isConnected = node.isConnected;
+        const idx = ref ? node.children.indexOf(ref) : -1;
+        if (idx >= 0) node.children.splice(idx, 0, c);
+        else node.children.push(c);
+        node.firstChild = node.children[0] || null;
+        return c;
+      },
+      replaceChildren(...items) { node.children = items.filter(Boolean); if (node.options) node.options = items.filter(Boolean); },
+      remove() { node.isConnected = false; },
+      contains(other) { return other === node || node.children.includes(other); },
+      matches() { return false; }, closest() { return null; },
+      querySelector() { return null; }, querySelectorAll() { return []; },
+      getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 24, right: 100, bottom: 24 }; }
+    };
+    Object.defineProperty(node, 'innerHTML', {
+      get() { return innerHtmlStr; },
+      set(val) {
+        innerHtmlStr = String(val || '');
+        const ids = Array.from(innerHtmlStr.matchAll(/id=["']([^"']+)["']/g)).map(m => m[1]);
+        for (const childId of ids) {
+          if (!elements.has(childId)) {
+            node.appendChild(makeEl('div', childId));
+          }
+        }
+      }
+    });
+    if (id) elements.set(id, node);
+    return node;
+  };
+
+  const host = makeEl('div', 'ag-host');
+  const attachMockShadow = (targetNode) => ({
+    getElementById(id) { return elements.get(id) || makeEl('div', id); },
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+    appendChild(c) { return targetNode.appendChild(c); }
+  });
+  host.attachShadow = () => attachMockShadow(host);
+  const bodyNode = makeEl('body', 'body');
+  let firstEl = true;
+
+  const seenGetQuotaOpts = [];
+  const seenCollectorResults = [];
+  let overrideNextGetQuota = null;
+
+  const sandbox = {
+    location: { protocol: 'https:', hostname: '127.0.0.1', pathname: '/c/22222222-2222-2222-2222-222222222222' },
+    document: {
+      body: bodyNode,
+      createElement: (tag) => {
+        if (firstEl) { firstEl = false; return host; }
+        const n = makeEl(tag);
+        n.ownerDocument = sandbox.document;
+        n.attachShadow = () => attachMockShadow(n);
+        return n;
+      },
+      createElementNS: (_ns, tag) => {
+        const n = makeEl(tag);
+        n.ownerDocument = sandbox.document;
+        return n;
+      },
+      getElementById: (id) => elements.get(id) || null,
+      documentElement: { appendChild() {}, classList: { add() {}, remove() {}, contains() { return false; } } },
+      addEventListener() {},
+      removeEventListener() {},
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      hidden: false
+    },
+    window: {
+      __APP_CONFIG__: { csrfToken: 'qs-csrf' },
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent() {},
+      contextMeterAPI: {
+        getSettings: async () => ({
+          ok: true,
+          autoQuotaRefreshEnabled: true,
+          uiPreferences: { autoQuotaRefreshEnabled: true }
+        }),
+        getQuota: async (opts) => {
+          seenGetQuotaOpts.push(opts);
+          if (typeof overrideNextGetQuota === 'function') {
+            const fn = overrideNextGetQuota;
+            overrideNextGetQuota = null;
+            return await fn(opts);
+          }
+          const res = await collectorMod.fetchQuotaSnapshotFromHost({
+            origin,
+            force: opts?.force === true,
+            manual: opts?.manual === true,
+            isBackground: opts?.isBackground === true,
+            source: opts?.source,
+            ...(typeof opts?.expectedAccountScopeKey === 'string' ? { expectedAccountScopeKey: opts.expectedAccountScopeKey } : {}),
+            nowMs: hostNowMs,
+            connect: fakeConnect
+          });
+          const { _raw, ...safeData } = res;
+          seenCollectorResults.push(safeData);
+          return { ok: true, data: safeData };
+        },
+        getTokenHistory: async () => ({ ok: true, data: { totalTokens: 0, dailyMap: {} } }),
+        getAccountsOverview: async () => ({ ok: true, accounts: [] }),
+        accountsAction: async () => ({ ok: true })
+      }
+    },
+    matchMedia: () => ({ matches: false }),
+    __AGContextMeterCore: core,
+    AbortController,
+    Date,
+    CustomEvent: class CustomEvent { constructor(type, init = {}) { this.type = type; this.detail = init.detail || null; } },
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    setInterval: () => 1,
+    clearInterval() {},
+    fetch: async () => ({ ok: true, json: async () => ({ generatorMetadata: [] }) })
+  };
+
+  vm.createContext(sandbox);
+  vm.runInContext(RENDERER_SOURCE, sandbox);
+  const api = sandbox.__AGContextMeter;
+
+  try {
+    hostNowMs = t0;
+    await api.refreshQuotaForTest(false, { source: 'auto_poll', isBackground: false, _legacyTestBypass: true });
+    const stateA = api.getQuotaGenerationStateForTest();
+    assert.equal(seenGetQuotaOpts[0].expectedAccountScopeKey, undefined, '被动轮询不得把旧账号 scope 作为显式 expectedAccountScopeKey 锁定');
+    assert.equal(stateA.accountScopeKey, scopeA);
+    assert.equal(stateA.error, null);
+    assert.equal(stateA.snapshot.pools[0].buckets[0].remainingFraction, 0.85);
+
+    hostEmail = emailB;
+    hostTierId = 'g1-ultra-tier';
+    hostTierName = 'Google AI Ultra';
+    hostFrac5h = 0.32;
+    hostFrac7d = 0.78;
+
+    const explicitMismatch = await collectorMod.fetchQuotaSnapshotFromHost({
+      origin,
+      force: true,
+      manual: true,
+      source: 'manual_account_refresh',
+      expectedAccountScopeKey: scopeA,
+      nowMs: t0 + 1000,
+      connect: fakeConnect
+    });
+    assert.equal(explicitMismatch.ok, false);
+    assert.equal(explicitMismatch.accountIdentityMismatch, true);
+    assert.equal(explicitMismatch.accountSwitched, false);
+    assert.equal(explicitMismatch.errorKind, 'account_mismatch');
+
+    hostNowMs = t0 + 5000;
+    await api.refreshQuotaForTest(false, { source: 'bg_poll', isBackground: true, _legacyTestBypass: true });
+    const statePoll1 = api.getQuotaGenerationStateForTest();
+    assert.equal(seenGetQuotaOpts[1].expectedAccountScopeKey, undefined, '后台被动轮询不得发送 expectedAccountScopeKey');
+    assert.equal(seenCollectorResults[1].cacheHit, true);
+    assert.equal(statePoll1.accountScopeKey, scopeA, 'TTL 缓存命中 A 时作用域必须仍为 A，不得把 A 的缓存挂到 B 名下');
+    assert.equal(statePoll1.snapshot.pools[0].buckets[0].remainingFraction, 0.85);
+    assert.equal(statePoll1.error, null);
+
+    hostNowMs = t0 + 20000;
+    await api.refreshQuotaForTest(false, { source: 'bg_poll', isBackground: true, _legacyTestBypass: true });
+    const statePoll2 = api.getQuotaGenerationStateForTest();
+    assert.equal(seenGetQuotaOpts[2].expectedAccountScopeKey, undefined, '第 2 次被动轮询同样走可信重探路径');
+    assert.equal(seenCollectorResults[2].ok, true);
+    assert.equal(seenCollectorResults[2].accountSwitched, true);
+    assert.equal(seenCollectorResults[2].accountIdentityMismatch, false);
+    assert.equal(seenCollectorResults[2].accountScopeKey, scopeB);
+    assert.equal(statePoll2.accountScopeKey, scopeB, '渲染层 UI 必须收敛到新账号 B');
+    assert.equal(statePoll2.error, null);
+    assert.equal(statePoll2.errorKind, null);
+    assert.equal(statePoll2.snapshot.pools[0].buckets[0].remainingFraction, 0.32, '渲染层必须展示 B 的实时额度 0.32');
+
+    hostFrac5h = 0.29;
+    hostNowMs = t0 + 40000;
+    await api.refreshQuotaForTest(false, { source: 'auto_poll', isBackground: false, _legacyTestBypass: true });
+    const statePoll3 = api.getQuotaGenerationStateForTest();
+    assert.equal(statePoll3.accountScopeKey, scopeB);
+    assert.equal(statePoll3.error, null);
+    assert.equal(statePoll3.snapshot.pools[0].buckets[0].remainingFraction, 0.29);
+
+    overrideNextGetQuota = async () => ({
+      ok: true,
+      data: {
+        ok: true,
+        fromCacheOnly: true,
+        dataFreshness: 'auto_quota_gated_cache',
+        email: emailA,
+        accountScopeKey: scopeA,
+        identityVerified: true,
+        fetchedAtMs: t0,
+        snapshot: stateA.snapshot
+      }
+    });
+    hostNowMs = t0 + 45000;
+    await api.refreshQuotaForTest(false, { source: 'auto_poll', isBackground: false, _legacyTestBypass: true });
+    const stateAfterCrossCache = api.getQuotaGenerationStateForTest();
+    assert.equal(stateAfterCrossCache.accountScopeKey, scopeB, '跨账号非实时缓存回包不得将渲染层作用域回退到 A');
+    assert.equal(stateAfterCrossCache.snapshot.pools[0].buckets[0].remainingFraction, 0.29, '跨账号非实时缓存回包不得覆盖 B 的当前额度展示');
+  } finally {
+    api.dispose();
+    collectorMod.resetQuotaHostCacheForTest();
+  }
+});

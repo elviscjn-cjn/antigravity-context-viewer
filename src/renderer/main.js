@@ -26865,6 +26865,16 @@
       onSyncPricing: async () => {
         const res = await triggerSyncPricingCatalog({ force: true });
         return res || { ok: false, error: 'sync_failed' };
+      },
+      onExport: async (exportOpts) => {
+        return await invokeLedgerExportBridge({
+          mode: 'ledger',
+          format: exportOpts?.format === 'json' ? 'json' : 'csv',
+          status: exportOpts?.status || 'all',
+          source: exportOpts?.source || 'all',
+          accountScopeKey: exportOpts?.accountScopeKey || 'all',
+          sortBy: exportOpts?.sortBy || 'time_desc'
+        });
       }
     });
     if (!inst) return null;
@@ -48643,6 +48653,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         renderQuotaBoard();
       }
       return result;
+    },
+    exportUsageHistory: async (payload) => {
+      return await invokeLedgerExportBridge({
+        mode: 'usage-history',
+        ...(payload || {})
+      });
     }
   }) : null;
   activeDisposers.add(() => usageBillingCenter?.dispose());
@@ -48888,6 +48904,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return nextActive;
   }
 
+  function setStarBadgeHideCornerProgressFromUi(nextHide) {
+    const hide = Boolean(nextHide);
+    applyStarBadgeState({ hideCornerProgress: hide }, { isPatch: true, persist: true });
+    return hide;
+  }
+
+  function toggleStarBadgeHeaderPromptFromUi() {
+    return setStarBadgeHideCornerProgressFromUi(!starBadgeState.hideCornerProgress);
+  }
+
   function jumpToStarBadgeClaimFromUi(opts = {}) {
     const from = String(opts?.from || 'appearance-theme');
     starBadgeReturnSource = { from };
@@ -48957,7 +48983,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       onOpenRepo: () => openGithubRepo(),
       onVerify: (p) => void verifyStarBadgeFromUi(p),
       onOneClickStar: () => void verifyStarBadgeFromUi({ oneClick: true }),
-      onToggleTheme: () => toggleFounderGoldThemeFromUi()
+      onToggleTheme: () => toggleFounderGoldThemeFromUi(),
+      onDismiss: () => setStarBadgeHideCornerProgressFromUi(true)
     });
     starBadgePanelCtrl.render(starBadgeState, {
       oneClickStarAvailable: starBadgeOneClickAvailable,
@@ -50240,6 +50267,51 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge() && hasLiveRouteCapability('/export-session')) {
         return await postLiveHttpEndpoint('/export-session', payload);
+      }
+      return { ok: false, error: 'export_api_unavailable' };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  }
+  function triggerExportBlobDownload(content, filename, mimeType) {
+    try {
+      const blob = new Blob([String(content || '')], { type: mimeType || 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = String(filename || 'export.csv');
+      a.style.display = 'none';
+      (document.body || document.documentElement)?.appendChild?.(a);
+      a.click?.();
+      a.remove?.();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch { } }, 4000);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  async function invokeLedgerExportBridge(payload = {}) {
+    try {
+      if (typeof window?.contextMeterAPI?.exportLedger === 'function') {
+        return await window.contextMeterAPI.exportLedger(payload);
+      }
+      if (payload?.mode === 'usage-history' && typeof payload?.content === 'string') {
+        const ok = triggerExportBlobDownload(payload.content, payload.suggestedFilename, payload.mimeType);
+        return ok
+          ? { ok: true, canceled: false, count: Number(payload.count || 0), format: payload.format || 'csv' }
+          : { ok: false, error: 'blob_download_failed' };
+      }
+      if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge() && hasLiveRouteCapability('/export-ledger')) {
+        const res = await postLiveHttpEndpoint('/export-ledger', payload);
+        if (res?.ok && !res.canceled && !res.empty && typeof res.content === 'string') {
+          const fallbackName = res.format === 'json' ? 'request-ledger.json' : 'request-ledger.csv';
+          const mimeType = res.mimeType || (res.format === 'json' ? 'application/json;charset=utf-8' : 'text/csv;charset=utf-8');
+          const ok = triggerExportBlobDownload(res.content, res.suggestedFilename || fallbackName, mimeType);
+          if (!ok) {
+            return { ok: false, error: 'blob_download_failed' };
+          }
+        }
+        return res;
       }
       return { ok: false, error: 'export_api_unavailable' };
     } catch (err) {
@@ -53133,7 +53205,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         maskedUrl: '',
         hasUrl: false,
         telegramChatId: '',
-        events: { switchSucceeded: true, switchFailed: true, quotaLow: true }
+        events: { switchSucceeded: true, switchFailed: true, quotaLow: true, costBudgetWarning: true, costBudgetExceeded: true },
+        costBudget: { dailyCapUSD: 0, monthlyCapUSD: 0, warningPct: 80 }
       },
       webhookTestState: { ...webhookUiFeedback },
       rules: {
@@ -55862,6 +55935,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         if (actionName === 'starBadgeToggleTheme') {
           toggleFounderGoldThemeFromUi();
+          return;
+        }
+        if (actionName === 'starBadgeToggleHeaderPrompt') {
+          toggleStarBadgeHeaderPromptFromUi();
           return;
         }
         if (actionName === 'starBadgeOpenRepo') {
@@ -58766,6 +58843,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         onOpenQuickIssue: () => openQuickSubmitComposer('issue'),
         onOpenQuickPr: () => openQuickSubmitComposer('pr'),
         onOneClickStar: () => void verifyStarBadgeFromUi({ oneClick: true }),
+        onDismissStarBadge: () => setStarBadgeHideCornerProgressFromUi(true),
         onOpenStarSettings: () => {
           hostSettingsCtrl?.openHostSettingsPage?.({
             page: 'settings',
@@ -77233,7 +77311,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const isSilent = Boolean(meta.silent) && !isManual;
     const myGen = ++quotaRequestGeneration;
     const myAccountEpoch = quotaAccountEpoch;
-    const expectedAccountScopeKey = quotaState.accountScopeKey || null;
+    const explicitTargetScopeSources = new Set(['post_switch_sync', 'account_scope_switch', 'post_switch_verify']);
+    const expectedAccountScopeKey = (typeof meta.expectedAccountScopeKey === 'string' && meta.expectedAccountScopeKey.trim())
+      ? meta.expectedAccountScopeKey.trim()
+      : (explicitTargetScopeSources.has(reqSource) ? (quotaState.accountScopeKey || null) : null);
 
     if (quotaScanFloorTimer) {
       clearTimeout(quotaScanFloorTimer);
@@ -77386,12 +77467,28 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           (p.forceRefreshSent === true && p.forceRefreshApplied === false && !p.errorKind)
         )
       );
+      const isNonLiveCachePayload = (p) => Boolean(
+        p && (
+          p.fromCacheOnly === true ||
+          p.cacheHit === true ||
+          p.dataFreshness === 'auto_quota_gated_cache' ||
+          p.dataFreshness === 'collector_ttl_cache' ||
+          p.dataFreshness === 'backoff_cached'
+        )
+      );
       const isIdentityRejectedPayload = (p) => Boolean(
         p && (
           p.accountIdentityMismatch === true ||
           p.identityVerified === false ||
           p.errorKind === 'account_mismatch' ||
-          p.errorKind === 'unverified_account'
+          p.errorKind === 'unverified_account' ||
+          (
+            isNonLiveCachePayload(p) &&
+            quotaState.accountScopeKey &&
+            quotaState.accountScopeKey !== 'anonymous' &&
+            p.accountScopeKey &&
+            p.accountScopeKey !== quotaState.accountScopeKey
+          )
         )
       );
       const isHostCacheFallback = isHostCacheFallbackPayload(payload);
@@ -81157,6 +81254,10 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       requestGeneration: quotaRequestGeneration,
       committedGeneration: quotaCommittedGeneration,
       accountEpoch: quotaAccountEpoch,
+      accountScopeKey: quotaState.accountScopeKey,
+      error: quotaState.error,
+      errorKind: quotaState.errorKind,
+      dataFreshness: quotaState.dataFreshness,
       snapshot: quotaState.snapshot
     }),
     openTopLayerDirectApiModalForTest: (opts = {}) => openTopLayerDirectApiModal(opts),

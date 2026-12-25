@@ -1070,3 +1070,158 @@ test('ide-bridge v1.0.16 同步路由: 会话导出/文件定位/外链打开/�
 
   bridge.dispose();
 });
+
+test('buildIdeStatusSummary: 透传配额新鲜度与账号不匹配标记，降级 syncState 并抑制失配额度', async () => {
+  const sessId = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
+  const mockHubs = [{ origin: 'https://127.0.0.1:59836', pid: 2002, csrfToken: 'secret', mtimeMs: 100 }];
+  const mockConnect = async () => ({
+    call: async () => ({
+      trajectorySummaries: {
+        [sessId]: { summary: 'Quota Freshness Test', lastModifiedTime: 1700000000000, stepCount: 4 }
+      }
+    })
+  });
+  const baseOpts = {
+    platform: 'win32',
+    discoverLiveDaemonHubs: () => mockHubs,
+    inspectProcessCommandLines: async () => new Map([[2002, 'agy.exe --hub']]),
+    connect: mockConnect,
+    getPluginSettings: () => ({}),
+    collect: async () => ({
+      latest: { model: 'gemini-4-neon:high', actual: 80000, budget: 200000 },
+      cascadeModelConfigs: [],
+      modelCapabilitiesById: {}
+    })
+  };
+
+  const backoffSummary = await buildIdeStatusSummary({
+    ...baseOpts,
+    fetchQuotaSnapshotFromHost: async () => ({
+      ok: false,
+      backoffActive: true,
+      fromCacheOnly: true,
+      dataFreshness: 'backoff_cached',
+      planTierSummary: 'Google AI Pro',
+      snapshot: {
+        activeStatus: 'available',
+        badgeText: '62%',
+        badgeTag: '5h',
+        syncState: 'fresh',
+        activePool: { remainingFraction: 0.62 },
+        pools: [
+          { poolKey: 'shared_gemini_main', title: 'Gemini', remainingFraction: 0.62, percentText: '62%', status: 'available', primaryBucket: { windowShort: '5h' } }
+        ]
+      }
+    })
+  });
+  assert.equal(backoffSummary.syncState, 'cached');
+  assert.equal(backoffSummary.dataFreshness, 'backoff_cached');
+  assert.equal(backoffSummary.quotaSummary, '62% (5h)');
+  assert.equal(backoffSummary.pools.length, 1);
+
+  const cacheHitSummary = await buildIdeStatusSummary({
+    ...baseOpts,
+    fetchQuotaSnapshotFromHost: async () => ({
+      ok: true,
+      cacheHit: true,
+      dataFreshness: 'collector_ttl_cache',
+      snapshot: {
+        activeStatus: 'available',
+        badgeText: '75%',
+        syncState: 'fresh',
+        activePool: { remainingFraction: 0.75 },
+        pools: [{ poolKey: 'shared_gemini_main', title: 'Gemini', remainingFraction: 0.75, percentText: '75%', status: 'available' }]
+      }
+    })
+  });
+  assert.equal(cacheHitSummary.syncState, 'cached');
+  assert.equal(cacheHitSummary.dataFreshness, 'collector_ttl_cache');
+
+  const mismatchSummary = await buildIdeStatusSummary({
+    ...baseOpts,
+    fetchQuotaSnapshotFromHost: async () => ({
+      ok: false,
+      accountIdentityMismatch: true,
+      identityVerified: false,
+      planTierSummary: 'Google AI Ultra',
+      snapshot: {
+        activeStatus: 'available',
+        badgeText: '92%',
+        badgeTag: '5h',
+        syncState: 'fresh',
+        activePool: { remainingFraction: 0.92 },
+        pools: [
+          { poolKey: 'shared_gemini_main', title: 'Gemini', remainingFraction: 0.92, percentText: '92%', status: 'available', primaryBucket: { windowShort: '5h' } }
+        ]
+      }
+    })
+  });
+  assert.equal(mismatchSummary.syncState, 'mismatch');
+  assert.equal(mismatchSummary.dataFreshness, 'account_mismatch');
+  assert.equal(mismatchSummary.quotaSummary, '未知');
+  assert.equal(mismatchSummary.quotaSummary.includes('92%'), false);
+  assert.deepEqual(mismatchSummary.pools, []);
+  assert.equal(mismatchSummary.activePoolPct, null);
+  assert.equal(mismatchSummary.lowestQuotaPct, null);
+  assert.equal(mismatchSummary.lowQuotaWarning, false);
+
+  const discardedSummary = await buildIdeStatusSummary({
+    ...baseOpts,
+    fetchQuotaSnapshotFromHost: async () => ({
+      ok: false,
+      staleDiscarded: true,
+      snapshot: {
+        activeStatus: 'available',
+        badgeText: '88%',
+        syncState: 'fresh',
+        activePool: { remainingFraction: 0.88 },
+        pools: [{ poolKey: 'shared_gemini_main', title: 'Gemini', remainingFraction: 0.88, percentText: '88%', status: 'available' }]
+      }
+    })
+  });
+  assert.equal(discardedSummary.syncState, 'stale');
+  assert.equal(discardedSummary.dataFreshness, 'stale_discarded');
+  assert.equal(discardedSummary.quotaSummary, '未知');
+  assert.deepEqual(discardedSummary.pools, []);
+
+  const staleSummary = await buildIdeStatusSummary({
+    ...baseOpts,
+    fetchQuotaSnapshotFromHost: async () => ({
+      ok: true,
+      snapshot: {
+        activeStatus: 'stale',
+        badgeText: '50%',
+        syncState: 'stale',
+        activePool: { remainingFraction: 0.5 },
+        pools: [{ poolKey: 'shared_gemini_main', title: 'Gemini', remainingFraction: 0.5, percentText: '50%', status: 'stale' }]
+      }
+    })
+  });
+  assert.equal(staleSummary.syncState, 'stale');
+
+  const errorSummary = await buildIdeStatusSummary({
+    ...baseOpts,
+    fetchQuotaSnapshotFromHost: async () => ({
+      ok: false,
+      snapshot: { pools: [] }
+    })
+  });
+  assert.equal(errorSummary.syncState, 'error');
+
+  const freshSummary = await buildIdeStatusSummary({
+    ...baseOpts,
+    fetchQuotaSnapshotFromHost: async () => ({
+      ok: true,
+      snapshot: {
+        activeStatus: 'available',
+        badgeText: '64%',
+        syncState: 'fresh',
+        activePool: { remainingFraction: 0.64 },
+        pools: [{ poolKey: 'shared_gemini_main', title: 'Gemini', remainingFraction: 0.64, percentText: '64%', status: 'available' }]
+      }
+    })
+  });
+  assert.equal(freshSummary.syncState, 'fresh');
+  assert.equal(freshSummary.dataFreshness, null);
+  assert.equal(freshSummary.quotaSummary, '64%');
+});

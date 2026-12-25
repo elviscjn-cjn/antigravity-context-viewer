@@ -1,52 +1,60 @@
-# v1.1.58
+# v1.1.59
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.58_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.58_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.58_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.58.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.59_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.59_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.59_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.59.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **修复单账号连续使用期间调用被误标为 unattributed 并支持历史窗口幂等恢复 (#558)**. 延续未封口的同账号活跃会话窗口以避免连续对话超 30 分钟被硬切出时间空洞, 在实时入账入口按冷却节流续期活跃账号心跳, 解除 `outside_verified_window` 与 `pending_authoritative_timestamp` 在获得权威时间戳或续期窗口后的重判短路并通过自动纠偏幂等恢复单账号记录 (同时保持多账号切换边界严格不猜归属).
-- **本地代理来源校验、批量会话回滚隔离与公共模块收敛 (#547)**. 为本地 CloudCode 上下文代理增加环回 Host/端口校验并拦截携带浏览器来源头的请求, 为自定义模型 POST 路由校验 JSON 媒体类型; 将会话批量影响预览改为异步并发扫描并在删除中途回滚时仅将仍受损目录纳入恢复清单以保护正常会话; 统一复用路径安全解析、GitHub 请求辅助与 Sidecar 单飞读缓存模块.
-- **签名后原生产物校验与发布证明及 IP 隧道 TLS 身份保留 (#546, #550)**. 在原生构建流水线中于 macOS 签名完成后生成并核对 SHA-256 清单, 拆分只读打包与构建证明发布任务并固定外部 Action 提交哈希; 在经 HTTP CONNECT 隧道连接 IP 地址目标时省略非法 SNI 并保留 `host` 证书身份校验, 继续优化整体流畅性与稳定性.
+- **请求明细账本与套餐用量过滤导出、额度新鲜度标识与费用上限预警 (#549)**. 支持在请求明细账本与套餐用量中心按当前筛选条件跨热库与冷归档导出完整 CSV / JSON (内置电子表格公式注入防护与账号脱敏); 在 VS Code 状态栏、侧栏额度浮卡及账号管理页统一展示缓存、过期与账号不一致新鲜度标识及冷归档部分历史提示; 新增并发账号额度刷新池、每日与每月 USD 费用上限 Webhook 预警 (新增 Slack 模板) 以及顶栏支持者提示胶囊一键隐藏开关.
+- **CLI 按日 / 按月 / CSV 过滤用量报表与多语言抗断连 CLI 看板 (#548)**. 为 `cli.js usage` 新增 `--daily`、`--monthly`、`--since`、`--until` 与 `--format csv` 报表能力并聚合逐日按模型参考费用与完整会话转录 Token; 为独立 CLI 浏览器看板补齐 21 国语言切换、离线/重连状态横幅与最近同步快照保留、无障碍焦点恢复及非阻塞 Toast 提示, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
-- 感谢 @BetterThanAny 详细分析并反馈 Issue #558.
-- 感谢 @creep-crow 提交 PR #546, #547, #550 贡献社区修复与改进.
+- 感谢 @creep-crow 提交 PR #548 贡献社区功能与改进.
+- 感谢 @creep-crow 提交 PR #549 贡献社区功能与改进.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1158-en">
+<details>
 <summary><b>English</b></summary>
 
-### Included Packages
+### Available Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.58_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.58_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.58_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.58.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.59_plugin.zip`. Cross-platform package that extracts to `context-viewer`, ready to place under `~/.gemini/config/plugins/` and enable from Customizations / Plugins in Antigravity.
+- **Legacy Auto-Update Compatibility Package** `antigravity-context-viewer_1.1.59_native-plugin.zip`. Provided for in-app auto-updates on older installations still using the `context-meter` folder name. For manual plugin installation, prefer `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.59_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.59.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Single-Account Continuous Session Continuity & Window-Verified Attribution Recovery (#558)**. Extended active unsealed same-account sessions without artificial 30-minute hard splits, added throttled active-account heartbeat refreshes on call ingestion, and allowed `outside_verified_window` and `pending_authoritative_timestamp` records to re-evaluate and idempotently recover when authoritative timestamps or contiguous single-account windows cover them while preserving strict non-guessing across multi-account switch boundaries.
-- **Local Proxy Origin Guards, Scoped Session Rollbacks & Shared Helpers (#547)**. Enforced loopback Host/port checks and blocked browser-origin headers on the local CloudCode proxy, required `application/json` on custom-model POST routes, made batch impact previews asynchronous while scoping partial delete rescue manifests strictly to unrecovered sessions, and consolidated shared path, GitHub HTTP, and Sidecar single-flight cache modules.
-- **Post-Signing Artifact Verification, Provenance & IP-Literal TLS Identity (#546, #550)**. Generated and verified native binary SHA-256 manifests after macOS `codesign` with pinned GitHub Actions SHAs and build provenance attestation, and preserved TLS certificate `host` identity without sending invalid SNI on IP-literal CONNECT tunnels, with continued performance and stability optimizations.
+- **Filtered Ledger & Usage Exports, Quota Freshness Badges & Spend-Cap Alerts (#549)**. Added filtered CSV and JSON exports across hot and cold SQLite archives for both Request Ledger and Usage Billing (with formula-injection neutralization and account masking), surfaced quota freshness and partial cold-archive indicators across VS Code, sidebar cards, and account views, introduced bounded concurrent account refreshes, added daily and monthly USD spend-cap webhook alerts with Slack support, and added a persistent dismiss toggle for the header star pill.
+- **Filtered CLI Usage Breakdowns & Resilient Localized CLI Dashboard (#548)**. Extended `cli.js usage` with `--daily`, `--monthly`, `--since`, `--until`, and `--format csv` reports backed by daily per-model cost maps and full transcript token totals, and upgraded the browser CLI Dashboard with 21-language localization, live/reconnecting/offline sync banners, modal focus management, and non-blocking toast notifications, with continued performance and stability optimizations.
 
 ### Credits
 
-- Thanks to @BetterThanAny for diagnosing and reporting Issue #558.
-- Thanks to @creep-crow for PRs #546, #547, #550.
+- Thanks to @creep-crow for PR #548.
+- Thanks to @creep-crow for PR #549.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.59 - 2026-12-25
+
+### 简体中文
+- 支持请求明细账本与套餐用量按筛选条件跨热库与冷归档导出 CSV / JSON, 补齐额度新鲜度与部分归档历史提示、并发额度刷新池、每日/每月 USD 费用预算 Webhook 预警 (含 Slack) 及顶栏提示胶囊隐藏开关 (#549).
+- 为 `cli.js usage` 新增 `--daily`、`--monthly`、`--since`、`--until` 与 CSV 导出能力, 并升级 21 语抗断连 CLI 浏览器看板 (#548), 继续优化.
+
+### English
+- Added filtered CSV and JSON exports for Request Ledger and Usage Billing across hot and cold archives, quota freshness and partial-archive indicators, bounded concurrent account refreshes, daily/monthly USD spend-cap webhook alerts with Slack support, and a dismissible header star pill (#549).
+- Added `--daily`, `--monthly`, `--since`, `--until`, and CSV output to `cli.js usage` alongside a localized 21-language resilient CLI Dashboard (#548), with continued optimizations.
 
 ## v1.1.58 - 2026-12-25
 

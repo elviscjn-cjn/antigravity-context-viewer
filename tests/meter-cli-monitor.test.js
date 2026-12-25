@@ -945,3 +945,268 @@ test('15. CLI 底部 tok/s：复用桌面口径、流式实时更新、结束后
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('16. 大于 64 KiB 的长 transcript 流式全量扫描、mtime/size 缓存命中与失效、及畸形行容错', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cli-full-stream-'));
+  cliMonitor.clearCliMonitorScanCacheForTest();
+  try {
+    const cliDir = path.join(tmpDir, 'cli');
+    const agDir = path.join(tmpDir, 'ag');
+    const stateDir = path.join(tmpDir, 'state');
+    const sid = '55555555-5555-4555-8555-555555555555';
+    const logsDir = path.join(cliDir, 'brain', sid, '.system_generated', 'logs');
+    fs.mkdirSync(logsDir, { recursive: true });
+    fs.mkdirSync(agDir, { recursive: true });
+    fs.mkdirSync(stateDir, { recursive: true });
+
+    const tPath = path.join(logsDir, 'transcript.jsonl');
+    const baseMs = Date.UTC(2026, 11, 24, 10, 0, 0);
+    const pad = '长文本填充_'.repeat(680);
+    const lines = [];
+    for (let turn = 0; turn < 12; turn += 1) {
+      lines.push(JSON.stringify({
+        step_index: turn * 2,
+        type: 'USER_INPUT',
+        created_at: new Date(baseMs + turn * 2000).toISOString(),
+        content: `Turn ${turn + 1}: ${pad}`
+      }));
+      if (turn === 5) {
+        lines.push('{malformed json line without closing brace');
+      }
+      lines.push(JSON.stringify({
+        step_index: turn * 2 + 1,
+        type: 'MODEL_RESPONSE',
+        model: 'claude-sonnet-4-6',
+        created_at: new Date(baseMs + turn * 2000 + 1000).toISOString(),
+        usage: {
+          input_tokens: 2000,
+          cache_creation_input_tokens: 3000,
+          cache_read_tokens: 4000,
+          output_tokens: 1000
+        }
+      }));
+    }
+    fs.writeFileSync(tPath, lines.join('\n') + '\n', 'utf8');
+    const fileStat = fs.statSync(tPath);
+    assert.ok(fileStat.size > 65536, `fixture should exceed 64 KiB, got ${fileStat.size}`);
+
+    const resolvedTPath = process.platform === 'win32'
+      ? path.resolve(tPath).toLowerCase()
+      : path.resolve(tPath);
+    let openCount = 0;
+    const origOpenSync = fs.openSync;
+    fs.openSync = function patchedOpenSync(targetPath, ...rest) {
+      const norm = process.platform === 'win32'
+        ? path.resolve(String(targetPath)).toLowerCase()
+        : path.resolve(String(targetPath));
+      if (norm === resolvedTPath) openCount += 1;
+      return origOpenSync.call(fs, targetPath, ...rest);
+    };
+
+    try {
+      const scan1 = cliMonitor.scanCliSessions({ agDir, agCliDir: cliDir, stateDir, nowMs: baseMs + 30000 });
+      const row1 = scan1.sessions.find(s => s.sessionId === sid);
+      assert.ok(row1);
+      assert.equal(row1.turnCount, 12);
+      assert.equal(row1.stepCount, 24);
+      assert.equal(row1.sessionTotalTokens, 120000);
+      assert.equal(row1.sessionInputTokens, 24000);
+      assert.equal(row1.sessionCacheCreationTokens, 36000);
+      assert.equal(row1.sessionCacheTokens, 48000);
+      assert.equal(row1.sessionOutputTokens, 12000);
+      assert.equal(row1.contextUsedTokens, 10000);
+
+      const opensAfterFirst = openCount;
+      assert.ok(opensAfterFirst >= 1, 'initial cold scan should open transcript.jsonl');
+      const statsAfterFirst = cliMonitor.getCliMonitorScanCacheStats();
+      assert.equal(statsAfterFirst.misses, 1);
+      assert.equal(statsAfterFirst.hits, 0);
+
+      const scan2 = cliMonitor.scanCliSessions({ agDir, agCliDir: cliDir, stateDir, nowMs: baseMs + 31000 });
+      const row2 = scan2.sessions.find(s => s.sessionId === sid);
+      assert.equal(openCount, opensAfterFirst, 'cached scan of unchanged transcript must perform zero file reads');
+      const statsAfterSecond = cliMonitor.getCliMonitorScanCacheStats();
+      assert.equal(statsAfterSecond.hits, 1);
+      assert.equal(statsAfterSecond.misses, 1);
+      assert.equal(row2.turnCount, 12);
+      assert.equal(row2.stepCount, 24);
+      assert.equal(row2.sessionTotalTokens, 120000);
+      assert.equal(row2.contextUsedTokens, 10000);
+
+      const detail1 = cliMonitor.getSessionDetail({
+        sessionId: sid,
+        source: 'cli',
+        agDir,
+        agCliDir: cliDir,
+        stateDir,
+        nowMs: baseMs + 31000
+      });
+      assert.equal(detail1.ok, true);
+      assert.equal(detail1.turnCount, 12);
+      assert.equal(detail1.stepCount, 24);
+      assert.equal(detail1.sessionTotalTokens, 120000);
+      assert.equal(detail1.sessionInputTokens, 24000);
+      assert.equal(detail1.sessionCacheCreationTokens, 36000);
+      assert.equal(detail1.sessionCacheTokens, 48000);
+      assert.equal(detail1.sessionOutputTokens, 12000);
+      assert.equal(detail1.contextUsedTokens, 10000);
+      assert.equal(detail1.cacheHitRate, row1.cacheHitRate);
+
+      fs.appendFileSync(
+        tPath,
+        [
+          JSON.stringify({
+            step_index: 24,
+            type: 'USER_INPUT',
+            created_at: new Date(baseMs + 25000).toISOString(),
+            content: 'Turn 13 follow-up'
+          }),
+          JSON.stringify({
+            step_index: 25,
+            type: 'MODEL_RESPONSE',
+            model: 'claude-sonnet-4-6',
+            created_at: new Date(baseMs + 26000).toISOString(),
+            usage: {
+              input_tokens: 3000,
+              cache_creation_input_tokens: 2000,
+              cache_read_tokens: 5500,
+              output_tokens: 1500
+            }
+          })
+        ].join('\n') + '\n',
+        'utf8'
+      );
+
+      const scan3 = cliMonitor.scanCliSessions({ agDir, agCliDir: cliDir, stateDir, nowMs: baseMs + 32000 });
+      const row3 = scan3.sessions.find(s => s.sessionId === sid);
+      assert.ok(cliMonitor.getCliMonitorScanCacheStats().invalidations >= 1);
+      assert.equal(row3.turnCount, 13);
+      assert.equal(row3.stepCount, 26);
+      assert.equal(row3.sessionTotalTokens, 132000);
+      assert.equal(row3.contextUsedTokens, 12000);
+
+      const detail2 = cliMonitor.getSessionDetail({
+        sessionId: sid,
+        source: 'cli',
+        agDir,
+        agCliDir: cliDir,
+        stateDir,
+        nowMs: baseMs + 32000
+      });
+      assert.equal(detail2.ok, true);
+      assert.equal(detail2.turnCount, 13);
+      assert.equal(detail2.stepCount, 26);
+      assert.equal(detail2.sessionTotalTokens, 132000);
+      assert.equal(detail2.contextUsedTokens, 12000);
+    } finally {
+      fs.openSync = origOpenSync;
+    }
+  } finally {
+    cliMonitor.clearCliMonitorScanCacheForTest();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('17. getSessionDetail latestCw 来源判定：账本会话不重复计入 cacheCreationTokens，纯 transcript 回退会话完整计入', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cli-cw-provenance-'));
+  cliMonitor.clearCliMonitorScanCacheForTest();
+  try {
+    const cliDir = path.join(tmpDir, 'cli');
+    const agDir = path.join(tmpDir, 'ag');
+    const stateDir = path.join(tmpDir, 'state');
+    const sidLedger = '66666666-6666-4666-8666-666666666666';
+    const sidTranscriptOnly = '77777777-7777-4777-8777-777777777777';
+    fs.mkdirSync(path.join(cliDir, 'brain', sidLedger, '.system_generated', 'logs'), { recursive: true });
+    fs.mkdirSync(path.join(cliDir, 'brain', sidTranscriptOnly, '.system_generated', 'logs'), { recursive: true });
+    fs.mkdirSync(agDir, { recursive: true });
+    fs.mkdirSync(stateDir, { recursive: true });
+
+    const nowMs = Date.UTC(2026, 11, 24, 11, 0, 0);
+
+    fs.writeFileSync(path.join(agDir, 'pricing_ledger_v1.json'), JSON.stringify({
+      version: 1,
+      calls: {
+        'ledger-cw-call-1': {
+          callId: 'ledger-cw-call-1',
+          cascadeId: sidLedger,
+          stepIndex: 1,
+          source: 'cli',
+          model: 'claude-sonnet-4-6',
+          modelLabel: 'Claude Sonnet 4.6',
+          inputTokens: 2000,
+          cacheCreationInputTokens: 3000,
+          cacheReadTokens: 4000,
+          outputTokens: 1000,
+          totalTokens: 10000,
+          timestamp: nowMs - 1000,
+          created_at: new Date(nowMs - 1000).toISOString(),
+          date: collector.formatLocalDateKey(new Date(nowMs))
+        }
+      }
+    }), 'utf8');
+    fs.writeFileSync(
+      path.join(cliDir, 'brain', sidLedger, '.system_generated', 'logs', 'transcript.jsonl'),
+      JSON.stringify({
+        step_index: 0,
+        type: 'USER_INPUT',
+        created_at: new Date(nowMs - 2000).toISOString(),
+        content: 'Ledger-backed turn'
+      }) + '\n',
+      'utf8'
+    );
+
+    fs.writeFileSync(
+      path.join(cliDir, 'brain', sidTranscriptOnly, '.system_generated', 'logs', 'transcript.jsonl'),
+      [
+        JSON.stringify({
+          step_index: 0,
+          type: 'USER_INPUT',
+          created_at: new Date(nowMs - 2000).toISOString(),
+          content: 'Transcript-only turn'
+        }),
+        JSON.stringify({
+          step_index: 1,
+          type: 'MODEL_RESPONSE',
+          model: 'claude-sonnet-4-6',
+          created_at: new Date(nowMs - 1000).toISOString(),
+          usage: {
+            input_tokens: 2000,
+            cache_creation_input_tokens: 3000,
+            cache_read_tokens: 4000,
+            output_tokens: 1000
+          }
+        })
+      ].join('\n') + '\n',
+      'utf8'
+    );
+
+    const ledgerDetail = cliMonitor.getSessionDetail({
+      sessionId: sidLedger,
+      source: 'cli',
+      agDir,
+      agCliDir: cliDir,
+      stateDir,
+      nowMs
+    });
+    assert.equal(ledgerDetail.ok, true);
+    assert.ok(ledgerDetail.timeline.calls.length > 0, 'ledger session should have non-empty flatCalls');
+    assert.equal(ledgerDetail.contextUsedTokens, 10000, 'ledger session must not double-count cacheCreationTokens');
+    assert.equal(ledgerDetail.sessionTotalTokens, 10000);
+
+    const transcriptDetail = cliMonitor.getSessionDetail({
+      sessionId: sidTranscriptOnly,
+      source: 'cli',
+      agDir,
+      agCliDir: cliDir,
+      stateDir,
+      nowMs
+    });
+    assert.equal(transcriptDetail.ok, true);
+    assert.equal(transcriptDetail.timeline.calls.length, 0, 'transcript-only session should have empty flatCalls');
+    assert.equal(transcriptDetail.contextUsedTokens, 10000, 'transcript fallback must include cacheCreationTokens in contextUsedTokens');
+    assert.equal(transcriptDetail.sessionTotalTokens, 10000);
+  } finally {
+    cliMonitor.clearCliMonitorScanCacheForTest();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

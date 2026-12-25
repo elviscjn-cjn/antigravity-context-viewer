@@ -1568,7 +1568,8 @@
       dbContextIsStalePreCompact,
       dbContext,
       envInventory,
-      timelineMatched
+      timelineMatched,
+      matchedTimeline
     };
   }
 
@@ -1886,8 +1887,8 @@
           const specificHostChildren = isAggregateRuleShell
             ? []
             : children.filter(ch => String(ch?.label || '').trim().length > 0);
-          const dbLoadedRules = Array.isArray(input.dbContext?.loadedRules)
-            ? input.dbContext.loadedRules.filter(lr => lr && String(lr.label || '').trim().length > 0)
+          const dbLoadedRules = Array.isArray(unified.dbContext?.loadedRules)
+            ? unified.dbContext.loadedRules.filter(lr => lr && String(lr.label || '').trim().length > 0)
             : [];
 
           if (specificHostChildren.length > 0) {
@@ -2355,7 +2356,10 @@
     });
 
     const latestRec = rpDetail?.latestRecord || null;
-    const rawCalls = Array.isArray(input.calls) ? input.calls : [];
+    const matchedTimeline = unified.matchedTimeline || null;
+    const rawCalls = Array.isArray(input.calls) && input.calls.length > 0
+      ? input.calls
+      : (Array.isArray(matchedTimeline?.calls) ? matchedTimeline.calls : []);
     let lastDoneCall = null;
     for (let ci = rawCalls.length - 1; ci >= 0; ci--) {
       const c = rawCalls[ci];
@@ -2365,7 +2369,7 @@
       }
     }
     const cwNowMs = Number.isFinite(Number(input.nowMs)) ? Number(input.nowMs) : Date.now();
-    const cwIsStreaming = Boolean(input.isStreaming || input.sessionTimeline?.isLiveStreaming);
+    const cwIsStreaming = Boolean(input.isStreaming || matchedTimeline?.isLiveStreaming);
     const cwReadTokens = toFiniteNonNeg(
       input.cacheReadTokens
       ?? lastDoneCall?.cacheReadTokens
@@ -2438,17 +2442,15 @@
     );
 
     const metricsSpec = resolveMetricsSpecApi();
-    const effectiveCalls = Array.isArray(input.calls) && input.calls.length > 0
-      ? input.calls
-      : (Array.isArray(input.sessionTimeline?.calls) ? input.sessionTimeline.calls : []);
+    const effectiveCalls = rawCalls;
     const cacheMetrics = metricsSpec && typeof metricsSpec.computeDualCacheMetrics === 'function'
       ? metricsSpec.computeDualCacheMetrics({
         lang,
         calls: effectiveCalls,
         latestCall: lastDoneCall,
         latest,
-        sessionTimeline: input.sessionTimeline || null,
-        cacheSummary: input.cacheSummary || input.sessionTimeline?.cacheSummary || null,
+        sessionTimeline: matchedTimeline,
+        cacheSummary: input.cacheSummary || matchedTimeline?.cacheSummary || null,
         turnCacheHitPct: input.turnCacheHitPct,
         sessionCacheHitPct: input.sessionCacheHitPct
       })
@@ -2468,10 +2470,10 @@
           limitTokens,
           rows,
           calls: effectiveCalls,
-          sessionTimeline: input.sessionTimeline || null,
+          sessionTimeline: matchedTimeline,
           latest,
           breakdown: input.breakdown || null,
-          dbContext: input.dbContext || null,
+          dbContext: unified.dbContext || null,
           cacheWarmth,
           isStreaming: Boolean(cwIsStreaming),
           nowMs: cwNowMs
@@ -10096,7 +10098,10 @@
             onOneClickStar: typeof opts.onOneClickStar === 'function'
               ? () => { try { opts.onOneClickStar?.(); } catch { } }
               : null,
-            onOpenStarSettings: () => { try { opts.onOpenStarSettings?.(); } catch { } }
+            onOpenStarSettings: () => { try { opts.onOpenStarSettings?.(); } catch { } },
+            onDismiss: typeof opts.onDismissStarBadge === 'function'
+              ? () => { try { opts.onDismissStarBadge?.(); } catch { } }
+              : null
           });
           if (starNode) communityStrip.appendChild(starNode);
         }

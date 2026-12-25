@@ -61,15 +61,65 @@ function formatStatusBarState(summary, config = {}) {
     ? rawQuota
     : t(lang, 'status.unknown');
 
+  const syncState = typeof summary.syncState === 'string' ? summary.syncState.trim().toLowerCase() : '';
+  const dataFreshness = typeof summary.dataFreshness === 'string' ? summary.dataFreshness.trim().toLowerCase() : '';
+
+  let freshnessKind = null;
+  if (
+    syncState === 'mismatch'
+    || syncState === 'account_mismatch'
+    || dataFreshness === 'account_mismatch'
+    || dataFreshness === 'unverified_identity'
+  ) {
+    freshnessKind = 'mismatch';
+  } else if (
+    syncState === 'stale'
+    || dataFreshness === 'stale_discarded'
+    || dataFreshness === 'error_fallback'
+  ) {
+    freshnessKind = 'stale';
+  } else if (
+    syncState === 'cached'
+    || dataFreshness === 'backoff_cached'
+    || dataFreshness === 'collector_ttl_cache'
+    || dataFreshness === 'auto_quota_gated_cache'
+    || dataFreshness === 'host_cache_fallback'
+  ) {
+    freshnessKind = 'cached';
+  } else if (syncState === 'error') {
+    freshnessKind = 'error';
+  }
+
+  let quotaDisplay = quotaText;
+  let freshnessTooltipLine = null;
+  if (freshnessKind === 'mismatch') {
+    quotaDisplay = t(lang, 'status.quotaMismatchTag');
+    freshnessTooltipLine = t(lang, 'status.quotaFreshnessMismatch');
+  } else if (freshnessKind === 'stale') {
+    quotaDisplay = `${quotaText} [${t(lang, 'status.quotaStaleTag')}]`;
+    freshnessTooltipLine = t(lang, 'status.quotaFreshnessStale');
+  } else if (freshnessKind === 'cached') {
+    quotaDisplay = `${quotaText} [${t(lang, 'status.quotaCachedTag')}]`;
+    freshnessTooltipLine = dataFreshness === 'backoff_cached'
+      ? t(lang, 'status.quotaFreshnessBackoffCached')
+      : t(lang, 'status.quotaFreshnessCached');
+  } else if (freshnessKind === 'error') {
+    quotaDisplay = `${quotaText} [${t(lang, 'status.quotaErrorTag')}]`;
+    freshnessTooltipLine = t(lang, 'status.quotaFreshnessError');
+  }
+
   const lowQuota = Boolean(
-    summary.lowQuotaWarning
-    || (threshold > 0 && lowestQuotaPct !== null && lowestQuotaPct <= threshold)
+    freshnessKind !== 'mismatch'
+    && (
+      summary.lowQuotaWarning
+      || (threshold > 0 && lowestQuotaPct !== null && lowestQuotaPct <= threshold)
+    )
   );
   const highContext = Boolean(usagePct !== null && usagePct >= 85);
-  const isWarning = lowQuota || highContext;
+  const isWarning = lowQuota || highContext || Boolean(freshnessKind);
 
   const icon = isWarning ? '$(warning)' : '$(pulse)';
-  const text = `${icon} AGY: ${ctxText} · ${quotaText}`;
+  const text = `${icon} AGY: ${ctxText} · ${quotaDisplay}`;
 
   const appName = t(lang, 'app.name');
   const verSuffix = summary.backendVersion ? ` (${summary.backendVersion})` : '';
@@ -91,10 +141,11 @@ function formatStatusBarState(summary, config = {}) {
     limitTokens !== null
       ? `${t(lang, 'status.context')}: ${formatCompactTokens(usedTokens)} / ${formatCompactTokens(limitTokens)} (${usagePct ?? '--'}%)`
       : `${t(lang, 'status.context')}: ${usedText} (${t(lang, 'status.limitUnknown')})`,
-    planTierName ? `${t(lang, 'status.plan')}: ${planTierName}` : null
+    planTierName ? `${t(lang, 'status.plan')}: ${planTierName}` : null,
+    freshnessTooltipLine
   ].filter(Boolean);
 
-  if (Array.isArray(summary.pools) && summary.pools.length > 0) {
+  if (freshnessKind !== 'mismatch' && Array.isArray(summary.pools) && summary.pools.length > 0) {
     lines.push(t(lang, 'status.poolsHeader'));
     for (const pool of summary.pools) {
       const title = pool.title || pool.poolKey || 'Pool';

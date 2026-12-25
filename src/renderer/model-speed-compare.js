@@ -1502,12 +1502,14 @@
       }
     }
 
+    let speedAggBucketFilteredCount = 0;
     for (const b of speedAggBuckets) {
       if (!b || !(b.count > 0)) continue;
       if (cutoffStr && (!b.date || b.date < cutoffStr)) continue;
       if (untilStr && (!b.date || b.date > untilStr)) continue;
       if (sourceFilter !== 'all' && b.source !== sourceFilter) continue;
       if (accountScope !== 'all' && b.accountScopeKey !== accountScope) continue;
+      speedAggBucketFilteredCount += b.count;
       validSpeedSamples += b.count;
       if (b.source === 'cli') filteredCliCount += b.count;
       else filteredDesktopCount += b.count;
@@ -1546,8 +1548,14 @@
       const avgStream = b.streamingCount > 0 ? b.streamingSecSum / b.streamingCount : null;
       const avgTps = b.tpsCount > 0 ? b.tpsSum / b.tpsCount : null;
       const avgStps = b.streamingTpsCount > 0 ? b.streamingTpsSum / b.streamingTpsCount : null;
-      const avgOut = b.count > 0 ? Math.round(b.outputTokens / b.count) : 0;
-      const avgIn = b.count > 0 ? Math.round(b.inputTokens / b.count) : 0;
+      const rawOutTotal = Math.max(0, Number(b.outputTokens) || 0);
+      const rawInTotal = Math.max(0, Number(b.inputTokens) || 0);
+      const rawThinkTotal = Math.max(0, Number(b.thinkingTokens) || 0);
+      const rawRespTotal = Math.max(0, Number(b.responseTokens) || 0);
+      const avgOut = b.count > 0 ? rawOutTotal / b.count : 0;
+      const avgIn = b.count > 0 ? rawInTotal / b.count : 0;
+      const avgThink = b.count > 0 ? rawThinkTotal / b.count : 0;
+      const avgResp = b.count > 0 ? rawRespTotal / b.count : 0;
       const avgCacheRead = b.count > 0
         ? (Math.round(b.cacheReadTokens / b.count) || (b.cacheReadTokens > 0 ? b.cacheReadTokens / b.count : 0))
         : 0;
@@ -1578,13 +1586,22 @@
         hasPrompt,
         hasThinking,
         outputTokens: avgOut,
-        thinkingTokens: b.count > 0 ? Math.round(b.thinkingTokens / b.count) : 0,
-        responseTokens: b.count > 0 ? Math.round(b.responseTokens / b.count) : 0,
+        thinkingTokens: avgThink,
+        responseTokens: avgResp,
+        bucketInputTokensTotal: rawInTotal,
+        bucketOutputTokensTotal: rawOutTotal,
+        bucketThinkingTokensTotal: rawThinkTotal,
+        bucketResponseTokensTotal: rawRespTotal,
         ctxK: null,
         hasSpeedData: true,
         speedFieldSource: 'speed-archive',
         isAggregatedBucket: true,
-        bucketWeight: b.count
+        bucketWeight: b.count,
+        tpsCount: b.tpsCount || 0,
+        streamingTpsCount: b.streamingTpsCount || 0,
+        ttftCount: b.ttftCount || 0,
+        durationCount: b.durationCount || 0,
+        streamingCount: b.streamingCount || 0
       });
     }
 
@@ -1633,9 +1650,14 @@
       colorById.set(km.id, km.color);
     });
 
+    const countWeightedSamples = (samples) => (Array.isArray(samples) ? samples : []).reduce(
+      (sum, s) => sum + (s?.isAggregatedBucket ? Math.max(1, Number(s.bucketWeight) || 1) : 1),
+      0
+    );
+
     const models = Array.from(byModel.values())
       .filter((m) => m.samples.length > 0)
-      .sort((a, b) => (b.samples.length - a.samples.length) || a.id.localeCompare(b.id))
+      .sort((a, b) => (countWeightedSamples(b.samples) - countWeightedSamples(a.samples)) || (b.totalCalls - a.totalCalls) || a.id.localeCompare(b.id))
       .map((m, idx) => ({
         ...m,
         color: colorById.get(m.id) || getModelColor(idx)
@@ -1652,14 +1674,16 @@
     const excludedNonLocalCount = (collectStats?.excludedNonLocalCount || 0) + inlineExcluded;
     const dedupedCount = collectStats?.dedupedCount || 0;
 
+    const speedAggBucketTotalCount = speedAggBuckets.reduce((s, b) => s + (b?.count > 0 ? b.count : 0), 0);
+
     return {
       models,
       insufficientModels,
       allKnownModels: knownOrdered,
       meta: {
         totalInputRecords: collectStats?.totalRawInput ?? allRecords.length,
-        localRecordsTotal: allRecords.length + missingBuckets.reduce((s, b) => s + (b?.count || 0), 0),
-        filteredRecords: filtered.length + missingBucketFilteredCount,
+        localRecordsTotal: allRecords.length + speedAggBucketTotalCount + missingBuckets.reduce((s, b) => s + (b?.count || 0), 0),
+        filteredRecords: filtered.length + speedAggBucketFilteredCount + missingBucketFilteredCount,
         filteredDesktopCount,
         filteredCliCount,
         validSpeedSamples,
@@ -1721,7 +1745,9 @@
       const act = activeMap.get(meta.id);
       const ins = insuffMap.get(meta.id);
       const filteredCalls = act ? act.totalCalls : (ins ? ins.totalCalls : 0);
-      const filteredSamples = act ? act.samples.length : 0;
+      const filteredSamples = act
+        ? (act.samples || []).reduce((sum, s) => sum + (s?.isAggregatedBucket ? Math.max(1, Number(s.bucketWeight) || 1) : 1), 0)
+        : 0;
       grp.totalFilteredCalls += filteredCalls;
       grp.totalFilteredSamples += filteredSamples;
       grp.tiers.push({
@@ -1789,6 +1815,73 @@
       p90: quantile(arr, 0.9),
       p95: quantile(arr, 0.95),
       p99: quantile(arr, 0.99),
+      mean,
+      sd,
+      ci95
+    };
+  }
+
+  function weightedQuantile(sortedPairs, cumWeights, totalWeight, p) {
+    if (!Array.isArray(sortedPairs) || !sortedPairs.length || !(totalWeight > 0)) return 0;
+    if (sortedPairs.length === 1) return sortedPairs[0].value;
+    const clampedP = Math.max(0, Math.min(1, Number(p) || 0));
+    const valueAtRank = (rank) => {
+      let loIdx = 0;
+      let hiIdx = cumWeights.length - 1;
+      while (loIdx < hiIdx) {
+        const mid = (loIdx + hiIdx) >> 1;
+        if (cumWeights[mid] > rank) hiIdx = mid;
+        else loIdx = mid + 1;
+      }
+      return sortedPairs[loIdx].value;
+    };
+    if (totalWeight <= 1) {
+      return valueAtRank(totalWeight * clampedP);
+    }
+    const idx = (totalWeight - 1) * clampedP;
+    const lo = Math.floor(idx);
+    const hi = Math.ceil(idx);
+    const vLo = valueAtRank(lo);
+    if (lo === hi) return vLo;
+    const vHi = valueAtRank(hi);
+    return vLo + (vHi - vLo) * (idx - lo);
+  }
+
+  function safeWeightedStatObj(weightedPairs) {
+    const pairs = (Array.isArray(weightedPairs) ? weightedPairs : [])
+      .filter((entry) => entry && Number.isFinite(entry.value) && Number.isFinite(entry.weight) && entry.weight > 0)
+      .map((entry) => ({ value: Number(entry.value), weight: Number(entry.weight) }))
+      .sort((a, b) => a.value - b.value);
+    if (!pairs.length) {
+      return { n: 0, p10: 0, p25: 0, p50: 0, p75: 0, p90: 0, p95: 0, p99: 0, mean: 0, sd: 0, ci95: 0 };
+    }
+    const cumWeights = new Array(pairs.length);
+    let n = 0;
+    let weightedSum = 0;
+    for (let i = 0; i < pairs.length; i++) {
+      const p = pairs[i];
+      n += p.weight;
+      cumWeights[i] = n;
+      weightedSum += p.value * p.weight;
+    }
+    const mean = weightedSum / n;
+    let sumSq = 0;
+    for (let i = 0; i < pairs.length; i++) {
+      const diff = pairs[i].value - mean;
+      sumSq += pairs[i].weight * diff * diff;
+    }
+    const variance = n > 1 ? sumSq / (n - 1) : 0;
+    const sd = Math.sqrt(Math.max(0, variance));
+    const ci95 = n > 1 ? 1.96 * (sd / Math.sqrt(n)) : 0;
+    return {
+      n,
+      p10: weightedQuantile(pairs, cumWeights, n, 0.1),
+      p25: weightedQuantile(pairs, cumWeights, n, 0.25),
+      p50: weightedQuantile(pairs, cumWeights, n, 0.5),
+      p75: weightedQuantile(pairs, cumWeights, n, 0.75),
+      p90: weightedQuantile(pairs, cumWeights, n, 0.9),
+      p95: weightedQuantile(pairs, cumWeights, n, 0.95),
+      p99: weightedQuantile(pairs, cumWeights, n, 0.99),
       mean,
       sd,
       ci95
@@ -2010,38 +2103,106 @@
   }
 
   function computeModelStats(model, rateMode = 'streaming', copy = SPEED_COMPARE_I18N['zh-CN']) {
-    const source = Array.isArray(model?.samples) ? model.samples : [];
-    const individual = source.filter(s=>!s.isAggregatedBucket);
-    const active = individual.length ? individual : source;
-    const tpsVals = active.map((s) => pickRate(s, rateMode)).filter((v) => v !== null && Number.isFinite(v) && v > 0);
-    const ttftVals = active.map((s) => pickTtft(s)).filter((v) => v !== null && Number.isFinite(v) && v >= 0);
-    const genVals = active.map((s) => (s.streamingSec !== null && s.streamingSec !== undefined ? Number(s.streamingSec) : null)).filter((v) => v !== null && Number.isFinite(v) && v >= 0);
-    const durVals = active.map((s) => toFinitePos(s.durationSec)).filter((v) => v !== null);
-    const outVals = active.map((s) => toFinitePos(s.outputTokens)).filter((v) => v !== null);
+    const active = Array.isArray(model?.samples) ? model.samples : [];
+    const rateCountField = rateMode === 'e2e' ? 'tpsCount' : 'streamingTpsCount';
+    const getSampleWeight = (s, countField = null) => {
+      if (!s || !s.isAggregatedBucket) return 1;
+      if (countField && s[countField] !== undefined && s[countField] !== null) {
+        const c = Number(s[countField]);
+        if (Number.isFinite(c)) return c > 0 ? c : 0;
+      }
+      const bw = Number(s.bucketWeight);
+      return Number.isFinite(bw) && bw > 0 ? bw : 1;
+    };
 
-    const pairedSamples = active.filter((s) => {
+    const tpsPairs = [];
+    const ttftPairs = [];
+    const genPairs = [];
+    const durPairs = [];
+    const outPairs = [];
+    const t150Pairs = [];
+    const t500Pairs = [];
+    const t1500Pairs = [];
+    const eff150Pairs = [];
+    const eff500Pairs = [];
+    const eff1500Pairs = [];
+    let totalOutSum = 0;
+    let totalThinkSum = 0;
+    let displayN = 0;
+
+    for (const s of active) {
+      if (!s) continue;
+      const baseWeight = getSampleWeight(s);
+      displayN += baseWeight;
+      const bucketOutTotal = s.isAggregatedBucket && s.bucketOutputTokensTotal !== undefined && s.bucketOutputTokensTotal !== null
+        ? toFiniteNonNeg(s.bucketOutputTokensTotal)
+        : null;
+      const bucketThinkTotal = s.isAggregatedBucket && s.bucketThinkingTokensTotal !== undefined && s.bucketThinkingTokensTotal !== null
+        ? toFiniteNonNeg(s.bucketThinkingTokensTotal)
+        : null;
+      totalOutSum += bucketOutTotal !== null ? bucketOutTotal : (Number(s.outputTokens) || 0) * baseWeight;
+      totalThinkSum += bucketThinkTotal !== null ? bucketThinkTotal : (Number(s.thinkingTokens) || 0) * baseWeight;
+
       const r = pickRate(s, rateMode);
+      const rWeight = r !== null && Number.isFinite(r) && r > 0 ? getSampleWeight(s, rateCountField) : 0;
+      if (rWeight > 0) {
+        tpsPairs.push({ value: r, weight: rWeight });
+      }
+
       const tf = pickTtft(s);
-      return r !== null && r > 0 && tf !== null && tf >= 0;
-    });
-    const t150Vals = pairedSamples.map((s) => pickTtft(s) + 150 / pickRate(s, rateMode));
-    const t500Vals = pairedSamples.map((s) => pickTtft(s) + 500 / pickRate(s, rateMode));
-    const t1500Vals = pairedSamples.map((s) => pickTtft(s) + 1500 / pickRate(s, rateMode));
+      const tfWeight = tf !== null && Number.isFinite(tf) && tf >= 0 ? getSampleWeight(s, 'ttftCount') : 0;
+      if (tfWeight > 0) {
+        ttftPairs.push({ value: tf, weight: tfWeight });
+      }
 
-    const tps = safeStatObj(tpsVals);
-    const ttft = safeStatObj(ttftVals);
-    const genSec = safeStatObj(genVals);
-    const durationSec = safeStatObj(durVals);
-    const outputTokens = safeStatObj(outVals);
-    const total150 = safeStatObj(t150Vals);
-    const total500 = safeStatObj(t500Vals);
-    const total1500 = safeStatObj(t1500Vals);
-    const eff150 = safeStatObj(t150Vals.map((t) => 150 / Math.max(0.05, t)));
-    const eff500 = safeStatObj(t500Vals.map((t) => 500 / Math.max(0.05, t)));
-    const eff1500 = safeStatObj(t1500Vals.map((t) => 1500 / Math.max(0.05, t)));
+      const gen = s.streamingSec !== null && s.streamingSec !== undefined ? Number(s.streamingSec) : null;
+      if (gen !== null && Number.isFinite(gen) && gen >= 0) {
+        const genWeight = getSampleWeight(s, 'streamingCount');
+        if (genWeight > 0) genPairs.push({ value: gen, weight: genWeight });
+      }
 
-    const totalOutSum = active.reduce((a, s) => a + (Number(s.outputTokens) || 0), 0);
-    const totalThinkSum = active.reduce((a, s) => a + (Number(s.thinkingTokens) || 0), 0);
+      const dur = toFinitePos(s.durationSec);
+      if (dur !== null) {
+        const durWeight = getSampleWeight(s, 'durationCount');
+        if (durWeight > 0) durPairs.push({ value: dur, weight: durWeight });
+      }
+
+      const outTok = bucketOutTotal !== null && baseWeight > 0
+        ? toFinitePos(bucketOutTotal / baseWeight)
+        : toFinitePos(s.outputTokens);
+      if (outTok !== null && baseWeight > 0) {
+        outPairs.push({ value: outTok, weight: baseWeight });
+      }
+
+      if (rWeight > 0 && tfWeight > 0) {
+        const pairedWeight = Math.min(rWeight, tfWeight);
+        if (pairedWeight > 0) {
+          const t150 = tf + 150 / r;
+          const t500 = tf + 500 / r;
+          const t1500 = tf + 1500 / r;
+          t150Pairs.push({ value: t150, weight: pairedWeight });
+          t500Pairs.push({ value: t500, weight: pairedWeight });
+          t1500Pairs.push({ value: t1500, weight: pairedWeight });
+          eff150Pairs.push({ value: 150 / Math.max(0.05, t150), weight: pairedWeight });
+          eff500Pairs.push({ value: 500 / Math.max(0.05, t500), weight: pairedWeight });
+          eff1500Pairs.push({ value: 1500 / Math.max(0.05, t1500), weight: pairedWeight });
+        }
+      }
+    }
+
+    const tps = safeWeightedStatObj(tpsPairs);
+    const ttft = safeWeightedStatObj(ttftPairs);
+    const genSec = safeWeightedStatObj(genPairs);
+    const durationSec = safeWeightedStatObj(durPairs);
+    const outputTokens = safeWeightedStatObj(outPairs);
+    const total150 = safeWeightedStatObj(t150Pairs);
+    const total500 = safeWeightedStatObj(t500Pairs);
+    const total1500 = safeWeightedStatObj(t1500Pairs);
+    const eff150 = safeWeightedStatObj(eff150Pairs);
+    const eff500 = safeWeightedStatObj(eff500Pairs);
+    const eff1500 = safeWeightedStatObj(eff1500Pairs);
+    const tpsVals = tpsPairs.map((p) => p.value);
+
     const thinkRatioPct = totalOutSum > 0 ? Math.round((totalThinkSum / totalOutSum) * 100) : 0;
 
     const ctxMeasured = active.filter((s) => s.ctxK !== null && Number.isFinite(s.ctxK));
@@ -2114,10 +2275,10 @@
       eff150,
       eff500,
       eff1500,
-      pairedN: pairedSamples.length,
+      pairedN: total150.n,
       speedN: tps.n,
       ttftN: ttft.n,
-      totalCalls: Number(model?.totalCalls || active.length),
+      totalCalls: Number(model?.totalCalls || displayN),
       itlMs,
       ctxBuckets,
       hasCtxData: populatedBuckets.length > 0,
@@ -2126,7 +2287,7 @@
       stabScore,
       isBimodal: tps.n >= 6 && peaks >= 2,
       stability,
-      displayN: active.length
+      displayN
     };
   }
 
@@ -7492,6 +7653,7 @@
     buildModelPickerGroups,
     quantile,
     safeStatObj,
+    safeWeightedStatObj,
     computeRobustUpperBound,
     buildSmoothSplinePath,
     computeKDE,

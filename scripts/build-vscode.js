@@ -38,6 +38,7 @@ const VSCODE_RUNTIME_FILES = [
   'meter-workspace-fs.js',
   'meter-media-preview.js',
   'meter-session-export.js',
+  'meter-ledger-export.js',
   'meter-cli-launcher.js',
   'meter-cli-monitor.js',
   'meter-cli-ui.js',
