@@ -552,6 +552,39 @@ function loadSidecarI18nDicts() {
   return {};
 }
 
+const SIDECAR_CANONICAL_LOCALES = Object.freeze([
+  'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
+  'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO',
+  'es-419', 'bn', 'cs', 'fi', 'fil', 'kk', 'ms', 'ro', 'si', 'sv', 'uz'
+]);
+const SIDECAR_LATAM_ES_REGIONS = new Set([
+  '419', 'ar', 'bo', 'cl', 'co', 'cr', 'cu', 'do', 'ec', 'gt',
+  'hn', 'mx', 'ni', 'pa', 'pe', 'pr', 'py', 'sv', 'uy', 've', 'us'
+]);
+
+function normalizeSidecarLocaleCode(rawInput) {
+  const trimmed = String(rawInput || '').trim();
+  if (!trimmed) return 'zh-CN';
+  const lowRaw = trimmed.toLowerCase().replace(/_/g, '-');
+  if (lowRaw === 'auto' || lowRaw === 'follow' || lowRaw === 'default') return 'zh-CN';
+  const exact = SIDECAR_CANONICAL_LOCALES.find((c) => c.toLowerCase() === lowRaw);
+  if (exact) return exact;
+  if (lowRaw.startsWith('zh-tw') || lowRaw.startsWith('zh-hk') || lowRaw.startsWith('zh-mo') || lowRaw.startsWith('zh-hant')) return 'zh-TW';
+  if (lowRaw.startsWith('zh')) return 'zh-CN';
+  if (lowRaw === 'nb' || lowRaw.startsWith('nb-') || lowRaw === 'no' || lowRaw.startsWith('no-')) return 'nb-NO';
+  if (lowRaw.startsWith('pt')) return 'pt-BR';
+  if (lowRaw.startsWith('es-')) {
+    const region = lowRaw.slice(3).split('-')[0];
+    return SIDECAR_LATAM_ES_REGIONS.has(region) ? 'es-419' : 'es';
+  }
+  if (lowRaw === 'tl' || lowRaw.startsWith('tl-') || lowRaw === 'fil' || lowRaw.startsWith('fil-')) return 'fil';
+  if (lowRaw === 'cz' || lowRaw === 'cs' || lowRaw.startsWith('cs-')) return 'cs';
+  if (lowRaw === 'in' || lowRaw.startsWith('in-')) return 'id';
+  const base = lowRaw.split('-')[0];
+  const baseHit = SIDECAR_CANONICAL_LOCALES.find((c) => c.toLowerCase() === base);
+  return baseHit || 'en';
+}
+
 export function resolveSidecarLanguageBundle(settingsObj) {
   const raw = String(
     settingsObj?.panelLanguage ||
@@ -559,23 +592,15 @@ export function resolveSidecarLanguageBundle(settingsObj) {
     'zh-CN'
   ).trim() || 'zh-CN';
   const dicts = loadSidecarI18nDicts();
-  const lowRaw = raw.toLowerCase().replace(/_/g, '-');
-  const lang = Object.prototype.hasOwnProperty.call(dicts, raw)
+  const code = Object.prototype.hasOwnProperty.call(dicts, raw)
     ? raw
-    : (lowRaw.startsWith('zh-tw') || lowRaw.startsWith('zh-hk')
-      ? 'zh-TW'
-      : (lowRaw.startsWith('zh')
-        ? 'zh-CN'
-        : ((lowRaw === 'nb' || lowRaw.startsWith('nb-') || lowRaw === 'no' || lowRaw.startsWith('no-')) && dicts['nb-NO']
-          ? 'nb-NO'
-          : (lowRaw.startsWith('pt') && dicts['pt-BR']
-            ? 'pt-BR'
-            : (dicts[raw.split('-')[0]] ? raw.split('-')[0] : 'en')))));
+    : normalizeSidecarLocaleCode(raw);
   const baseEn = dicts.en || {};
-  const target = dicts[lang] || baseEn;
+  const fallbackEs = code === 'es-419' ? dicts.es : null;
+  const target = dicts[code] || fallbackEs || baseEn;
   return {
-    panelLanguage: lang,
-    isRtl: lang === 'ar',
+    panelLanguage: code,
+    isRtl: code === 'ar',
     i18n: { ...baseEn, ...target }
   };
 }

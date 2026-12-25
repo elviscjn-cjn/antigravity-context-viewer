@@ -1,0 +1,18 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "VS Code-এ Antigravity-এর জন্য কনটেক্সট উইন্ডো, টোকেন ব্যবহার, জেনারেশন গতি ও কোটা ড্যাশবোর্ড",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "কনটেক্সট ও কোটা",
+  "cmd.openDashboard": "Antigravity Context Viewer: ড্যাশবোর্ড খুলুন",
+  "cmd.openQuota": "Antigravity Context Viewer: কোটা প্যানেল খুলুন",
+  "cmd.openTokens": "Antigravity Context Viewer: টোকেন ইতিহাস খুলুন",
+  "cmd.refresh": "Antigravity Context Viewer: এখনই রিফ্রেশ করুন",
+  "cmd.selectSession": "Antigravity Context Viewer: সেশন নির্বাচন করুন",
+  "cmd.switchAccount": "Antigravity Context Viewer: অ্যাকাউন্ট পরিবর্তন করুন",
+  "cmd.exportSession": "Antigravity Context Viewer: সেশন এক্সপোর্ট করুন",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "স্ট্যাটাস বার ও সেশন আপডেটের জন্য মিলিসেকেন্ডে পোলিং বিরতি।",
+  "config.showStatusBar": "VS Code স্ট্যাটাস বারে লাইভ Antigravity কনটেক্সট ও কোটা নির্দেশক দেখান।",
+  "config.defaultPanel": "Antigravity Context Viewer ওয়েবভিউ চালু করার সময় খোলা ডিফল্ট প্যানেল।",
+  "config.lowQuotaThresholdPct": "অবশিষ্ট কোটার শতাংশ এই সীমায় বা তার নিচে নেমে গেলে স্ট্যাটাস বারে সতর্কতা দেখান।"
+}

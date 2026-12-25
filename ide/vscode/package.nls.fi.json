@@ -1,0 +1,18 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "Konteksti-ikkunan, tokenien käytön, generointinopeuden ja kiintiöiden hallintapaneeli Antigravitylle VS Codessa",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "Konteksti ja kiintiö",
+  "cmd.openDashboard": "Antigravity Context Viewer: Avaa hallintapaneeli",
+  "cmd.openQuota": "Antigravity Context Viewer: Avaa kiintiöpaneeli",
+  "cmd.openTokens": "Antigravity Context Viewer: Avaa token-historia",
+  "cmd.refresh": "Antigravity Context Viewer: Päivitä nyt",
+  "cmd.selectSession": "Antigravity Context Viewer: Valitse istunto",
+  "cmd.switchAccount": "Antigravity Context Viewer: Vaihda tiliä",
+  "cmd.exportSession": "Antigravity Context Viewer: Vie istunto",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "Tilarivin ja istuntojen päivitysväli millisekunteina.",
+  "config.showStatusBar": "Näytä reaaliaikainen Antigravity-konteksti- ja kiintiöilmaisin VS Coden tilarivillä.",
+  "config.defaultPanel": "Oletuspaneeli, joka avataan käynnistettäessä Antigravity Context Viewer.",
+  "config.lowQuotaThresholdPct": "Varoita tilarivillä, kun jäljellä oleva kiintiöprosentti laskee tähän rajaan tai sen alle."
+}

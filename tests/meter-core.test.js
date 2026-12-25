@@ -6673,7 +6673,7 @@ test('V21-P1-1: computeWeeklyQuotaPacing 与 computePromptCacheWarmth 边界与�
   assert.equal(coldLight.warnRewarmPenalty, false);
 });
 
-test('V21-P1-2: buildSessionHandoffPrompt ranks Top 8 files by write*3+read, groups tasks, captures unresolved errors, redacts secrets, and enforces <=1800 chars across 21 languages', () => {
+test('V21-P1-2: buildSessionHandoffPrompt ranks Top 8 files by write*3+read, groups tasks, captures unresolved errors, redacts secrets, and enforces <=1800 chars across 32 languages', () => {
   const { buildSessionHandoffPrompt } = require('../lib/meter-core');
 
   const files = [
@@ -6761,15 +6761,21 @@ test('V21-P1-2: buildSessionHandoffPrompt ranks Top 8 files by write*3+read, gro
     ]
   };
 
-  const all21 = [
+  const all32 = [
     'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
-    'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO'
+    'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO',
+    'es-419', 'bn', 'cs', 'fi', 'fil', 'kk', 'ms', 'ro', 'si', 'sv', 'uz'
   ];
-  for (const code of all21) {
+  for (const code of all32) {
     const out = buildSessionHandoffPrompt(heavyLedger, { lang: code });
     assert.ok(typeof out === 'string' && out.length > 200 && out.length <= 1800, `lang=${code} must be <= 1800 chars, got ${out.length}`);
   }
   assert.ok(buildSessionHandoffPrompt(sampleLedger, { lang: 'nb' }).includes('# Overleveringsnotat for ny økt'));
+  assert.ok(buildSessionHandoffPrompt(sampleLedger, { lang: 'es-MX' }).includes('# Resumen de transferencia de sesión'));
+  assert.ok(buildSessionHandoffPrompt(sampleLedger, { lang: 'tl' }).includes('# Buod ng Handoff ng Session'));
+  assert.ok(/[\u0980-\u09ff]/.test(buildSessionHandoffPrompt(sampleLedger, { lang: 'bn' })));
+  assert.ok(/[\u0d80-\u0dff]/.test(buildSessionHandoffPrompt(sampleLedger, { lang: 'si' })));
+  assert.ok(/[\u0400-\u04ff]/.test(buildSessionHandoffPrompt(sampleLedger, { lang: 'kk' })));
   assert.ok(buildSessionHandoffPrompt(sampleLedger, { lang: 'en' }).includes('# Session Handoff Brief'));
   assert.ok(buildSessionHandoffPrompt(null, { lang: 'en' }).length <= 1800);
 });

@@ -331,7 +331,7 @@ async function withChromiumHarness(fn) {
   }
 }
 
-test('1. 21 国语言全仓改名「完整面板」与零缺失/零违规校验', () => {
+test('1. 32 国语言全仓改名「完整面板」与零缺失/零违规校验', () => {
   const i18nSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'i18n.js'), 'utf8');
   assert.ok(!i18nSrc.includes('完整工作台'), 'i18n.js 不得残留 完整工作台');
   assert.ok(!i18nSrc.includes('Full Studio'), 'i18n.js 不得残留 Full Studio');
@@ -363,10 +363,25 @@ test('1. 21 国语言全仓改名「完整面板」与零缺失/零违规校验'
     uk: 'Повна панель',
     vi: 'Toàn bộ bảng'
   };
+  const extra29Langs = [
+    'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
+    'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO',
+    'es-419', 'bn', 'cs', 'fi', 'fil', 'kk', 'ms', 'ro', 'si', 'sv', 'uz'
+  ];
 
-  for (const [code, label] of Object.entries(expectedDeckStudio)) {
+  for (const code of extra29Langs) {
     const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'locales', `${code}.json`), 'utf8'));
-    assert.equal(data['deck.studio'], label, `${code}.json deck.studio 必须精确为 ${label}`);
+    const studioVal = data['deck.studio'];
+    assert.ok(typeof studioVal === 'string' && studioVal.trim().length > 0, `${code}.json deck.studio 不能为空`);
+    assert.notEqual(studioVal, '完整工作台', `${code}.json deck.studio 不得残留 完整工作台`);
+    assert.notEqual(studioVal, 'Full Studio', `${code}.json deck.studio 不得残留 Full Studio`);
+    assert.ok(!bannedSuffixRe.test(studioVal), `${code}.json deck.studio 不得包含禁用营销后缀`);
+    if (code !== 'ja') {
+      assert.ok(!/[\u4e00-\u9fff]/.test(studioVal), `${code}.json deck.studio 不得混入汉字: ${studioVal}`);
+    }
+    if (Object.prototype.hasOwnProperty.call(expectedDeckStudio, code)) {
+      assert.equal(studioVal, expectedDeckStudio[code], `${code}.json deck.studio 必须精确为 ${expectedDeckStudio[code]}`);
+    }
     for (const k of [
       'settingsExtra.timelineMagneticSnapTitle',
       'settingsExtra.timelineMagneticSnapDesc',
@@ -383,7 +398,8 @@ test('1. 21 国语言全仓改名「完整面板」与零缺失/零违规校验'
   }
 
   const localeReport = validateAllLocales();
-  assert.equal(localeReport.ok, true, `21 国语言包校验必须通过: ${JSON.stringify(localeReport)}`);
+  assert.equal(localeReport.ok, true, `32 国语言包校验必须通过: ${JSON.stringify(localeReport)}`);
+  assert.equal(localeReport.totalLanguages, 32, '语言包总数必须精确为 32');
 
   const strictReport = runStrictI18nAudit();
   assert.equal(strictReport.ok, true, `严格 i18n 审计必须 0 违规: ${JSON.stringify(strictReport)}`);

@@ -1220,9 +1220,14 @@ test('CLI dashboard cache hit rate reuses monitor definition (includes cacheCrea
   assert.equal(sb.elements.get('kpi-cache-rate').innerText, '0%');
 });
 
-test('dashboard sync and recovery controls retain their locale and placeholders in all 21 languages', () => {
+test('dashboard sync and recovery controls retain their locale and placeholders in all 32 languages', () => {
   const { CLI_UI_LANGUAGES } = require('../lib/meter-cli-ui');
-  assert.equal(CLI_UI_LANGUAGES.length, 21);
+  assert.equal(CLI_UI_LANGUAGES.length, 32);
+  assert.equal(normalizeCliUiLanguage('es-419'), 'es-419');
+  assert.equal(normalizeCliUiLanguage('es-MX'), 'es-419');
+  assert.equal(normalizeCliUiLanguage('es-ES'), 'es');
+  assert.equal(normalizeCliUiLanguage('tl-PH'), 'fil');
+  assert.equal(normalizeCliUiLanguage('cz'), 'cs');
   for (const { code } of CLI_UI_LANGUAGES) {
     const { messages } = getCliUiMessages(code);
     assert.match(messages.syncLive, /\{time\}/);

@@ -1,0 +1,18 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "Översiktspanel för kontextfönster, tokenanvändning, genereringshastighet och kvoter för Antigravity i VS Code",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "Kontext och kvot",
+  "cmd.openDashboard": "Antigravity Context Viewer: Öppna översiktspanelen",
+  "cmd.openQuota": "Antigravity Context Viewer: Öppna kvotpanelen",
+  "cmd.openTokens": "Antigravity Context Viewer: Öppna tokenhistorik",
+  "cmd.refresh": "Antigravity Context Viewer: Uppdatera nu",
+  "cmd.selectSession": "Antigravity Context Viewer: Välj session",
+  "cmd.switchAccount": "Antigravity Context Viewer: Växla konto",
+  "cmd.exportSession": "Antigravity Context Viewer: Exportera session",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "Uppdateringsintervall i millisekunder för statusfält och sessionsuppdateringar.",
+  "config.showStatusBar": "Visa realtidsindikator för Antigravity-kontext och kvot i VS Codes statusfält.",
+  "config.defaultPanel": "Standardpanel som öppnas när Antigravity Context Viewer startas.",
+  "config.lowQuotaThresholdPct": "Varna i statusfältet när återstående kvotprocent sjunker till eller under detta tröskelvärde."
+}

@@ -80,10 +80,10 @@ test('侧栏窄布局与收起/悬停滑出态独立判断并在宿主重建节�
   assert.match(saSrc, /sidebarStateObserver/, '必须监听宿主侧栏状态属性变化并在重建后重绑');
 });
 
-test('20 语言词典完整性、无中文残留及客户端汉化跳过插件节点门禁', () => {
+test('32 语言词典完整性、无中文残留及客户端汉化跳过插件节点门禁', () => {
   const { bundles, exports: exp } = loadI18nContext();
-  const langs17 = Object.keys(bundles).sort();
-  assert.equal(langs17.length, 18, '应有 18 个扩展语言 JSON 文件（共 21 种语言）');
+  const langs29 = Object.keys(bundles).sort();
+  assert.equal(langs29.length, 29, '应有 29 个扩展语言 JSON 文件（共 32 种语言）');
 
   const panelKeys = Object.keys(exp.PANEL_I18N);
   const allowedEmptyKeys = new Set([
@@ -96,7 +96,7 @@ test('20 语言词典完整性、无中文残留及客户端汉化跳过插件�
     'settingsExtra.statusPillLangZh'
   ]);
 
-  for (const lang of langs17) {
+  for (const lang of langs29) {
     const dict = bundles[lang];
     const missing = [];
     const cjkLeaks = [];
@@ -124,11 +124,11 @@ test('20 语言词典完整性、无中文残留及客户端汉化跳过插件�
   const sidecarI18nPath = path.join(ROOT, 'sidecars', 'panel', 'sidecar-i18n.json');
   assert.ok(fs.existsSync(sidecarI18nPath), '构建后必须生成 sidecars/panel/sidecar-i18n.json');
   const sidecarDicts = JSON.parse(fs.readFileSync(sidecarI18nPath, 'utf8'));
-  const all20 = ['zh-CN', 'zh-TW', 'en', ...langs17];
+  const all32 = ['zh-CN', 'zh-TW', 'en', ...langs29];
   const sidecarHtml = fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'sidecar-ui.html'), 'utf8');
   const htmlKeys = [...sidecarHtml.matchAll(/data-i18n(?:-[a-z]+)?="([^"]+)"/g)].map(m => m[1]);
   assert.ok(htmlKeys.length >= 15, 'sidecar-ui.html 应标注完整 data-i18n 键');
-  for (const lang of all20) {
+  for (const lang of all32) {
     assert.ok(sidecarDicts[lang], `sidecar-i18n.json 缺少语言 ${lang}`);
     for (const hk of htmlKeys) {
       assert.ok(sidecarDicts[lang][hk], `sidecar-i18n.json[${lang}] 缺少 ${hk}`);
@@ -156,13 +156,13 @@ test('20 语言词典完整性、无中文残留及客户端汉化跳过插件�
   assert.ok(tpl.includes('data-i18n-aria="fsp.drawer.btn"'), 'template.html 必须为详情抽屉绑定 data-i18n-aria');
 });
 
-test('设置搜索覆盖自定义回复指令及全部 20 语言并保持高亮互斥', () => {
+test('设置搜索覆盖自定义回复指令及全部 32 语言并保持高亮互斥', () => {
   const { exports: exp } = loadI18nContext();
   const csMod = require(path.join(ROOT, 'src', 'renderer', 'context-settings-ui.js'));
-  const all20 = exp.PANEL_LANGUAGES.map(x => x.code);
-  assert.equal(all20.length, 21);
+  const all32 = exp.PANEL_LANGUAGES.map(x => x.code);
+  assert.equal(all32.length, 32);
 
-  for (const lang of all20) {
+  for (const lang of all32) {
     const idx = csMod.buildPluginSettingsSearchIndex({
       t: (k) => exp.tForLang(lang, k),
       lang,

@@ -236,7 +236,7 @@ test('插件后台全部读写 .asar 模块均走 getRawFs，且 20 种语言横
 
   const i18n = JSON.parse(fs.readFileSync(path.join(repo, 'sidecars', 'panel', 'sidecar-i18n.json'), 'utf8'));
   const langs = Object.keys(i18n);
-  assert.equal(langs.length, 21, 'sidecar-i18n.json 必须包含 21 种语言');
+  assert.equal(langs.length, 32, 'sidecar-i18n.json 必须包含 32 种语言');
   const requiredKeys = [
     'sidecar.legacyAsarBanner',
     'sidecar.restoreAsar',
@@ -267,7 +267,7 @@ test('退出后恢复子进程节点路径解析为有效字符串，且源头 l
 
   const localesDir = path.join(__dirname, '..', 'src', 'renderer', 'locales');
   const files = fs.readdirSync(localesDir).filter(f => f.endsWith('.json'));
-  assert.equal(files.length, 18);
+  assert.equal(files.length, 29);
   for (const lf of files) {
     const dict = JSON.parse(fs.readFileSync(path.join(localesDir, lf), 'utf8'));
     assert.equal(typeof dict['sidecar.restoreAsarScheduledBanner'], 'string', `${lf} 缺少 sidecar.restoreAsarScheduledBanner`);

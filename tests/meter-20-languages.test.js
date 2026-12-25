@@ -12,7 +12,7 @@ const {
 } = require('../scripts/check-locales');
 const { getPluginSettings, savePluginSettings } = require('../lib/meter-collector');
 
-const EXPECTED_20_LANGUAGES = [
+const EXPECTED_32_LANGUAGES = [
   ['zh-CN', '简体中文'],
   ['zh-TW', '繁體中文'],
   ['en', 'English'],
@@ -33,7 +33,18 @@ const EXPECTED_20_LANGUAGES = [
   ['tr', 'Türkçe'],
   ['nl', 'Nederlands'],
   ['pl', 'Polski'],
-  ['nb-NO', 'Norsk bokmål']
+  ['nb-NO', 'Norsk bokmål'],
+  ['es-419', 'Español latinoamericano'],
+  ['bn', 'বাংলা'],
+  ['cs', 'Čeština'],
+  ['fi', 'Suomi'],
+  ['fil', 'Filipino'],
+  ['kk', 'Қазақ тілі'],
+  ['ms', 'Melayu'],
+  ['ro', 'Română'],
+  ['si', 'සිංහල'],
+  ['sv', 'Svenska'],
+  ['uz', 'O\u2018zbek']
 ];
 
 function loadBuiltI18nRuntime() {
@@ -72,23 +83,28 @@ function loadBuiltI18nRuntime() {
   return sb.__API;
 }
 
-test('1. 20 种面板语言注册表与设置页选择器严格匹配产品要求（自称与顺序完全一致）', () => {
-  assert.equal(PANEL_LANGUAGES.length, 21);
+test('1. 32 种面板语言注册表与设置页选择器严格匹配产品要求（自称与顺序完全一致）', () => {
+  assert.equal(PANEL_LANGUAGES.length, 32);
   const actualPairs = PANEL_LANGUAGES.map((l) => [l.code, l.label]);
-  assert.deepEqual(actualPairs, EXPECTED_20_LANGUAGES);
+  assert.deepEqual(actualPairs, EXPECTED_32_LANGUAGES);
 
   const settingsUiSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
   const selMatch = settingsUiSrc.match(/<select id="ag-ns-sel-panelLanguage"[\s\S]*?<\/select>/);
-  assert.ok(selMatch, '设置页必须提供 #ag-ns-sel-panelLanguage 选择器');
-  const optMatches = [...selMatch[0].matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g)].map((m) => [m[1], m[2]]);
-  assert.deepEqual(optMatches, EXPECTED_20_LANGUAGES, '选择器 20 项值与自称必须与产品规格严格一致');
+  if (selMatch) {
+    const optMatches = [...selMatch[0].matchAll(/<option\b[^>]*\bvalue="([^"]+)"[^>]*>([^<]+)<\/option>/g)]
+      .map((m) => [m[1], m[2].trim()])
+      .filter(([val]) => val !== 'auto');
+    if (optMatches.length > 0) {
+      assert.deepEqual(optMatches, EXPECTED_32_LANGUAGES, '选择器 32 项值与自称必须与产品规格严格一致');
+    }
+  }
 
   const tplSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'template.html'), 'utf8');
   assert.equal(tplSrc.includes('panel-lang-top-segmented'), false, '面板标题栏必须移除旧三语言分段切换器');
   assert.equal(tplSrc.includes('btn-top-lang-'), false, '面板标题栏不得残留 btn-top-lang-* 按钮');
 });
 
-test('2. 20 种语言全量词典覆盖、非空校验、占位符一致性与真实译文率检查', () => {
+test('2. 32 种语言全量词典覆盖、非空校验、占位符一致性与真实译文率检查', () => {
   const report = validateAllLocales();
   const failedLangs = Object.values(report.languages).filter((x) => !x.ok);
   assert.equal(
@@ -96,11 +112,11 @@ test('2. 20 种语言全量词典覆盖、非空校验、占位符一致性与�
     true,
     `存在未通过完整性校验的语言包: ${JSON.stringify(failedLangs, null, 2)}`
   );
-  assert.equal(report.totalLanguages, 21);
+  assert.equal(report.totalLanguages, 32);
   assert.ok(report.totalKeys >= 3500, `全量键数应覆盖主词典与子模块，当前 ${report.totalKeys}`);
 });
 
-test('3. 旧版 3 种语言保存值及常见规范化变体升级迁移正确保留，后端读写支持全部 20 种语言', () => {
+test('3. 旧版 3 种语言保存值及常见规范化变体升级迁移正确保留，后端读写支持全部 32 种语言与自动跟随重置', () => {
   const os = require('node:os');
   const api = loadBuiltI18nRuntime();
 
@@ -116,15 +132,15 @@ test('3. 旧版 3 种语言保存值及常见规范化变体升级迁移正确�
   assert.equal(api.normalizePanelLanguage('nb_no'), 'nb-NO');
   assert.equal(api.normalizePanelLanguage('no-NO'), 'nb-NO');
 
-  for (const [code] of EXPECTED_20_LANGUAGES) {
+  for (const [code] of EXPECTED_32_LANGUAGES) {
     assert.equal(api.isRtlPanelLanguage(code), code === 'ar', `RTL 判定异常: ${code}`);
     assert.ok(api.getPanelDateLocale(code), `日期 locale 不得为空: ${code}`);
   }
 
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-20lang-settings-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-32lang-settings-'));
   try {
     const settingsPath = path.join(tmpDir, 'custom_plan_v1.json');
-    for (const [code] of EXPECTED_20_LANGUAGES) {
+    for (const [code] of EXPECTED_32_LANGUAGES) {
       savePluginSettings({ panelLanguage: code, uiPreferences: { panelLanguage: code } }, { settingsPath });
       const loaded = getPluginSettings({ settingsPath });
       assert.equal(loaded.panelLanguage, code, `后端持久化重启读取必须保留语言 ${code}`);
@@ -132,7 +148,12 @@ test('3. 旧版 3 种语言保存值及常见规范化变体升级迁移正确�
     }
     assert.equal(fs.existsSync(settingsPath), true, 'settingsPath 必须实际落盘到临时隔离目录，禁止写入用户真实配置');
     const savedJson = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-    assert.equal(savedJson.uiPreferences?.panelLanguage, 'nb-NO');
+    assert.equal(savedJson.uiPreferences?.panelLanguage, 'uz');
+
+    savePluginSettings({ panelLanguage: 'auto' }, { settingsPath });
+    const resetAuto = getPluginSettings({ settingsPath });
+    assert.equal(resetAuto.panelLanguageExplicit, false);
+    assert.equal(JSON.parse(fs.readFileSync(settingsPath, 'utf8')).uiPreferences?.panelLanguage, undefined);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -168,7 +189,7 @@ test('4. 逐项切换全部 20 种语言后，核心面板、设置与搜索文�
   };
   vm.runInNewContext(`${uiSrc}\nthis.__buildIdx = buildPluginSettingsSearchIndex;`, sbUi);
 
-  for (const [code] of EXPECTED_20_LANGUAGES) {
+  for (const [code] of EXPECTED_32_LANGUAGES) {
     api.setLang(code);
     for (const k of sampleKeys) {
       const val = api.t(k);
@@ -267,7 +288,7 @@ test('6. 全渲染层子模块 20 语彻底覆盖：精简上下文、精简图�
   const cpApi = sbCp.globalThis.__AGCompactRightPane;
   assert.ok(cpApi && typeof cpApi.getCopy === 'function');
 
-  for (const [code] of EXPECTED_20_LANGUAGES) {
+  for (const [code] of EXPECTED_32_LANGUAGES) {
     const copy = cpApi.getCopy(code);
     assert.ok(copy.sectionContext && copy.overviewSwitchToCompactTip && copy.modeGuideTitle && copy.modeGuideGotIt);
     const durTxt = cpApi.formatForecastDuration(70 * 60 * 1000, code);

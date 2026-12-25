@@ -758,11 +758,11 @@ test('4. 前端表单完整交互：直发成功原地回显 #编号、无 gh �
   ctrlB.dispose();
 });
 
-test('5. 21 国语言 100% 对齐新增内嵌工作台词条，且前后端双通道桥接与打包产物完整就位', () => {
+test('5. 32 国语言 100% 对齐新增内嵌工作台词条，且前后端双通道桥接与打包产物完整就位', () => {
   const i18n = loadI18nRuntime();
   const forbiddenRe = /全景驾驶舱|驾驶舱|武器库/;
 
-  assert.equal(PANEL_LANGUAGES.length, 21);
+  assert.equal(PANEL_LANGUAGES.length, 32);
   for (const spec of PANEL_LANGUAGES) {
     for (const key of REQUIRED_MODAL_I18N_KEYS) {
       const val = i18n.tForLang(spec.code, key, { login: 'octocat', num: 123 });

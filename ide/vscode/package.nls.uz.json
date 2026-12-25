@@ -1,0 +1,18 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "VS Code ichida Antigravity uchun kontekst oynasi, token sarfi, generatsiya tezligi va kvotalar boshqaruv paneli",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "Kontekst va kvota",
+  "cmd.openDashboard": "Antigravity Context Viewer: Boshqaruv panelini ochish",
+  "cmd.openQuota": "Antigravity Context Viewer: Kvota panelini ochish",
+  "cmd.openTokens": "Antigravity Context Viewer: Tokenlar tarixini ochish",
+  "cmd.refresh": "Antigravity Context Viewer: Hozir yangilash",
+  "cmd.selectSession": "Antigravity Context Viewer: Sessiyani tanlash",
+  "cmd.switchAccount": "Antigravity Context Viewer: Hisobni almashtirish",
+  "cmd.exportSession": "Antigravity Context Viewer: Sessiyani eksport qilish",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "Holat paneli va sessiya yangilanishlari uchun millisekunddagi so‘rov oralig‘i.",
+  "config.showStatusBar": "VS Code holat panelida jonli Antigravity kontekst va kvota ko‘rsatkichini ko‘rsatish.",
+  "config.defaultPanel": "Antigravity Context Viewer ishga tushirilganda ochiladigan standart panel.",
+  "config.lowQuotaThresholdPct": "Qolgan kvota foizi ushbu chegaraga yoki undan pastga tushganda holat panelida ogohlantirish."
+}

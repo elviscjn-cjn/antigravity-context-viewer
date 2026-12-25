@@ -333,9 +333,9 @@ test('2. colors.js & chart-palette.js: 20,000 次高频色彩解析与 WCAG 对�
   assert.ok(paletteBenchMs < 1000, `20,000 次 chart-palette 查表与对比度计算耗时过高: ${paletteBenchMs.toFixed(2)}ms`);
 });
 
-test('3. i18n.js: 21 国语言无参直返、带参模板预编译边界 (0 / 空值 / $& / 嵌套占位符 / RTL) 与 20,000 次高频基准', () => {
+test('3. i18n.js: 32 国语言无参直返、带参模板预编译边界 (0 / 空值 / $& / 嵌套占位符 / RTL) 与 20,000 次高频基准', () => {
   const i18n = loadI18nSandbox();
-  assert.equal(i18n.PANEL_LANGUAGES.length, 21);
+  assert.equal(i18n.PANEL_LANGUAGES.length, 32);
 
   const staticKeys = ['deck.anatomy', 'panel.ctx.title', 'prefs.saved', 'tab.session', 'tab.settings'];
   const templatedKey = 'c11.fallback.receipt';

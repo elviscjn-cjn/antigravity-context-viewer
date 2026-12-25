@@ -1,0 +1,18 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "Papan pemuka tetingkap konteks, penggunaan token, kelajuan penjanaan dan kuota untuk Antigravity dalam VS Code",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "Konteks & Kuota",
+  "cmd.openDashboard": "Antigravity Context Viewer: Buka Papan Pemuka",
+  "cmd.openQuota": "Antigravity Context Viewer: Buka Panel Kuota",
+  "cmd.openTokens": "Antigravity Context Viewer: Buka Sejarah Token",
+  "cmd.refresh": "Antigravity Context Viewer: Segar Semula Sekarang",
+  "cmd.selectSession": "Antigravity Context Viewer: Pilih Sesi",
+  "cmd.switchAccount": "Antigravity Context Viewer: Tukar Akaun",
+  "cmd.exportSession": "Antigravity Context Viewer: Eksport Sesi",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "Selang tinjauan dalam milisaat untuk kemas kini bar status dan sesi.",
+  "config.showStatusBar": "Tunjukkan penunjuk konteks dan kuota langsung Antigravity pada bar status VS Code.",
+  "config.defaultPanel": "Panel lalai yang dibuka apabila melancarkan paparan web Antigravity Context Viewer.",
+  "config.lowQuotaThresholdPct": "Beri amaran pada bar status apabila peratusan baki kuota turun ke atau bawah ambang ini."
+}

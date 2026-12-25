@@ -408,7 +408,7 @@ test('W6-D extension: 侧边栏折叠跳过 postMessage + 智能降频 + 可见 
   assert.deepEqual(leakedDisposables, [], `存在未释放事件句柄: ${leakedDisposables.join(', ')}`);
 });
 
-test('W6-D i18n & webview-html: 21 语内存缓存复用、恶意路径穿越拦截、RTL 与安全模板拼装提速', (tCtx) => {
+test('W6-D i18n & webview-html: 32 语内存缓存复用、恶意路径穿越拦截、RTL 与安全模板拼装提速', (tCtx) => {
   clearLocaleCaches();
   clearWebviewHtmlCaches();
 
@@ -458,7 +458,7 @@ test('W6-D i18n & webview-html: 21 语内存缓存复用、恶意路径穿越拦
   assert.equal(readFileCalls, 1, '缓存命中期间读盘次数应保持为 1');
 
   const extraLocales = SUPPORTED_VSCODE_LOCALES.filter(c => !['en', 'zh-CN', 'zh-TW'].includes(c));
-  assert.equal(extraLocales.length, 18);
+  assert.equal(extraLocales.length, 29);
   for (const code of extraLocales) {
     const bundleA = loadPanelLocaleBundle(code, runtimeDir);
     assert.ok(bundleA && typeof bundleA === 'object', `应加载 ${code} 外部语言包`);
@@ -515,7 +515,7 @@ test('W6-D i18n & webview-html: 21 语内存缓存复用、恶意路径穿越拦
   assert.ok(t('zh-CN', 'status.disconnected').length > 0);
 });
 
-test('W6-D 10,000 轮全栈压测: transcript.jsonl 流式增量采集 + 零未关闭文件句柄 + 配额账本聚合 + 21 语 7,049 键全检', (tCtx) => {
+test('W6-D 10,000 轮全栈压测: transcript.jsonl 流式增量采集 + 零未关闭文件句柄 + 配额账本聚合 + 32 语 7,049 键全检', (tCtx) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-wave6d-10k-'));
   tCtx.after(() => {
     collector.clearIncrementalReadCachesForTest();
@@ -701,8 +701,8 @@ test('W6-D 10,000 轮全栈压测: transcript.jsonl 流式增量采集 + 零未�
   const localeReport = checkLocales.validateAllLocales();
   const localeBenchMs = performance.now() - tLocaleStart;
 
-  assert.equal(localeReport.ok, true, '21 国语言全量完整性校验必须通过');
-  assert.equal(localeReport.totalLanguages, 21, '必须完整覆盖 21 种语言');
+  assert.equal(localeReport.ok, true, '32 国语言全量完整性校验必须通过');
+  assert.equal(localeReport.totalLanguages, 32, '必须完整覆盖 32 种语言');
   assert.ok(localeReport.totalKeys >= 7049, `键总数应不少于 7,049，实测 ${localeReport.totalKeys}`);
 
   for (const [code, langReport] of Object.entries(localeReport.languages)) {

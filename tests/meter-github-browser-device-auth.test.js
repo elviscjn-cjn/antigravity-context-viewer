@@ -559,7 +559,7 @@ test('3. 前端内嵌撰写台完整交互：浏览器一键免密验证实时�
   ctrl.dispose();
 });
 
-test('4. 外链白名单、21 国语言、全链路桥接与严格零 Windows 彩色 Emoji 契约校验', () => {
+test('4. 外链白名单、32 国语言、全链路桥接与严格零 Windows 彩色 Emoji 契约校验', () => {
   for (const okUrl of [
     'https://github.com/login/device',
     'https://x.com/nan_elvis',
@@ -586,7 +586,7 @@ test('4. 外链白名单、21 国语言、全链路桥接与严格零 Windows �
   assert.deepEqual(backendSrc.match(COLOR_EMOJI_RE) || [], [], 'meter-community-submit.js 严禁包含彩色 Emoji');
 
   const i18n = loadI18nRuntime();
-  assert.equal(PANEL_LANGUAGES.length, 21);
+  assert.equal(PANEL_LANGUAGES.length, 32);
   for (const spec of PANEL_LANGUAGES) {
     for (const key of NEW_AUTH_AND_X_KEYS) {
       const val = i18n.tForLang(spec.code, key, { login: 'octocat', num: 123 });
