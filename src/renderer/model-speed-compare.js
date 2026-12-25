@@ -4113,6 +4113,15 @@
       return false;
     }
 
+    function hasHiddenAncestorFast() {
+      let cur = containerEl?.parentElement || rootEl?.parentElement || null;
+      while (cur && cur !== doc) {
+        if (hasHiddenAttrOrInlineStyle(cur)) return true;
+        cur = cur.parentElement || null;
+      }
+      return false;
+    }
+
     function isViewportOrPanelHidden() {
       if (disposed) return true;
       if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
@@ -4399,6 +4408,8 @@
       const tipPrefix = `<div style="font-weight:500; margin-bottom:3px;">${escHtml(label)}</div><div class="ag-spd-mono" style="font-size:10.5px; color:var(--spd-text-sec);">${escHtml(metricName)} · <strong>${escHtml(actualStr)}</strong>${sampleStr ? ` · ${escHtml(sampleStr)}` : ''}<br/>@ `;
       const tipUnitEsc = escHtml(unit);
       let inspecting = false;
+      let capturedPointerId = null;
+      let winBound = false;
       let cachedRect = null;
       let pendingMove = null;
       let lastCursorX = '';
@@ -4410,6 +4421,58 @@
       const getRect = () => {
         if (!cachedRect) cachedRect = measureRect();
         return cachedRect;
+      };
+
+      const resetInspectVisual = () => {
+        pendingMove = null;
+        cachedRect = null;
+        lastCursorX = '';
+        cancelHoverRaf();
+        barEl.classList.remove('is-inspecting');
+        hideTooltip();
+      };
+
+      const releaseCapture = () => {
+        if (capturedPointerId === null) return;
+        const pid = capturedPointerId;
+        capturedPointerId = null;
+        if (typeof barEl.releasePointerCapture === 'function') {
+          try {
+            if (typeof barEl.hasPointerCapture !== 'function' || barEl.hasPointerCapture(pid)) {
+              barEl.releasePointerCapture(pid);
+            }
+          } catch { }
+        }
+      };
+
+      const unbindWin = () => {
+        if (!winBound) return;
+        winBound = false;
+        win?.removeEventListener?.('pointerup', onWinPointerEnd, true);
+        win?.removeEventListener?.('pointercancel', onWinPointerEnd, true);
+        win?.removeEventListener?.('blur', onWinBlur);
+        activeGlobalListeners = Math.max(0, activeGlobalListeners - 3);
+      };
+
+      const endInspect = (clearVisual) => {
+        unbindWin();
+        releaseCapture();
+        inspecting = false;
+        if (clearVisual) resetInspectVisual();
+      };
+
+      const onWinPointerEnd = (ev) => {
+        if (!inspecting && !winBound && capturedPointerId === null) return;
+        if (ev && (ev.type === 'pointerup' || ev.type === 'pointercancel') && capturedPointerId !== null && ev.pointerId != null && ev.pointerId !== capturedPointerId) {
+          return;
+        }
+        const outside = Boolean(ev?.type !== 'pointerup' || (ev?.target && typeof barEl.contains === 'function' && !barEl.contains(ev.target)));
+        endInspect(outside);
+      };
+
+      const onWinBlur = () => {
+        if (!inspecting && !winBound && capturedPointerId === null) return;
+        endInspect(true);
       };
 
       const updateAt = (clientX, clientY) => {
@@ -4440,28 +4503,51 @@
         cachedRect = measureRect();
       };
       const onEnterMove = (e) => {
+        if (inspecting && e && e.isTrusted !== false && e.pointerType === 'mouse' && e.buttons === 0) {
+          endInspect(true);
+          return;
+        }
         pendingMove = { clientX: Number(e?.clientX || 0), clientY: Number(e?.clientY || 0) };
         scheduleHoverFrame(flushPendingMove);
       };
       const onPointerDown = (e) => {
+        if (e && e.button !== undefined && e.button !== 0) return;
         inspecting = true;
+        if (e?.pointerId != null && typeof barEl.setPointerCapture === 'function') {
+          try {
+            barEl.setPointerCapture(e.pointerId);
+            capturedPointerId = e.pointerId;
+          } catch {
+            capturedPointerId = null;
+          }
+        }
+        if (!winBound) {
+          winBound = true;
+          win?.addEventListener?.('pointerup', onWinPointerEnd, true);
+          win?.addEventListener?.('pointercancel', onWinPointerEnd, true);
+          win?.addEventListener?.('blur', onWinBlur);
+          activeGlobalListeners += 3;
+        }
         pendingMove = null;
         cancelHoverRaf();
         if (!cachedRect) cachedRect = measureRect();
         updateAt(e.clientX, e.clientY);
       };
       const onPointerUp = () => {
-        if (!inspecting) return;
-        inspecting = false;
+        if (!inspecting && !winBound && capturedPointerId === null) return;
+        endInspect(false);
+      };
+      const onPointerCancel = () => {
+        endInspect(true);
+      };
+      const onLostPointerCapture = () => {
+        capturedPointerId = null;
+        endInspect(true);
       };
       const onLeave = () => {
         pendingMove = null;
         if (!inspecting) {
-          cachedRect = null;
-          lastCursorX = '';
-          cancelHoverRaf();
-          barEl.classList.remove('is-inspecting');
-          hideTooltip();
+          resetInspectVisual();
         }
       };
       const onFocus = () => {
@@ -4470,23 +4556,22 @@
         updateAt(cachedRect.left + (cachedRect.width || 200) * fillPct, cachedRect.top);
       };
       const onBlur = () => {
-        inspecting = false;
-        pendingMove = null;
-        cachedRect = null;
-        lastCursorX = '';
-        cancelHoverRaf();
-        barEl.classList.remove('is-inspecting');
-        hideTooltip();
+        endInspect(true);
       };
 
       barEl.addEventListener('pointerenter', onPointerEnter);
       barEl.addEventListener('pointermove', onEnterMove);
       barEl.addEventListener('pointerdown', onPointerDown);
       barEl.addEventListener('pointerup', onPointerUp);
+      barEl.addEventListener('pointercancel', onPointerCancel);
+      barEl.addEventListener('lostpointercapture', onLostPointerCapture);
       barEl.addEventListener('pointerleave', onLeave);
       barEl.addEventListener('focus', onFocus);
       barEl.addEventListener('blur', onBlur);
       readoutCleanups.push(() => {
+        unbindWin();
+        releaseCapture();
+        inspecting = false;
         rectInvalidators.delete(invalidateRect);
         cachedRect = null;
         pendingMove = null;
@@ -4494,6 +4579,8 @@
         barEl.removeEventListener('pointermove', onEnterMove);
         barEl.removeEventListener('pointerdown', onPointerDown);
         barEl.removeEventListener('pointerup', onPointerUp);
+        barEl.removeEventListener('pointercancel', onPointerCancel);
+        barEl.removeEventListener('lostpointercapture', onLostPointerCapture);
         barEl.removeEventListener('pointerleave', onLeave);
         barEl.removeEventListener('focus', onFocus);
         barEl.removeEventListener('blur', onBlur);
@@ -4678,6 +4765,7 @@
         closeActivePopover();
       };
       const onKeyDown = (ev) => {
+        if (!ev || ev.isComposing || ev.keyCode === 229) return;
         const k = ev?.key;
         if (k === 'Escape') {
           ev.preventDefault?.();
@@ -4866,6 +4954,7 @@
         closeActivePopover();
       };
       const onKeyDown = (ev) => {
+        if (!ev || ev.isComposing || ev.keyCode === 229) return;
         if (ev?.key === 'Escape') {
           ev.preventDefault?.();
           ev.stopPropagation?.();
@@ -5848,13 +5937,22 @@
 
       let dragActive = false;
       let winUpBound = false;
-      const onEndDrag = () => {
-        if (winUpBound) {
-          winUpBound = false;
-          win?.removeEventListener?.('pointerup', onEndDrag, true);
-          win?.removeEventListener?.('pointercancel', onEndDrag, true);
-          activeGlobalListeners = Math.max(0, activeGlobalListeners - 2);
+      let activePointerId = null;
+      const unbindWin = () => {
+        if (!winUpBound) return;
+        winUpBound = false;
+        win?.removeEventListener?.('pointermove', onPointerMove, true);
+        win?.removeEventListener?.('pointerup', onEndDrag, true);
+        win?.removeEventListener?.('pointercancel', onEndDrag, true);
+        win?.removeEventListener?.('blur', onEndDrag);
+        activeGlobalListeners = Math.max(0, activeGlobalListeners - 4);
+      };
+      const onEndDrag = (ev) => {
+        if (ev && (ev.type === 'pointerup' || ev.type === 'pointercancel') && activePointerId !== null && ev.pointerId != null && ev.pointerId !== activePointerId) {
+          return;
         }
+        unbindWin();
+        activePointerId = null;
         if (!dragActive) return;
         dragActive = false;
         rangeDragging = false;
@@ -5864,14 +5962,27 @@
         syncVisual(finalVal, finalVal);
         if (typeof opts.onCommit === 'function') opts.onCommit(finalVal);
       };
-      const onPointerDown = () => {
+      const onPointerMove = (e) => {
+        if (!dragActive) return;
+        if (e && e.isTrusted !== false && e.pointerType === 'mouse' && e.buttons === 0) {
+          onEndDrag(e);
+        }
+      };
+      const onLostPointerCapture = () => {
+        onEndDrag();
+      };
+      const onPointerDown = (e) => {
+        if (e && e.button !== undefined && e.button !== 0) return;
         dragActive = true;
         rangeDragging = true;
+        activePointerId = e?.pointerId != null ? e.pointerId : null;
         if (!winUpBound) {
           winUpBound = true;
+          win?.addEventListener?.('pointermove', onPointerMove, true);
           win?.addEventListener?.('pointerup', onEndDrag, true);
           win?.addEventListener?.('pointercancel', onEndDrag, true);
-          activeGlobalListeners += 2;
+          win?.addEventListener?.('blur', onEndDrag);
+          activeGlobalListeners += 4;
         }
       };
 
@@ -5897,19 +6008,24 @@
       };
 
       input.addEventListener('pointerdown', onPointerDown);
+      input.addEventListener('pointermove', onPointerMove);
+      input.addEventListener('pointercancel', onEndDrag);
+      input.addEventListener('lostpointercapture', onLostPointerCapture);
       input.addEventListener('input', onInput);
       input.addEventListener('change', onChange);
       rangeDragCleanups.push(() => {
         input.removeEventListener('pointerdown', onPointerDown);
+        input.removeEventListener('pointermove', onPointerMove);
+        input.removeEventListener('pointercancel', onEndDrag);
+        input.removeEventListener('lostpointercapture', onLostPointerCapture);
         input.removeEventListener('input', onInput);
         input.removeEventListener('change', onChange);
-        if (winUpBound) {
-          winUpBound = false;
-          win?.removeEventListener?.('pointerup', onEndDrag, true);
-          win?.removeEventListener?.('pointercancel', onEndDrag, true);
-          activeGlobalListeners = Math.max(0, activeGlobalListeners - 2);
+        unbindWin();
+        activePointerId = null;
+        if (dragActive) {
+          dragActive = false;
+          rangeDragging = false;
         }
-        dragActive = false;
       });
 
       const initVal = Math.max(minVal, Math.min(maxVal, snapVal(state[key])));
@@ -6124,22 +6240,82 @@
       }, { transformValue: v => Math.round(v) });
 
       host.addEventListener('pointerdown', e => {
-        if (e.button !== 0 || crossDragging) return;
+        if ((e.button !== undefined && e.button !== 0) || crossDragging) return;
         e.preventDefault?.();
         const left = host.getBoundingClientRect().left;
-        const move = p => { if (p.pointerId === e.pointerId) seek(MIN_TOK + Math.round(SPAN_TOK * clamp((p.clientX - left - l) / (r - l)))); };
-        const up = p => { if (p.pointerId === e.pointerId) clearCrossDrag(); };
+        const activePointerId = e.pointerId != null ? e.pointerId : null;
+        let capturedPointerId = null;
+        let winBound = false;
+        let lastMoveEv = null;
+        const applyPoint = p => {
+          seek(MIN_TOK + Math.round(SPAN_TOK * clamp((Number(p?.clientX || 0) - left - l) / (r - l))));
+        };
+        const move = p => {
+          if (!crossDragging) return;
+          if (p && p === lastMoveEv) return;
+          lastMoveEv = p || null;
+          if (p && p.isTrusted !== false && p.pointerType === 'mouse' && p.buttons === 0) {
+            clearCrossDrag();
+            return;
+          }
+          if (activePointerId !== null && p?.pointerId != null && p.pointerId !== activePointerId) return;
+          applyPoint(p);
+        };
+        const up = p => {
+          if (activePointerId !== null && p?.pointerId != null && p.pointerId !== activePointerId) return;
+          clearCrossDrag();
+        };
+        const onLostCapture = () => {
+          capturedPointerId = null;
+          clearCrossDrag();
+        };
+        const onBlur = () => {
+          clearCrossDrag();
+        };
         crossDragging = true;
-        host.setPointerCapture?.(e.pointerId);
+        if (activePointerId !== null && typeof host.setPointerCapture === 'function') {
+          try {
+            host.setPointerCapture(activePointerId);
+            capturedPointerId = activePointerId;
+          } catch {
+            capturedPointerId = null;
+          }
+        }
         host.addEventListener('pointermove', move);
         host.addEventListener('pointerup', up);
         host.addEventListener('pointercancel', up);
+        host.addEventListener('lostpointercapture', onLostCapture);
+        winBound = true;
+        win?.addEventListener?.('pointermove', move, true);
+        win?.addEventListener?.('pointerup', up, true);
+        win?.addEventListener?.('pointercancel', up, true);
+        win?.addEventListener?.('blur', onBlur);
+        activeGlobalListeners += 4;
         crossDragCleanup = () => {
+          if (capturedPointerId !== null && typeof host.releasePointerCapture === 'function') {
+            const pid = capturedPointerId;
+            capturedPointerId = null;
+            try {
+              if (typeof host.hasPointerCapture !== 'function' || host.hasPointerCapture(pid)) {
+                host.releasePointerCapture(pid);
+              }
+            } catch { }
+          }
           host.removeEventListener('pointermove', move);
           host.removeEventListener('pointerup', up);
           host.removeEventListener('pointercancel', up);
+          host.removeEventListener('lostpointercapture', onLostCapture);
+          if (winBound) {
+            winBound = false;
+            win?.removeEventListener?.('pointermove', move, true);
+            win?.removeEventListener?.('pointerup', up, true);
+            win?.removeEventListener?.('pointercancel', up, true);
+            win?.removeEventListener?.('blur', onBlur);
+            activeGlobalListeners = Math.max(0, activeGlobalListeners - 4);
+          }
+          lastMoveEv = null;
         };
-        move(e);
+        applyPoint(e);
       });
 
       activeRaceButton = button;
@@ -7017,6 +7193,7 @@
       }
     }
     function onKeyDown(ev) {
+      if (!ev || ev.isComposing || ev.keyCode === 229) return;
       if (ev.key==='Escape') {
         if (naming) editName(false);
         if (activePopoverEl) closeActivePopover({restoreFocus:true});
@@ -7025,7 +7202,7 @@
       }
     }
     function onRootKeyDown(ev) {
-      if (ev.isComposing) return;
+      if (!ev || ev.isComposing || ev.keyCode === 229) return;
       if (ev.target.getAttribute?.('data-preset-name') && ev.key==='Enter') {
         ev.preventDefault?.();
         savePreset();
@@ -7036,7 +7213,19 @@
     }
     let lastWidth=0;
     function onScrollInvalidate() {
-      if (disposed) return;
+      if (
+        disposed
+        || !rootEl
+        || rootEl.isConnected === false
+        || (containerEl && containerEl.isConnected === false)
+        || (doc && (doc.hidden === true || doc.visibilityState === 'hidden'))
+        || hasHiddenAttrOrInlineStyle(rootEl)
+        || hasHiddenAttrOrInlineStyle(containerEl)
+        || hasHiddenAncestorFast()
+        || isViewportOrPanelHidden()
+      ) {
+        return;
+      }
       invalidateCachedRects();
     }
     function onWindowResize() {
