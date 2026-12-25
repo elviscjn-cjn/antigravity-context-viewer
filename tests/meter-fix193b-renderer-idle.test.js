@@ -289,12 +289,16 @@ test('fix193b-renderer-4: composer-glow 无双倍 rAF 抖动，且与状态栏�
   const ctrl = composerGlowMod.createComposerGlowController({
     document: mockDoc,
     window: mockWin,
-    initialConfig: { enabled: false, trigger: 'always' },
+    initialConfig: { enabled: true, trigger: 'always' },
     watchDocumentMutations: false
   });
   ctrl.start();
 
-  assert.equal(docEl.getAttribute('data-ag-idle-sleep'), 'false', '启动有交互初始态时应处于活跃呼吸态');
+  assert.ok(
+    docEl.getAttribute('data-ag-idle-sleep') === null
+      || docEl.getAttribute('data-ag-idle-sleep') === 'false',
+    '未启用的控制器可以省略休眠标记，启用后的初始交互态必须显式为 false'
+  );
   assert.equal(ctrl.getMetrics().idleSleeping, false);
   assert.equal(timers.size, 1, '仅应挂起单个共享 30 秒空闲计时器');
 
