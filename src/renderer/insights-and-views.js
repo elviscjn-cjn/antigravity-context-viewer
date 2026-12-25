@@ -6914,6 +6914,8 @@
     let observedSidebarHostEl = null;
     let sidebarBootOrDetachObserver = null;
     let observedBootBodyEl = null;
+    let sidebarParentDetachObserver = null;
+    let observedDetachParentEl = null;
     let sidebarHostMutationRafId = 0;
     let sidebarHostMutationFallbackTimer = null;
     let syncMountExecCount = 0;
@@ -6938,7 +6940,22 @@
     let layoutResizeEpoch = 0;
     let sashDragging = false;
 
-    const isDocumentHidden = () => Boolean(doc?.visibilityState === 'hidden' || doc?.hidden === true);
+    const isDocumentHidden = () => {
+      try {
+        if (doc?.visibilityState === 'hidden' || doc?.hidden === true) return true;
+        if (win) {
+          const sx = Number(win.screenX);
+          const sy = Number(win.screenY);
+          if ((Number.isFinite(sx) && sx <= -30000) || (Number.isFinite(sy) && sy <= -30000)) return true;
+          const sl = Number(win.screenLeft);
+          const st = Number(win.screenTop);
+          if ((Number.isFinite(sl) && sl <= -30000) || (Number.isFinite(st) && st <= -30000)) return true;
+        }
+        return false;
+      } catch {
+        return false;
+      }
+    };
 
     function clearSidebarRepositionTimer() {
       if (sidebarRepositionTimer) {
@@ -7018,7 +7035,99 @@
       observedBootBodyEl = null;
     }
 
+    function disconnectSidebarParentDetachObserver() {
+      try { sidebarParentDetachObserver?.disconnect?.(); } catch { }
+      sidebarParentDetachObserver = null;
+      observedDetachParentEl = null;
+    }
+
+    function isSidebarMountedStably() {
+      if (!sidebarBtnEl || sidebarBtnEl.isConnected === false) return false;
+      if (!boundSidebarContainer || boundSidebarContainer.isConnected === false) return false;
+      if (lastAnchor?.parent && lastAnchor.parent.isConnected === false) return false;
+      if (lastAnchor?.parent && typeof lastAnchor.parent.contains === 'function' && !lastAnchor.parent.contains(sidebarBtnEl)) {
+        return false;
+      }
+      if (typeof boundSidebarContainer.contains === 'function' && !boundSidebarContainer.contains(sidebarBtnEl)) {
+        return false;
+      }
+      return true;
+    }
+
+    function ensureSidebarParentDetachObserver() {
+      if (disposed || sidebarNavEntryHidden || !boundSidebarContainer || boundSidebarContainer.isConnected === false) {
+        disconnectSidebarParentDetachObserver();
+        return;
+      }
+      const directParent = boundSidebarContainer.parentElement || null;
+      if (!directParent) {
+        disconnectSidebarParentDetachObserver();
+        return;
+      }
+      if (sidebarParentDetachObserver && observedDetachParentEl === directParent) return;
+      disconnectSidebarParentDetachObserver();
+      const Obs = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (typeof Obs !== 'function') return;
+      observedDetachParentEl = directParent;
+      try {
+        sidebarParentDetachObserver = new Obs(() => {
+          if (disposed || isInternalSidebarSync) return;
+          if (isSupersededInsightsInstance()) { destroy(); return; }
+          const containerConnected = Boolean(boundSidebarContainer && boundSidebarContainer.isConnected !== false);
+          if (containerConnected && isSidebarMountedStably()) return;
+          if (!containerConnected) {
+            try { boundSidebarContainer?.removeEventListener?.('click', onSidebarNativeClick, true); } catch { }
+            boundSidebarContainer = null;
+            disconnectSidebarHostObserver();
+            disconnectSidebarParentDetachObserver();
+            ensureSidebarBootOrDetachObserver();
+          }
+          if (isDocumentHidden()) {
+            cancelSidebarHostMutationRaf();
+            pendingHiddenSync = true;
+            pendingHiddenTasks.mount = true;
+            return;
+          }
+          const hasAnchorNow = Boolean(
+            doc.querySelector?.('[data-testid="plugins-button"], [data-testid="automations-button"], [data-testid="new-conversation-button"]')
+          );
+          if (hasAnchorNow) {
+            scheduleSidebarHostMountSync();
+          }
+        });
+        const ancestorChain = [];
+        let cur = directParent;
+        let hops = 0;
+        while (cur && hops < 8 && cur !== doc?.documentElement) {
+          if (cur === doc?.body && directParent !== doc?.body) break;
+          ancestorChain.push(cur);
+          cur = cur.parentElement || null;
+          hops += 1;
+        }
+        for (let i = ancestorChain.length - 1; i >= 0; i -= 1) {
+          sidebarParentDetachObserver.observe(ancestorChain[i], {
+            childList: true,
+            subtree: false
+          });
+        }
+      } catch {
+        sidebarParentDetachObserver = null;
+        observedDetachParentEl = null;
+      }
+    }
+
     function ensureSidebarBootOrDetachObserver() {
+      if (disposed || sidebarNavEntryHidden) {
+        disconnectSidebarBootOrDetachObserver();
+        disconnectSidebarParentDetachObserver();
+        return;
+      }
+      if (isSidebarMountedStably()) {
+        disconnectSidebarBootOrDetachObserver();
+        ensureSidebarParentDetachObserver();
+        return;
+      }
+      disconnectSidebarParentDetachObserver();
       const bodyTarget = doc?.body || doc?.documentElement || null;
       if (!bodyTarget) {
         disconnectSidebarBootOrDetachObserver();
@@ -7033,14 +7142,16 @@
         sidebarBootOrDetachObserver = new Obs(() => {
           if (disposed || isInternalSidebarSync) return;
           if (isSupersededInsightsInstance()) { destroy(); return; }
-          const btnIntact = sidebarNavEntryHidden
-            || Boolean(
-              sidebarBtnEl
-              && sidebarBtnEl.isConnected !== false
-              && boundSidebarContainer
-              && boundSidebarContainer.isConnected !== false
-            );
-          if (btnIntact) return;
+          if (sidebarNavEntryHidden) {
+            disconnectSidebarBootOrDetachObserver();
+            disconnectSidebarParentDetachObserver();
+            return;
+          }
+          if (isSidebarMountedStably()) {
+            disconnectSidebarBootOrDetachObserver();
+            ensureSidebarParentDetachObserver();
+            return;
+          }
           if (isDocumentHidden()) {
             cancelSidebarHostMutationRaf();
             pendingHiddenSync = true;
@@ -13694,6 +13805,8 @@
         }
         sidebarRowEl = null;
         sidebarBtnEl = null;
+        disconnectSidebarBootOrDetachObserver();
+        disconnectSidebarParentDetachObserver();
         return true;
       }
       return syncMount();
@@ -13732,6 +13845,8 @@
         }
         sidebarRowEl = null;
         sidebarBtnEl = null;
+        disconnectSidebarBootOrDetachObserver();
+        disconnectSidebarParentDetachObserver();
         if (langChanged) {
           if (hasOpenFloatingSelect()) closeThemedSelectMenu({ skipPendingRerender: true });
           if (pageCtrl.getState().active) renderFullPage();
@@ -13802,7 +13917,6 @@
         boundSidebarContainer.addEventListener?.('click', onSidebarNativeClick, true);
       }
       ensureSidebarHostObserver();
-      ensureSidebarBootOrDetachObserver();
       ensureLayoutObservers();
 
       const copy = getInsightsCopy(lang);
@@ -13931,6 +14045,7 @@
       } finally {
         isInternalSidebarSync = false;
       }
+      ensureSidebarBootOrDetachObserver();
 
       if (pageCtrl.getState().active) {
         if (hasOpenFloatingSelect()) pendingFullPageRerender = true;
@@ -14008,6 +14123,7 @@
       clearSidebarToggleTimers();
       disconnectSidebarHostObserver();
       disconnectSidebarBootOrDetachObserver();
+      disconnectSidebarParentDetachObserver();
       destroyModelSpeedCompare();
       try { pageCtrl.closePage({ viaNativeNav: true }); } catch { }
       try { closeProfileHome({ viaNativeNav: true }); } catch { }
@@ -14269,84 +14385,155 @@
     syncNow();
     const MO = win?.MutationObserver || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
     let observer = null;
+    const cachedChatContainers = new Set();
     if (typeof MO === 'function' && (doc.body || doc.documentElement)) {
       let scheduled = false;
-      let cachedConvView = null;
       const CHAT_VIEWPORT_SELECTOR = '[data-testid="conversation-view"], [data-testid="autoscroll-viewport"], [data-testid="chat-scroll-viewport"], [data-testid="messages-scroll"], [data-testid="chat-viewport"], [data-testid="message-list"], .ag-chat-scroll-viewport, .chat-scroll-viewport, .conversation-scroll-viewport';
-      const isConnectedNode = (el) => Boolean(el && el.isConnected !== false && (!doc?.body || el === doc.body || doc.body.contains?.(el) !== false));
-      const isInsideConnectedChatStream = (el) => {
-        if (!el || el.nodeType !== 1) return false;
-        if (
-          el.id === 'ag-om-session-tabs'
-          || el.id === 'ag-om-session-tabs-root'
-          || el.id === 'ag-om-session-tabs-host'
-          || el.classList?.contains?.('om-st-tablist')
-        ) {
+      const isHostWindowHiddenOrMinimized = () => {
+        try {
+          if (doc?.hidden === true || doc?.visibilityState === 'hidden') return true;
+          if (win) {
+            const sx = Number(win.screenX);
+            const sy = Number(win.screenY);
+            if ((Number.isFinite(sx) && sx <= -30000) || (Number.isFinite(sy) && sy <= -30000)) return true;
+            const sl = Number(win.screenLeft);
+            const st = Number(win.screenTop);
+            if ((Number.isFinite(sl) && sl <= -30000) || (Number.isFinite(st) && st <= -30000)) return true;
+          }
+          return false;
+        } catch {
           return false;
         }
-        if (cachedConvView && isConnectedNode(cachedConvView)) {
-          if (el === cachedConvView || cachedConvView.contains?.(el)) return true;
-        } else {
-          cachedConvView = null;
+      };
+      const isSessionTabContainerOrItem = (node) => Boolean(
+        node
+        && node.nodeType === 1
+        && (
+          node.id === 'ag-om-session-tabs'
+          || node.id === 'ag-om-session-tabs-root'
+          || node.id === 'ag-om-session-tabs-host'
+          || node.classList?.contains?.('om-st-tablist')
+          || node.classList?.contains?.('om-st-tab')
+        )
+      );
+      const hasPluginWsOwnedAttr = (node) => {
+        if (!node || node.nodeType !== 1) return false;
+        if (typeof node.hasAttribute === 'function') {
+          return node.hasAttribute('data-ag-ws-owned');
+        }
+        if (typeof node.getAttribute === 'function') {
+          const val = node.getAttribute('data-ag-ws-owned');
+          return val !== null && val !== undefined;
+        }
+        return false;
+      };
+      const isPluginOwnedNonTabNode = (node) => Boolean(hasPluginWsOwnedAttr(node) && !isSessionTabContainerOrItem(node));
+      const isConnectedNode = (el) => Boolean(el && el.isConnected !== false && (!doc?.body || el === doc.body || doc.body.contains?.(el) !== false));
+      const cacheChatContainer = (el) => {
+        if (!el || el.nodeType !== 1 || !isConnectedNode(el)) return;
+        if (cachedChatContainers.has(el)) return;
+        if (cachedChatContainers.size >= 16) {
+          for (const existing of cachedChatContainers) {
+            if (!isConnectedNode(existing)) {
+              cachedChatContainers.delete(existing);
+            }
+          }
+        }
+        if (cachedChatContainers.size < 24) {
+          cachedChatContainers.add(el);
+        }
+      };
+      const isChatContainerNode = (cur, tid) => Boolean(
+        tid === 'conversation-view'
+        || tid === 'autoscroll-viewport'
+        || tid === 'chat-scroll-viewport'
+        || tid === 'messages-scroll'
+        || tid === 'chat-viewport'
+        || tid === 'message-list'
+        || cur.classList?.contains?.('ag-chat-scroll-viewport')
+        || cur.classList?.contains?.('chat-scroll-viewport')
+        || cur.classList?.contains?.('conversation-scroll-viewport')
+        || cur.getAttribute?.('data-ag-chat-viewport') === 'true'
+      );
+      const isInsideConnectedChatStream = (el) => {
+        if (!el || el.nodeType !== 1) return false;
+        if (isSessionTabContainerOrItem(el)) {
+          return false;
+        }
+        if (hasPluginWsOwnedAttr(el)) {
+          return true;
+        }
+        for (const container of cachedChatContainers) {
+          if (!isConnectedNode(container)) {
+            cachedChatContainers.delete(container);
+            continue;
+          }
+          if (el === container || container.contains?.(el)) return true;
         }
         let cur = el;
-        while (cur && cur.nodeType === 1) {
+        let hops = 0;
+        let hitMessageBranch = false;
+        while (cur && cur.nodeType === 1 && hops < 48) {
+          if (isSessionTabContainerOrItem(cur)) {
+            return false;
+          }
+          if (hasPluginWsOwnedAttr(cur)) {
+            return true;
+          }
           const tid = cur.getAttribute?.('data-testid') || '';
-          if (tid === 'conversation-view' && isConnectedNode(cur)) {
-            cachedConvView = cur;
+          if (isChatContainerNode(cur, tid) && isConnectedNode(cur)) {
+            cacheChatContainer(cur);
             return true;
           }
           if (
-            tid === 'autoscroll-viewport'
-            || tid === 'chat-scroll-viewport'
-            || tid === 'messages-scroll'
-            || tid === 'chat-viewport'
-            || tid === 'message-list'
-            || tid === 'user-message'
+            tid === 'user-message'
             || tid === 'assistant-message'
+            || tid === 'agent-response'
+            || tid === 'user-input-step'
             || cur.classList?.contains?.('prose')
             || cur.classList?.contains?.('markdown-body')
-            || cur.classList?.contains?.('ag-chat-scroll-viewport')
-            || cur.classList?.contains?.('chat-scroll-viewport')
-            || cur.classList?.contains?.('conversation-scroll-viewport')
-            || cur.getAttribute?.('data-ag-chat-viewport') === 'true'
           ) {
-            if (isConnectedNode(cur)) return true;
-          }
-          if (typeof cur.matches === 'function') {
+            if (isConnectedNode(cur)) {
+              hitMessageBranch = true;
+            }
+          } else if (typeof cur.matches === 'function') {
             try {
               if (cur.matches(CHAT_VIEWPORT_SELECTOR) && isConnectedNode(cur)) {
-                if (tid === 'conversation-view') cachedConvView = cur;
+                cacheChatContainer(cur);
                 return true;
               }
             } catch { }
           }
           cur = cur.parentElement || null;
+          hops += 1;
         }
-        return false;
+        return hitMessageBranch;
       };
       const runSync = () => {
         scheduled = false;
+        if (isHostWindowHiddenOrMinimized()) return;
         syncNow();
       };
       observer = new MO((mutations) => {
-        if (scheduled || isReordering) return;
+        if (scheduled || isReordering || isHostWindowHiddenOrMinimized()) return;
         for (const m of mutations || []) {
           if (!m || m.type !== 'childList' || !m.addedNodes?.length) continue;
           const targetEl = m.target?.nodeType === 1 ? m.target : m.target?.parentElement;
+          if (targetEl && isPluginOwnedNonTabNode(targetEl)) continue;
           if (targetEl && isInsideConnectedChatStream(targetEl)) continue;
           const added = m.addedNodes;
           for (let i = 0; i < added.length; i += 1) {
             const node = added[i];
             if (!node || node.nodeType !== 1) continue;
+            if (isSessionTabContainerOrItem(node)) {
+              scheduled = true;
+              if (typeof queueMicrotask === 'function') queueMicrotask(runSync);
+              else runSync();
+              return;
+            }
+            if (isPluginOwnedNonTabNode(node)) continue;
             if (!targetEl && node.parentElement && isInsideConnectedChatStream(node.parentElement)) continue;
-            if (
-              node.id === 'ag-om-session-tabs'
-              || node.id === 'ag-om-session-tabs-root'
-              || node.classList?.contains?.('om-st-tablist')
-              || node.classList?.contains?.('om-st-tab')
-              || node.querySelector?.('.om-st-tablist')
-            ) {
+            if (node.querySelector?.('.om-st-tablist')) {
               scheduled = true;
               if (typeof queueMicrotask === 'function') queueMicrotask(runSync);
               else runSync();
@@ -14366,6 +14553,7 @@
       disconnect: () => {
         try { observer?.disconnect?.(); } catch { }
         observer = null;
+        cachedChatContainers.clear();
       }
     };
   }

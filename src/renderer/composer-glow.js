@@ -13,6 +13,13 @@
   const COMPOSER_GLOW_MIN_FRAME_INTERVAL_MS = 33;
   const COMPOSER_GLOW_THINKING_ACTIVE_ATTR = 'data-ag-thinking-active';
   const COMPOSER_GLOW_THINKING_IDLE_TIMEOUT_MS = 12000;
+  const COMPOSER_GLOW_STANDALONE_PAGE_IDS = Object.freeze([
+    'ag-context-insights-page',
+    'ag-profile-home-page',
+    'ag-community-lounge-page',
+    'ag-cm-host-settings-page',
+    'ag-cm-host-accounts-page'
+  ]);
   const COMPOSER_GLOW_STANDALONE_PAGE_SELECTORS = [
     '#ag-context-insights-page',
     '#ag-profile-home-page',
@@ -72,7 +79,7 @@
     return true;
   }
 
-  function detectStandalonePageActiveNoLayout(doc) {
+  function detectStandalonePageActiveFast(doc) {
     if (!doc) return false;
     try {
       const rootEl = doc.documentElement;
@@ -81,6 +88,20 @@
       if (rootEl?.getAttribute?.('data-om-fullpage-active') === 'true') return true;
       if (bodyEl?.getAttribute?.('data-ag-standalone-page') === 'true') return true;
       if (bodyEl?.getAttribute?.('data-om-fullpage-active') === 'true') return true;
+      if (typeof doc.getElementById === 'function') {
+        for (let i = 0; i < COMPOSER_GLOW_STANDALONE_PAGE_IDS.length; i += 1) {
+          const el = doc.getElementById(COMPOSER_GLOW_STANDALONE_PAGE_IDS[i]);
+          if (el && isNodeDisplayedNoLayout(el)) return true;
+        }
+      }
+    } catch { }
+    return false;
+  }
+
+  function detectStandalonePageActiveNoLayout(doc) {
+    if (!doc) return false;
+    if (detectStandalonePageActiveFast(doc)) return true;
+    try {
       if (typeof doc.querySelectorAll !== 'function') return false;
       const nodes = doc.querySelectorAll(COMPOSER_GLOW_STANDALONE_PAGE_SELECTORS);
       if (!nodes) return false;
@@ -1924,8 +1945,13 @@
       }
       if (prevFocused !== instState.isFocused || prevHasText !== instState.hasText || triggerPulse) {
         instState.dirtyStaticFrame = true;
-        if (instState.geometryDirty && computeTargetVisibilityRaw(getConfig()) > COMPOSER_GLOW_IDLE_EPSILON) {
-          syncGeometry(true);
+        if (computeTargetVisibilityRaw(getConfig()) > COMPOSER_GLOW_IDLE_EPSILON) {
+          if (!landmarksBound) {
+            rebindLayoutResizeObservers();
+          }
+          if (instState.geometryDirty) {
+            syncGeometry(true);
+          }
         }
         onWake('input_state_change');
       }
@@ -1949,6 +1975,9 @@
       instState.sendStartPhase = instState.phase;
       instState.visibility = Math.max(instState.visibility, 0.35);
       instState.dirtyStaticFrame = true;
+      if (!landmarksBound) {
+        rebindLayoutResizeObservers();
+      }
       onWake('send_burst');
       return true;
     }
@@ -1956,6 +1985,9 @@
     function onFocusIn() {
       instState.isFocused = true;
       instState.dirtyStaticFrame = true;
+      if (!landmarksBound && isVisibleOrActivating()) {
+        rebindLayoutResizeObservers();
+      }
       onWake('focusin');
     }
 
@@ -2379,10 +2411,105 @@
     shell.addEventListener('click', onClickCapture, true);
     shell.addEventListener('submit', onSubmitCapture, true);
 
+    let landmarksBound = false;
+
+    function isInstanceWindowHiddenOrMinimized() {
+      try {
+        if (doc?.hidden === true || doc?.visibilityState === 'hidden') return true;
+        if (win) {
+          const sx = Number(win.screenX);
+          const sy = Number(win.screenY);
+          if ((Number.isFinite(sx) && sx <= -30000) || (Number.isFinite(sy) && sy <= -30000)) return true;
+          const sl = Number(win.screenLeft);
+          const st = Number(win.screenTop);
+          if ((Number.isFinite(sl) && sl <= -30000) || (Number.isFinite(st) && st <= -30000)) return true;
+        }
+        return false;
+      } catch {
+        return false;
+      }
+    }
+
+    function isMessageStreamViewportNode(node) {
+      if (!node || node.nodeType !== 1) return false;
+      const tid = typeof node.getAttribute === 'function' ? node.getAttribute('data-testid') : null;
+      if (
+        tid === 'autoscroll-viewport'
+        || tid === 'chat-scroll-viewport'
+        || tid === 'messages-scroll'
+        || tid === 'chat-viewport'
+        || tid === 'message-list'
+        || tid === 'conversation-messages'
+        || tid === 'chat-messages'
+        || tid === 'agent-response'
+        || tid === 'assistant-message'
+        || tid === 'user-message'
+        || tid === 'user-input-step'
+      ) {
+        return true;
+      }
+      if (typeof node.getAttribute === 'function' && node.getAttribute('data-ag-chat-viewport') === 'true') {
+        return true;
+      }
+      if (
+        typeof node.hasAttribute === 'function'
+        && (node.hasAttribute('data-markdown-root') || node.hasAttribute('data-turn-index') || node.hasAttribute('data-bubble-side'))
+      ) {
+        return true;
+      }
+      const cls = node.classList;
+      if (
+        cls?.contains?.('ag-chat-scroll-viewport')
+        || cls?.contains?.('chat-scroll-viewport')
+        || cls?.contains?.('conversation-scroll-viewport')
+        || cls?.contains?.('markdown-body')
+        || cls?.contains?.('prose')
+      ) {
+        return true;
+      }
+      return false;
+    }
+
+    function isSiblingMessageStreamWrapper(node) {
+      if (!node || node.nodeType !== 1) return false;
+      if (isMessageStreamViewportNode(node)) return true;
+      const tid = typeof node.getAttribute === 'function' ? String(node.getAttribute('data-testid') || '') : '';
+      const role = typeof node.getAttribute === 'function' ? String(node.getAttribute('role') || '') : '';
+      const tag = String(node.tagName || '').toUpperCase();
+      const cls = node.classList;
+      if (
+        tag === 'ASIDE'
+        || role === 'navigation'
+        || role === 'complementary'
+        || tid === 'sidebar'
+        || tid === 'conversation-header'
+        || cls?.contains?.('split-view-view')
+        || cls?.contains?.('part')
+        || cls?.contains?.('monaco-workbench')
+        || cls?.contains?.('surface-composer')
+      ) {
+        return false;
+      }
+      if (typeof node.querySelector === 'function') {
+        if (node.querySelector('.surface-composer, #composer-status-bar, [data-testid="composer"]')) {
+          return false;
+        }
+        if (
+          node.querySelector(
+            '[data-testid="autoscroll-viewport"], [data-testid="chat-scroll-viewport"], [data-testid="messages-scroll"], [data-testid="chat-viewport"], [data-testid="message-list"], [data-testid="conversation-messages"], [data-testid="chat-messages"], [data-ag-chat-viewport="true"], .ag-chat-scroll-viewport, .chat-scroll-viewport, .conversation-scroll-viewport'
+          )
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
     function observeLayoutNode(node) {
       if (!resizeObserver || !node || observedLayoutNodes.has(node) || observedLayoutNodes.size >= 56) return;
       if (node.nodeType !== 1) return;
       if (node.getAttribute?.('data-ag-composer-glow')) return;
+      if (isMessageStreamViewportNode(node)) return;
       const tag = String(node.tagName || '').toUpperCase();
       if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'HEAD' || tag === 'CANVAS') return;
       try {
@@ -2394,6 +2521,7 @@
     function disconnectLayoutResizeObserver() {
       try { resizeObserver?.disconnect?.(); } catch { }
       observedLayoutNodes.clear();
+      landmarksBound = false;
       resizeObserver = null;
     }
 
@@ -2403,8 +2531,8 @@
       if (typeof ResizeObserverCtor !== 'function') return null;
       resizeObserver = new ResizeObserverCtor(() => {
         if (disposed) return;
-        if (doc?.hidden === true || doc?.visibilityState === 'hidden' || !getConfig().enabled) return;
-        if (doc?.documentElement?.getAttribute?.('data-pane-resizing') === 'true' && !isVisibleOrActivating()) {
+        if (!getConfig().enabled || isInstanceWindowHiddenOrMinimized() || detectStandalonePageActiveFast(doc)) return;
+        if (!isVisibleOrActivating()) {
           instState.geometryDirty = true;
           return;
         }
@@ -2432,6 +2560,9 @@
         disconnectLayoutResizeObserver();
         return;
       }
+      if (!isVisibleOrActivating()) {
+        return;
+      }
       if (!ensureLayoutResizeObserver()) return;
       observeLayoutNode(shell);
 
@@ -2443,7 +2574,9 @@
         if (kids && kids.length > 1 && kids.length <= 12) {
           for (let i = 0; i < kids.length; i += 1) {
             const sib = kids[i];
-            if (sib && sib !== prevAnc) observeLayoutNode(sib);
+            if (sib && sib !== prevAnc && !isSiblingMessageStreamWrapper(sib)) {
+              observeLayoutNode(sib);
+            }
           }
         }
         prevAnc = anc;
@@ -2456,33 +2589,31 @@
         for (let i = 0; i < landmarks.length && i < 24; i += 1) {
           observeLayoutNode(landmarks[i]);
         }
+        landmarksBound = true;
       } catch { }
     }
 
     function runCoalescedResizeSync() {
       if (disposed) return;
-      if (doc?.hidden === true || doc?.visibilityState === 'hidden' || !getConfig().enabled) return;
+      if (!getConfig().enabled || isInstanceWindowHiddenOrMinimized() || detectStandalonePageActiveFast(doc)) return;
       instState.geometryDirty = true;
-      if (doc?.documentElement?.getAttribute?.('data-pane-resizing') === 'true' && !isVisibleOrActivating()) {
+      if (!isVisibleOrActivating()) {
         return;
       }
       rebindEditorObserver();
       rebindLayoutResizeObservers();
-      if (isVisibleOrActivating()) {
-        syncLayoutPositionFast();
-        if (typeof onLayoutPulse === 'function') {
-          onLayoutPulse('resize_observer');
-        } else {
-          onWake('resize_observer');
-        }
+      syncLayoutPositionFast();
+      if (typeof onLayoutPulse === 'function') {
+        onLayoutPulse('resize_observer');
+      } else {
+        onWake('resize_observer');
       }
     }
-
-    rebindLayoutResizeObservers();
 
     rebindEditorObserver();
     syncGeometry(true);
     refreshDomInputState(false);
+    rebindLayoutResizeObservers();
 
     return {
       shell,
@@ -2731,6 +2862,9 @@
           const sx = Number(win.screenX);
           const sy = Number(win.screenY);
           if ((Number.isFinite(sx) && sx <= -30000) || (Number.isFinite(sy) && sy <= -30000)) return true;
+          const sl = Number(win.screenLeft);
+          const st = Number(win.screenTop);
+          if ((Number.isFinite(sl) && sl <= -30000) || (Number.isFinite(st) && st <= -30000)) return true;
         }
         return false;
       } catch {
@@ -3363,24 +3497,70 @@
         return true;
       }
 
-      function isIrrelevantMessageBranch(node) {
-        if (!node) return false;
+      function getMessageBranchKind(node) {
+        if (!node) return null;
         let cur = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
         let guard = 0;
-        while (cur && guard < 16) {
+        while (cur && guard < 48) {
           if (cur.nodeType === 1) {
-            const tid = typeof cur.getAttribute === 'function' ? cur.getAttribute('data-testid') : null;
-            if (tid === 'agent-response' || tid === 'assistant-message' || tid === 'user-message' || tid === 'user-input-step') {
-              return true;
+            if (
+              instances.has(cur)
+              || cur.id === 'composer-status-bar'
+              || cur.classList?.contains?.('surface-composer')
+              || cur.classList?.contains?.('ag-csb-pane-clone')
+            ) {
+              return 'composer';
             }
-            if (typeof cur.hasAttribute === 'function' && (cur.hasAttribute('data-markdown-root') || cur.hasAttribute('data-turn-index') || cur.hasAttribute('data-bubble-side'))) {
-              return true;
+            const tid = typeof cur.getAttribute === 'function' ? cur.getAttribute('data-testid') : null;
+            if (tid === 'composer') {
+              return 'composer';
+            }
+            if (
+              tid === 'agent-response'
+              || tid === 'assistant-message'
+              || tid === 'user-message'
+              || tid === 'user-input-step'
+              || tid === 'autoscroll-viewport'
+              || tid === 'chat-scroll-viewport'
+              || tid === 'messages-scroll'
+              || tid === 'chat-viewport'
+              || tid === 'message-list'
+              || tid === 'conversation-messages'
+              || tid === 'chat-messages'
+            ) {
+              return 'stream';
+            }
+            if (
+              typeof cur.hasAttribute === 'function'
+              && (cur.hasAttribute('data-markdown-root') || cur.hasAttribute('data-turn-index') || cur.hasAttribute('data-bubble-side'))
+            ) {
+              return 'stream';
+            }
+            if (
+              cur.classList?.contains?.('markdown-body')
+              || cur.classList?.contains?.('prose')
+              || cur.classList?.contains?.('ag-chat-scroll-viewport')
+              || cur.classList?.contains?.('chat-scroll-viewport')
+              || cur.classList?.contains?.('conversation-scroll-viewport')
+            ) {
+              return 'stream';
+            }
+            if (typeof cur.className === 'string' && cur.className.includes('prose') && /(?:^|\s)prose(?:-[^\s]+)?(?:\s|$)/.test(cur.className)) {
+              return 'stream';
+            }
+            if (tid === 'conversation-view') {
+              return 'conversation';
             }
           }
           cur = cur.parentElement || cur.parentNode;
           guard += 1;
         }
-        return false;
+        return null;
+      }
+
+      function isIrrelevantMessageBranch(node) {
+        const kind = getMessageBranchKind(node);
+        return kind === 'stream' || kind === 'conversation';
       }
 
       function nodeMayContainComposer(node) {
@@ -3422,7 +3602,7 @@
         }
         if (!docObserver && watchDocumentMutations && typeof MutationObserver === 'function' && (doc.body || doc.documentElement)) {
           docObserver = new MutationObserver((mutations) => {
-            if (disposed || !config.enabled || isDocumentHidden()) return;
+            if (disposed || !config.enabled || isDocumentHidden() || detectStandalonePageActiveFast(doc)) return;
             const shellsHealthy = allCachedShellsConnected();
             let externalLayoutMutated = false;
             for (const m of mutations || []) {
@@ -3432,8 +3612,14 @@
               const removed = Array.from(m?.removedNodes || []);
               const changed = added.length && removed.length ? added.concat(removed) : (added.length ? added : removed);
               if (changed.length > 0 && changed.every((n) => isPluginOwnedMutationNode(n))) continue;
-              if (shellsHealthy && isIrrelevantMessageBranch(target) && !changed.some(nodeMayContainComposer)) {
-                continue;
+              if (shellsHealthy) {
+                const branchKind = getMessageBranchKind(target);
+                if (branchKind === 'stream') {
+                  continue;
+                }
+                if (branchKind === 'conversation' && !changed.some(nodeMayContainComposer)) {
+                  continue;
+                }
               }
               if (!isTargetInsideAnyComposerShell(target)) {
                 externalLayoutMutated = true;
