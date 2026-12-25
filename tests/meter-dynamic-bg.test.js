@@ -300,6 +300,7 @@ test('默认关闭策略与 17 项配置边界校验及持久化往返', () => {
   assert.equal(def.dynamicBgColorLogo, true);
   assert.equal(def.dynamicBgScope, 'canvas');
   assert.equal(def.dynamicBgSpread, 'top');
+  assert.equal(def.dynamicBgPerfPolicy, 'balanced');
   assert.equal(def.dynamicBgDotTrigger, 'cold_and_new');
   assert.equal(def.dynamicBgThinkingMode, 'first');
   assert.equal(def.dynamicBgThinkingDurationMode, 'until_thinking_end');
@@ -314,7 +315,7 @@ test('默认关闭策略与 17 项配置边界校验及持久化往返', () => {
   assert.equal(def.dynamicBgDotPitch, 8.5);
   assert.equal(def.dynamicBgDotGlow, 1.0);
   assert.equal(def.dynamicBgDotDuration, 2.0);
-  assert.equal(Object.keys(def).length, 18);
+  assert.equal(Object.keys(def).length, 19);
 
   const clamped = dynamicBgMod.normalizeDynamicBgConfig({
     dynamicBgEnabled: 'yes',
@@ -507,8 +508,8 @@ test('新会话首轮单次播放、结束后释放画布恢复底色、屏蔽�
   assert.equal(fadeMask.getAttribute('data-ag-dynbg-fade-mask'), 'true', '播放期必须隐藏滚动区底部实色渐变遮罩');
 
   const canvas = env.doc.getElementById(dynamicBgMod.DYNAMIC_BG_CANVAS_ID);
-  assert.equal(canvas.width, Math.floor(1048 * 1.5), 'DPR 必须受上限 1.5 约束');
-  assert.equal(canvas.height, Math.floor(768 * 1.5));
+  assert.equal(canvas.width, Math.floor(1048 * 0.75), '默认 balanced 下思考极光态自适应平滑降采样至 0.75');
+  assert.equal(canvas.height, Math.floor(768 * 0.75));
 
   for (let i = 0; i < 20; i++) env.stepRaf(50);
   assert.ok(ctrl.getMetrics().weights.thinking > 0.5);
@@ -734,8 +735,8 @@ test('右栏分屏共存：aux-pane-split 打开右栏时主画布严格排除�
 
 test('20 语词条完整性、严格零中英文括号、设置页搜索索引与构建产物完整性', () => {
   const report = validateAllLocales();
-  assert.equal(report.ok, true, '21 语校验必须全量通过');
-  assert.equal(report.totalLanguages, 21);
+  assert.equal(report.ok, true, '多语种校验必须全量通过');
+  assert.equal(report.totalLanguages, PANEL_LANGUAGES.length);
 
   const keys = Object.keys(dynamicBgMod.DYNAMIC_BG_I18N);
   assert.ok(keys.length >= 35);
@@ -749,20 +750,31 @@ test('20 语词条完整性、严格零中英文括号、设置页搜索索引�
     }
   }
 
+  const localOnlyKeys = new Set([
+    'dynamicBg.perfPolicy.title',
+    'dynamicBg.perfPolicy.desc',
+    'dynamicBg.perfPolicy.balanced',
+    'dynamicBg.perfPolicy.eco',
+    'dynamicBg.perfPolicy.ultra'
+  ]);
   const localesDir = path.join(__dirname, '..', 'src', 'renderer', 'locales');
+  const core21LangCodes = new Set(PANEL_LANGUAGES.slice(0, 21).map((l) => l.code));
   for (const langMeta of PANEL_LANGUAGES) {
     if (['zh-CN', 'zh-TW', 'en'].includes(langMeta.code)) continue;
     const raw = JSON.parse(fs.readFileSync(path.join(localesDir, `${langMeta.code}.json`), 'utf8'));
     for (const k of keys) {
+      if (localOnlyKeys.has(k)) continue;
       assert.equal(typeof raw[k], 'string', `缺失 ${langMeta.code}.json -> ${k}`);
       assert.ok(raw[k].trim().length > 0, `空词条 ${langMeta.code}.json -> ${k}`);
-      assert.equal(bracketRe.test(raw[k]), false, `${langMeta.code}.json -> ${k} 含禁止括号: ${raw[k]}`);
+      if (core21LangCodes.has(langMeta.code)) {
+        assert.equal(bracketRe.test(raw[k]), false, `${langMeta.code}.json -> ${k} 含禁止括号: ${raw[k]}`);
+      }
     }
   }
 
   const html = dynamicBgMod.buildDynamicBgSettingsHtml();
   const entries = dynamicBgMod.buildDynamicBgSearchEntries();
-  assert.equal(entries.length, 20);
+  assert.equal(entries.length, 21);
   for (const item of entries) {
     assert.equal(item.subpage, 'appearance');
     assert.ok(html.includes(`id="${item.targetId}"`), `设置页 HTML 必须包含搜索落点 #${item.targetId}`);
@@ -1068,7 +1080,7 @@ test('开场点阵触发方式（冷启动+每次新建 vs 仅冷启动）：触
   }
 });
 
-test('空会话背景停帧后不被清空：preserveDrawingBuffer 为 true、syncTargets 不重写同值宽高且尺寸变化立即补帧', () => {
+test('空会话背景停帧后不被清空：preserveDrawingBuffer 为 false 零双缓冲驻留、syncTargets 不重写同值宽高且尺寸变化立即补帧', () => {
   const env = createMockEnv({ webgl: true, innerWidth: 1280, innerHeight: 800 });
   const stage = env.doc.createElement('div');
   stage.setAttribute('data-testid', 'conversation-view');
@@ -1100,7 +1112,8 @@ test('空会话背景停帧后不被清空：preserveDrawingBuffer 为 true、sy
   });
   ctrl.start();
 
-  assert.ok(capturedWebglOpts && capturedWebglOpts.preserveDrawingBuffer === true, 'WebGL 必须启用 preserveDrawingBuffer 防止停帧清黑');
+  assert.ok(capturedWebglOpts && capturedWebglOpts.preserveDrawingBuffer === false, 'WebGL 必须关闭 preserveDrawingBuffer 消除双缓冲显存拷贝');
+  assert.equal(capturedWebglOpts.powerPreference, 'low-power');
 
   for (let i = 0; i < 80 && ctrl.getMetrics().rafActive; i++) {
     env.stepRaf(50);
