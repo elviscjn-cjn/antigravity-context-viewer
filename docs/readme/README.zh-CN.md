@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.49 (2026-12-25)</b> · 适配独立面板 Antigravity 2.43.1 双栏会话同步与 MCP 拆包定帧、为 AutoGuard 接入跨进程 <code>hooks.json</code> 文件锁与按可执行路径隔离 Windows 重启、支持大目录媒体预览居中邻域分页与 Gist 大包截断完整性校验、阻断外部模型下拉框 <code>Escape</code> 穿透及紧凑热力图 120Hz 无关滚动失效并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.50 (2026-12-25)</b> · 修复升级后历史手动设定的会话待办状态不显示以及在精简模式下手动设置会话状态无效果的问题 (#553) 并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

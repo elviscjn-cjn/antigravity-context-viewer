@@ -1,50 +1,56 @@
-# v1.1.49
+# v1.1.50
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.49_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.49_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.49_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.49.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.50_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.50_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.50_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.50.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **独立面板 Antigravity 2.43.1 双栏同步、代理实时状态与 MCP 拆包定帧**. 支持独立面板解析 `/c/<left>+<right>` 双栏路由并在双空白窗格时清理旧会话快照, 动态读取自定义模型代理实时开关状态以避免关闭后重绑; 提升显式 `stateDir` 远程控制配置优先级, 并修复 MCP stdio 半截 `Content-Length` 分片定帧与 Batch 请求异常响应.
-- **Live Host IPv6 [::1] 回环闭环与大目录媒体灯箱居中邻域分页**. 为 `live-host` 调试 WebSocket、Watch 控制端口与同端口 Origin 校验补齐 `[::1]` 支持并实现已关闭本地看板实例自动重建; 当目录媒体数量超过单页上限时改为围绕当前文件对称截取前后连续邻域并兼容 Windows 隐藏属性媒体文件.
-- **AutoGuard 跨进程 hooks.json 文件锁、Windows 路径级重启隔离与自启参数转义**. 为 `changeAutoGuard` 接入跨进程 `hooks.json` 文件锁及 Node 探测短时负缓存; 在 Windows 重启客户端时严格核对 `ExecutablePath` 并排除 `ELECTRON_RUN_AS_NODE` 子进程以保护多开实例与测试客户端, 同时加固开机自启命令 `CommandLineToArgvW` 参数转义与裸 GUI 可执行文件防护.
-- **Gist 截断大包校验、外接模型下拉框 Escape 防穿透与紧凑热力图 120Hz 减负**. 为 GitHub Gist `truncated` 大备份包补齐无多余鉴权头的 `raw_url` 完整拉取校验并在导入后即时刷新采集器配置缓存; 阻断外部模型自定义下拉框按 `Escape` 向外层设置弹窗穿透并以稳定内部键保持删卡后的展开态; 过滤主对话区 120Hz 无关滚动对紧凑热力图缓存的干扰并支持跨停靠容器切换后自动重挂载支持者编号胶囊, 继续优化整体流畅性与稳定性.
+- **修复会话手动设置状态在升级后与精简模式下不显示的问题 (#553)**. 当检测到本地或状态目录中已存有历史手动设定的会话状态记录且用户未曾显式关闭状态开关时自动恢复侧栏状态图标与顶栏状态标签显示; 通过侧栏右键菜单、批量管理或会话入口手动设定非空会话状态时当帧联动开启状态展示, 同时解除精简模式对顶栏会话状态标签的预设拦截并继续优化.
 
 ### 致谢
 
+- 感谢 @Yokin-21 反馈 Issue #553.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1149-en">
+<details id="v1150-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.49_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.49_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.49_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.49.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.50_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.50_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.50_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.50.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Sidecar Antigravity 2.43.1 Split-Pane Sync, Live Proxy Checks & MCP Partial-Frame Handling**. Extracted active session UUIDs from `/c/<left>+<right>` split-pane routes in native Sidecar panels, queried live CloudCode proxy status before rebinding, prioritized explicit `stateDir` remote-control configs, and buffered partial `Content-Length` stdio chunks with JSON-RPC batch error responses.
-- **Live Host IPv6 [::1] Loopback Parity & Centered Large-Folder Media Windows**. Extended `[::1]` loopback checks across `live-host` debugger WebSockets, Watch control ports, and same-port Origin headers with automatic closed-dashboard recovery, and centered `listSiblingMedia` slices around the active file in 500+ item directories while preserving Windows hidden-attribute targets.
-- **File-Locked AutoGuard Hook Updates, Executable-Scoped Windows Relaunches & Autostart Escaping**. Wrapped `changeAutoGuard` in cross-process `hooks.json` locks with negative Node-probe caching, scoped Windows host relaunch termination strictly to matching `ExecutablePath` processes without `ELECTRON_RUN_AS_NODE`, and enforced `CommandLineToArgvW` argument escaping plus bare-GUI guards in `autostart`.
-- **Gist Truncation Guards, External-Model Escape Containment & 120Hz Heatmap Scroll Filtering**. Fetched unauthenticated `raw_url` payloads on truncated GitHub Gists with immediate downstream collector cache invalidation, stopped open External Models dropdowns from propagating `Escape` to parent modals while assigning stable card keys, filtered unrelated 120Hz chat scrolls out of Compact Heatmap geometry caches with `ResizeObserver` unobserve cleanup, and remounted supporter badge pills across header switches with continued performance and stability optimizations.
+- **Session Status Visibility Recovery Across Upgrades & Compact Mode (#553)**. Automatically restored sidebar status icons and topbar session status pills when previously saved manual session statuses exist without an explicit disable preference, auto-activated status rendering on the same frame whenever a user manually assigns a non-empty status from sidebar context menus or batch actions, and unblocked topbar session status pills in Compact mode with continued performance and stability optimizations.
 
 ### Credits
 
+- Thanks to @Yokin-21 for reporting Issue #553.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.50 - 2026-12-25
+
+### 简体中文
+- 修复升级后历史手动设定的会话待办状态被默认隐藏的问题, 并在手动设置会话状态时当帧开启侧栏状态图标与顶栏状态标签显示 (#553).
+- 修复精简模式下开启或手动设定会话状态后顶栏状态标签仍被模式预设拦截不显示的问题并继续优化 (#553).
+
+### English
+- Restored visibility for previously saved manual session statuses across upgrades and auto-activated sidebar status icons and topbar status pills upon manual status assignment (#553).
+- Unblocked topbar session status pills in Compact mode and delivered continued optimizations (#553).
 
 ## v1.1.49 - 2026-12-25
 
