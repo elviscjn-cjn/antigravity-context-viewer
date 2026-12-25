@@ -4,6 +4,43 @@
   const SHARE_HOST_STYLE_ID = 'ag-session-share-host-styles';
   const TOPBAR_SHARE_BTN_ID = 'ag-topbar-share-btn';
   const TURN_SHARE_BTN_ATTR = 'data-ag-turn-share-btn';
+  const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
+  const KNOWN_EXPORT_EXT_RE = /\.(?:pdf|md|markdown|html|htm|txt|json)$/i;
+  const WINDOWS_RESERVED_NAME_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
+  const ILLEGAL_FILENAME_CHARS_RE = /[<>:"/\\|?*\x00-\x1f\x7f]+/g;
+  const PLUGIN_OWNED_ROOT_IDS = new Set([
+    'ag-context-meter',
+    'context-meter-root',
+    'ag-meter-root',
+    'ag-context-meter-panel',
+    'ag-compact-right-pane-root',
+    'ag-context-meter-radial-host',
+    'ag-context-meter-csb-float-host',
+    'ag-context-meter-modal-host',
+    'ag-session-export-modal-host',
+    'ag-ns-root',
+    'ag-turn-branch-menu',
+    'ag-turn-branch-toast'
+  ]);
+  const EXCLUDED_TOOLBAR_ANCESTOR_SEL = [
+    '[data-testid="side-question-tab-conversation"]',
+    '[data-side-question]',
+    '.side-question-container',
+    '.agy-sheet',
+    '#ag-context-meter',
+    '#context-meter-root',
+    '#ag-meter-root',
+    '#ag-context-meter-panel',
+    '#ag-compact-right-pane-root',
+    '#ag-context-meter-radial-host',
+    '#ag-context-meter-csb-float-host',
+    '#ag-context-meter-modal-host',
+    '#ag-session-export-modal-host',
+    '#ag-ns-root',
+    '[data-ag-ws-owned="true"]',
+    '[data-ag-meter-ui="true"]',
+    '[data-ag-plugin-i18n="true"]'
+  ].join(', ');
 
   const SESSION_EXPORT_I18N = {
     'zh-CN': {
@@ -1034,6 +1071,79 @@
     return VALID_SHARE_POSITIONS.has(v) ? v : 'off';
   }
 
+  function normalizeFallbackExportFilename(rawName, format) {
+    const ext = format === 'pdf' ? 'pdf' : (format === 'html' ? 'html' : 'md');
+    let stem = String(rawName || '')
+      .replace(ILLEGAL_FILENAME_CHARS_RE, '-')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(KNOWN_EXPORT_EXT_RE, '')
+      .replace(/\.+$/, '')
+      .trim();
+    if (!stem || WINDOWS_RESERVED_NAME_RE.test(stem)) {
+      stem = 'session';
+    }
+    return `${stem}.${ext}`;
+  }
+
+  function isWindowMinimizedOrHidden(doc, win) {
+    try {
+      if (doc && (doc.visibilityState === 'hidden' || doc.hidden === true)) return true;
+      const w = win || doc?.defaultView || null;
+      if (w) {
+        const sx = Number(w.screenX);
+        const sy = Number(w.screenY);
+        if ((Number.isFinite(sx) && sx <= MINIMIZED_SCREEN_COORD_THRESHOLD)
+          || (Number.isFinite(sy) && sy <= MINIMIZED_SCREEN_COORD_THRESHOLD)) {
+          return true;
+        }
+        const sl = Number(w.screenLeft);
+        const st = Number(w.screenTop);
+        if ((Number.isFinite(sl) && sl <= MINIMIZED_SCREEN_COORD_THRESHOLD)
+          || (Number.isFinite(st) && st <= MINIMIZED_SCREEN_COORD_THRESHOLD)) {
+          return true;
+        }
+      }
+    } catch { }
+    return false;
+  }
+
+  function isExcludedToolbarNode(node) {
+    if (!node || typeof node !== 'object') return true;
+    if (node.getAttribute?.('data-side-question') === 'true') return true;
+    if (node.closest?.(EXCLUDED_TOOLBAR_ANCESTOR_SEL)) return true;
+    let cur = node;
+    let hops = 0;
+    while (cur && hops < 16) {
+      const tag = cur.tagName;
+      if (tag === 'BODY' || tag === 'HTML') return false;
+      const id = cur.id;
+      if (id && (
+        PLUGIN_OWNED_ROOT_IDS.has(id)
+        || id.startsWith('ag-sidebar-account-')
+        || id.startsWith('ag-sidebar-quota-')
+        || id.startsWith('ag-cm-host-')
+      )) {
+        return true;
+      }
+      if (cur.classList?.contains?.('agy-sheet') || cur.classList?.contains?.('side-question-container')) {
+        return true;
+      }
+      if (typeof cur.getAttribute === 'function') {
+        if (cur.getAttribute('data-ag-ws-owned') === 'true') return true;
+        if (cur.getAttribute('data-side-question') !== null) return true;
+        if (cur.getAttribute('data-testid') === 'side-question-tab-conversation') return true;
+        const meterUi = cur.getAttribute('data-ag-meter-ui');
+        if (meterUi !== null && meterUi !== undefined && meterUi !== 'false') return true;
+        const pluginI18n = cur.getAttribute('data-ag-plugin-i18n');
+        if (pluginI18n !== null && pluginI18n !== undefined && pluginI18n !== 'false') return true;
+      }
+      cur = cur.parentElement || cur.parentNode;
+      hops += 1;
+    }
+    return false;
+  }
+
   function createSessionExportController(options = {}) {
     const doc = options.document || (typeof document !== 'undefined' ? document : null);
     const win = options.window || (typeof window !== 'undefined' ? window : null);
@@ -1054,6 +1164,8 @@
     let lastCornerRectSig = '';
     let resizeRafId = 0;
     let resizeHandler = null;
+    let focusWakeHandler = null;
+    let deferredCornerRelayout = false;
     let focusInHandler = null;
     let turnClickBound = false;
     let turnClickHandler = null;
@@ -1485,6 +1597,10 @@
         lastCornerRectSig = '';
         return;
       }
+      if (isWindowMinimizedOrHidden(doc, win)) {
+        deferredCornerRelayout = true;
+        return;
+      }
       const vw = Number(win?.innerWidth || 0) || 1280;
       const vh = Number(win?.innerHeight || 0) || 800;
       let convEl = (anchorConvEl && anchorConvEl.isConnected !== false)
@@ -1705,10 +1821,7 @@
     }
 
     function filterValidTurnToolbars(list) {
-      return Array.from(list || []).filter((tb) => tb && tb.isConnected !== false && !(
-        tb.closest?.('[data-testid="side-question-tab-conversation"], [data-side-question], .side-question-container, #ag-context-meter')
-        || tb.getAttribute?.('data-side-question') === 'true'
-      ));
+      return Array.from(list || []).filter((tb) => tb && tb.isConnected !== false && !isExcludedToolbarNode(tb));
     }
 
     function detectVirtualizedContainer(container, tbs) {
@@ -1741,7 +1854,9 @@
     function syncTurnShareButtons(copy, activeSid) {
       if (!doc || typeof doc.querySelectorAll !== 'function') return 0;
       const convViews = Array.from(doc.querySelectorAll('[data-testid="conversation-view"]') || [])
-        .filter((v) => v && v.isConnected !== false && !v.closest?.('#ag-context-meter'));
+        .filter((v) => v && v.isConnected !== false && !isExcludedToolbarNode(v));
+      const { paneIds } = readFocusedQueryInfo();
+      const isMultiPane = convViews.length > 1 || paneIds.length > 1;
       const groups = [];
       const seenTbs = new Set();
 
@@ -1754,14 +1869,14 @@
             return true;
           });
         if (viewTbs.length > 0) {
-          groups.push({ container: view, tbs: viewTbs });
+          groups.push({ container: view, slotIndex: g, tbs: viewTbs });
         }
       }
 
       const orphanTbs = filterValidTurnToolbars(doc.querySelectorAll('[data-testid="cascade-system-message-toolbar"]'))
         .filter((tb) => !seenTbs.has(tb));
       if (orphanTbs.length > 0) {
-        groups.push({ container: null, tbs: orphanTbs });
+        groups.push({ container: null, slotIndex: -1, tbs: orphanTbs });
       }
 
       if (groups.length === 0) return 0;
@@ -1770,13 +1885,38 @@
       let mountedCount = 0;
 
       for (let g = 0; g < groups.length; g += 1) {
-        const { container, tbs } = groups[g];
+        const { container, slotIndex, tbs } = groups[g];
         const totalVisible = tbs.length;
-        const paneSid = resolvePaneSessionIdForContainer(container, tbs[0], activeSid);
+        let paneOwnSid = resolvePaneSessionIdForContainer(container, tbs[0], '');
+        if ((!paneOwnSid || paneOwnSid === '_new' || paneOwnSid === 'default') && container) {
+          const paneHost = container.closest?.('[data-pane-id]') || null;
+          const paneAttrId = String(container.getAttribute?.('data-pane-id') || paneHost?.getAttribute?.('data-pane-id') || '').trim();
+          if (paneAttrId && paneAttrId !== '_new' && paneAttrId !== 'default') {
+            paneOwnSid = paneAttrId;
+          } else if (slotIndex >= 0 && slotIndex < paneIds.length) {
+            const bySlot = String(paneIds[slotIndex] || '').trim();
+            if (bySlot && bySlot !== '_new' && bySlot !== 'default') {
+              paneOwnSid = bySlot;
+            }
+          }
+        }
         const paneVirtualized = detectVirtualizedContainer(container, tbs);
 
         for (let i = 0; i < totalVisible; i += 1) {
           const tb = tbs[i];
+          const ownTbSid = resolvePaneSessionIdForContainer(container, tb, paneOwnSid);
+          const hasResolvedOwnSid = Boolean(ownTbSid && ownTbSid !== '_new' && ownTbSid !== 'default');
+          if (!container && isMultiPane && !hasResolvedOwnSid) {
+            const staleBtn = tb.querySelector?.(`[${TURN_SHARE_BTN_ATTR}="true"]`) || null;
+            if (staleBtn) staleBtn.remove?.();
+            continue;
+          }
+          const resolvedSid = hasResolvedOwnSid ? ownTbSid : (isMultiPane ? '' : String(activeSid || '').trim());
+          if (isMultiPane && !resolvedSid) {
+            const staleBtn = tb.querySelector?.(`[${TURN_SHARE_BTN_ATTR}="true"]`) || null;
+            if (staleBtn) staleBtn.remove?.();
+            continue;
+          }
           const row = tb.firstElementChild || tb;
           const copyBtn = row.querySelector?.(
             'button[data-agy-original-aria-label="Copy"], button[data-agy-original-aria-label="Copied"], button[aria-label="Copy"], button[aria-label="Copied"], button[aria-label="复制"], button[aria-label="已复制"], button[aria-label="複製"], button.agy-button-icon:not([data-ag-turn-ctx-btn]):not([data-ag-turn-more-btn]):not([data-ag-turn-share-btn])'
@@ -1818,7 +1958,6 @@
             btn.setAttribute('data-ag-turn-order-reliable', 'false');
           }
           btn.setAttribute('data-ag-turn-is-last', turnMeta.isLast ? 'true' : 'false');
-          const resolvedSid = resolvePaneSessionIdForContainer(container, tb, paneSid || activeSid);
           btn.setAttribute('data-ag-turn-session-id', resolvedSid || '');
           const tip = turnMeta.isLast ? copy.shareBtnTitle : copy.turnShareTitle;
           if (btn.getAttribute('aria-label') !== tip) {
@@ -2059,12 +2198,23 @@
       const lang = resolveLangNow();
       const theme = resolveThemeNow();
       const copy = getExportCopy(lang);
-      const fallbackSid = typeof options.getActiveSessionId === 'function' ? options.getActiveSessionId() : '';
-      const fallbackTitle = typeof options.getActiveSessionTitle === 'function' ? options.getActiveSessionTitle() : '';
-      const activeConvForModal = !params.sessionId ? resolveActiveConversationView(fallbackSid) : null;
+      const fallbackSid = String(typeof options.getActiveSessionId === 'function' ? (options.getActiveSessionId() || '') : '').trim();
+      const fallbackTitle = String(typeof options.getActiveSessionTitle === 'function' ? (options.getActiveSessionTitle() || '') : '').trim();
+      const explicitSessionId = String(params.sessionId || '').trim();
+      const activeConvForModal = !explicitSessionId ? resolveActiveConversationView(fallbackSid) : null;
       const activePaneCtxForModal = activeConvForModal ? resolveFocusedPaneContext(activeConvForModal, fallbackSid) : null;
-      const sessionId = String(params.sessionId || activePaneCtxForModal?.sessionId || fallbackSid || '').trim();
-      const sessionTitle = String(params.sessionTitle || fallbackTitle || '').trim();
+      const sessionId = String(explicitSessionId || activePaneCtxForModal?.sessionId || fallbackSid || '').trim();
+      const explicitTitle = String(params.sessionTitle || '').trim();
+      const hasLockedTitle = Boolean(explicitTitle);
+      const isSameAsActiveSession = Boolean(
+        sessionId
+        && fallbackSid
+        && sessionId.toLowerCase() === fallbackSid.toLowerCase()
+      );
+      let resolvedSessionTitle = hasLockedTitle
+        ? explicitTitle
+        : (isSameAsActiveSession ? fallbackTitle : '');
+      const metaDefaultFilenames = { pdf: '', md: '', html: '' };
       const initialFormatRaw = String(params.initialFormat || 'pdf').trim().toLowerCase();
       const initialFormat = (initialFormatRaw === 'md' || initialFormatRaw === 'html' || initialFormatRaw === 'pdf') ? initialFormatRaw : 'pdf';
       const initialMaxTurn = Number(params.initialMaxTurn || 0);
@@ -2269,7 +2419,7 @@
       const cancelBtn = q('ag-se-cancel');
       const closeBtn = q('ag-se-close');
 
-      sNameEl.textContent = sessionTitle || sessionId || copy.noSessionError;
+      sNameEl.textContent = resolvedSessionTitle || sessionId || copy.noSessionError;
       if (!sessionId) {
         sMetaEl.textContent = copy.noSessionError;
         submitBtn.disabled = true;
@@ -2461,7 +2611,7 @@
 
       const buildRequestPayload = (overrideFormat = null, useSaveDialog = true) => ({
         conversationId: sessionId,
-        sessionTitle: sessionTitle || sNameEl.textContent || '',
+        sessionTitle: resolvedSessionTitle,
         format: overrideFormat || state.format,
         maxTurn: state.rangeMode === 'until' ? Math.max(1, Number(maxTurnInput.value) || 1) : null,
         includeUser: Boolean(chkUser.checked),
@@ -2481,7 +2631,22 @@
           if (activeModalGen !== modalGeneration || modalHost !== currentHost || !currentHost || !currentHost.isConnected) return;
           if (meta && meta.ok) {
             state.totalTurns = Number(meta.totalTurns || 0);
-            if (!sessionTitle && meta.title) sNameEl.textContent = meta.title;
+            const metaTitle = String(meta.title || '').trim();
+            if (!hasLockedTitle && metaTitle) {
+              resolvedSessionTitle = metaTitle;
+              sNameEl.textContent = metaTitle;
+            }
+            if (!hasLockedTitle) {
+              if (typeof meta.defaultPdfFilename === 'string' && meta.defaultPdfFilename.trim()) {
+                metaDefaultFilenames.pdf = meta.defaultPdfFilename.trim();
+              }
+              if (typeof meta.defaultMarkdownFilename === 'string' && meta.defaultMarkdownFilename.trim()) {
+                metaDefaultFilenames.md = meta.defaultMarkdownFilename.trim();
+              }
+              if (typeof meta.defaultHtmlFilename === 'string' && meta.defaultHtmlFilename.trim()) {
+                metaDefaultFilenames.html = meta.defaultHtmlFilename.trim();
+              }
+            }
             sMetaEl.textContent = formatStr(copy.totalTurnsInfo, { count: state.totalTurns });
             if (state.totalTurns > 0) {
               maxTurnInput.max = String(state.totalTurns);
@@ -2575,7 +2740,10 @@
             setStatus(okMsg, 'ok', res.savedPath);
             if (typeof options.onToast === 'function') options.onToast(okMsg);
           } else if (state.format === 'pdf' && typeof res.pdfBase64 === 'string' && res.pdfBase64.length > 0) {
-            const fname = res.suggestedFilename || 'session.pdf';
+            const fname = normalizeFallbackExportFilename(
+              res.suggestedFilename || metaDefaultFilenames.pdf || resolvedSessionTitle,
+              'pdf'
+            );
             const saved = await saveViaBrowserFallback(win, doc, res.pdfBase64, fname, 'pdf', true);
             if (isStaleExportRun(runGen)) return;
             if (saved.canceled) {
@@ -2597,7 +2765,10 @@
               setStatus(formatStr(copy.exportFailed, { reason: printed.error || 'Print failed' }), 'err');
             }
           } else if (typeof res.content === 'string') {
-            const fname = res.suggestedFilename || `session.${state.format}`;
+            const fname = normalizeFallbackExportFilename(
+              res.suggestedFilename || metaDefaultFilenames[state.format] || resolvedSessionTitle,
+              state.format
+            );
             const saved = await saveViaBrowserFallback(win, doc, res.content, fname, state.format, false);
             if (isStaleExportRun(runGen)) return;
             if (saved.canceled) {
@@ -2631,12 +2802,21 @@
           const prefs = resolveSharePrefsNow();
           if (prefs.position !== 'bottom-left' && prefs.position !== 'bottom-right') return;
           if (!topbarShareBtn || !topbarShareBtn.isConnected) return;
+          if (isWindowMinimizedOrHidden(doc, win)) {
+            deferredCornerRelayout = true;
+            return;
+          }
           if (resizeRafId) return;
           const schedule = typeof win.requestAnimationFrame === 'function'
             ? win.requestAnimationFrame.bind(win)
             : (fn) => setTimeout(fn, 16);
           resizeRafId = schedule(() => {
             resizeRafId = 0;
+            if (isWindowMinimizedOrHidden(doc, win)) {
+              deferredCornerRelayout = true;
+              return;
+            }
+            deferredCornerRelayout = false;
             lastCornerRectSig = '';
             if (started && topbarShareBtn && topbarShareBtn.isConnected) {
               applyCornerCoordinates(topbarShareBtn, resolveSharePrefsNow().position);
@@ -2644,6 +2824,19 @@
           });
         };
         try { win.addEventListener('resize', resizeHandler, { passive: true }); } catch { }
+      }
+      if (win && typeof win.addEventListener === 'function' && !focusWakeHandler) {
+        focusWakeHandler = () => {
+          if (!started || !deferredCornerRelayout) return;
+          if (isWindowMinimizedOrHidden(doc, win)) return;
+          deferredCornerRelayout = false;
+          const prefs = resolveSharePrefsNow();
+          if ((prefs.position === 'bottom-left' || prefs.position === 'bottom-right') && topbarShareBtn && topbarShareBtn.isConnected) {
+            lastCornerRectSig = '';
+            applyCornerCoordinates(topbarShareBtn, prefs.position);
+          }
+        };
+        try { win.addEventListener('focus', focusWakeHandler, { passive: true }); } catch { }
       }
       if (doc && typeof doc.addEventListener === 'function' && !focusInHandler) {
         focusInHandler = (ev) => {
@@ -2706,6 +2899,11 @@
         try { win.removeEventListener('resize', resizeHandler); } catch { }
       }
       resizeHandler = null;
+      if (focusWakeHandler && win && typeof win.removeEventListener === 'function') {
+        try { win.removeEventListener('focus', focusWakeHandler); } catch { }
+      }
+      focusWakeHandler = null;
+      deferredCornerRelayout = false;
       if (resizeRafId && win && typeof win.cancelAnimationFrame === 'function') {
         try { win.cancelAnimationFrame(resizeRafId); } catch { }
       }
@@ -2742,9 +2940,11 @@
     SESSION_EXPORT_I18N,
     VALID_SHARE_POSITIONS: Array.from(VALID_SHARE_POSITIONS),
     PRINT_IFRAME_CLEANUP_TIMEOUT_MS,
+    MINIMIZED_SCREEN_COORD_THRESHOLD,
     escapeHtml,
     printHtmlViaHiddenIframe,
     normalizeShareButtonPosition,
+    normalizeFallbackExportFilename,
     getExportCopy,
     resolveHostAccentPalette,
     createSessionExportController

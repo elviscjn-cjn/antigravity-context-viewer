@@ -65,6 +65,7 @@
   const HOST_PROVIDER_CACHE_TTL_MS = 5000;
   const SLICE_BUDGET_MS = 6;
   const MAX_PENDING_DIRTY_NODES = 1200;
+  const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
   const hostServiceCache = new WeakMap();
   const hostRouterCache = new WeakMap();
 
@@ -412,10 +413,37 @@
       .filter(Boolean);
   }
 
+  function extractFocusedFromSearch(search) {
+    const raw = String(search || '');
+    if (!raw) return '';
+    try {
+      const params = new URLSearchParams(raw.startsWith('?') ? raw.slice(1) : raw);
+      return String(params.get('focused') || '').trim();
+    } catch {
+      const m = raw.match(/[?&]focused=([^&#]*)/i);
+      if (!m || !m[1]) return '';
+      try { return decodeURIComponent(m[1]).trim(); } catch { return m[1].trim(); }
+    }
+  }
+
+  function normalizeSearchWithoutFocused(search) {
+    const raw = String(search || '');
+    if (!raw) return '';
+    try {
+      const params = new URLSearchParams(raw.startsWith('?') ? raw.slice(1) : raw);
+      params.delete('focused');
+      const entries = Array.from(params.entries()).sort((a, b) => (a[0] === b[0] ? a[1].localeCompare(b[1]) : a[0].localeCompare(b[0])));
+      return entries.map(([k, v]) => `${k}=${v}`).join('&');
+    } catch {
+      return raw.replace(/([?&])focused=[^&#]*&?/gi, '$1').replace(/[?&]+$/, '');
+    }
+  }
+
   function resolveForkRouteTarget(opts = {}) {
     const sourceCascadeId = String(opts.sourceCascadeId || '').trim();
     const newCascadeId = String(opts.newCascadeId || '').trim();
     const newProjectId = String(opts.newProjectId || '').trim();
+    const preserveFocusedId = String(opts.preserveFocusedId || '').trim();
     const layout = typeof opts.parseLayout === 'function' ? opts.parseLayout() : null;
     const sameId = typeof opts.sameRouteId === 'function'
       ? opts.sameRouteId
@@ -427,22 +455,44 @@
     const layoutPanes = Array.isArray(layout?.panes)
       ? layout.panes.map((s) => String(s || '').trim()).filter(Boolean)
       : [];
-    const pathSlots = extractPanesFromPathname(opts.pathname || layout?.pathname);
-    let panes = layoutSlots;
-    if (panes.length === 0) {
-      if (pathSlots.length > 1 && (!sourceCascadeId || pathSlots.some((p) => sameId(p, sourceCascadeId)))) {
-        panes = pathSlots;
-      } else if (layoutPanes.length > 0) {
-        panes = layoutPanes;
-      } else {
-        panes = pathSlots;
-      }
+    const pathSlots = extractPanesFromPathname(opts.pathname || layout?.pathname || opts.href);
+    const hasValidSplit = (slots) => slots.length > 1 && (!sourceCascadeId || slots.some((p) => sameId(p, sourceCascadeId)));
+    const layoutSlotsHasNew = layoutSlots.some((p) => sameId(p, '_new'));
+    const pathSlotsHasNew = pathSlots.some((p) => sameId(p, '_new'));
+
+    let panes = [];
+    if (hasValidSplit(layoutSlots) && (!pathSlotsHasNew || layoutSlotsHasNew || layoutSlots.length >= pathSlots.length)) {
+      panes = layoutSlots;
+    } else if (hasValidSplit(pathSlots)) {
+      panes = pathSlots;
+    } else if (hasValidSplit(layoutPanes)) {
+      panes = layoutPanes;
+    } else if (layoutSlots.length > 0) {
+      panes = layoutSlots;
+    } else if (layoutPanes.length > 0) {
+      panes = layoutPanes;
+    } else {
+      panes = pathSlots;
     }
     const inSplit = panes.length > 1 && Boolean(sourceCascadeId) && panes.some(p => sameId(p, sourceCascadeId));
     const targetParam = inSplit
       ? panes.map(p => (sameId(p, sourceCascadeId) ? newCascadeId : p)).join('+')
       : newCascadeId;
-    return { sourceCascadeId, newCascadeId, newProjectId, inSplit, targetParam };
+    const effectivePreserveFocusedId = (
+      inSplit
+      && preserveFocusedId
+      && !sameId(preserveFocusedId, sourceCascadeId)
+      && panes.some(p => sameId(p, preserveFocusedId))
+    ) ? preserveFocusedId : '';
+    return {
+      sourceCascadeId,
+      newCascadeId,
+      newProjectId,
+      inSplit,
+      targetParam,
+      panes,
+      preserveFocusedId: effectivePreserveFocusedId
+    };
   }
 
   function buildForkFallbackUrl(routeTarget, currentSearch = '') {
@@ -455,7 +505,7 @@
     }
     params.delete('q');
     if (routeTarget.inSplit) {
-      params.set('focused', routeTarget.newCascadeId);
+      params.set('focused', routeTarget.preserveFocusedId || routeTarget.newCascadeId);
     } else {
       params.delete('focused');
     }
@@ -468,10 +518,10 @@
 
   async function navigateToForkedConversation(router, opts = {}) {
     const routeTarget = resolveForkRouteTarget(opts);
-    const { newCascadeId, newProjectId, inSplit, targetParam } = routeTarget;
+    const { newCascadeId, newProjectId, inSplit, targetParam, preserveFocusedId } = routeTarget;
     if (!newCascadeId) return { ok: false, error: 'missing_new_cascade_id' };
     if (!router || typeof router.navigate !== 'function') {
-      return { ok: false, error: 'router_unavailable', inSplit, targetParam };
+      return { ok: false, error: 'router_unavailable', inSplit, targetParam, preserveFocusedId };
     }
 
     try {
@@ -481,15 +531,15 @@
         search: (prev) => {
           const next = { ...(prev && typeof prev === 'object' ? prev : {}) };
           delete next.q;
-          if (inSplit) next.focused = newCascadeId;
+          if (inSplit) next.focused = preserveFocusedId || newCascadeId;
           else delete next.focused;
           if (newProjectId) next.project = newProjectId;
           return next;
         }
       });
-      return { ok: true, inSplit, targetParam };
+      return { ok: true, inSplit, targetParam, preserveFocusedId };
     } catch (err) {
-      return { ok: false, error: String(err?.message || err || 'navigate_failed'), inSplit, targetParam };
+      return { ok: false, error: String(err?.message || err || 'navigate_failed'), inSplit, targetParam, preserveFocusedId };
     }
   }
 
@@ -544,12 +594,20 @@
     let pendingWhileHidden = false;
     let routeEpoch = 0;
     let lastKnownHref = '';
+    let lastKnownRouteSnap = null;
+    let lastRawLocHref = '';
+    let lastRawLocPathname = '';
+    let lastRawLocSearch = '';
     const pendingDirtyNodes = new Set();
     const pendingToolbarQueue = [];
     const pendingToolbarSet = new Set();
     let domObserver = null;
     let listenersBound = false;
     const disposers = [];
+
+    const sameId = typeof sameRouteId === 'function'
+      ? sameRouteId
+      : (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
     function nowPerfMs() {
       return (typeof performance !== 'undefined' && typeof performance.now === 'function')
@@ -559,13 +617,71 @@
 
     function readCurrentHref() {
       try {
-        return String(win?.location?.href || '');
+        const loc = win?.location || null;
+        if (!loc) return '';
+        const rawHref = typeof loc.href === 'string' ? loc.href : '';
+        const rawPathname = typeof loc.pathname === 'string' ? loc.pathname : '';
+        const rawSearch = typeof loc.search === 'string' ? loc.search : '';
+        if (!rawHref) return `${rawPathname}${rawSearch}`;
+        if ((rawPathname && rawPathname !== lastRawLocPathname) || (rawSearch !== lastRawLocSearch && rawHref === lastRawLocHref)) {
+          return `${rawPathname || ''}${rawSearch || ''}`;
+        }
+        return rawHref;
       } catch {
         return '';
       }
     }
 
-    lastKnownHref = readCurrentHref();
+    function readCurrentRouteSnapshot() {
+      const loc = win?.location || null;
+      const rawHref = typeof loc?.href === 'string' ? loc.href : '';
+      const rawPathname = typeof loc?.pathname === 'string' ? loc.pathname : '';
+      const rawSearch = typeof loc?.search === 'string' ? loc.search : '';
+      let parsedPathname = '';
+      let parsedSearch = '';
+      if (rawHref) {
+        try {
+          const parsed = new URL(rawHref, 'http://localhost');
+          parsedPathname = parsed.pathname || '';
+          parsedSearch = parsed.search || '';
+        } catch { }
+      }
+      const hrefChanged = Boolean(rawHref && rawHref !== lastRawLocHref);
+      const pathname = (hrefChanged && rawPathname === lastRawLocPathname && parsedPathname)
+        ? parsedPathname
+        : (rawPathname || parsedPathname);
+      const search = (hrefChanged && rawSearch === lastRawLocSearch && rawHref.includes('?'))
+        ? parsedSearch
+        : (rawSearch || parsedSearch);
+      const href = (pathname || search)
+        ? `${pathname}${search}`
+        : rawHref;
+      lastRawLocHref = rawHref;
+      lastRawLocPathname = rawPathname;
+      lastRawLocSearch = rawSearch;
+      const pathSlots = extractPanesFromPathname(pathname || rawHref);
+      const focusedId = extractFocusedFromSearch(search);
+      return {
+        href,
+        pathname,
+        search,
+        focusedId,
+        pathSlots,
+        nonFocusedSearch: normalizeSearchWithoutFocused(search)
+      };
+    }
+
+    function isFocusOnlySplitRouteChange(prevSnap, nextSnap) {
+      if (!prevSnap || !nextSnap) return false;
+      if (prevSnap.pathSlots.length <= 1 || nextSnap.pathSlots.length !== prevSnap.pathSlots.length) return false;
+      for (let i = 0; i < prevSnap.pathSlots.length; i += 1) {
+        if (!sameId(prevSnap.pathSlots[i], nextSnap.pathSlots[i])) return false;
+      }
+      return prevSnap.nonFocusedSearch === nextSnap.nonFocusedSearch;
+    }
+
+    lastKnownRouteSnap = readCurrentRouteSnapshot();
+    lastKnownHref = lastKnownRouteSnap.href;
 
     function enqueueToolbarForSlice(tb) {
       if (!tb || tb.isConnected === false || pendingToolbarSet.has(tb)) return;
@@ -574,8 +690,17 @@
     }
 
     function notifyRouteChange() {
+      const curSnap = readCurrentRouteSnapshot();
+      const curHref = curSnap.href;
+      if (curHref && lastKnownRouteSnap && isFocusOnlySplitRouteChange(lastKnownRouteSnap, curSnap)) {
+        lastKnownRouteSnap = curSnap;
+        lastKnownHref = curHref;
+        closeMenu({ restoreFocus: false });
+        return;
+      }
       routeEpoch += 1;
-      lastKnownHref = readCurrentHref();
+      lastKnownRouteSnap = curSnap;
+      lastKnownHref = curHref;
       pendingFullSync = false;
       pendingDirtyNodes.clear();
       pendingToolbarQueue.length = 0;
@@ -586,19 +711,45 @@
     }
 
     function checkRouteChangedAndDiscard() {
-      const curHref = readCurrentHref();
+      const curSnap = readCurrentRouteSnapshot();
+      const curHref = curSnap.href;
       if (curHref && lastKnownHref && curHref !== lastKnownHref) {
+        if (lastKnownRouteSnap && isFocusOnlySplitRouteChange(lastKnownRouteSnap, curSnap)) {
+          lastKnownRouteSnap = curSnap;
+          lastKnownHref = curHref;
+          return false;
+        }
         notifyRouteChange();
         return true;
       }
-      if (curHref) lastKnownHref = curHref;
+      if (curHref) {
+        lastKnownRouteSnap = curSnap;
+        lastKnownHref = curHref;
+      }
       return false;
     }
 
     function isDocHidden() {
-      if (!doc) return false;
-      if (typeof doc.visibilityState === 'string') return doc.visibilityState === 'hidden';
-      return doc.hidden === true;
+      if (doc) {
+        if (typeof doc.visibilityState === 'string' && doc.visibilityState === 'hidden') return true;
+        if (doc.hidden === true) return true;
+      }
+      const w = win || doc?.defaultView || null;
+      if (w) {
+        const sx = Number(w.screenX);
+        const sy = Number(w.screenY);
+        if ((Number.isFinite(sx) && sx <= MINIMIZED_SCREEN_COORD_THRESHOLD)
+          || (Number.isFinite(sy) && sy <= MINIMIZED_SCREEN_COORD_THRESHOLD)) {
+          return true;
+        }
+        const sl = Number(w.screenLeft);
+        const st = Number(w.screenTop);
+        if ((Number.isFinite(sl) && sl <= MINIMIZED_SCREEN_COORD_THRESHOLD)
+          || (Number.isFinite(st) && st <= MINIMIZED_SCREEN_COORD_THRESHOLD)) {
+          return true;
+        }
+      }
+      return false;
     }
 
     function scheduleFrame(fn) {
@@ -822,8 +973,11 @@
         return openExistingFork(pendingNavRecord);
       }
 
-      const curHrefBeforeStart = readCurrentHref();
-      if (curHrefBeforeStart) lastKnownHref = curHrefBeforeStart;
+      const startSnap = readCurrentRouteSnapshot();
+      if (startSnap.href) {
+        lastKnownRouteSnap = startSnap;
+        lastKnownHref = startSnap.href;
+      }
       const startEpoch = routeEpoch;
 
       inFlight = true;
@@ -860,7 +1014,19 @@
         lastForkResult = resultRecord;
 
         checkRouteChangedAndDiscard();
-        if (routeEpoch !== startEpoch) {
+        const curSnap = readCurrentRouteSnapshot();
+        const curRouteProbe = resolveForkRouteTarget({
+          sourceCascadeId: target.sourceCascadeId,
+          newCascadeId,
+          newProjectId,
+          parseLayout,
+          sameRouteId,
+          pathname: curSnap.pathname,
+          href: curSnap.href
+        });
+        const sourceStillInSplit = curRouteProbe.inSplit;
+        const focusOnlyShiftInSplit = sourceStillInSplit && isFocusOnlySplitRouteChange(startSnap, curSnap);
+        if (routeEpoch !== startEpoch && !focusOnlyShiftInSplit) {
           resultRecord.navigated = false;
           resultRecord.deferredByRouteChange = true;
           pendingNavRecord = resultRecord;
@@ -877,14 +1043,24 @@
           return resultRecord;
         }
 
+        const curFocusedId = curSnap.focusedId;
+        const preserveFocusedId = (
+          sourceStillInSplit
+          && curFocusedId
+          && !sameId(curFocusedId, target.sourceCascadeId)
+          && curRouteProbe.panes.some((p) => sameId(p, curFocusedId))
+        ) ? curFocusedId : '';
+
         const router = findHostRouter(tb, doc);
         const navRes = await navigateToForkedConversation(router, {
           sourceCascadeId: target.sourceCascadeId,
           newCascadeId,
           newProjectId,
+          preserveFocusedId,
           parseLayout,
           sameRouteId,
-          pathname: win?.location?.pathname
+          pathname: curSnap.pathname,
+          href: curSnap.href
         });
         if (disposed) return { ok: false, skipped: true, disposed: true };
         resultRecord.navigated = Boolean(navRes.ok);
@@ -984,7 +1160,30 @@
       const pad = 8;
       const menuW = Math.min(vw - pad * 2, Math.max(180, Number(menuEl.offsetWidth || 180)));
       const menuH = Math.min(vh - pad * 2, Math.max(44, Number(menuEl.offsetHeight || 44)));
-      const left = Math.max(pad, Math.min(Number(rect.left || 0), Math.max(pad, vw - menuW - pad)));
+      let boundLeft = pad;
+      let boundRight = vw - pad;
+      const paneCandidates = [
+        tb.closest?.('[data-testid="conversation-view"]'),
+        tb.closest?.('[data-pane-id]'),
+        tb.closest?.('[data-testid="chat-pane"]'),
+        btn.closest?.('[data-testid="conversation-view"]'),
+        btn.closest?.('[data-pane-id]')
+      ].filter(Boolean);
+      for (let i = 0; i < paneCandidates.length; i += 1) {
+        const paneEl = paneCandidates[i];
+        const pr = paneEl.getBoundingClientRect?.();
+        if (pr && Number.isFinite(Number(pr.left)) && Number.isFinite(Number(pr.right))) {
+          const paneW = Number(pr.right) - Number(pr.left);
+          if (paneW >= 160) {
+            boundLeft = Math.max(pad, Number(pr.left) + pad);
+            boundRight = Math.min(vw - pad, Number(pr.right) - pad);
+            break;
+          }
+        }
+      }
+      const maxLeft = Math.max(pad, boundRight - menuW);
+      const minLeft = Math.min(boundLeft, maxLeft);
+      const left = Math.max(minLeft, Math.min(Number(rect.left || 0), maxLeft));
       const spaceBelow = vh - Number(rect.bottom || 0) - pad;
       const spaceAbove = Number(rect.top || 0) - pad;
       const openAbove = spaceBelow < menuH + 6 && spaceAbove > spaceBelow;
@@ -1391,6 +1590,7 @@
       doc.addEventListener('contextmenu', onContextMenu, true);
       doc.addEventListener('keydown', onKeyDown, true);
       win?.addEventListener?.('resize', onScrollOrResize);
+      win?.addEventListener?.('focus', onVisibilityChange);
       doc.addEventListener('scroll', onScrollOrResize, { capture: true, passive: true });
       doc.addEventListener('visibilitychange', onVisibilityChange);
       disposers.push(() => {
@@ -1400,6 +1600,7 @@
         doc.removeEventListener?.('contextmenu', onContextMenu, true);
         doc.removeEventListener?.('keydown', onKeyDown, true);
         win?.removeEventListener?.('resize', onScrollOrResize);
+        win?.removeEventListener?.('focus', onVisibilityChange);
         doc.removeEventListener?.('scroll', onScrollOrResize, { capture: true });
         doc.removeEventListener?.('visibilitychange', onVisibilityChange);
       });
@@ -1463,6 +1664,7 @@
     MORE_BTN_ATTR,
     MENU_ID,
     TOAST_ID,
+    MINIMIZED_SCREEN_COORD_THRESHOLD,
     getReactFiber,
     collectReactProviders,
     findHostService,
