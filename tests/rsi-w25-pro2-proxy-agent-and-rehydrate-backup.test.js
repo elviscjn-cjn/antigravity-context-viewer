@@ -179,11 +179,12 @@ test('R25-03.1: directHttpAgent 在 closeServerOnly 销毁置空并在重启代�
     assert.notEqual(agent2, agent1);
     assert.equal(destroyCounts.get(agent2), 0);
 
-    await proxy.stop();
+    // syncLs is disabled for this local fixture. Never contact a host language server during teardown.
+    await proxy.stop({ restoreUpstream: false });
     assert.equal(destroyCounts.get(agent2), 1);
   } finally {
     http.request = origHttpRequest;
-    await proxy.stop().catch(() => {});
+    await proxy.stop({ restoreUpstream: false }).catch(() => {});
     await new Promise((resolve) => upstream.close(resolve));
   }
 });
@@ -270,11 +271,12 @@ test('R25-03.2: directHttpsAgent 在停用重建代理周期中销毁置空并�
     assert.notEqual(httpsAgent2, httpsAgent1);
     assert.equal(destroyCounts.get(httpsAgent2), 0);
 
-    await proxy.stop();
+    // syncLs is disabled for this local fixture. Never contact a host language server during teardown.
+    await proxy.stop({ restoreUpstream: false });
     assert.equal(destroyCounts.get(httpsAgent2), 1);
   } finally {
     https.request = origHttpsRequest;
-    await proxy.stop().catch(() => {});
+    await proxy.stop({ restoreUpstream: false }).catch(() => {});
   }
 });
 
@@ -384,7 +386,7 @@ test('R25-03.3: probeUpstream 在成功、5xx 失败与超时场景下统一销�
       try { pair.clientSocket.destroy(); } catch {}
       try { pair.remoteSocket.destroy(); } catch {}
     }
-    await proxy.stop().catch(() => {});
+    await proxy.stop({ restoreUpstream: false }).catch(() => {});
     await new Promise((resolve) => connectProxy.close(resolve));
     await new Promise((resolve) => upstream.close(resolve));
   }
