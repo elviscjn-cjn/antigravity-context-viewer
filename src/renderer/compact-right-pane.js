@@ -10845,6 +10845,165 @@
     return false;
   }
 
+  function selectPreferredFallbackToolbarCandidate(doc, candidates) {
+    if (!Array.isArray(candidates) || candidates.length === 0) return null;
+    if (candidates.length === 1) return candidates[0];
+
+    const exclusiveMap = new Map();
+    for (const cand of candidates) {
+      exclusiveMap.set(cand, collectExclusiveAncestors(cand, candidates, doc, 24));
+    }
+
+    const activeEl = resolveDeepActiveElement(doc);
+    if (activeEl && activeEl !== doc.body && activeEl !== doc.documentElement && !isExcludedToolbarAncestor(activeEl)) {
+      const directHit = candidates.find((cand) => cand === activeEl || cand.contains?.(activeEl));
+      if (directHit) return directHit;
+
+      let ancestor = activeEl.parentElement || activeEl.parentNode || activeEl.host || null;
+      let steps = 0;
+      while (ancestor && ancestor !== doc.body && ancestor !== doc.documentElement && ancestor !== doc && steps < 48) {
+        const contained = candidates.filter((cand) => ancestor.contains?.(cand));
+        if (contained.length === 1) return contained[0];
+        if (contained.length > 1) break;
+        ancestor = ancestor.parentElement || ancestor.parentNode || ancestor.host || null;
+        steps += 1;
+      }
+    }
+
+    const pickByRouteOrRightmost = (pool) => {
+      if (pool.length === 1) return pool[0];
+      const routeInfo = parseOverviewSplitFocusRoute(doc);
+      if (routeInfo.focusedSlot) {
+        const tokenHits = [];
+        for (const cand of pool) {
+          const chain = exclusiveMap.get(cand) || [];
+          let matchedToken = false;
+          for (const anc of chain) {
+            if (nodeMatchesSlotToken(anc, routeInfo.focusedSlot)) {
+              matchedToken = true;
+              break;
+            }
+          }
+          if (!matchedToken && chain.length > 0) {
+            const outerScope = chain[chain.length - 1];
+            if (typeof outerScope?.querySelectorAll === 'function') {
+              const scopedTagged = Array.from(outerScope.querySelectorAll(
+                '[data-pane-id], [data-cascade-id], [data-conversation-id], [data-session-id], .agy-home'
+              ) || []);
+              if (scopedTagged.some((el) => nodeMatchesSlotToken(el, routeInfo.focusedSlot))) {
+                matchedToken = true;
+              }
+            }
+          }
+          if (matchedToken) tokenHits.push(cand);
+        }
+        if (tokenHits.length === 1) return tokenHits[0];
+        if (tokenHits.length > 1) return pickRightmostToggleButton(tokenHits);
+
+        if (routeInfo.slots.length >= 2 && routeInfo.targetSlotIndex >= 0) {
+          const byLeft = candidates
+            .map((cand, index) => getButtonHorizontalMetrics(cand, index))
+            .sort((a, b) => {
+              const aHas = Number.isFinite(a.left);
+              const bHas = Number.isFinite(b.left);
+              if (aHas && bHas && a.left !== b.left) return a.left - b.left;
+              return a.index - b.index;
+            });
+          if (routeInfo.targetSlotIndex < byLeft.length) {
+            const slotMatch = byLeft[routeInfo.targetSlotIndex].btn;
+            if (pool.includes(slotMatch)) return slotMatch;
+          }
+        }
+      }
+      return pickRightmostToggleButton(pool);
+    };
+
+    const markerHits = [];
+    for (const cand of candidates) {
+      const chain = exclusiveMap.get(cand) || [];
+      let hit = false;
+      for (const anc of chain) {
+        if (hasActiveFocusMarker(anc)) {
+          hit = true;
+          break;
+        }
+      }
+      if (!hit && chain.length > 0) {
+        const outerScope = chain[chain.length - 1];
+        if (typeof outerScope?.querySelectorAll === 'function') {
+          const innerFocused = Array.from(outerScope.querySelectorAll(
+            '[data-testid="conversation-view"][data-focused="true"], [data-focused="true"], [data-pane-active="true"], [data-active-pane="true"]'
+          ) || []);
+          if (innerFocused.some((el) => el && el !== cand && !el.closest?.('#ag-compact-right-pane-root, [data-ag-ws-owned]'))) {
+            hit = true;
+          }
+        }
+      }
+      if (hit) markerHits.push(cand);
+    }
+    if (markerHits.length > 0) return pickByRouteOrRightmost(markerHits);
+
+    const routeInfo = parseOverviewSplitFocusRoute(doc);
+    if (routeInfo.focusedSlot) {
+      const tokenHits = [];
+      for (const cand of candidates) {
+        const chain = exclusiveMap.get(cand) || [];
+        let matchedToken = false;
+        for (const anc of chain) {
+          if (nodeMatchesSlotToken(anc, routeInfo.focusedSlot)) {
+            matchedToken = true;
+            break;
+          }
+        }
+        if (!matchedToken && chain.length > 0) {
+          const outerScope = chain[chain.length - 1];
+          if (typeof outerScope?.querySelectorAll === 'function') {
+            const scopedTagged = Array.from(outerScope.querySelectorAll(
+              '[data-pane-id], [data-cascade-id], [data-conversation-id], [data-session-id], .agy-home'
+            ) || []);
+            if (scopedTagged.some((el) => nodeMatchesSlotToken(el, routeInfo.focusedSlot))) {
+              matchedToken = true;
+            }
+          }
+        }
+        if (matchedToken) tokenHits.push(cand);
+      }
+      if (tokenHits.length === 1) return tokenHits[0];
+      if (tokenHits.length > 1) return pickRightmostToggleButton(tokenHits);
+
+      if (routeInfo.slots.length >= 2 && routeInfo.targetSlotIndex >= 0) {
+        const byLeft = candidates
+          .map((cand, index) => getButtonHorizontalMetrics(cand, index))
+          .sort((a, b) => {
+            const aHas = Number.isFinite(a.left);
+            const bHas = Number.isFinite(b.left);
+            if (aHas && bHas && a.left !== b.left) return a.left - b.left;
+            return a.index - b.index;
+          });
+        if (routeInfo.targetSlotIndex < byLeft.length) {
+          return byLeft[routeInfo.targetSlotIndex].btn;
+        }
+      }
+    }
+
+    const panels = Array.from(doc.querySelectorAll?.('[data-testid="overview-panel"]') || []);
+    const visiblePanels = panels.filter(isVisibleElement);
+    const preferredPanel = selectPreferredOverviewPanel(doc, visiblePanels);
+    if (preferredPanel) {
+      let ancestor = preferredPanel.parentElement || preferredPanel.parentNode || preferredPanel.host || null;
+      let steps = 0;
+      while (ancestor && ancestor !== doc.body && ancestor !== doc.documentElement && ancestor !== doc && steps < 48) {
+        const contained = candidates.filter((cand) => ancestor.contains?.(cand));
+        if (contained.length === 1) return contained[0];
+        if (contained.length > 1) break;
+        ancestor = ancestor.parentElement || ancestor.parentNode || ancestor.host || null;
+        steps += 1;
+      }
+    }
+
+    return pickRightmostToggleButton(candidates);
+  }
+
   function findFallbackToolbarAnchor(doc) {
     if (!doc || typeof doc.querySelectorAll !== 'function') return null;
 
@@ -10859,27 +11018,41 @@
       return true;
     };
 
+    const resolveBeforeWindowControl = (container) => {
+      if (!container) return null;
+      for (const ch of Array.from(container.children || [])) {
+        if (!ch || ch.id === OVERVIEW_MODE_TOGGLE_ID) continue;
+        if (isWindowControlNode(ch)) return ch;
+      }
+      return null;
+    };
+
     const toolbars = Array.from(doc.querySelectorAll('[data-testid="pane-titlebar-toolbar"]'));
+    const validToolbars = [];
     for (const tb of toolbars) {
       if (!tb || tb === doc.body || tb === doc.documentElement) continue;
       if (isExcludedToolbarAncestor(tb)) continue;
       if (!isVisibleInTopRightZone(tb)) continue;
-      let beforeNode = null;
-      for (const ch of Array.from(tb.children || [])) {
-        if (!ch || ch.id === OVERVIEW_MODE_TOGGLE_ID) continue;
-        if (isWindowControlNode(ch)) {
-          beforeNode = ch;
-          break;
-        }
+      validToolbars.push(tb);
+    }
+    if (validToolbars.length > 0) {
+      const chosenToolbar = selectPreferredFallbackToolbarCandidate(doc, validToolbars);
+      if (chosenToolbar) {
+        return {
+          parent: chosenToolbar,
+          beforeNode: resolveBeforeWindowControl(chosenToolbar),
+          kind: 'pane-titlebar-toolbar'
+        };
       }
-      return { parent: tb, beforeNode, kind: 'pane-titlebar-toolbar' };
     }
 
     const headerCandidates = Array.from(doc.querySelectorAll('header, [role="banner"]'));
-    const topRightButtons = [];
+    const clusterParents = [];
+    const seenClusterParents = new Set();
     for (const hdr of headerCandidates) {
       if (!hdr || isExcludedToolbarAncestor(hdr)) continue;
       const btns = Array.from(hdr.querySelectorAll('button, [role="button"]'));
+      const hdrButtons = [];
       for (const btn of btns) {
         if (!btn || btn.id === OVERVIEW_MODE_TOGGLE_ID) continue;
         if (isExcludedToolbarAncestor(btn) || isWindowControlNode(btn)) continue;
@@ -10888,27 +11061,32 @@
           btn.getAttribute?.('title') || '',
           btn.getAttribute?.('data-testid') || ''
         ].join(' ');
-        if (/toggle-sidebar|sidebar-toggle|左侧栏|侧边栏/i.test(meta)) continue;
+        if (/toggle-sidebar|sidebar-toggle|\u5de6\u4fa7\u680f|\u4fa7\u8fb9\u680f/i.test(meta)) continue;
         if (!isVisibleInTopRightZone(btn)) continue;
         const parent = btn.parentElement;
         if (!parent || parent === doc.body || parent === doc.documentElement) continue;
         if (isExcludedToolbarAncestor(parent) || isWindowControlNode(parent)) continue;
         const r = typeof btn.getBoundingClientRect === 'function' ? btn.getBoundingClientRect() : null;
-        topRightButtons.push({ btn, parent, left: r ? Number(r.left || 0) : 0 });
+        hdrButtons.push({ btn, parent, left: r ? Number(r.left || 0) : 0 });
       }
-    }
-    if (topRightButtons.length > 0) {
-      topRightButtons.sort((a, b) => b.left - a.left);
-      const chosen = topRightButtons[0];
-      let beforeNode = null;
-      for (const ch of Array.from(chosen.parent.children || [])) {
-        if (!ch || ch.id === OVERVIEW_MODE_TOGGLE_ID) continue;
-        if (isWindowControlNode(ch)) {
-          beforeNode = ch;
-          break;
+      if (hdrButtons.length > 0) {
+        hdrButtons.sort((a, b) => b.left - a.left);
+        const chosenParent = hdrButtons[0].parent;
+        if (!seenClusterParents.has(chosenParent)) {
+          seenClusterParents.add(chosenParent);
+          clusterParents.push(chosenParent);
         }
       }
-      return { parent: chosen.parent, beforeNode, kind: 'header-right-cluster' };
+    }
+    if (clusterParents.length > 0) {
+      const chosenParent = selectPreferredFallbackToolbarCandidate(doc, clusterParents);
+      if (chosenParent) {
+        return {
+          parent: chosenParent,
+          beforeNode: resolveBeforeWindowControl(chosenParent),
+          kind: 'header-right-cluster'
+        };
+      }
     }
 
     return null;
