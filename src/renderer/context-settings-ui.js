@@ -38,6 +38,7 @@ const {
   syncSettingVersionBadges,
   validateGeminiResetHttpsUrl,
   resolveGeminiResetSourceUrl,
+  formatGeminiResetRelativeTime,
   fetchGeminiResetStatus,
   syncGeminiResetAnnouncementCards,
   resetGeminiResetAnnouncementStateForTest,
@@ -207,19 +208,23 @@ const {
   }
   // @ag-ide-exclude-end:config-backup-sync
 
-  var validateGeminiResetHttpsUrl, resolveGeminiResetSourceUrl, fetchGeminiResetStatus, syncGeminiResetAnnouncementCards, resetGeminiResetAnnouncementStateForTest;
+  var validateGeminiResetHttpsUrl, resolveGeminiResetSourceUrl, formatGeminiResetRelativeTime, fetchGeminiResetStatus, syncGeminiResetAnnouncementCards, resetGeminiResetAnnouncementStateForTest;
   // @ag-ide-exclude-start:gemini-reset-announcement
   const GEMINI_RESET_API_URL = 'https://gemini-resets.com/api/v1/status?ref=gh-agy-context-viewer';
   const GEMINI_RESET_SOURCE_ZH_URL = 'https://gemini-resets.com/zh-CN?ref=gh-agy-context-viewer';
   const GEMINI_RESET_SOURCE_EN_URL = 'https://gemini-resets.com/?ref=gh-agy-context-viewer';
   const GEMINI_RESET_CACHE_TTL_MS = 5 * 60 * 1000;
+  const SOCIAL_MEDIA_RESET_COLLAPSED_KEY = 'ag_social_media_reset_collapsed';
+  const GEMINI_RESET_MIN_SPIN_MS = 540;
+  const GEMINI_RESET_DONE_FEEDBACK_MS = 400;
 
   var geminiResetAnnouncementStore = {
     status: 'idle',
     record: null,
     fetchedAtMs: 0,
     inFlight: null,
-    seq: 0
+    seq: 0,
+    collapsed: null
   };
 
   function validateGeminiResetHttpsUrl(rawUrl) {
@@ -239,10 +244,250 @@ const {
     return lower.indexOf('zh') === 0 ? GEMINI_RESET_SOURCE_ZH_URL : GEMINI_RESET_SOURCE_EN_URL;
   }
 
+  function isGeminiResetReducedMotion(win, doc) {
+    var targetWin = (win && typeof win.matchMedia === 'function')
+      ? win
+      : ((doc && doc.defaultView && typeof doc.defaultView.matchMedia === 'function')
+        ? doc.defaultView
+        : (typeof window !== 'undefined' && window && typeof window.matchMedia === 'function' ? window : null));
+    if (!targetWin) return false;
+    try {
+      return Boolean(targetWin.matchMedia('(prefers-reduced-motion: reduce)')?.matches);
+    } catch {
+      return false;
+    }
+  }
+
+  function readSocialMediaResetCollapsedPref(win, explicitVal) {
+    if (typeof explicitVal === 'boolean') return explicitVal;
+    try {
+      var store = (win && win.localStorage) || (typeof localStorage !== 'undefined' ? localStorage : null);
+      if (store && typeof store.getItem === 'function') {
+        var raw = store.getItem(SOCIAL_MEDIA_RESET_COLLAPSED_KEY);
+        if (raw === 'true' || raw === '1') return true;
+        if (raw === 'false' || raw === '0') return false;
+      }
+    } catch { }
+    if (typeof geminiResetAnnouncementStore.collapsed === 'boolean') {
+      return geminiResetAnnouncementStore.collapsed;
+    }
+    return false;
+  }
+
+  function writeSocialMediaResetCollapsedPref(win, collapsed) {
+    var boolVal = Boolean(collapsed);
+    geminiResetAnnouncementStore.collapsed = boolVal;
+    try {
+      var store = (win && win.localStorage) || (typeof localStorage !== 'undefined' ? localStorage : null);
+      if (store && typeof store.setItem === 'function') {
+        store.setItem(SOCIAL_MEDIA_RESET_COLLAPSED_KEY, boolVal ? 'true' : 'false');
+      }
+    } catch { }
+    return boolVal;
+  }
+
+  function dispatchSocialMediaResetCollapseSync(win, collapsed, source) {
+    if (!win || typeof win.dispatchEvent !== 'function') return;
+    try {
+      var CEvt = typeof win.CustomEvent === 'function' ? win.CustomEvent : (typeof CustomEvent === 'function' ? CustomEvent : null);
+      var ev = CEvt
+        ? new CEvt('ag:social-media-reset-collapse', { detail: { collapsed: Boolean(collapsed), source: source || 'ui' } })
+        : { type: 'ag:social-media-reset-collapse', detail: { collapsed: Boolean(collapsed), source: source || 'ui' } };
+      win.dispatchEvent(ev);
+    } catch { }
+  }
+
+  function buildSocialMediaResetPanelHtml(prefix) {
+    var p = prefix === 'ns' ? 'ns' : 'ac';
+    var swAttr = p === 'ns' ? 'data-ag-ns-switch="geminiResetAnnouncementEnabled"' : 'data-ag-ac-switch="geminiResetAnnouncementEnabled"';
+    var statusSpanHtml = p === 'ns'
+      ? '<span id="ag-ns-status-geminiResetAnnouncementEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="geminiResetAnnouncementEnabled" aria-live="polite" hidden></span>'
+      : '';
+    var panelCls = 'ag-social-reset-panel' + (p === 'ns' ? ' is-in-settings' : ' is-top-accounts');
+    return `
+  <div id="ag-${p}-social-reset-panel" class="${panelCls}" data-social-reset-panel="${p}" data-collapsed="false">
+    <div id="ag-${p}-row-geminiResetAnnouncementEnabled" class="ag-ns-row ag-social-reset-head-row" data-switch-row="geminiResetAnnouncementEnabled">
+      <div class="ag-ns-row-text ag-social-reset-head-main">
+        <div class="ag-social-reset-heading-bar">
+          <button type="button" id="ag-${p}-social-reset-head-toggle" class="ag-social-reset-head-btn" data-social-reset-toggle="${p}" aria-expanded="true" aria-controls="ag-${p}-social-reset-body">
+            <span class="ag-social-reset-broadcast-icon" aria-hidden="true">
+              <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 9a5.6 5.6 0 0 1 9.55-3.96"/><path d="M13.2 2.7v2.55h-2.55"/><path d="M14.6 9a5.6 5.6 0 0 1-9.55 3.96"/><path d="M4.8 15.3v-2.55h2.55"/><circle cx="9" cy="9" r="1.4"/></svg>
+            </span>
+            <span id="ag-${p}-title-geminiResetAnnouncementEnabled" class="ag-ns-row-title ag-social-reset-big-title" data-i18n="ns.geminiReset.sectionTitle">Social Media Resets</span>
+          </button>
+          <span id="ag-${p}-social-reset-summary-pill" class="ag-social-reset-summary-pill" data-social-reset-summary="${p}" data-i18n="ns.geminiReset.disabledCollapsedHint">Off · No external requests by default</span>
+        </div>
+      </div>
+      <div class="ag-ns-control ag-social-reset-controls">
+        <div class="ag-ns-switch-wrap">
+          ${statusSpanHtml}
+          <button type="button" id="ag-${p}-sw-geminiResetAnnouncementEnabled" class="ag-ns-switch" role="switch" aria-checked="false" ${swAttr} aria-labelledby="ag-${p}-title-geminiResetAnnouncementEnabled" aria-describedby="ag-${p}-desc-geminiResetAnnouncementEnabled"></button>
+        </div>
+        <button type="button" id="ag-${p}-social-reset-chevron" class="ag-social-reset-chevron-btn" data-social-reset-toggle="${p}" aria-expanded="true" aria-controls="ag-${p}-social-reset-body" aria-label="Collapse Social Media Resets" data-i18n-aria="ns.geminiReset.collapseSection">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 6.2 8 10l3.8-3.8"/></svg>
+        </button>
+      </div>
+    </div>
+    <div id="ag-${p}-social-reset-body" class="ag-social-reset-body" data-social-reset-body="${p}">
+      <div class="ag-social-reset-desc-bar">
+        <span id="ag-${p}-sub-geminiResetAnnouncementEnabled" class="ag-social-reset-subtitle" data-i18n="ns.geminiReset.title">Show Gemini global quota reset announcements</span>
+        <div id="ag-${p}-desc-geminiResetAnnouncementEnabled" class="ag-ns-row-desc" data-i18n="ns.geminiReset.desc">Displays the latest unscheduled global quota reset time, scope, and source post on the Accounts &amp; Quota page (powered by Gemini Resets; off by default).</div>
+      </div>
+      <div id="ag-${p}-gemini-reset-card" class="ag-gemini-reset-card" data-gemini-reset-card="${p}" hidden></div>
+    </div>
+  </div>`.trim();
+  }
+
   function buildGeminiResetAnnouncementCss() {
     return `
+.ag-social-reset-panel {
+  border-radius: 12px;
+  border: 1px solid var(--ag-ns-border-card);
+  background: var(--ag-ns-bg-card);
+  margin-bottom: 14px;
+  overflow: hidden;
+}
+.ag-social-reset-panel.is-in-settings {
+  margin: 0;
+  border-radius: 0;
+  border-left: none;
+  border-right: none;
+  border-top: none;
+  border-bottom: 1px solid var(--ag-ns-border-divider);
+  background: transparent;
+}
+.ag-social-reset-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  cursor: pointer;
+  user-select: none;
+}
+.ag-social-reset-head-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.ag-social-reset-heading-bar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.ag-social-reset-head-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  color: var(--ag-ns-text-primary);
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  text-align: start;
+}
+.ag-social-reset-broadcast-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ag-ns-accent) 12%, var(--ag-ns-bg-inset));
+  border: 1px solid color-mix(in srgb, var(--ag-ns-accent-border) 36%, var(--ag-ns-border-control));
+  color: var(--ag-ns-accent-text);
+  flex-shrink: 0;
+}
+.ag-social-reset-big-title {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--ag-ns-text-primary);
+}
+.ag-social-reset-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ag-ns-border-control);
+  background: var(--ag-ns-bg-inset, rgba(128, 136, 152, 0.08));
+  color: var(--ag-ns-text-muted);
+  font-size: 11.5px;
+  font-weight: 450;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  max-width: 100%;
+}
+.ag-social-reset-summary-pill.is-live {
+  color: var(--ag-ns-text-secondary);
+  border-color: color-mix(in srgb, var(--ag-ns-accent-border) 38%, var(--ag-ns-border-control));
+  background: color-mix(in srgb, var(--ag-ns-accent) 8%, var(--ag-ns-bg-inset));
+}
+.ag-social-reset-summary-pill[hidden],
+.ag-social-reset-body[hidden],
+.ag-gemini-reset-scope[hidden],
+.ag-gemini-reset-time[hidden],
+.ag-gemini-reset-text[hidden],
+.ag-gemini-reset-status[hidden],
+.ag-gr-btn-icon[hidden] {
+  display: none !important;
+}
+.ag-social-reset-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.ag-social-reset-chevron-btn {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid var(--ag-ns-border-control);
+  background: var(--ag-ns-bg-btn);
+  color: var(--ag-ns-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.ag-social-reset-chevron-btn:hover {
+  background: var(--ag-ns-bg-btn-hover);
+  color: var(--ag-ns-text-primary);
+}
+.ag-social-reset-chevron-btn svg {
+  transform: rotate(0deg);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ag-social-reset-panel[data-collapsed="true"] .ag-social-reset-chevron-btn svg {
+  transform: rotate(-90deg);
+}
+.ag-social-reset-body {
+  border-top: 1px solid var(--ag-ns-border-divider);
+  padding: 10px 0 2px;
+}
+.ag-social-reset-desc-bar {
+  padding: 0 16px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ag-social-reset-subtitle {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ag-ns-text-primary);
+  line-height: 1.35;
+}
 .ag-gemini-reset-card {
-  margin: 0 16px 14px;
+  margin: 0 16px 12px;
   padding: 12px 14px;
   border-radius: 10px;
   border: 1px solid var(--ag-ns-border-card);
@@ -250,9 +495,42 @@ const {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  transition: border-color 220ms ease, opacity 220ms ease;
 }
 .ag-gemini-reset-card[hidden] {
   display: none !important;
+}
+.ag-gemini-reset-card.is-refreshing {
+  animation: ag-gr-card-soft-breathe 1.15s ease-in-out infinite;
+}
+@keyframes ag-gr-card-soft-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.78; }
+}
+@keyframes ag-gr-smooth-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.ag-gemini-reset-card .ag-ns-refresh-btn.is-spinning svg {
+  animation: ag-gr-smooth-spin 540ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ag-gemini-reset-card.is-refreshing,
+  .ag-gemini-reset-card .ag-ns-refresh-btn.is-spinning svg,
+  .ag-social-reset-chevron-btn svg {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.ag-gemini-reset-card .ag-ns-refresh-btn.is-refresh-done {
+  color: var(--ag-ns-ok, #22c55e);
+  border-color: color-mix(in srgb, var(--ag-ns-ok, #22c55e) 42%, var(--ag-ns-border-control));
+}
+.ag-gr-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
 }
 .ag-gemini-reset-head {
   display: flex;
@@ -393,6 +671,40 @@ const {
     }
   }
 
+  function formatGeminiResetRelativeTime(announcedAt, daysSinceLast, tFn, nowMs) {
+    var cleanIso = String(announcedAt == null ? '' : announcedAt).trim();
+    var ts = cleanIso ? Date.parse(cleanIso) : NaN;
+    var hasExplicitNow = nowMs !== null && nowMs !== undefined && nowMs !== '' && typeof nowMs !== 'boolean' && Number.isFinite(Number(nowMs));
+    var baseNow = hasExplicitNow ? Number(nowMs) : Date.now();
+    if (Number.isFinite(ts)) {
+      var diffMs = Math.max(0, baseNow - ts);
+      var diffSec = diffMs / 1000;
+      if (diffSec < 60) {
+        return geminiResetTr(tFn, 'ns.geminiReset.justNow', null, 'Just now');
+      }
+      if (diffSec < 3600) {
+        var mins = Math.max(1, Math.floor(diffSec / 60));
+        return geminiResetTr(tFn, 'ns.geminiReset.minutesAgo', { mins: mins }, '{mins}m ago');
+      }
+      if (diffSec < 86400) {
+        var hours = Math.max(1, Math.floor(diffSec / 3600));
+        return geminiResetTr(tFn, 'ns.geminiReset.hoursAgo', { hours: hours }, '{hours}h ago');
+      }
+      var days = Math.max(1, Math.floor(diffSec / 86400));
+      return geminiResetTr(tFn, 'ns.geminiReset.daysAgo', { days: days }, '{days} days ago');
+    }
+    if (daysSinceLast !== null && daysSinceLast !== undefined && daysSinceLast !== '' && typeof daysSinceLast !== 'boolean') {
+      var dNum = Number(daysSinceLast);
+      if (Number.isFinite(dNum) && dNum >= 0) {
+        var dFloor = Math.floor(dNum);
+        return dFloor === 0
+          ? geminiResetTr(tFn, 'ns.geminiReset.today', null, 'Today')
+          : geminiResetTr(tFn, 'ns.geminiReset.daysAgo', { days: dFloor }, '{days} days ago');
+      }
+    }
+    return '';
+  }
+
   function openGeminiResetExternalUrl(rawUrl, opts) {
     var safeUrl = validateGeminiResetHttpsUrl(rawUrl);
     if (!safeUrl) return false;
@@ -466,6 +778,24 @@ const {
     return svg;
   }
 
+  function createSvgCheckIcon(doc) {
+    var svgNs = 'http://www.w3.org/2000/svg';
+    var svg = typeof doc.createElementNS === 'function' ? doc.createElementNS(svgNs, 'svg') : doc.createElement('svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('width', '13');
+    svg.setAttribute('height', '13');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.75');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    var p = typeof doc.createElementNS === 'function' ? doc.createElementNS(svgNs, 'path') : doc.createElement('path');
+    p.setAttribute('d', 'M3.2 8.3 6.5 11.5 12.8 4.8');
+    svg.appendChild(p);
+    return svg;
+  }
+
   function createSvgExternalIcon(doc) {
     var svgNs = 'http://www.w3.org/2000/svg';
     var svg = typeof doc.createElementNS === 'function' ? doc.createElementNS(svgNs, 'svg') : doc.createElement('svg');
@@ -490,11 +820,255 @@ const {
     return svg;
   }
 
+  function clearGeminiResetCardSpinTimers(dom) {
+    if (!dom) return;
+    var clr = dom.clearTimeoutFn || clearTimeout;
+    if (dom.spinMinTimer) {
+      clr(dom.spinMinTimer);
+      dom.spinMinTimer = null;
+    }
+    if (dom.doneCheckTimer) {
+      clr(dom.doneCheckTimer);
+      dom.doneCheckTimer = null;
+    }
+  }
+
+  function ensureGeminiResetCardDom(cardEl, doc) {
+    if (cardEl._agGrDom) return cardEl._agGrDom;
+
+    var head = doc.createElement('div');
+    head.className = 'ag-gemini-reset-head';
+
+    var titleWrap = doc.createElement('div');
+    titleWrap.className = 'ag-gemini-reset-title-wrap';
+
+    var titleEl = doc.createElement('span');
+    titleEl.className = 'ag-gemini-reset-title';
+    titleWrap.appendChild(titleEl);
+
+    var scopeBadge = doc.createElement('span');
+    scopeBadge.className = 'ag-gemini-reset-scope';
+    scopeBadge.hidden = true;
+    titleWrap.appendChild(scopeBadge);
+
+    head.appendChild(titleWrap);
+
+    var timeEl = doc.createElement('span');
+    timeEl.className = 'ag-gemini-reset-time';
+    timeEl.hidden = true;
+    head.appendChild(timeEl);
+
+    var bodyEl = doc.createElement('div');
+    bodyEl.className = 'ag-gemini-reset-text';
+    bodyEl.setAttribute('data-gemini-reset-text', 'true');
+    bodyEl.hidden = true;
+
+    var statusEl = doc.createElement('div');
+    statusEl.className = 'ag-gemini-reset-status';
+    statusEl.hidden = true;
+
+    var footer = doc.createElement('div');
+    footer.className = 'ag-gemini-reset-footer';
+
+    var actions = doc.createElement('div');
+    actions.className = 'ag-gemini-reset-actions';
+
+    var postBtn = doc.createElement('button');
+    postBtn.type = 'button';
+    postBtn.className = 'ag-ns-btn';
+    postBtn.setAttribute('data-gemini-reset-action', 'open-post');
+    postBtn.appendChild(createSvgExternalIcon(doc));
+    var postLbl = doc.createElement('span');
+    postBtn.appendChild(postLbl);
+
+    var refreshBtn = doc.createElement('button');
+    refreshBtn.type = 'button';
+    refreshBtn.className = 'ag-ns-btn ag-ns-refresh-btn';
+    refreshBtn.setAttribute('data-gemini-reset-action', 'refresh');
+    var refreshIconSlot = doc.createElement('span');
+    refreshIconSlot.className = 'ag-gr-btn-icon';
+    refreshIconSlot.setAttribute('data-gemini-reset-icon', 'refresh');
+    var refreshSvg = createSvgRefreshIcon(doc);
+    refreshIconSlot.appendChild(refreshSvg);
+    var checkIconSlot = doc.createElement('span');
+    checkIconSlot.className = 'ag-gr-btn-icon';
+    checkIconSlot.setAttribute('data-gemini-reset-icon', 'check');
+    checkIconSlot.hidden = true;
+    var checkSvg = createSvgCheckIcon(doc);
+    checkIconSlot.appendChild(checkSvg);
+    var refreshLbl = doc.createElement('span');
+    refreshBtn.appendChild(refreshIconSlot);
+    refreshBtn.appendChild(checkIconSlot);
+    refreshBtn.appendChild(refreshLbl);
+    actions.appendChild(refreshBtn);
+
+    footer.appendChild(actions);
+
+    var sourceBtn = doc.createElement('button');
+    sourceBtn.type = 'button';
+    sourceBtn.className = 'ag-gemini-reset-source-btn';
+    sourceBtn.setAttribute('data-gemini-reset-action', 'open-source');
+    var sourceSpan = doc.createElement('span');
+    sourceBtn.appendChild(sourceSpan);
+    sourceBtn.appendChild(createSvgExternalIcon(doc));
+    footer.appendChild(sourceBtn);
+
+    cardEl.appendChild(head);
+    cardEl.appendChild(bodyEl);
+    cardEl.appendChild(statusEl);
+    cardEl.appendChild(footer);
+
+    var dom = {
+      head: head,
+      titleWrap: titleWrap,
+      titleEl: titleEl,
+      scopeBadge: scopeBadge,
+      timeEl: timeEl,
+      bodyEl: bodyEl,
+      statusEl: statusEl,
+      footer: footer,
+      actions: actions,
+      postBtn: postBtn,
+      postLbl: postLbl,
+      refreshBtn: refreshBtn,
+      refreshIconSlot: refreshIconSlot,
+      refreshSvg: refreshSvg,
+      checkIconSlot: checkIconSlot,
+      checkSvg: checkSvg,
+      refreshLbl: refreshLbl,
+      sourceBtn: sourceBtn,
+      sourceSpan: sourceSpan,
+      currentPostUrl: '',
+      currentSourceUrl: '',
+      latestOpts: null,
+      manualSpinActive: false,
+      manualSpinStartMs: 0,
+      doneFeedbackActive: false,
+      spinMinTimer: null,
+      doneCheckTimer: null,
+      setTimeoutFn: null,
+      clearTimeoutFn: null,
+      nowFn: null
+    };
+
+    postBtn.addEventListener('click', function () {
+      if (dom.currentPostUrl) {
+        openGeminiResetExternalUrl(dom.currentPostUrl, dom.latestOpts || {});
+      }
+    });
+
+    sourceBtn.addEventListener('click', function () {
+      if (dom.currentSourceUrl) {
+        openGeminiResetExternalUrl(dom.currentSourceUrl, dom.latestOpts || {});
+      }
+    });
+
+    refreshBtn.addEventListener('click', function () {
+      var curOpts = dom.latestOpts || {};
+      if (dom.manualSpinActive) return;
+      var winRef = curOpts.window || doc.defaultView || (typeof window !== 'undefined' ? window : null);
+      var setTimer = (winRef && typeof winRef.setTimeout === 'function') ? winRef.setTimeout.bind(winRef) : setTimeout;
+      var clrTimer = (winRef && typeof winRef.clearTimeout === 'function') ? winRef.clearTimeout.bind(winRef) : clearTimeout;
+      var getNow = function () {
+        if (winRef && winRef.performance && typeof winRef.performance.now === 'function') return winRef.performance.now();
+        return Date.now();
+      };
+      dom.setTimeoutFn = setTimer;
+      dom.clearTimeoutFn = clrTimer;
+      dom.nowFn = getNow;
+      clearGeminiResetCardSpinTimers(dom);
+
+      var reduced = isGeminiResetReducedMotion(winRef, doc);
+      dom.manualSpinActive = true;
+      dom.doneFeedbackActive = false;
+      dom.manualSpinStartMs = getNow();
+
+      dom.checkIconSlot.hidden = true;
+      dom.refreshIconSlot.hidden = false;
+      refreshBtn.classList?.remove?.('is-refresh-done');
+      refreshBtn.removeAttribute?.('data-refresh-feedback');
+      refreshBtn.classList?.add?.('is-spinning');
+      refreshBtn.setAttribute?.('aria-busy', 'true');
+      refreshBtn.disabled = true;
+      cardEl.classList?.add?.('is-refreshing');
+
+      var finishSpinAndShowCheck = function () {
+        var stNow = (dom.latestOpts && dom.latestOpts.state) || geminiResetAnnouncementStore;
+        if (stNow && stNow.status === 'loading') return;
+        var elapsed = Math.max(0, getNow() - dom.manualSpinStartMs);
+        var minMs = reduced ? 0 : GEMINI_RESET_MIN_SPIN_MS;
+        var remain = Math.max(0, minMs - elapsed);
+        var finalize = function () {
+          dom.spinMinTimer = null;
+          var latestSt = (dom.latestOpts && dom.latestOpts.state) || geminiResetAnnouncementStore;
+          if (latestSt && latestSt.status === 'loading') return;
+          dom.manualSpinActive = false;
+          cardEl.classList?.remove?.('is-refreshing');
+          refreshBtn.classList?.remove?.('is-spinning');
+          refreshBtn.removeAttribute?.('aria-busy');
+          refreshBtn.disabled = false;
+
+          if (!latestSt || latestSt.status !== 'error') {
+            dom.doneFeedbackActive = true;
+            dom.refreshIconSlot.hidden = true;
+            dom.checkIconSlot.hidden = false;
+            refreshBtn.classList?.add?.('is-refresh-done');
+            refreshBtn.setAttribute?.('data-refresh-feedback', 'done');
+            dom.doneCheckTimer = setTimer(function () {
+              dom.doneCheckTimer = null;
+              dom.doneFeedbackActive = false;
+              if (!dom.manualSpinActive) {
+                dom.checkIconSlot.hidden = true;
+                dom.refreshIconSlot.hidden = false;
+                refreshBtn.classList?.remove?.('is-refresh-done');
+                refreshBtn.removeAttribute?.('data-refresh-feedback');
+              }
+            }, reduced ? 120 : GEMINI_RESET_DONE_FEEDBACK_MS);
+          }
+        };
+        if (remain > 0) {
+          if (dom.spinMinTimer) clrTimer(dom.spinMinTimer);
+          dom.spinMinTimer = setTimer(finalize, remain);
+        } else {
+          finalize();
+        }
+      };
+
+      dom.onFetchSettled = finishSpinAndShowCheck;
+
+      if (typeof curOpts.onRefresh === 'function') {
+        var ret = curOpts.onRefresh();
+        if (ret && typeof ret.then === 'function') {
+          ret.then(finishSpinAndShowCheck, finishSpinAndShowCheck);
+        } else {
+          finishSpinAndShowCheck();
+        }
+      } else {
+        finishSpinAndShowCheck();
+      }
+    });
+
+    cardEl._agGrDom = dom;
+    return dom;
+  }
+
   function renderGeminiResetCardElement(cardEl, opts) {
     if (!cardEl) return;
     var o = opts && typeof opts === 'object' ? opts : {};
     var enabled = o.enabled === true;
     if (!enabled) {
+      if (cardEl._agGrDom) {
+        clearGeminiResetCardSpinTimers(cardEl._agGrDom);
+        cardEl._agGrDom.manualSpinActive = false;
+        cardEl._agGrDom.doneFeedbackActive = false;
+        cardEl._agGrDom.refreshBtn.classList?.remove?.('is-spinning', 'is-refresh-done');
+        cardEl._agGrDom.refreshBtn.removeAttribute?.('aria-busy');
+        cardEl._agGrDom.refreshBtn.removeAttribute?.('data-refresh-feedback');
+        cardEl._agGrDom.refreshBtn.disabled = false;
+        cardEl._agGrDom.checkIconSlot.hidden = true;
+        cardEl._agGrDom.refreshIconSlot.hidden = false;
+      }
+      cardEl.classList?.remove?.('is-refreshing');
       cardEl.hidden = true;
       cardEl.setAttribute?.('aria-hidden', 'true');
       return;
@@ -505,144 +1079,321 @@ const {
     var doc = cardEl.ownerDocument || o.document || (typeof document !== 'undefined' ? document : null);
     if (!doc || typeof doc.createElement !== 'function') return;
 
+    var dom = ensureGeminiResetCardDom(cardEl, doc);
+    dom.latestOpts = o;
+
     var tFn = resolveGeminiResetTranslator(o);
     var lang = String(o.lang || 'zh-CN');
     var localeHint = o.locale || lang || undefined;
     var st = o.state || geminiResetAnnouncementStore;
     var rec = st.record || null;
 
-    var nodes = [];
-
-    var head = doc.createElement('div');
-    head.className = 'ag-gemini-reset-head';
-
-    var titleWrap = doc.createElement('div');
-    titleWrap.className = 'ag-gemini-reset-title-wrap';
-
-    var titleEl = doc.createElement('span');
-    titleEl.className = 'ag-gemini-reset-title';
-    titleEl.textContent = geminiResetTr(tFn, 'ns.geminiReset.cardTitle', null, 'Latest global quota reset');
-    titleWrap.appendChild(titleEl);
+    var nextCardTitle = geminiResetTr(tFn, 'ns.geminiReset.cardTitle', null, 'Latest global quota reset');
+    if (dom.titleEl.textContent !== nextCardTitle) dom.titleEl.textContent = nextCardTitle;
 
     if (rec && rec.scope) {
-      var scopeBadge = doc.createElement('span');
-      scopeBadge.className = 'ag-gemini-reset-scope';
-      scopeBadge.setAttribute('data-gemini-reset-scope', rec.scope);
-      scopeBadge.textContent = rec.scope.toLowerCase() === 'all'
+      dom.scopeBadge.hidden = false;
+      if (dom.scopeBadge.getAttribute('data-gemini-reset-scope') !== rec.scope) {
+        dom.scopeBadge.setAttribute('data-gemini-reset-scope', rec.scope);
+      }
+      var nextScopeTxt = rec.scope.toLowerCase() === 'all'
         ? geminiResetTr(tFn, 'ns.geminiReset.scopeAll', null, 'All users')
         : rec.scope;
-      titleWrap.appendChild(scopeBadge);
+      if (dom.scopeBadge.textContent !== nextScopeTxt) dom.scopeBadge.textContent = nextScopeTxt;
+    } else {
+      dom.scopeBadge.hidden = true;
+      dom.scopeBadge.removeAttribute?.('data-gemini-reset-scope');
     }
 
-    head.appendChild(titleWrap);
-
-    if (rec && rec.announcedAt) {
-      var timeEl = doc.createElement('span');
-      timeEl.className = 'ag-gemini-reset-time';
-      timeEl.setAttribute('data-gemini-reset-time', rec.announcedAt);
-      var timeParts = [formatGeminiResetTimestamp(rec.announcedAt, localeHint)];
-      if (rec.daysSinceLast !== null) {
-        var ageText = rec.daysSinceLast === 0
-          ? geminiResetTr(tFn, 'ns.geminiReset.today', null, 'Today')
-          : geminiResetTr(tFn, 'ns.geminiReset.daysAgo', { days: rec.daysSinceLast }, '{days} days ago');
-        timeParts.push(ageText);
+    if (rec && (rec.announcedAt || rec.daysSinceLast !== null)) {
+      dom.timeEl.hidden = false;
+      if (rec.announcedAt && dom.timeEl.getAttribute('data-gemini-reset-time') !== rec.announcedAt) {
+        dom.timeEl.setAttribute('data-gemini-reset-time', rec.announcedAt);
       }
-      timeEl.textContent = timeParts.filter(Boolean).join(' · ');
-      head.appendChild(timeEl);
+      var timeParts = [];
+      if (rec.announcedAt) timeParts.push(formatGeminiResetTimestamp(rec.announcedAt, localeHint));
+      var relAgeText = formatGeminiResetRelativeTime(rec.announcedAt, rec.daysSinceLast, tFn, o.nowMs);
+      if (relAgeText) timeParts.push(relAgeText);
+      var nextTimeStr = timeParts.filter(Boolean).join(' · ');
+      if (dom.timeEl.textContent !== nextTimeStr) dom.timeEl.textContent = nextTimeStr;
+    } else {
+      dom.timeEl.hidden = true;
+      dom.timeEl.removeAttribute?.('data-gemini-reset-time');
     }
 
-    nodes.push(head);
-
+    var hasExistingBody = Boolean(rec && rec.text);
     if (st.status === 'loading') {
-      var loadingEl = doc.createElement('div');
-      loadingEl.className = 'ag-gemini-reset-status';
-      loadingEl.setAttribute('data-gemini-reset-state', 'loading');
-      loadingEl.textContent = geminiResetTr(tFn, 'ns.geminiReset.loading', null, 'Loading latest reset announcement...');
-      nodes.push(loadingEl);
+      if (hasExistingBody) {
+        dom.bodyEl.hidden = false;
+        if (dom.bodyEl.textContent !== rec.text) dom.bodyEl.textContent = rec.text;
+        dom.statusEl.hidden = true;
+        dom.statusEl.removeAttribute?.('data-gemini-reset-state');
+        cardEl.classList?.add?.('is-refreshing');
+      } else {
+        dom.bodyEl.hidden = true;
+        dom.statusEl.hidden = false;
+        dom.statusEl.setAttribute('data-gemini-reset-state', 'loading');
+        var loadingTxt = geminiResetTr(tFn, 'ns.geminiReset.loading', null, 'Loading latest reset announcement...');
+        if (dom.statusEl.textContent !== loadingTxt) dom.statusEl.textContent = loadingTxt;
+      }
     } else if (st.status === 'error') {
-      var errEl = doc.createElement('div');
-      errEl.className = 'ag-gemini-reset-status';
-      errEl.setAttribute('data-gemini-reset-state', 'error');
-      errEl.textContent = geminiResetTr(tFn, 'ns.geminiReset.error', null, 'Unable to load announcement right now.');
-      nodes.push(errEl);
+      if (hasExistingBody) {
+        dom.bodyEl.hidden = false;
+        if (dom.bodyEl.textContent !== rec.text) dom.bodyEl.textContent = rec.text;
+      } else {
+        dom.bodyEl.hidden = true;
+      }
+      dom.statusEl.hidden = false;
+      dom.statusEl.setAttribute('data-gemini-reset-state', 'error');
+      var errTxt = geminiResetTr(tFn, 'ns.geminiReset.error', null, 'Unable to load announcement right now.');
+      if (dom.statusEl.textContent !== errTxt) dom.statusEl.textContent = errTxt;
     } else if (!rec) {
-      var emptyEl = doc.createElement('div');
-      emptyEl.className = 'ag-gemini-reset-status';
-      emptyEl.setAttribute('data-gemini-reset-state', 'empty');
-      emptyEl.textContent = geminiResetTr(tFn, 'ns.geminiReset.empty', null, 'No global quota reset record yet');
-      nodes.push(emptyEl);
-    } else if (rec.text) {
-      var bodyEl = doc.createElement('div');
-      bodyEl.className = 'ag-gemini-reset-text';
-      bodyEl.setAttribute('data-gemini-reset-text', 'true');
-      bodyEl.textContent = rec.text;
-      nodes.push(bodyEl);
+      dom.bodyEl.hidden = true;
+      dom.statusEl.hidden = false;
+      dom.statusEl.setAttribute('data-gemini-reset-state', 'empty');
+      var emptyTxt = geminiResetTr(tFn, 'ns.geminiReset.empty', null, 'No global quota reset record yet');
+      if (dom.statusEl.textContent !== emptyTxt) dom.statusEl.textContent = emptyTxt;
+    } else {
+      dom.statusEl.hidden = true;
+      dom.statusEl.removeAttribute?.('data-gemini-reset-state');
+      if (rec.text) {
+        dom.bodyEl.hidden = false;
+        if (dom.bodyEl.textContent !== rec.text) dom.bodyEl.textContent = rec.text;
+      } else {
+        dom.bodyEl.hidden = true;
+      }
     }
-
-    var footer = doc.createElement('div');
-    footer.className = 'ag-gemini-reset-footer';
-
-    var actions = doc.createElement('div');
-    actions.className = 'ag-gemini-reset-actions';
 
     var safePostUrl = rec ? validateGeminiResetHttpsUrl(rec.sourceUrl) : '';
+    dom.currentPostUrl = safePostUrl;
     if (safePostUrl) {
-      var postBtn = doc.createElement('button');
-      postBtn.type = 'button';
-      postBtn.className = 'ag-ns-btn';
-      postBtn.setAttribute('data-gemini-reset-action', 'open-post');
-      postBtn.setAttribute('data-href', safePostUrl);
-      postBtn.appendChild(createSvgExternalIcon(doc));
-      var postLbl = doc.createElement('span');
-      postLbl.textContent = geminiResetTr(tFn, 'ns.geminiReset.viewPost', null, 'View post');
-      postBtn.appendChild(postLbl);
-      postBtn.addEventListener('click', function () {
-        openGeminiResetExternalUrl(safePostUrl, o);
-      });
-      actions.appendChild(postBtn);
+      if (dom.postBtn.getAttribute('data-href') !== safePostUrl) {
+        dom.postBtn.setAttribute('data-href', safePostUrl);
+      }
+      var nextPostLbl = geminiResetTr(tFn, 'ns.geminiReset.viewPost', null, 'View post');
+      if (dom.postLbl.textContent !== nextPostLbl) dom.postLbl.textContent = nextPostLbl;
+      if (dom.postBtn.parentNode !== dom.actions) {
+        if (typeof dom.actions.insertBefore === 'function') {
+          dom.actions.insertBefore(dom.postBtn, dom.refreshBtn);
+        } else {
+          dom.actions.appendChild(dom.postBtn);
+        }
+      }
+    } else if (dom.postBtn.parentNode === dom.actions) {
+      if (typeof dom.postBtn.remove === 'function') dom.postBtn.remove();
+      else if (typeof dom.actions.removeChild === 'function') dom.actions.removeChild(dom.postBtn);
+      else if (Array.isArray(dom.actions.children)) {
+        var pIdx = dom.actions.children.indexOf(dom.postBtn);
+        if (pIdx >= 0) dom.actions.children.splice(pIdx, 1);
+        dom.postBtn.parentNode = null;
+        dom.postBtn.parentElement = null;
+      }
     }
 
-    var refreshBtn = doc.createElement('button');
-    refreshBtn.type = 'button';
-    refreshBtn.className = 'ag-ns-btn ag-ns-refresh-btn';
-    refreshBtn.setAttribute('data-gemini-reset-action', 'refresh');
-    refreshBtn.disabled = st.status === 'loading';
-    refreshBtn.appendChild(createSvgRefreshIcon(doc));
-    var refreshLbl = doc.createElement('span');
-    refreshLbl.textContent = geminiResetTr(tFn, 'ns.geminiReset.refresh', null, 'Refresh');
-    refreshBtn.appendChild(refreshLbl);
-    refreshBtn.addEventListener('click', function () {
-      if (typeof o.onRefresh === 'function') {
-        o.onRefresh();
-      }
-    });
-    actions.appendChild(refreshBtn);
+    var nextRefreshLbl = geminiResetTr(tFn, 'ns.geminiReset.refresh', null, 'Refresh');
+    if (dom.refreshLbl.textContent !== nextRefreshLbl) dom.refreshLbl.textContent = nextRefreshLbl;
 
-    footer.appendChild(actions);
+    var keepSpin = Boolean(st.status === 'loading' || dom.manualSpinActive);
+    if (keepSpin) {
+      dom.checkIconSlot.hidden = true;
+      dom.refreshIconSlot.hidden = false;
+      dom.refreshBtn.classList?.remove?.('is-refresh-done');
+      dom.refreshBtn.classList?.add?.('is-spinning');
+      dom.refreshBtn.setAttribute?.('aria-busy', 'true');
+      dom.refreshBtn.disabled = true;
+      if (hasExistingBody || dom.manualSpinActive) {
+        cardEl.classList?.add?.('is-refreshing');
+      }
+      if (st.status !== 'loading' && dom.manualSpinActive && typeof dom.onFetchSettled === 'function') {
+        dom.onFetchSettled();
+      }
+    } else {
+      cardEl.classList?.remove?.('is-refreshing');
+      dom.refreshBtn.classList?.remove?.('is-spinning');
+      dom.refreshBtn.removeAttribute?.('aria-busy');
+      dom.refreshBtn.disabled = false;
+      if (dom.doneFeedbackActive) {
+        dom.refreshIconSlot.hidden = true;
+        dom.checkIconSlot.hidden = false;
+        dom.refreshBtn.classList?.add?.('is-refresh-done');
+      } else {
+        dom.checkIconSlot.hidden = true;
+        dom.refreshIconSlot.hidden = false;
+        dom.refreshBtn.classList?.remove?.('is-refresh-done');
+      }
+    }
 
     var sourceUrl = resolveGeminiResetSourceUrl(lang);
-    var sourceBtn = doc.createElement('button');
-    sourceBtn.type = 'button';
-    sourceBtn.className = 'ag-gemini-reset-source-btn';
-    sourceBtn.setAttribute('data-gemini-reset-action', 'open-source');
-    sourceBtn.setAttribute('data-href', sourceUrl);
+    dom.currentSourceUrl = sourceUrl;
+    if (dom.sourceBtn.getAttribute('data-href') !== sourceUrl) {
+      dom.sourceBtn.setAttribute('data-href', sourceUrl);
+    }
     var sourcePrefix = geminiResetTr(tFn, 'ns.geminiReset.sourcePrefix', null, 'Source');
-    var sourceSpan = doc.createElement('span');
-    sourceSpan.textContent = sourcePrefix + ': Gemini Resets';
-    sourceBtn.appendChild(sourceSpan);
-    sourceBtn.appendChild(createSvgExternalIcon(doc));
-    sourceBtn.addEventListener('click', function () {
-      openGeminiResetExternalUrl(sourceUrl, o);
-    });
-    footer.appendChild(sourceBtn);
+    var nextSourceTxt = sourcePrefix + ': Gemini Resets';
+    if (dom.sourceSpan.textContent !== nextSourceTxt) dom.sourceSpan.textContent = nextSourceTxt;
+  }
 
-    nodes.push(footer);
+  function syncSocialMediaResetPanelHeader(root, prefix, opts) {
+    var panel = byId(root, 'ag-' + prefix + '-social-reset-panel');
+    if (!panel) return;
+    var o = opts && typeof opts === 'object' ? opts : {};
+    var enabled = o.enabled === true;
+    var tFn = resolveGeminiResetTranslator(o);
+    var lang = String(o.lang || 'zh-CN');
+    var localeHint = o.locale || lang || undefined;
+    var st = o.state || geminiResetAnnouncementStore;
+    var rec = st.record || null;
 
-    if (typeof cardEl.replaceChildren === 'function') {
-      cardEl.replaceChildren(...nodes);
-    } else {
-      cardEl.innerHTML = '';
-      for (var ni = 0; ni < nodes.length; ni++) cardEl.appendChild(nodes[ni]);
+    var collapsed = readSocialMediaResetCollapsedPref(o.window, o.collapsed);
+    panel.setAttribute('data-collapsed', collapsed ? 'true' : 'false');
+    panel.classList?.toggle?.('is-collapsed', collapsed);
+
+    var bodyEl = byId(root, 'ag-' + prefix + '-social-reset-body');
+    if (bodyEl) {
+      bodyEl.hidden = Boolean(collapsed);
+      if (collapsed) bodyEl.setAttribute?.('aria-hidden', 'true');
+      else bodyEl.removeAttribute?.('aria-hidden');
+    }
+
+    var secTitleEl = byId(root, 'ag-' + prefix + '-title-geminiResetAnnouncementEnabled');
+    if (secTitleEl) {
+      var nextSecTitle = geminiResetTr(tFn, 'ns.geminiReset.sectionTitle', null, 'Social Media Resets');
+      var titleUpdated = false;
+      if (secTitleEl.childNodes && secTitleEl.childNodes.length > 0) {
+        for (var ti = 0; ti < secTitleEl.childNodes.length; ti++) {
+          var cn = secTitleEl.childNodes[ti];
+          if (cn && cn.nodeType === 3) {
+            if (cn.nodeValue !== nextSecTitle) cn.nodeValue = nextSecTitle;
+            titleUpdated = true;
+            break;
+          }
+        }
+      }
+      if (!titleUpdated && (!secTitleEl.children || secTitleEl.children.length === 0)) {
+        if (secTitleEl.textContent !== nextSecTitle) secTitleEl.textContent = nextSecTitle;
+      }
+    }
+
+    var subTitleEl = byId(root, 'ag-' + prefix + '-sub-geminiResetAnnouncementEnabled');
+    if (subTitleEl) {
+      var nextSubTitle = geminiResetTr(tFn, 'ns.geminiReset.title', null, 'Show Gemini global quota reset announcements');
+      if (subTitleEl.textContent !== nextSubTitle) subTitleEl.textContent = nextSubTitle;
+    }
+    var descEl = byId(root, 'ag-' + prefix + '-desc-geminiResetAnnouncementEnabled');
+    if (descEl) {
+      var nextDesc = geminiResetTr(tFn, 'ns.geminiReset.desc', null, 'Displays the latest unscheduled global quota reset time, scope, and source post on the Accounts & Quota page (powered by Gemini Resets; off by default).');
+      if (descEl.textContent !== nextDesc) descEl.textContent = nextDesc;
+    }
+
+    var headToggle = byId(root, 'ag-' + prefix + '-social-reset-head-toggle');
+    if (headToggle) {
+      headToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    }
+    var chevronBtn = byId(root, 'ag-' + prefix + '-social-reset-chevron');
+    if (chevronBtn) {
+      chevronBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      var chevLabel = collapsed
+        ? geminiResetTr(tFn, 'ns.geminiReset.expandSection', null, 'Expand Social Media Resets')
+        : geminiResetTr(tFn, 'ns.geminiReset.collapseSection', null, 'Collapse Social Media Resets');
+      chevronBtn.setAttribute('aria-label', chevLabel);
+      chevronBtn.title = chevLabel;
+    }
+
+    var summaryPill = byId(root, 'ag-' + prefix + '-social-reset-summary-pill');
+    if (summaryPill) {
+      var summaryTxt = '';
+      var isLive = false;
+      if (!enabled) {
+        summaryTxt = geminiResetTr(tFn, 'ns.geminiReset.disabledCollapsedHint', null, 'Off · No external requests by default');
+      } else if (rec && (rec.announcedAt || rec.daysSinceLast !== null)) {
+        var sParts = [];
+        if (rec.announcedAt) sParts.push(formatGeminiResetTimestamp(rec.announcedAt, localeHint));
+        var sRel = formatGeminiResetRelativeTime(rec.announcedAt, rec.daysSinceLast, tFn, o.nowMs);
+        if (sRel) sParts.push(sRel);
+        summaryTxt = sParts.filter(Boolean).join(' · ');
+        isLive = Boolean(summaryTxt);
+      } else if (st.status === 'loading') {
+        summaryTxt = geminiResetTr(tFn, 'ns.geminiReset.loading', null, 'Loading latest reset announcement...');
+      } else if (st.status === 'error') {
+        summaryTxt = geminiResetTr(tFn, 'ns.geminiReset.error', null, 'Unable to load announcement right now.');
+      } else {
+        summaryTxt = geminiResetTr(tFn, 'ns.geminiReset.empty', null, 'No global quota reset record yet');
+      }
+      summaryPill.hidden = !summaryTxt;
+      if (summaryPill.textContent !== summaryTxt) summaryPill.textContent = summaryTxt;
+      summaryPill.classList?.toggle?.('is-live', isLive);
+    }
+  }
+
+  function bindSocialMediaResetPanelCollapse(root, container, prefix, getOptsFn) {
+    var panel = byId(root, 'ag-' + prefix + '-social-reset-panel');
+    if (!panel || panel._agSocialResetCollapseBound) return;
+    panel._agSocialResetCollapseBound = true;
+
+    var headRow = byId(root, 'ag-' + prefix + '-row-geminiResetAnnouncementEnabled');
+    var swBtn = byId(root, 'ag-' + prefix + '-sw-geminiResetAnnouncementEnabled');
+
+    var toggleCollapse = function () {
+      var curOpts = typeof getOptsFn === 'function' ? (getOptsFn() || {}) : {};
+      var winRef = curOpts.window || container?.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+      var curCollapsed = panel.getAttribute('data-collapsed') === 'true';
+      var nextCollapsed = !curCollapsed;
+      writeSocialMediaResetCollapsedPref(winRef, nextCollapsed);
+      if (typeof curOpts.onLocalCollapseChange === 'function') {
+        curOpts.onLocalCollapseChange(nextCollapsed);
+      }
+      syncSocialMediaResetPanelHeader(root, prefix, Object.assign({}, curOpts, {
+        window: winRef,
+        collapsed: nextCollapsed
+      }));
+      dispatchSocialMediaResetCollapseSync(winRef, nextCollapsed, prefix + '-panel');
+      if (typeof curOpts.onAction === 'function') {
+        try { curOpts.onAction('setSocialMediaResetCollapsed', { collapsed: nextCollapsed }); } catch { }
+      }
+    };
+
+    if (swBtn) {
+      swBtn.addEventListener('click', function (ev) {
+        ev?.stopPropagation?.();
+      });
+    }
+
+    if (headRow) {
+      headRow.addEventListener('click', function (ev) {
+        var tNode = ev && ev.target;
+        if (tNode && (tNode === swBtn || (swBtn && typeof swBtn.contains === 'function' && swBtn.contains(tNode)))) return;
+        if (tNode && typeof tNode.closest === 'function' && tNode.closest('.ag-ns-switch-wrap, [role="switch"]')) return;
+        toggleCollapse();
+      });
+      headRow.addEventListener('ag-settings-target', function () {
+        if (panel.getAttribute('data-collapsed') === 'true') {
+          var curOpts = typeof getOptsFn === 'function' ? (getOptsFn() || {}) : {};
+          var winRef = curOpts.window || container?.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+          writeSocialMediaResetCollapsedPref(winRef, false);
+          if (typeof curOpts.onLocalCollapseChange === 'function') curOpts.onLocalCollapseChange(false);
+          syncSocialMediaResetPanelHeader(root, prefix, Object.assign({}, curOpts, { window: winRef, collapsed: false }));
+        }
+      });
+    }
+
+    var winListen = container?.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+    if (winListen && typeof winListen.addEventListener === 'function') {
+      var onExtCollapse = function (ev) {
+        if (container && container.isConnected === false) {
+          try { winListen.removeEventListener('ag:social-media-reset-collapse', onExtCollapse); } catch { }
+          return;
+        }
+        var detail = ev && ev.detail;
+        if (!detail || typeof detail.collapsed !== 'boolean') return;
+        if (detail.source === prefix + '-panel') return;
+        var curOpts = typeof getOptsFn === 'function' ? (getOptsFn() || {}) : {};
+        if (typeof curOpts.onLocalCollapseChange === 'function') curOpts.onLocalCollapseChange(detail.collapsed);
+        syncSocialMediaResetPanelHeader(root, prefix, Object.assign({}, curOpts, {
+          window: winListen,
+          collapsed: detail.collapsed
+        }));
+      };
+      winListen.addEventListener('ag:social-media-reset-collapse', onExtCollapse);
     }
   }
 
@@ -784,12 +1535,33 @@ const {
     if (nsCard) cards.push(nsCard);
 
     var renderAll = function () {
+      syncSocialMediaResetPanelHeader(root, 'ac', {
+        enabled: enabled,
+        collapsed: o.collapsed,
+        lang: o.lang,
+        locale: o.locale,
+        nowMs: o.nowMs,
+        t: o.t,
+        window: o.window,
+        state: geminiResetAnnouncementStore
+      });
+      syncSocialMediaResetPanelHeader(root, 'ns', {
+        enabled: enabled,
+        collapsed: o.collapsed,
+        lang: o.lang,
+        locale: o.locale,
+        nowMs: o.nowMs,
+        t: o.t,
+        window: o.window,
+        state: geminiResetAnnouncementStore
+      });
       for (var ci = 0; ci < cards.length; ci++) {
         var cardNode = cards[ci];
         renderGeminiResetCardElement(cardNode, {
           enabled: enabled,
           lang: o.lang,
           locale: o.locale,
+          nowMs: o.nowMs,
           t: o.t,
           document: o.document,
           window: o.window,
@@ -797,7 +1569,7 @@ const {
           onAction: o.onAction,
           state: geminiResetAnnouncementStore,
           onRefresh: function () {
-            void fetchGeminiResetStatus({
+            return fetchGeminiResetStatus({
               enabled: true,
               force: true,
               window: o.window,
@@ -844,6 +1616,7 @@ const {
     geminiResetAnnouncementStore.fetchedAtMs = 0;
     geminiResetAnnouncementStore.inFlight = null;
     geminiResetAnnouncementStore.seq = 0;
+    geminiResetAnnouncementStore.collapsed = null;
   }
   // @ag-ide-exclude-end:gemini-reset-announcement
 
@@ -4684,18 +5457,149 @@ svg[hidden] {
 }
 
 .is-accounts-wide {
-  --ag-ac-columns: minmax(0, 1.1fr) minmax(0, 2fr) 122px;
+  --ag-ac-columns: minmax(0, 1.15fr) minmax(0, 1.95fr) 152px;
 }
-#ag-ac-sort-high-quota {
-  position: relative;
-  margin-inline-start: 8px;
+.ag-ac-sort-pills {
+  flex-shrink: 0;
 }
-#ag-ac-sort-high-quota::before {
-  content: "";
-  position: absolute;
-  inset-block: 20%;
-  inset-inline-start: -7px;
-  border-inline-start: 1px solid var(--ag-ns-border-control);
+.ag-ac-note-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.ag-ac-note-row[hidden] {
+  display: none !important;
+}
+.ag-ac-note-tag-pill,
+.ag-ac-note-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--ag-ns-border-control);
+  background: var(--ag-ns-bg-inset);
+  color: var(--ag-ns-text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.35;
+  cursor: pointer;
+  max-width: 100%;
+  min-width: 0;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+.ag-ac-note-tag-pill:hover,
+.ag-ac-note-pill:hover {
+  border-color: var(--ag-ns-accent-border);
+  color: var(--ag-ns-text-primary);
+}
+.ag-ac-note-tag-pill[data-ac-note-tag="primary"] {
+  color: var(--ag-ns-accent-text);
+  border-color: color-mix(in srgb, var(--ag-ns-accent-border) 42%, var(--ag-ns-border-control));
+  background: color-mix(in srgb, var(--ag-ns-accent) 10%, var(--ag-ns-bg-inset));
+}
+.ag-ac-note-tag-pill[data-ac-note-tag="backup"] {
+  color: var(--ag-ns-ok);
+  border-color: color-mix(in srgb, var(--ag-ns-ok) 36%, var(--ag-ns-border-control));
+  background: color-mix(in srgb, var(--ag-ns-ok) 8%, var(--ag-ns-bg-inset));
+}
+.ag-ac-note-tag-pill[data-ac-note-tag="temp"] {
+  color: var(--ag-ns-warn);
+  border-color: color-mix(in srgb, var(--ag-ns-warn) 38%, var(--ag-ns-border-control));
+  background: color-mix(in srgb, var(--ag-ns-warn) 9%, var(--ag-ns-bg-inset));
+}
+.ag-ac-note-tag-pill[data-ac-note-tag="work"] {
+  color: var(--ag-ns-text-primary);
+  border-color: color-mix(in srgb, var(--ag-ns-text-primary) 26%, var(--ag-ns-border-control));
+}
+.ag-ac-note-pill[data-note-masked="true"] {
+  color: var(--ag-ns-text-muted);
+  border-style: dashed;
+}
+.ag-ac-note-pill-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+.ag-ac-note-editor {
+  margin: 0 14px 11px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--ag-ns-border-control);
+  background: var(--ag-ns-bg-inset);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ag-ac-rows.is-cards .ag-ac-note-editor {
+  margin: 0 12px 12px;
+}
+.ag-ac-note-tag-options {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.ag-ac-note-tag-opt {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 25px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ag-ns-border-control);
+  background: var(--ag-ns-bg-btn);
+  color: var(--ag-ns-text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background-color 130ms ease, color 130ms ease, border-color 130ms ease;
+}
+.ag-ac-note-tag-opt:hover {
+  color: var(--ag-ns-text-primary);
+  background: var(--ag-ns-bg-btn-hover);
+}
+.ag-ac-note-tag-opt.is-active {
+  background: color-mix(in srgb, var(--ag-ns-accent) 14%, var(--ag-ns-bg-seg-active));
+  border-color: var(--ag-ns-accent-border);
+  color: var(--ag-ns-text-primary);
+}
+.ag-ac-note-input-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ag-ac-note-input {
+  flex: 1 1 180px;
+  min-width: 140px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--ag-ns-border-control);
+  background: var(--ag-ns-bg-input);
+  color: var(--ag-ns-text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  outline: none !important;
+  box-shadow: none !important;
+}
+.ag-ac-note-input:focus,
+.ag-ac-note-input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+  border-color: var(--ag-ns-border-control);
+}
+.ag-ac-note-editor-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
 }
 .ag-ac-list-header {
   display: grid;
@@ -5007,12 +5911,18 @@ svg[hidden] {
   margin-top: 4px;
   line-height: 1.5;
 }
-.ag-ac-pool-capsule.is-recharging-wait .ag-ac-pool-track {
-  animation: ag-ac-track-breathe 1.1s ease-in-out infinite;
+.ag-ac-pool-capsule.is-refreshing-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--ag-ns-text-primary) 9%, transparent) 50%, transparent 100%);
+  transform: translate3d(-100%, 0, 0);
+  animation: ag-ac-pool-shimmer 1.05s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
-@keyframes ag-ac-track-breathe {
-  0%, 100% { opacity: 0.42; }
-  50% { opacity: 0.9; }
+@keyframes ag-ac-pool-shimmer {
+  0% { transform: translate3d(-100%, 0, 0); }
+  100% { transform: translate3d(100%, 0, 0); }
 }
 
 .ag-ac-pool-track {
@@ -5182,7 +6092,7 @@ svg[hidden] {
   gap: 4px;
   flex-wrap: wrap;
   justify-content: flex-end;
-  width: 122px;
+  width: 152px;
   max-width: 100%;
 }
 .ag-ac-icon-btn {
@@ -5227,9 +6137,13 @@ svg[hidden] {
   color: var(--ag-ns-accent-text);
   border-color: color-mix(in srgb, var(--ag-ns-accent-border) 50%, transparent);
 }
+.ag-ac-icon-btn.is-refresh-done {
+  color: var(--ag-ns-ok);
+  border-color: color-mix(in srgb, var(--ag-ns-ok) 42%, var(--ag-ns-border-control));
+}
 .ag-ac-icon-btn.is-spinning svg,
 .ag-ns-btn.is-spinning svg {
-  animation: ag-ns-spin 760ms linear infinite;
+  animation: ag-ns-spin 540ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 .ag-ac-op-btn {
@@ -5395,7 +6309,10 @@ svg[hidden] {
   .ag-ns-btn.is-busy .ag-ns-icon,
   .ag-ac-icon-btn.is-spinning svg,
   .ag-ns-btn.is-spinning svg,
-  .ag-ac-pool-capsule.is-recharging-wait .ag-ac-pool-track,
+  .ag-social-reset-chevron-btn svg,
+  .ag-gemini-reset-card.is-refreshing,
+  .ag-gemini-reset-card .ag-ns-refresh-btn.is-spinning svg,
+  .ag-ac-pool-capsule.is-refreshing-shimmer::after,
   .ag-ac-pool-fill,
   .ag-ns-group[data-ag-ns-flat-tab]:not([hidden])[data-slide-dir="right"],
   .ag-ns-group[data-ag-ns-flat-tab]:not([hidden])[data-slide-dir="left"],
@@ -6145,9 +7062,15 @@ svg[hidden] {
 
   function buildNativeSettingsPageHtml() {
     var cfgSyncCardHtml = '';
+    var nsSocialResetHtml = '';
     // @ag-ide-exclude-start:config-backup-sync
     cfgSyncCardHtml = resolveConfigBackupSyncHelper()?.buildConfigBackupSyncCardHtml?.() || '';
     // @ag-ide-exclude-end:config-backup-sync
+    // @ag-ide-exclude-start:gemini-reset-announcement
+    if (typeof buildSocialMediaResetPanelHtml === 'function') {
+      nsSocialResetHtml = buildSocialMediaResetPanelHtml('ns');
+    }
+    // @ag-ide-exclude-end:gemini-reset-announcement
     return `
 <section id="ag-ns-root" class="ag-ns-page" aria-label="Context Viewer 设置" data-i18n-aria="ns.settings.aria" data-ag-ns-view="flat" data-ag-ns-flat-active="panel">
   <header id="ag-ns-header-hub" class="ag-ns-header">
@@ -7524,19 +8447,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div id="ag-ns-row-geminiResetAnnouncementEnabled" class="ag-ns-row is-switch-row" data-switch-row="geminiResetAnnouncementEnabled">
-        <div class="ag-ns-row-text">
-          <div id="ag-ns-title-geminiResetAnnouncementEnabled" class="ag-ns-row-title" data-i18n="ns.geminiReset.title">显示 Gemini 全员额度重置公告</div>
-          <div id="ag-ns-desc-geminiResetAnnouncementEnabled" class="ag-ns-row-desc" data-i18n="ns.geminiReset.desc">开启后在账号与额度页展示 Google 最近一次不定期全员重置额度的公告时间、适用范围与原帖链接（数据来自 Gemini Resets，默认关闭）</div>
-        </div>
-        <div class="ag-ns-control">
-          <div class="ag-ns-switch-wrap">
-            <span id="ag-ns-status-geminiResetAnnouncementEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="geminiResetAnnouncementEnabled" aria-live="polite" hidden></span>
-            <button type="button" id="ag-ns-sw-geminiResetAnnouncementEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="geminiResetAnnouncementEnabled" aria-labelledby="ag-ns-title-geminiResetAnnouncementEnabled" aria-describedby="ag-ns-desc-geminiResetAnnouncementEnabled"></button>
-          </div>
-        </div>
-      </div>
-      <div id="ag-ns-gemini-reset-card" class="ag-gemini-reset-card" data-gemini-reset-card="ns" hidden></div>
+      ` + nsSocialResetHtml + `
 
       <div id="ag-ns-row-shortcuts" class="ag-ns-row">
         <div class="ag-ns-row-text">
@@ -11630,7 +12541,9 @@ svg[hidden] {
     for (var j = 0; j < switches.length; j++) {
       (function (sw) {
         var key = sw.getAttribute('data-ag-ns-switch');
-        var hitRow = sw.closest ? sw.closest('[data-switch-hit-area], .ag-ns-row, .ag-ns-shortcut-row') : null;
+        var hitRow = key === 'geminiResetAnnouncementEnabled'
+          ? null
+          : (sw.closest ? sw.closest('[data-switch-hit-area], .ag-ns-row, .ag-ns-shortcut-row') : null);
         var row = sw.closest ? sw.closest('.ag-ns-row, .ag-ns-shortcut-row') : null;
         if (hitRow) {
           hitRow.classList?.add?.('is-switch-row');
@@ -11788,9 +12701,20 @@ svg[hidden] {
             if (container._agNsLastSettings && typeof container._agNsLastSettings === 'object') {
               container._agNsLastSettings.geminiResetAnnouncementEnabled = nextVal;
             }
+            // @ag-ide-exclude-start:gemini-reset-announcement
+            if (nextVal && typeof readSocialMediaResetCollapsedPref === 'function' && readSocialMediaResetCollapsedPref(grWin, container._agNsLastSettings?.socialMediaResetCollapsed)) {
+              writeSocialMediaResetCollapsedPref(grWin, false);
+              if (container._agNsLastSettings && typeof container._agNsLastSettings === 'object') {
+                container._agNsLastSettings.socialMediaResetCollapsed = false;
+              }
+              dispatchSocialMediaResetCollapseSync(grWin, false, 'ns-panel');
+              try { cbs.onAction?.('setSocialMediaResetCollapsed', { collapsed: false }); } catch { }
+            }
+            // @ag-ide-exclude-end:gemini-reset-announcement
             if (typeof syncGeminiResetAnnouncementCards === 'function') {
               syncGeminiResetAnnouncementCards(root, {
                 enabled: nextVal,
+                collapsed: nextVal ? false : undefined,
                 lang: container._agNsLastRenderData?.lang || container._agNsLastSettings?.panelLanguage || 'zh-CN',
                 locale: container._agNsLastRenderData?.dateLocale,
                 t: cbs.t,
@@ -11882,6 +12806,24 @@ svg[hidden] {
     })();
 
     // @ag-ide-exclude-start:gemini-reset-announcement
+    if (typeof bindSocialMediaResetPanelCollapse === 'function') {
+      bindSocialMediaResetPanelCollapse(root, container, 'ns', function () {
+        var grWinNow = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+        return {
+          enabled: Boolean(container._agNsLastSettings?.geminiResetAnnouncementEnabled),
+          lang: container._agNsLastRenderData?.lang || container._agNsLastSettings?.panelLanguage || 'zh-CN',
+          locale: container._agNsLastRenderData?.dateLocale,
+          t: cbs.t,
+          window: grWinNow,
+          onAction: cbs.onAction,
+          onLocalCollapseChange: function (nextCol) {
+            if (container._agNsLastSettings && typeof container._agNsLastSettings === 'object') {
+              container._agNsLastSettings.socialMediaResetCollapsed = nextCol;
+            }
+          }
+        };
+      });
+    }
     (function bindGeminiResetExternalSyncNs() {
       var grWin = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
       if (!grWin || typeof grWin.addEventListener !== 'function' || container._agNsGeminiResetSyncBound) return;
@@ -14197,6 +15139,8 @@ svg[hidden] {
       if (nsGrOpt && Date.now() < nsGrOpt.untilMs) nsGrEnabled = Boolean(nsGrOpt.value);
       syncGeminiResetAnnouncementCards(root, {
         enabled: nsGrEnabled,
+        collapsed: typeof settings.socialMediaResetCollapsed === 'boolean' ? settings.socialMediaResetCollapsed : (typeof data.socialMediaResetCollapsed === 'boolean' ? data.socialMediaResetCollapsed : undefined),
+        nowMs: data.nowMs,
         autoFetch: Boolean(nsGrEnabled && (!nsQuotaGroup || !nsQuotaGroup.hidden)),
         lang: data.lang || settings.panelLanguage || 'zh-CN',
         locale: data.dateLocale,
@@ -14406,10 +15350,17 @@ svg[hidden] {
   }
 
   function buildHostAccountsPageHtml() {
+    var acSocialResetTopHtml = '';
+    // @ag-ide-exclude-start:gemini-reset-announcement
+    if (typeof buildSocialMediaResetPanelHtml === 'function') {
+      acSocialResetTopHtml = buildSocialMediaResetPanelHtml('ac');
+    }
+    // @ag-ide-exclude-end:gemini-reset-announcement
     return `
 <section id="ag-ac-root" class="ag-ns-page is-accounts-wide" aria-label="账号与额度" data-i18n-aria="accountsPage.navLabel">
+  ` + acSocialResetTopHtml + `
   <!-- 页首：当前账号与 Google 会员等级紧凑身份卡（搜索、筛选、翻页时常驻可见） -->
-  <div id="ag-ac-hero-card" class="ag-ac-hero-card">
+  <div id="ag-ac-hero-card" class="ag-ac-hero-card ag-ac-hero">
     <div class="ag-ac-hero-left">
       <span id="ag-ac-hero-avatar-ring" class="ag-ac-avatar-ring" data-paid-ring="false">
         <span class="ag-ac-avatar-ring-gap">
@@ -14465,6 +15416,12 @@ svg[hidden] {
       <input type="search" id="ag-ac-search" class="ag-ac-search-input" data-i18n-placeholder="accountsPage.searchPlaceholder" data-i18n-aria="accountsPage.searchPlaceholder" placeholder="搜索账号名、邮箱或备注" autocomplete="off" />
     </div>
     <div id="ag-ac-plan-filters" class="ag-ac-filter-pills" role="tablist" aria-label="按套餐筛选" data-i18n-aria="accountsPage.filterAria"></div>
+    <div id="ag-ac-sort-group" class="ag-ac-filter-pills ag-ac-sort-pills" role="group" aria-label="Account sort order" data-i18n-aria="accountsPage.sortGroupAria">
+      <button type="button" id="ag-ac-sort-default" class="ag-ac-filter-btn is-active" data-ac-sort-mode="default" aria-pressed="true" data-i18n="accountsPage.sortDefault">Default</button>
+      <button type="button" id="ag-ac-sort-fastest-reset" class="ag-ac-filter-btn" data-ac-sort-mode="fastest_reset" aria-pressed="false" data-i18n="accountsPage.sortFastestReset">Fastest Reset</button>
+      <button type="button" id="ag-ac-sort-high-quota" class="ag-ac-filter-btn" data-ac-sort-mode="high_quota" data-ac-sort="high_quota" aria-pressed="false" data-i18n="accountsPage.sortHighQuota">High Quota First</button>
+      <button type="button" id="ag-ac-sort-low-quota" class="ag-ac-filter-btn" data-ac-sort-mode="low_quota" aria-pressed="false" data-i18n="accountsPage.sortLowQuota">Low Quota First</button>
+    </div>
     <button type="button" id="ag-ac-btn-hide-email" class="ag-ns-btn" aria-pressed="false" data-ag-ac-toggle-hide-email="true" title="隐藏邮箱">
       <svg id="ag-ac-eye-icon" class="ag-ac-eye-open" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4-6.5-4-6.5-4Z"/><circle cx="8" cy="8" r="1.9"/></svg>
       <span id="ag-ac-btn-hide-email-lbl" data-i18n="accountsPage.hideEmail">隐藏邮箱</span>
@@ -14521,19 +15478,6 @@ svg[hidden] {
           </div>
         </div>
       </div>
-
-      <div id="ag-ac-row-geminiResetAnnouncementEnabled" class="ag-ns-row is-switch-row" data-switch-row="geminiResetAnnouncementEnabled">
-        <div class="ag-ns-row-text">
-          <div id="ag-ac-title-geminiResetAnnouncementEnabled" class="ag-ns-row-title" data-i18n="ns.geminiReset.title">显示 Gemini 全员额度重置公告</div>
-          <div id="ag-ac-desc-geminiResetAnnouncementEnabled" class="ag-ns-row-desc" data-i18n="ns.geminiReset.desc">开启后在账号与额度页展示 Google 最近一次不定期全员重置额度的公告时间、适用范围与原帖链接（数据来自 Gemini Resets，默认关闭）</div>
-        </div>
-        <div class="ag-ns-control">
-          <div class="ag-ns-switch-wrap">
-            <button type="button" id="ag-ac-sw-geminiResetAnnouncementEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ac-switch="geminiResetAnnouncementEnabled" aria-labelledby="ag-ac-title-geminiResetAnnouncementEnabled" aria-describedby="ag-ac-desc-geminiResetAnnouncementEnabled"></button>
-          </div>
-        </div>
-      </div>
-      <div id="ag-ac-gemini-reset-card" class="ag-gemini-reset-card" data-gemini-reset-card="ac" hidden></div>
     </div>
   </div>
 
@@ -14769,20 +15713,149 @@ svg[hidden] {
 `.trim();
   }
 
+  const VALID_ACCOUNT_SORT_MODES = ['default', 'fastest_reset', 'high_quota', 'low_quota'];
+  const ACCOUNTS_SORT_MODE_STORAGE_KEY = 'ag_ac_sort_mode';
+  const ACCOUNT_NOTE_TAG_KEYS = ['', 'primary', 'backup', 'temp', 'work'];
+
+  function normalizeAccountsSortMode(rawMode, legacyHighQuota) {
+    var clean = String(rawMode == null ? '' : rawMode).trim().toLowerCase();
+    if (VALID_ACCOUNT_SORT_MODES.indexOf(clean) >= 0) return clean;
+    if (legacyHighQuota === true) return 'high_quota';
+    return 'default';
+  }
+
+  function readAccountsSortModePref(win) {
+    try {
+      var store = (win && win.localStorage) || (typeof localStorage !== 'undefined' ? localStorage : null);
+      if (store && typeof store.getItem === 'function') {
+        var saved = String(store.getItem(ACCOUNTS_SORT_MODE_STORAGE_KEY) || '').trim().toLowerCase();
+        if (VALID_ACCOUNT_SORT_MODES.indexOf(saved) >= 0) return saved;
+      }
+    } catch { }
+    return '';
+  }
+
+  function writeAccountsSortModePref(win, sortMode) {
+    var mode = normalizeAccountsSortMode(sortMode, false);
+    try {
+      var store = (win && win.localStorage) || (typeof localStorage !== 'undefined' ? localStorage : null);
+      if (store && typeof store.setItem === 'function') {
+        store.setItem(ACCOUNTS_SORT_MODE_STORAGE_KEY, mode);
+      }
+    } catch { }
+    return mode;
+  }
+
+  function normalizeAccountNoteTag(rawTag) {
+    var clean = String(rawTag == null ? '' : rawTag).trim().toLowerCase();
+    if (clean && ACCOUNT_NOTE_TAG_KEYS.indexOf(clean) > 0) return clean;
+    return '';
+  }
+
+  function resolveAccountNoteTagLabel(tagKey, labels) {
+    var norm = normalizeAccountNoteTag(tagKey);
+    var lbls = labels || {};
+    if (norm === 'primary') return lbls.noteTagPrimary || nsT('accountsPage.noteTagPrimary', null, 'Primary');
+    if (norm === 'backup') return lbls.noteTagBackup || nsT('accountsPage.noteTagBackup', null, 'Backup');
+    if (norm === 'temp') return lbls.noteTagTemp || nsT('accountsPage.noteTagTemp', null, 'Temp');
+    if (norm === 'work') return lbls.noteTagWork || nsT('accountsPage.noteTagWork', null, 'Work');
+    return lbls.noteTagNone || nsT('accountsPage.noteTagNone', null, 'No Tag');
+  }
+
+  function resolveAccountNoteTagSearchTerms(tagKey, labels) {
+    var norm = normalizeAccountNoteTag(tagKey);
+    if (!norm) return '';
+    var localized = resolveAccountNoteTagLabel(norm, labels);
+    var aliases = '';
+    if (norm === 'primary') aliases = 'primary \u4e3b\u529b';
+    else if (norm === 'backup') aliases = 'backup \u5907\u7528 \u5099\u7528';
+    else if (norm === 'temp') aliases = 'temp \u4e34\u65f6 \u81e8\u6642';
+    else if (norm === 'work') aliases = 'work \u5de5\u4f5c';
+    return localized + ' ' + aliases;
+  }
+
+  function resolveAccountEffectiveNoteMeta(acc, localState) {
+    var rawNote = String(acc?.note == null ? '' : acc.note).trim().slice(0, 48);
+    var rawTag = normalizeAccountNoteTag(acc?.noteTag);
+    var normEmail = String(acc?.email || '').trim().toLowerCase();
+    if (localState && localState.noteOverrides && normEmail && localState.noteOverrides.has(normEmail)) {
+      var ov = localState.noteOverrides.get(normEmail);
+      if (ov) {
+        if (rawNote === ov.note && rawTag === ov.noteTag && !ov.pending) {
+          localState.noteOverrides.delete(normEmail);
+        } else {
+          return { note: ov.note, noteTag: ov.noteTag };
+        }
+      }
+    }
+    return { note: rawNote, noteTag: rawTag };
+  }
+
+  function createNoteTagSvg(doc, tagKey) {
+    var norm = normalizeAccountNoteTag(tagKey);
+    if (!norm || !doc) return null;
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = typeof doc.createElementNS === 'function' ? doc.createElementNS(NS, 'svg') : doc.createElement('svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('width', '11');
+    svg.setAttribute('height', '11');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.55');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    var addPath = function (d) {
+      var p = typeof doc.createElementNS === 'function' ? doc.createElementNS(NS, 'path') : doc.createElement('path');
+      p.setAttribute('d', d);
+      svg.appendChild(p);
+    };
+    var addCircle = function (cx, cy, r) {
+      var c = typeof doc.createElementNS === 'function' ? doc.createElementNS(NS, 'circle') : doc.createElement('circle');
+      c.setAttribute('cx', String(cx));
+      c.setAttribute('cy', String(cy));
+      c.setAttribute('r', String(r));
+      svg.appendChild(c);
+    };
+    if (norm === 'primary') {
+      addPath('M8 2.1l1.72 3.48 3.84.56-2.78 2.71.66 3.83L8 10.87l-3.44 1.81.66-3.83-2.78-2.71 3.84-.56L8 2.1Z');
+    } else if (norm === 'backup') {
+      addPath('M8 2.2 12.8 4.2v3.7c0 3.05-2.05 5.2-4.8 6.1-2.75-.9-4.8-3.05-4.8-6.1V4.2L8 2.2Z');
+    } else if (norm === 'temp') {
+      addCircle(8, 8, 5.5);
+      addPath('M8 4.9V8l2.1 1.3');
+    } else if (norm === 'work') {
+      addPath('M2.8 5.4h10.4a1 1 0 0 1 1 1v5.8a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1V6.4a1 1 0 0 1 1-1Z');
+      addPath('M5.8 5.4V4.1a.9.9 0 0 1 .9-.9h2.6a.9.9 0 0 1 .9.9v1.3');
+    }
+    return svg;
+  }
+
   function createAccountsUiLocalState() {
     return {
       searchQuery: '',
       planFilter: 'all',
+      sortMode: 'default',
+      sortModeInitialized: false,
+      sortModeUserSet: false,
+      lastSeenDataSortMode: '',
       sortByHighQuota: false,
       viewMode: 'list',
       page: 1,
       pageSize: 8,
       expandedIds: new Set(),
       revealedEmailIds: new Set(),
+      editingNoteId: '',
+      editingNoteDraft: null,
+      noteOverrides: new Map(),
+      noteSaveSeq: 0,
       pendingConfirm: null,
       switchingEmail: '',
       refreshingEmails: new Set(),
       refreshMotions: new Map(),
+      refreshSpinTimers: new Map(),
+      refreshDoneTimers: new Map(),
+      refreshDoneUntil: new Map(),
       lastData: null,
       lastHeroSig: '',
       lastFiltersSig: '',
@@ -15013,6 +16086,191 @@ svg[hidden] {
     if (typeof url !== 'string') return false;
     var s = url.trim();
     return /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(s) || /^https?:\/\//i.test(s);
+  }
+
+  function parseResetTimestampMs(bucket, pool) {
+    var rawNum = bucket && bucket.resetAtMs !== null && bucket.resetAtMs !== undefined && bucket.resetAtMs !== '' && typeof bucket.resetAtMs !== 'boolean'
+      ? Number(bucket.resetAtMs)
+      : NaN;
+    if (Number.isFinite(rawNum) && rawNum > 0) {
+      return (rawNum > 1e9 && rawNum < 1e11) ? rawNum * 1000 : rawNum;
+    }
+    var iso = String((bucket && (bucket.resetTimeIso || bucket.resetTime)) || (pool && (pool.resetTimeIso || pool.resetTime)) || '').trim();
+    if (!iso) return 0;
+    var parsed = Date.parse(iso);
+    return (Number.isFinite(parsed) && parsed > 0) ? parsed : 0;
+  }
+
+  function parseBucketRemainingPct(bucket, fallbackFrac) {
+    if (bucket && bucket.remainingFraction !== null && bucket.remainingFraction !== undefined && bucket.remainingFraction !== '' && typeof bucket.remainingFraction !== 'boolean') {
+      var f = Number(bucket.remainingFraction);
+      if (Number.isFinite(f)) return Math.max(0, Math.min(100, f * 100));
+    }
+    if (bucket && bucket.remainingPct !== null && bucket.remainingPct !== undefined && bucket.remainingPct !== '' && typeof bucket.remainingPct !== 'boolean') {
+      var p = Number(bucket.remainingPct);
+      if (Number.isFinite(p)) return Math.max(0, Math.min(100, p));
+    }
+    if (fallbackFrac !== null && fallbackFrac !== undefined && fallbackFrac !== '' && typeof fallbackFrac !== 'boolean') {
+      var pf = Number(fallbackFrac);
+      if (Number.isFinite(pf)) return Math.max(0, Math.min(100, pf * 100));
+    }
+    return NaN;
+  }
+
+  function computeGeminiFastestResetSortMeta(acc) {
+    if (!acc || acc.suspended) {
+      return { tier: 3, minResetMs: Infinity, bestRemPct: -1, subRank: acc && acc.suspended ? 1 : 0 };
+    }
+    var pools = Array.isArray(acc.quotaSnapshot?.pools) ? acc.quotaSnapshot.pools.filter(Boolean) : [];
+    if (!pools.length) {
+      return { tier: 3, minResetMs: Infinity, bestRemPct: -1, subRank: 0 };
+    }
+    var validBuckets = [];
+    for (var pi = 0; pi < pools.length; pi++) {
+      var pl = pools[pi];
+      if (!pl || pl.noPermission || pl.isEnterpriseShared) continue;
+      var pk = String(pl.poolKey || '').trim().toLowerCase();
+      var pt = String(pl.title || '').trim().toLowerCase();
+      var isGeminiPool = pk === 'shared_gemini_main' || ((pk.indexOf('gemini') >= 0 || pt.indexOf('gemini') >= 0) && !/\bargon\b/i.test(pk + ' ' + pt));
+      if (!isGeminiPool) continue;
+      var bkts = Array.isArray(pl.buckets) ? pl.buckets.filter(Boolean) : [];
+      if (bkts.length > 0) {
+        for (var bi = 0; bi < bkts.length; bi++) {
+          var b = bkts[bi];
+          if (!b || b.isEnterpriseShared || b.isIncompleteSource) continue;
+          var wk = String(b.windowKey || '').toLowerCase();
+          var src = String(b.fractionSource || '').toLowerCase();
+          if (wk === 'quota' || src === 'client_config') continue;
+          var remPct = parseBucketRemainingPct(b, null);
+          if (!Number.isFinite(remPct)) continue;
+          var resetMs = parseResetTimestampMs(b, pl);
+          validBuckets.push({ remPct: remPct, resetMs: resetMs });
+        }
+      } else if (pl.sourceType !== 'model_configs_only') {
+        var poolPct = parseBucketRemainingPct(null, pl.remainingFraction);
+        if (Number.isFinite(poolPct)) {
+          validBuckets.push({ remPct: poolPct, resetMs: parseResetTimestampMs(null, pl) });
+        }
+      }
+    }
+    if (!validBuckets.length) {
+      return { tier: 3, minResetMs: Infinity, bestRemPct: -1, subRank: 0 };
+    }
+    var posWithReset = [];
+    for (var vi = 0; vi < validBuckets.length; vi++) {
+      if (validBuckets[vi].remPct > 0 && validBuckets[vi].resetMs > 0) {
+        posWithReset.push(validBuckets[vi]);
+      }
+    }
+    if (posWithReset.length > 0) {
+      var minReset = posWithReset[0].resetMs;
+      for (var i = 1; i < posWithReset.length; i++) {
+        if (posWithReset[i].resetMs < minReset) minReset = posWithReset[i].resetMs;
+      }
+      var bestPct = -1;
+      for (var j = 0; j < posWithReset.length; j++) {
+        if (Math.abs(posWithReset[j].resetMs - minReset) <= 60000 && posWithReset[j].remPct > bestPct) {
+          bestPct = posWithReset[j].remPct;
+        }
+      }
+      return { tier: 1, minResetMs: minReset, bestRemPct: bestPct, subRank: 0 };
+    }
+    var allExhausted = validBuckets.every(function (x) { return x.remPct <= 0; });
+    if (allExhausted) {
+      var exhResets = validBuckets.filter(function (x) { return x.resetMs > 0; }).map(function (x) { return x.resetMs; });
+      if (exhResets.length > 0) {
+        var minExhReset = Math.min.apply(null, exhResets);
+        return { tier: 2, minResetMs: minExhReset, bestRemPct: 0, subRank: 0 };
+      }
+    }
+    return { tier: 3, minResetMs: Infinity, bestRemPct: -1, subRank: 0 };
+  }
+
+  function computeLowQuotaSortMeta(acc) {
+    if (!acc || acc.suspended) {
+      return { hasKnown: false, minPct: Infinity, primaryScore: Infinity, subRank: acc && acc.suspended ? 1 : 0 };
+    }
+    var pools = Array.isArray(acc.quotaSnapshot?.pools) ? acc.quotaSnapshot.pools.filter(Boolean) : [];
+    if (!pools.length) {
+      return { hasKnown: false, minPct: Infinity, primaryScore: Infinity, subRank: 0 };
+    }
+    var minPct = Infinity;
+    var hasKnown = false;
+    for (var i = 0; i < pools.length; i++) {
+      var pl = pools[i];
+      if (!pl || pl.noPermission || pl.isEnterpriseShared) continue;
+      var bkts = Array.isArray(pl.buckets) ? pl.buckets.filter(Boolean) : [];
+      var b5 = bkts.find(function (b) { return !b.isIncompleteSource && (b.windowKey === '5h' || b.windowShort === '5h'); });
+      var picked = b5 || bkts.find(function (b) { return !b.isIncompleteSource && !b.isEnterpriseShared && String(b.windowKey || '').toLowerCase() !== 'quota'; }) || null;
+      var pct = parseBucketRemainingPct(picked, picked ? null : pl.remainingFraction);
+      if (Number.isFinite(pct)) {
+        hasKnown = true;
+        if (pct < minPct) minPct = pct;
+      }
+    }
+    if (!hasKnown) {
+      return { hasKnown: false, minPct: Infinity, primaryScore: Infinity, subRank: 0 };
+    }
+    var pScore = computePrimaryQuotaScore(acc);
+    return {
+      hasKnown: true,
+      minPct: minPct,
+      primaryScore: pScore >= 0 ? pScore : minPct,
+      subRank: 0
+    };
+  }
+
+  function sortAccountsByMode(list, sortMode) {
+    var mode = normalizeAccountsSortMode(sortMode, false);
+    if (mode === 'default' || !Array.isArray(list) || list.length < 2) {
+      return Array.isArray(list) ? list : [];
+    }
+    var decorated = list.map(function (acc, idx) {
+      return {
+        acc: acc,
+        idx: idx,
+        primaryScore: mode === 'high_quota' ? computePrimaryQuotaScore(acc) : 0,
+        lowMeta: mode === 'low_quota' ? computeLowQuotaSortMeta(acc) : null,
+        fastMeta: mode === 'fastest_reset' ? computeGeminiFastestResetSortMeta(acc) : null
+      };
+    });
+    decorated.sort(function (a, b) {
+      if (mode === 'high_quota') {
+        if (b.primaryScore !== a.primaryScore) return b.primaryScore - a.primaryScore;
+        return a.idx - b.idx;
+      }
+      if (mode === 'low_quota') {
+        var la = a.lowMeta;
+        var lb = b.lowMeta;
+        if (la.hasKnown !== lb.hasKnown) return la.hasKnown ? -1 : 1;
+        if (la.hasKnown) {
+          if (la.minPct !== lb.minPct) return la.minPct - lb.minPct;
+          if (la.primaryScore !== lb.primaryScore) return la.primaryScore - lb.primaryScore;
+        } else if (la.subRank !== lb.subRank) {
+          return la.subRank - lb.subRank;
+        }
+        return a.idx - b.idx;
+      }
+      if (mode === 'fastest_reset') {
+        var fa = a.fastMeta;
+        var fb = b.fastMeta;
+        if (fa.tier !== fb.tier) return fa.tier - fb.tier;
+        if (fa.tier === 1) {
+          if (Math.abs(fa.minResetMs - fb.minResetMs) <= 60000 && fb.bestRemPct !== fa.bestRemPct) {
+            return fb.bestRemPct - fa.bestRemPct;
+          }
+          if (fa.minResetMs !== fb.minResetMs) return fa.minResetMs - fb.minResetMs;
+          if (fb.bestRemPct !== fa.bestRemPct) return fb.bestRemPct - fa.bestRemPct;
+        } else if (fa.tier === 2) {
+          if (fa.minResetMs !== fb.minResetMs) return fa.minResetMs - fb.minResetMs;
+        } else if (fa.subRank !== fb.subRank) {
+          return fa.subRank - fb.subRank;
+        }
+        return a.idx - b.idx;
+      }
+      return a.idx - b.idx;
+    });
+    return decorated.map(function (d) { return d.acc; });
   }
 
   function computePrimaryQuotaScore(acc) {
@@ -16090,22 +17348,56 @@ svg[hidden] {
     } else if (kind === 'clock') {
       addCircle(8, 8, 6);
       addPath('M8 4.8V8l2.2 1.4');
+    } else if (kind === 'edit-note') {
+      addPath('M10.8 2.6a1.5 1.5 0 0 1 2.1 2.1L5.8 11.8l-3 .8.8-3 7.2-7Z');
     }
     return svg;
   }
 
+  function easeOutQuinticBezier(t) {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    var p1x = 0.22;
+    var p1y = 1.0;
+    var p2x = 0.36;
+    var p2y = 1.0;
+    var cx = 3 * p1x;
+    var bx = 3 * (p2x - p1x) - cx;
+    var ax = 1 - cx - bx;
+    var cy = 3 * p1y;
+    var by = 3 * (p2y - p1y) - cy;
+    var ay = 1 - cy - by;
+    var u = t;
+    for (var i = 0; i < 6; i++) {
+      var x = ((ax * u + bx) * u + cx) * u - t;
+      if (Math.abs(x) < 1e-5) break;
+      var dx = (3 * ax * u + 2 * bx) * u + cx;
+      if (Math.abs(dx) < 1e-6) break;
+      u -= x / dx;
+    }
+    if (u < 0) u = 0;
+    else if (u > 1) u = 1;
+    return ((ay * u + by) * u + cy) * u;
+  }
+
   function cancelMotionTimers(motion) {
     if (!motion) return;
+    var caf = motion.cafFn || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : clearTimeout);
+    var clr = motion.clearTimeoutFn || clearTimeout;
     if (motion.rafId) {
-      try { cancelAnimationFrame(motion.rafId); } catch { }
+      try { caf(motion.rafId); } catch { }
       motion.rafId = 0;
     }
     if (motion.timerId) {
-      clearTimeout(motion.timerId);
+      clr(motion.timerId);
       motion.timerId = null;
     }
+    if (motion.spinStopTimerId) {
+      clr(motion.spinStopTimerId);
+      motion.spinStopTimerId = null;
+    }
     if (motion.safetyTimerId) {
-      clearTimeout(motion.safetyTimerId);
+      clr(motion.safetyTimerId);
       motion.safetyTimerId = null;
     }
   }
@@ -16123,8 +17415,28 @@ svg[hidden] {
       });
       localState.refreshMotions.clear();
     }
+    if (localState.refreshSpinTimers && localState.refreshSpinTimers.size > 0) {
+      localState.refreshSpinTimers.forEach(function (tid) { clearTimeout(tid); });
+      localState.refreshSpinTimers.clear();
+    }
+    if (localState.refreshDoneTimers && localState.refreshDoneTimers.size > 0) {
+      localState.refreshDoneTimers.forEach(function (entry) {
+        if (entry && entry.clr && entry.tid) entry.clr(entry.tid);
+        else clearTimeout(entry);
+      });
+      localState.refreshDoneTimers.clear();
+    }
+    if (localState.refreshDoneUntil && localState.refreshDoneUntil.size > 0) {
+      localState.refreshDoneUntil.clear();
+    }
     if (localState.refreshingEmails && localState.refreshingEmails.size > 0) {
       localState.refreshingEmails.clear();
+    }
+    if (container && typeof container.querySelectorAll === 'function') {
+      var shimBars = container.querySelectorAll('.ag-ac-pool-capsule.is-refreshing-shimmer');
+      for (var si = 0; si < shimBars.length; si++) {
+        shimBars[si].classList?.remove?.('is-refreshing-shimmer');
+      }
     }
     var topBtn = byId(root, 'ag-ac-btn-refresh');
     if (topBtn) topBtn.classList.remove('is-spinning');
@@ -16145,6 +17457,29 @@ svg[hidden] {
     return null;
   }
 
+  function setRowRefreshButtonIconKind(doc, rfBtn, kind) {
+    if (!doc || !rfBtn) return;
+    if (rfBtn.getAttribute('data-icon-kind') === kind) return;
+    rfBtn.setAttribute('data-icon-kind', kind);
+    var nextSvg = createIconSvg(doc, kind);
+    if (typeof rfBtn.replaceChildren === 'function') {
+      rfBtn.replaceChildren(nextSvg);
+    } else {
+      rfBtn.innerHTML = '';
+      rfBtn.appendChild(nextSvg);
+    }
+  }
+
+  function setBarFillWidthOnly(barEl, widthPct, tone, hasVal) {
+    if (!barEl) return;
+    var fill = barEl.querySelector('.ag-ac-pool-fill');
+    var safePct = hasVal ? Math.max(0, Math.min(100, widthPct)) : 0;
+    if (fill) {
+      fill.setAttribute('data-tone', hasVal ? tone : 'muted');
+      fill.style.width = Number(safePct.toFixed(2)) + '%';
+    }
+  }
+
   function setBarVisualState(barEl, pctNum, tone, hasVal, labelFallback) {
     if (!barEl) return;
     var fill = barEl.querySelector('.ag-ac-pool-fill');
@@ -16152,7 +17487,7 @@ svg[hidden] {
     var safePct = hasVal ? Math.max(0, Math.min(100, pctNum)) : 0;
     if (fill) {
       fill.setAttribute('data-tone', hasVal ? tone : 'muted');
-      fill.style.width = safePct + '%';
+      fill.style.width = Number(safePct.toFixed(2)) + '%';
     }
     if (pctEl) {
       pctEl.setAttribute('data-tone', hasVal ? tone : 'muted');
@@ -16172,6 +17507,26 @@ svg[hidden] {
     var prevMotion = localState.refreshMotions.get(norm);
     if (prevMotion) cancelMotionTimers(prevMotion);
 
+    var doc = container.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    var win = (doc && doc.defaultView) || (typeof window !== 'undefined' ? window : null);
+    var setTimer = (win && typeof win.setTimeout === 'function') ? win.setTimeout.bind(win) : setTimeout;
+    var clrTimer = (win && typeof win.clearTimeout === 'function') ? win.clearTimeout.bind(win) : clearTimeout;
+    var rafFn = (win && typeof win.requestAnimationFrame === 'function')
+      ? win.requestAnimationFrame.bind(win)
+      : function (fn) { return setTimer(function () { fn(Date.now()); }, 16); };
+    var cafFn = (win && typeof win.cancelAnimationFrame === 'function') ? win.cancelAnimationFrame.bind(win) : clrTimer;
+    var getNow = function () {
+      if (win && win.performance && typeof win.performance.now === 'function') return win.performance.now();
+      return Date.now();
+    };
+
+    if (localState.refreshDoneTimers && localState.refreshDoneTimers.has(norm)) {
+      var prevDone = localState.refreshDoneTimers.get(norm);
+      if (prevDone && prevDone.clr && prevDone.tid) prevDone.clr(prevDone.tid);
+      localState.refreshDoneTimers.delete(norm);
+    }
+    if (localState.refreshDoneUntil) localState.refreshDoneUntil.delete(norm);
+
     var prevAccRecord = Array.isArray(localState.lastData?.accounts)
       ? localState.lastData.accounts.find(function (a) { return a && String(a.email || '').trim().toLowerCase() === norm; })
       : null;
@@ -16183,6 +17538,9 @@ svg[hidden] {
     var rowEl = findRowElementByEmail(root, norm);
     var rfBtn = rowEl ? rowEl.querySelector('[data-ac-op="refresh"]') : null;
     if (rfBtn) {
+      rfBtn.classList.remove('is-refresh-done');
+      rfBtn.removeAttribute('data-refresh-feedback');
+      setRowRefreshButtonIconKind(doc, rfBtn, 'refresh');
       rfBtn.classList.add('is-spinning');
       rfBtn.setAttribute('aria-busy', 'true');
       rfBtn.disabled = true;
@@ -16199,175 +17557,193 @@ svg[hidden] {
       var bk = bn.getAttribute('data-bar-key');
       var curPctAttr = bn.getAttribute('data-bar-pct');
       var hasVal = curPctAttr !== null && curPctAttr !== '' && Number.isFinite(Number(curPctAttr));
-      var curPct = hasVal ? Number(curPctAttr) : 0;
+      var fillNode = bn.querySelector('.ag-ac-pool-fill');
+      var inlineW = fillNode && fillNode.style && fillNode.style.width ? Number.parseFloat(fillNode.style.width) : NaN;
+      var curPct = Number.isFinite(inlineW) ? inlineW : (hasVal ? Number(curPctAttr) : 0);
       var curTone = bn.getAttribute('data-bar-tone') || 'ok';
-      prevSnapshots.set(bk, { pct: curPct, tone: curTone, hasVal: hasVal });
+      prevSnapshots.set(bk, { pct: curPct, tone: curTone, hasVal: hasVal || Number.isFinite(inlineW) });
+      bn.classList.add('is-refreshing-shimmer');
     }
 
-    var noAnimatedBars = reduced || !barNodes.length;
+    var hasVisibleRow = Boolean(rowEl);
     var motion = {
       seq: ((prevMotion && prevMotion.seq) || 0) + 1,
       email: norm,
-
-      phase: noAnimatedBars ? 'waiting' : 'draining',
+      phase: 'waiting',
       reduced: reduced,
-      startedAtMs: Date.now(),
+      hasVisibleRow: hasVisibleRow,
+      startedAtMs: getNow(),
       prevQuotaUpdatedAtMs: prevQuotaUpdatedAtMs,
-      drainDurationMs: noAnimatedBars ? 0 : 180,
-      pauseDurationMs: noAnimatedBars ? 0 : 50,
-      chargeDurationMs: noAnimatedBars ? 0 : 420,
-      drainDoneAtMs: noAnimatedBars ? Date.now() : (Date.now() + 180),
+      minSpinDurationMs: (!hasVisibleRow || reduced) ? 0 : 520,
+      interpolateDurationMs: (!barNodes.length || reduced) ? 0 : 340,
       rafId: 0,
       timerId: null,
+      spinStopTimerId: null,
       safetyTimerId: null,
-      prevSnapshots: prevSnapshots,
-      pendingResult: null
+      setTimeoutFn: setTimer,
+      clearTimeoutFn: clrTimer,
+      rafFn: rafFn,
+      cafFn: cafFn,
+      nowFn: getNow,
+      prevSnapshots: prevSnapshots
     };
-    motion.safetyTimerId = setTimeout(function () {
+    motion.safetyTimerId = setTimer(function () {
       motion.safetyTimerId = null;
       if (localState.refreshMotions.get(norm) === motion) {
-        finishMotionCleanup(root, localState, motion);
+        finishMotionCleanup(root, localState, motion, false);
       }
     }, 25000);
     localState.refreshMotions.set(norm, motion);
 
-    if (noAnimatedBars) {
-      for (var r = 0; r < barNodes.length; r++) {
-        barNodes[r].classList.add('is-recharging-wait');
-      }
-      return motion;
-    }
-
-    var win = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
-    var rafFn = (win && typeof win.requestAnimationFrame === 'function') ? win.requestAnimationFrame.bind(win) : (fn) => setTimeout(() => fn(Date.now()), 16);
-    var startTs = Date.now();
-    var stepDrain = function () {
-      if (localState.refreshMotions.get(norm) !== motion) return;
-      var elapsed = Date.now() - startTs;
-      var progress = Math.max(0, Math.min(1, elapsed / motion.drainDurationMs));
-      var eased = 1 - Math.pow(1 - progress, 2);
-      var curRow = findRowElementByEmail(root, norm);
-      var curBars = curRow ? Array.from(curRow.querySelectorAll('.ag-ac-pool-capsule[data-bar-key]')) : [];
-      for (var j = 0; j < curBars.length; j++) {
-        var bNode = curBars[j];
-        var key = bNode.getAttribute('data-bar-key');
-        var snap = prevSnapshots.get(key);
-        if (!snap || !snap.hasVal) continue;
-        var val = snap.pct * (1 - eased);
-        setBarVisualState(bNode, val, snap.tone, true);
-      }
-      if (progress < 1) {
-        motion.rafId = rafFn(stepDrain);
-      } else {
-        motion.rafId = 0;
-        motion.phase = 'waiting';
-        motion.drainDoneAtMs = Date.now();
-        for (var k = 0; k < curBars.length; k++) {
-          var bn2 = curBars[k];
-          var snap2 = prevSnapshots.get(bn2.getAttribute('data-bar-key'));
-          if (snap2 && snap2.hasVal) {
-            setBarVisualState(bn2, 0, snap2.tone, true);
-            bn2.classList.remove('is-exhausted');
-          }
-          bn2.classList.add('is-recharging-wait');
-        }
-        if (motion.pendingResult) {
-          var resPayload = motion.pendingResult;
-          motion.pendingResult = null;
-          runChargeFromZero(root, localState, motion, resPayload);
-        }
-      }
-    };
-    motion.rafId = rafFn(stepDrain);
     return motion;
   }
 
-  function runChargeFromZero(root, localState, motion, resultPayload) {
+  function runSmoothQuotaTransition(root, localState, motion, resultPayload) {
     var norm = motion.email;
     if (localState.refreshMotions.get(norm) !== motion) return;
 
     var container = byId(root, 'ag-ac-root');
-    var ok = Boolean(resultPayload && resultPayload.ok);
+    var doc = (container && container.ownerDocument) || (typeof document !== 'undefined' ? document : null);
+    var ok = resultPayload ? resultPayload.ok !== false : true;
     var nextData = (resultPayload && resultPayload.data) || localState.lastData;
+    var getNow = motion.nowFn || Date.now;
+    var setTimer = motion.setTimeoutFn || setTimeout;
+    var rafFn = motion.rafFn;
 
-    var startCharge = function () {
-      if (localState.refreshMotions.get(norm) !== motion) return;
-      motion.phase = 'charging';
+    var elapsedSinceStart = Math.max(0, getNow() - motion.startedAtMs);
+    var remainSpinMs = Math.max(0, motion.minSpinDurationMs - elapsedSinceStart);
 
+    if (remainSpinMs === 0) {
       localState.refreshingEmails.delete(norm);
-      if (nextData) {
-        localState.lastData = nextData;
-        renderHostAccountsPage(root, nextData, { forceRowEmail: norm, lockZeroForEmail: norm });
-      }
+    }
 
-      var curRow = findRowElementByEmail(root, norm);
-      var curBars = curRow ? Array.from(curRow.querySelectorAll('.ag-ac-pool-capsule[data-bar-key]')) : [];
-      var targets = [];
-      for (var i = 0; i < curBars.length; i++) {
-        var bNode = curBars[i];
-        bNode.classList.remove('is-recharging-wait');
-        var bk = bNode.getAttribute('data-bar-key');
-        var prevSnap = motion.prevSnapshots.get(bk);
-        if (!ok && prevSnap && prevSnap.hasVal) {
-          targets.push({ node: bNode, targetPct: prevSnap.pct, tone: prevSnap.tone, hasVal: true });
+    if (nextData) {
+      localState.lastData = nextData;
+      renderHostAccountsPage(root, nextData, { forceRowEmail: norm });
+    }
+
+    var curRow = findRowElementByEmail(root, norm);
+    var curBars = curRow ? Array.from(curRow.querySelectorAll('.ag-ac-pool-capsule[data-bar-key]')) : [];
+    var targets = [];
+    for (var i = 0; i < curBars.length; i++) {
+      var bNode = curBars[i];
+      bNode.classList.remove('is-refreshing-shimmer');
+      var bk = bNode.getAttribute('data-bar-key');
+      var prevSnap = motion.prevSnapshots.get(bk);
+      var pctAttr = bNode.getAttribute('data-bar-pct');
+      var hasV = pctAttr !== null && pctAttr !== '' && Number.isFinite(Number(pctAttr));
+      var tPct = (!ok && prevSnap && prevSnap.hasVal)
+        ? prevSnap.pct
+        : (hasV ? Math.max(0, Math.min(100, Number(pctAttr))) : 0);
+      var tTone = (!ok && prevSnap && prevSnap.hasVal)
+        ? prevSnap.tone
+        : (bNode.getAttribute('data-bar-tone') || resolveQuotaTone(tPct, hasV));
+      var effHasVal = (!ok && prevSnap && prevSnap.hasVal) ? true : hasV;
+      var fromPct = (prevSnap && prevSnap.hasVal) ? prevSnap.pct : tPct;
+      targets.push({
+        node: bNode,
+        fromPct: fromPct,
+        targetPct: tPct,
+        tone: tTone,
+        hasVal: effHasVal
+      });
+    }
+
+    if (!motion.hasVisibleRow || (motion.reduced && remainSpinMs === 0)) {
+      for (var m = 0; m < targets.length; m++) {
+        if (!ok && targets[m].hasVal) {
+          setBarVisualState(targets[m].node, targets[m].targetPct, targets[m].tone, true);
         } else {
-          var pctAttr = bNode.getAttribute('data-bar-pct');
-          var hasV = pctAttr !== null && pctAttr !== '' && Number.isFinite(Number(pctAttr));
-          var tPct = hasV ? Math.max(0, Math.min(100, Number(pctAttr))) : 0;
-          var tTone = bNode.getAttribute('data-bar-tone') || resolveQuotaTone(tPct, hasV);
-          targets.push({ node: bNode, targetPct: tPct, tone: tTone, hasVal: hasV });
+          setBarFillWidthOnly(targets[m].node, targets[m].targetPct, targets[m].tone, targets[m].hasVal);
         }
       }
+      finishMotionCleanup(root, localState, motion, Boolean(ok && curRow));
+      return;
+    }
 
-      if (motion.reduced || !targets.length) {
-        for (var m = 0; m < targets.length; m++) {
-          setBarVisualState(targets[m].node, targets[m].targetPct, targets[m].tone, targets[m].hasVal);
-        }
-        finishMotionCleanup(root, localState, motion);
-        return;
-      }
+    motion.phase = 'interpolating';
+    var barInterpolateDone = false;
+    var spinMinDone = remainSpinMs <= 0;
 
-      var win = container && container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
-      var rafFn = (win && typeof win.requestAnimationFrame === 'function') ? win.requestAnimationFrame.bind(win) : (fn) => setTimeout(() => fn(Date.now()), 16);
-      var chargeStartTs = Date.now();
-      var stepCharge = function () {
-        if (localState.refreshMotions.get(norm) !== motion) return;
-        var elapsed = Date.now() - chargeStartTs;
-        var progress = Math.max(0, Math.min(1, elapsed / motion.chargeDurationMs));
-        var eased = 1 - Math.pow(1 - progress, 3);
-        for (var tIdx = 0; tIdx < targets.length; tIdx++) {
-          var item = targets[tIdx];
-          if (!item.hasVal) continue;
-          var val = item.targetPct <= 0 ? 0 : (item.targetPct * eased);
-          setBarVisualState(item.node, val, item.tone, true);
-        }
-        if (progress < 1) {
-          motion.rafId = rafFn(stepCharge);
-        } else {
-          motion.rafId = 0;
-          for (var fIdx = 0; fIdx < targets.length; fIdx++) {
-            var fin = targets[fIdx];
-            setBarVisualState(fin.node, fin.targetPct, fin.tone, fin.hasVal);
-          }
-          finishMotionCleanup(root, localState, motion);
-        }
-      };
-      motion.rafId = rafFn(stepCharge);
+    var maybeFinalizeAll = function () {
+      if (localState.refreshMotions.get(norm) !== motion) return;
+      if (!barInterpolateDone || !spinMinDone) return;
+      finishMotionCleanup(root, localState, motion, ok);
     };
 
-    if (motion.pauseDurationMs > 0) {
-      motion.phase = 'pausing';
-      motion.timerId = setTimeout(function () {
-        motion.timerId = null;
-        startCharge();
-      }, motion.pauseDurationMs);
+    if (spinMinDone) {
+      localState.refreshingEmails.delete(norm);
     } else {
-      startCharge();
+      motion.spinStopTimerId = setTimer(function () {
+        motion.spinStopTimerId = null;
+        spinMinDone = true;
+        localState.refreshingEmails.delete(norm);
+        maybeFinalizeAll();
+      }, remainSpinMs);
     }
+
+    if (motion.reduced || !targets.length || motion.interpolateDurationMs <= 0) {
+      for (var k = 0; k < targets.length; k++) {
+        setBarFillWidthOnly(targets[k].node, targets[k].targetPct, targets[k].tone, targets[k].hasVal);
+      }
+      barInterpolateDone = true;
+      maybeFinalizeAll();
+      return;
+    }
+
+    for (var s = 0; s < targets.length; s++) {
+      if (targets[s].hasVal) {
+        setBarFillWidthOnly(targets[s].node, targets[s].fromPct, targets[s].tone, true);
+      }
+    }
+
+    var interpStartMs = getNow();
+    var stepInterpolate = function () {
+      if (localState.refreshMotions.get(norm) !== motion) return;
+      var elapsed = Math.max(0, getNow() - interpStartMs);
+      var progress = Math.max(0, Math.min(1, elapsed / motion.interpolateDurationMs));
+      var eased = easeOutQuinticBezier(progress);
+      var liveRow = findRowElementByEmail(root, norm);
+      for (var tIdx = 0; tIdx < targets.length; tIdx++) {
+        var item = targets[tIdx];
+        if (!item.hasVal) continue;
+        var targetNode = item.node;
+        if (liveRow && targetNode.isConnected === false) {
+          var bkAttr = targetNode.getAttribute('data-bar-key');
+          var rebound = bkAttr ? liveRow.querySelector('.ag-ac-pool-capsule[data-bar-key="' + bkAttr + '"]') : null;
+          if (rebound) {
+            rebound.classList.remove('is-refreshing-shimmer');
+            targetNode = rebound;
+            item.node = rebound;
+          }
+        }
+        var curVal = item.fromPct + (item.targetPct - item.fromPct) * eased;
+        setBarFillWidthOnly(targetNode, curVal, item.tone, true);
+      }
+      if (progress < 1) {
+        motion.rafId = rafFn(stepInterpolate);
+      } else {
+        motion.rafId = 0;
+        for (var fIdx = 0; fIdx < targets.length; fIdx++) {
+          var fin = targets[fIdx];
+          if (!ok && fin.hasVal) {
+            setBarVisualState(fin.node, fin.targetPct, fin.tone, true);
+          } else {
+            setBarFillWidthOnly(fin.node, fin.targetPct, fin.tone, fin.hasVal);
+          }
+        }
+        barInterpolateDone = true;
+        maybeFinalizeAll();
+      }
+    };
+    motion.rafId = rafFn(stepInterpolate);
   }
 
-  function finishMotionCleanup(root, localState, motion) {
+  function finishMotionCleanup(root, localState, motion, showDoneCheck) {
     var norm = motion.email;
+    var setTimer = motion.setTimeoutFn || setTimeout;
+    var clrTimer = motion.clearTimeoutFn || clearTimeout;
+    var getNow = motion.nowFn || Date.now;
     cancelMotionTimers(motion);
     if (localState.refreshMotions.get(norm) === motion) {
       localState.refreshMotions.delete(norm);
@@ -16377,15 +17753,41 @@ svg[hidden] {
     if (topBtn && localState.refreshingEmails.size === 0) {
       topBtn.classList.remove('is-spinning');
     }
+    var container = byId(root, 'ag-ac-root');
+    var doc = (container && container.ownerDocument) || (typeof document !== 'undefined' ? document : null);
     var curRow = findRowElementByEmail(root, norm);
+    if (curRow) {
+      var bars = curRow.querySelectorAll('.ag-ac-pool-capsule.is-refreshing-shimmer');
+      for (var bi = 0; bi < bars.length; bi++) {
+        bars[bi].classList.remove('is-refreshing-shimmer');
+      }
+    }
     var rfBtn = curRow ? curRow.querySelector('[data-ac-op="refresh"]') : null;
     if (rfBtn) {
       rfBtn.classList.remove('is-spinning');
       rfBtn.removeAttribute('aria-busy');
       rfBtn.disabled = false;
-    }
-    if (localState.lastData) {
-      renderHostAccountsPage(root, localState.lastData);
+      if (showDoneCheck && doc) {
+        var doneMs = motion.reduced ? 160 : 400;
+        localState.refreshDoneUntil.set(norm, Date.now() + doneMs);
+        rfBtn.classList.add('is-refresh-done');
+        rfBtn.setAttribute('data-refresh-feedback', 'done');
+        setRowRefreshButtonIconKind(doc, rfBtn, 'check');
+        var prevDoneEntry = localState.refreshDoneTimers.get(norm);
+        if (prevDoneEntry && prevDoneEntry.clr && prevDoneEntry.tid) prevDoneEntry.clr(prevDoneEntry.tid);
+        var doneTid = setTimer(function () {
+          localState.refreshDoneTimers.delete(norm);
+          localState.refreshDoneUntil.delete(norm);
+          var latestRow = findRowElementByEmail(root, norm);
+          var latestBtn = latestRow ? latestRow.querySelector('[data-ac-op="refresh"]') : null;
+          if (latestBtn && !localState.refreshingEmails.has(norm)) {
+            latestBtn.classList.remove('is-refresh-done');
+            latestBtn.removeAttribute('data-refresh-feedback');
+            setRowRefreshButtonIconKind(doc, latestBtn, 'refresh');
+          }
+        }, doneMs);
+        localState.refreshDoneTimers.set(norm, { tid: doneTid, clr: clrTimer, at: getNow() });
+      }
     }
   }
 
@@ -16449,11 +17851,7 @@ svg[hidden] {
         }
         return false;
       }
-      if (curMotion.phase === 'draining') {
-        curMotion.pendingResult = finalPayload || { ok: true };
-        return true;
-      }
-      runChargeFromZero(root, localState, curMotion, finalPayload || { ok: true });
+      runSmoothQuotaTransition(root, localState, curMotion, finalPayload || { ok: true });
       return true;
     };
 
@@ -16496,6 +17894,12 @@ svg[hidden] {
 
     var cbs = callbacks || {};
     var localState = createAccountsUiLocalState();
+    var initWin = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+    var savedInitSort = readAccountsSortModePref(initWin);
+    if (savedInitSort) {
+      localState.sortMode = savedInitSort;
+      localState.sortByHighQuota = savedInitSort === 'high_quota';
+    }
     container._agAcLocalState = localState;
     container._agAcCallbacks = cbs;
 
@@ -16709,6 +18113,41 @@ svg[hidden] {
       });
     }
 
+    var applyAccountsSortModeSelection = function (clickedMode) {
+      var cleanClicked = normalizeAccountsSortMode(clickedMode, false);
+      var nextMode = cleanClicked;
+      if (cleanClicked !== 'default' && localState.sortMode === cleanClicked) {
+        nextMode = 'default';
+      } else if (cleanClicked === 'default' && localState.sortMode === 'default') {
+        return;
+      }
+      var acWin = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+      localState.sortMode = nextMode;
+      localState.sortByHighQuota = nextMode === 'high_quota';
+      localState.sortModeInitialized = true;
+      localState.sortModeUserSet = true;
+      writeAccountsSortModePref(acWin, nextMode);
+      if (localState.lastData) {
+        localState.lastData.accountsSortMode = nextMode;
+      }
+      localState.page = 1;
+      if (typeof cbs.onAction === 'function') {
+        try { cbs.onAction('setAccountsSortMode', { sortMode: nextMode }); } catch { }
+      }
+      var lbls = localState.lastData?.labels || {};
+      var toastMsg = nextMode === 'fastest_reset'
+        ? (lbls.sortFastestResetOn || nsT('accountsPage.sortFastestResetOn', null, 'Sorted by soonest Gemini quota reset with remaining quota'))
+        : (nextMode === 'high_quota'
+          ? (lbls.sortHighQuotaOn || nsT('accountsPage.sortHighQuotaOn', null, 'Sorted by highest remaining quota'))
+          : (nextMode === 'low_quota'
+            ? (lbls.sortLowQuotaOn || nsT('accountsPage.sortLowQuotaOn', null, 'Sorted by lowest remaining quota'))
+            : (lbls.sortHighQuotaOff || nsT('accountsPage.sortHighQuotaOff', null, 'Restored default order'))));
+      showToast(root, toastMsg);
+      if (localState.lastData) {
+        renderHostAccountsPage(root, localState.lastData, { forceRows: true, forceFilters: true });
+      }
+    };
+
     var filtersEl = byId(root, 'ag-ac-plan-filters');
     if (filtersEl) {
       filtersEl.addEventListener('keydown', function (e) {
@@ -16725,13 +18164,9 @@ svg[hidden] {
       });
       filtersEl.addEventListener('click', function (e) {
         var evEl = resolveEventEl(e);
-        var sortBtn = evEl && evEl.closest ? evEl.closest('[data-ac-sort]') : null;
+        var sortBtn = evEl && evEl.closest ? evEl.closest('[data-ac-sort-mode], [data-ac-sort]') : null;
         if (sortBtn) {
-          localState.sortByHighQuota = !localState.sortByHighQuota;
-          localState.page = 1;
-          var lbls = localState.lastData?.labels || {};
-          showToast(root, localState.sortByHighQuota ? (lbls.sortHighQuotaOn || '已按最高剩余额度优先排序') : (lbls.sortHighQuotaOff || '已恢复默认排序'));
-          if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true, forceFilters: true });
+          applyAccountsSortModeSelection(sortBtn.getAttribute('data-ac-sort-mode') || sortBtn.getAttribute('data-ac-sort') || 'high_quota');
           return;
         }
         var btn = evEl && evEl.closest ? evEl.closest('[data-ac-plan-filter]') : null;
@@ -16739,6 +18174,28 @@ svg[hidden] {
         localState.planFilter = btn.getAttribute('data-ac-plan-filter') || 'all';
         localState.page = 1;
         if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true, forceFilters: true });
+      });
+    }
+
+    var sortGroupEl = byId(root, 'ag-ac-sort-group');
+    if (sortGroupEl) {
+      sortGroupEl.addEventListener('keydown', function (e) {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        var k = String(e.key || '');
+        if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
+        var btns = Array.from(sortGroupEl.querySelectorAll('button[data-ac-sort-mode]:not([disabled])'));
+        var curBtn = resolveEventEl(e)?.closest?.('button[data-ac-sort-mode]');
+        var idx = btns.indexOf(curBtn);
+        if (idx < 0 || btns.length < 2) return;
+        e.preventDefault?.();
+        var nextIdx = k === 'Home' ? 0 : (k === 'End' ? btns.length - 1 : (idx + (k === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length);
+        btns[nextIdx]?.focus?.({ preventScroll: true });
+      });
+      sortGroupEl.addEventListener('click', function (e) {
+        var evEl = resolveEventEl(e);
+        var sortBtn = evEl && evEl.closest ? evEl.closest('[data-ac-sort-mode]') : null;
+        if (!sortBtn) return;
+        applyAccountsSortModeSelection(sortBtn.getAttribute('data-ac-sort-mode') || 'default');
       });
     }
 
@@ -16760,6 +18217,105 @@ svg[hidden] {
     }
 
     var rowsBox = byId(root, 'ag-ac-rows');
+    var commitAccountNoteSave = function (stableId, acc, isClear) {
+      if (!acc) return;
+      var labels = (localState.lastData && localState.lastData.labels) || {};
+      var draft = (localState.editingNoteDraft && localState.editingNoteDraft.stableId === stableId)
+        ? localState.editingNoteDraft
+        : { note: String(acc.note || ''), noteTag: normalizeAccountNoteTag(acc.noteTag) };
+      var editorNode = rowsBox ? rowsBox.querySelector('.ag-ac-item[data-account-id="' + stableId + '"] [data-ac-note-input]') : null;
+      var liveInputVal = editorNode && typeof editorNode.value === 'string' ? editorNode.value : draft.note;
+      var nextNote = isClear ? '' : String(liveInputVal == null ? '' : liveInputVal).trim().slice(0, 48);
+      var nextTag = isClear ? '' : normalizeAccountNoteTag(draft.noteTag);
+      var prevMeta = resolveAccountEffectiveNoteMeta(acc, localState);
+      var prevNote = prevMeta.note;
+      var prevTag = prevMeta.noteTag;
+      var normEmail = String(acc.email || '').trim().toLowerCase();
+      var mySeq = ++localState.noteSaveSeq;
+
+      acc.note = nextNote;
+      acc.noteTag = nextTag;
+      if (normEmail) {
+        localState.noteOverrides.set(normEmail, { note: nextNote, noteTag: nextTag, seq: mySeq, pending: true });
+      }
+      localState.editingNoteId = '';
+      localState.editingNoteDraft = null;
+      if (localState.lastData) {
+        renderHostAccountsPage(root, localState.lastData, { forceRows: true });
+      }
+      var isClearedAll = !nextNote && !nextTag;
+      showToast(
+        root,
+        isClearedAll
+          ? (labels.noteClearedToast || nsT('accountsPage.noteClearedToast', null, 'Account note cleared'))
+          : (labels.noteSavedToast || nsT('accountsPage.noteSavedToast', null, 'Account note saved'))
+      );
+
+      var rollbackNote = function () {
+        var curOv = normEmail ? localState.noteOverrides.get(normEmail) : null;
+        if (curOv && curOv.seq !== mySeq) return;
+        if (normEmail) localState.noteOverrides.delete(normEmail);
+        acc.note = prevNote;
+        acc.noteTag = prevTag;
+        if (localState.lastData) {
+          renderHostAccountsPage(root, localState.lastData, { forceRows: true });
+        }
+      };
+
+      if (typeof cbs.onAction === 'function') {
+        var ret;
+        try {
+          ret = cbs.onAction('saveAccountNote', { email: acc.email, note: nextNote, noteTag: nextTag });
+        } catch (err) {
+          rollbackNote();
+          throw err;
+        }
+        if (ret && typeof ret.then === 'function') {
+          ret.then(function (res) {
+            if (res && res.ok === false) {
+              rollbackNote();
+            } else if (normEmail) {
+              var curOv = localState.noteOverrides.get(normEmail);
+              if (curOv && curOv.seq === mySeq) curOv.pending = false;
+            }
+          }, function () {
+            rollbackNote();
+          });
+        } else if (ret && ret.ok === false) {
+          rollbackNote();
+        } else if (normEmail) {
+          var syncOv = localState.noteOverrides.get(normEmail);
+          if (syncOv && syncOv.seq === mySeq) syncOv.pending = false;
+        }
+      } else if (normEmail) {
+        var localOv = localState.noteOverrides.get(normEmail);
+        if (localOv && localOv.seq === mySeq) localOv.pending = false;
+      }
+    };
+    localState.commitAccountNoteSave = commitAccountNoteSave;
+
+    var openOrToggleAccountNoteEditor = function (stableId, acc) {
+      if (!stableId || !acc) return;
+      if (localState.editingNoteId === stableId) {
+        localState.editingNoteId = '';
+        localState.editingNoteDraft = null;
+        if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
+        return;
+      }
+      var curMeta = resolveAccountEffectiveNoteMeta(acc, localState);
+      localState.editingNoteId = stableId;
+      localState.editingNoteDraft = {
+        stableId: stableId,
+        note: curMeta.note,
+        noteTag: curMeta.noteTag
+      };
+      if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
+      var inp = rowsBox ? rowsBox.querySelector('.ag-ac-item[data-account-id="' + stableId + '"] [data-ac-note-input]') : null;
+      if (inp && typeof inp.focus === 'function') {
+        try { inp.focus({ preventScroll: true }); } catch { try { inp.focus(); } catch { } }
+      }
+    };
+
     if (rowsBox) {
       var lockPointerWindow = function () {
         localState.pointerLockUntil = Date.now() + 320;
@@ -16808,6 +18364,48 @@ svg[hidden] {
         }
         if (!acc) return;
 
+        var noteTagOptBtn = target.closest('[data-ac-note-tag-opt]');
+        if (noteTagOptBtn) {
+          var pickedTag = normalizeAccountNoteTag(noteTagOptBtn.getAttribute('data-ac-note-tag-opt'));
+          if (!localState.editingNoteDraft || localState.editingNoteDraft.stableId !== stableId) {
+            var baseMeta = resolveAccountEffectiveNoteMeta(acc, localState);
+            localState.editingNoteDraft = { stableId: stableId, note: baseMeta.note, noteTag: pickedTag };
+          } else {
+            localState.editingNoteDraft.noteTag = pickedTag;
+          }
+          var editorHost = noteTagOptBtn.closest('[data-ac-note-editor]');
+          if (editorHost) {
+            var optBtns = editorHost.querySelectorAll('[data-ac-note-tag-opt]');
+            for (var obi = 0; obi < optBtns.length; obi++) {
+              var isSelTag = normalizeAccountNoteTag(optBtns[obi].getAttribute('data-ac-note-tag-opt')) === pickedTag;
+              optBtns[obi].classList?.toggle?.('is-active', isSelTag);
+              optBtns[obi].setAttribute?.('aria-pressed', isSelTag ? 'true' : 'false');
+            }
+          }
+          return;
+        }
+
+        var noteActBtn = target.closest('[data-ac-note-action]');
+        if (noteActBtn) {
+          var nAct = noteActBtn.getAttribute('data-ac-note-action');
+          if (nAct === 'cancel') {
+            localState.editingNoteId = '';
+            localState.editingNoteDraft = null;
+            if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
+          } else if (nAct === 'clear') {
+            commitAccountNoteSave(stableId, acc, true);
+          } else if (nAct === 'save') {
+            commitAccountNoteSave(stableId, acc, false);
+          }
+          return;
+        }
+
+        var noteTrigger = target.closest('[data-ac-note-trigger]');
+        if (noteTrigger) {
+          openOrToggleAccountNoteEditor(stableId, acc);
+          return;
+        }
+
         var emailBtn = target.closest('[data-ac-email-btn]');
         if (emailBtn) {
           var fullEmail = String(acc.email || '').trim();
@@ -16827,6 +18425,10 @@ svg[hidden] {
         var opBtn = target.closest('[data-ac-op]');
         if (!opBtn) return;
         var op = opBtn.getAttribute('data-ac-op');
+        if (op === 'edit-note') {
+          openOrToggleAccountNoteEditor(stableId, acc);
+          return;
+        }
         if (op === 'support') {
           if (typeof cbs.onAction === 'function') {
             cbs.onAction('openSupport', { url: acc.supportUrl || 'https://antigravity.google/support', email: acc.email });
@@ -17240,15 +18842,41 @@ svg[hidden] {
     }
 
     // @ag-ide-exclude-start:gemini-reset-announcement
+    if (typeof bindSocialMediaResetPanelCollapse === 'function') {
+      bindSocialMediaResetPanelCollapse(root, container, 'ac', function () {
+        var acWinNow = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+        return {
+          enabled: Boolean(localState.lastData?.geminiResetAnnouncementEnabled),
+          nowMs: localState.lastData?.nowMs,
+          lang: localState.lastData?.lang || 'zh-CN',
+          locale: localState.lastData?.dateLocale,
+          t: cbs.t,
+          window: acWinNow,
+          onAction: cbs.onAction,
+          onLocalCollapseChange: function (nextCol) {
+            if (localState.lastData) localState.lastData.socialMediaResetCollapsed = nextCol;
+          }
+        };
+      });
+    }
     var acGeminiResetSw = byId(root, 'ag-ac-sw-geminiResetAnnouncementEnabled');
     if (acGeminiResetSw) {
-      acGeminiResetSw.addEventListener('click', function () {
+      acGeminiResetSw.addEventListener('click', function (ev) {
+        ev?.stopPropagation?.();
         var nextVal = acGeminiResetSw.getAttribute('aria-checked') !== 'true';
         var acWin = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
         if (localState.lastData) localState.lastData.geminiResetAnnouncementEnabled = nextVal;
+        if (nextVal && typeof readSocialMediaResetCollapsedPref === 'function' && readSocialMediaResetCollapsedPref(acWin, localState.lastData?.socialMediaResetCollapsed)) {
+          writeSocialMediaResetCollapsedPref(acWin, false);
+          if (localState.lastData) localState.lastData.socialMediaResetCollapsed = false;
+          dispatchSocialMediaResetCollapseSync(acWin, false, 'ac-panel');
+          try { cbs.onAction?.('setSocialMediaResetCollapsed', { collapsed: false }); } catch { }
+        }
         if (typeof syncGeminiResetAnnouncementCards === 'function') {
           syncGeminiResetAnnouncementCards(root, {
             enabled: nextVal,
+            collapsed: nextVal ? false : undefined,
+            nowMs: localState.lastData?.nowMs,
             lang: localState.lastData?.lang || 'zh-CN',
             locale: localState.lastData?.dateLocale,
             t: cbs.t,
@@ -17268,6 +18896,7 @@ svg[hidden] {
           if (typeof syncGeminiResetAnnouncementCards === 'function') {
             syncGeminiResetAnnouncementCards(root, {
               enabled: prevVal,
+              nowMs: localState.lastData?.nowMs,
               lang: localState.lastData?.lang || 'zh-CN',
               t: cbs.t,
               window: acWin,
@@ -17323,7 +18952,6 @@ svg[hidden] {
     var acSwitchRowPairs = [
       ['ag-ac-row-perTurnQuotaStatsEnabled', 'ag-ac-sw-perTurnQuotaStatsEnabled'],
       ['ag-ac-row-directBackupAccountQuotaQueryEnabled', 'ag-ac-sw-directBackupAccountQuotaQueryEnabled'],
-      ['ag-ac-row-geminiResetAnnouncementEnabled', 'ag-ac-sw-geminiResetAnnouncementEnabled'],
       ['ag-ns-row-autoSwitchEnabled', 'ag-ns-sw-autoSwitchEnabled'],
       ['ag-ac-row-autoSwitchAutoRestart', 'ag-ns-sw-autoSwitchAutoRestart'],
       ['ag-ac-row-webhookEnabled', 'ag-ns-sw-webhookEnabled']
@@ -17606,12 +19234,18 @@ svg[hidden] {
     // @ag-ide-exclude-start:gemini-reset-announcement
     if (typeof syncGeminiResetAnnouncementCards === 'function') {
       var acCbs = container._agAcCallbacks || {};
+      var acWinRender = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+      if (typeof data.socialMediaResetCollapsed === 'boolean' && typeof writeSocialMediaResetCollapsedPref === 'function') {
+        geminiResetAnnouncementStore.collapsed = data.socialMediaResetCollapsed;
+      }
       syncGeminiResetAnnouncementCards(root, {
         enabled: geminiResetOn,
+        collapsed: typeof data.socialMediaResetCollapsed === 'boolean' ? data.socialMediaResetCollapsed : undefined,
+        nowMs: data.nowMs,
         lang: data.lang || 'zh-CN',
         locale: data.dateLocale,
         t: acCbs.t,
-        window: container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null),
+        window: acWinRender,
         fetch: acCbs.fetch,
         hostTransport: acCbs.hostTransport,
         fetchGeminiResetStatus: acCbs.fetchGeminiResetStatus,
@@ -17881,6 +19515,32 @@ svg[hidden] {
       if (hideLbl) hideLbl.textContent = hideEmail ? labels.showEmail : labels.hideEmail;
     }
 
+    var acWinForSort = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+    var incomingSortRaw = typeof data.accountsSortMode === 'string' ? data.accountsSortMode.trim().toLowerCase() : '';
+    var hasValidIncomingSort = VALID_ACCOUNT_SORT_MODES.indexOf(incomingSortRaw) >= 0;
+    if (!localState.sortModeInitialized) {
+      localState.sortModeInitialized = true;
+      if (hasValidIncomingSort) {
+        localState.sortMode = incomingSortRaw;
+        localState.lastSeenDataSortMode = incomingSortRaw;
+      } else {
+        var storedSort = readAccountsSortModePref(acWinForSort);
+        if (storedSort) {
+          localState.sortMode = storedSort;
+        } else if (data.sortByHighQuota === true || localState.sortByHighQuota === true) {
+          localState.sortMode = 'high_quota';
+        } else {
+          localState.sortMode = 'default';
+        }
+      }
+    } else if (hasValidIncomingSort && incomingSortRaw !== localState.lastSeenDataSortMode) {
+      localState.lastSeenDataSortMode = incomingSortRaw;
+      if (!localState.sortModeUserSet) {
+        localState.sortMode = incomingSortRaw;
+      }
+    }
+    localState.sortByHighQuota = localState.sortMode === 'high_quota';
+
     var countsByPlan = new Map();
     for (var i = 0; i < accounts.length; i++) {
       var pk = resolvePlanFilterKey(accounts[i]);
@@ -17898,8 +19558,7 @@ svg[hidden] {
     var filtersStructSig = JSON.stringify([
       filterOrder.map(function (fk) { return fk + ':' + (fk === 'all' ? accounts.length : (countsByPlan.get(fk) || 0)); }),
       labels.filterAll,
-      labels.planUnknown,
-      labels.sortHighQuota
+      labels.planUnknown
     ]);
     var filtersEl = byId(root, 'ag-ac-plan-filters');
     if (filtersEl) {
@@ -17920,14 +19579,6 @@ svg[hidden] {
           fBtn.textContent = resolvePlanDisplayName(fk, labels) + ' ' + cnt;
           filtersEl.appendChild(fBtn);
         }
-        var sortPill = doc.createElement('button');
-        sortPill.type = 'button';
-        sortPill.id = 'ag-ac-sort-high-quota';
-        sortPill.className = 'ag-ac-filter-btn' + (localState.sortByHighQuota ? ' is-active' : '');
-        sortPill.setAttribute('data-ac-sort', 'high_quota');
-        sortPill.setAttribute('aria-pressed', localState.sortByHighQuota ? 'true' : 'false');
-        sortPill.textContent = labels.sortHighQuota;
-        filtersEl.appendChild(sortPill);
       } else {
         var planBtns = filtersEl.querySelectorAll ? filtersEl.querySelectorAll('[data-ac-plan-filter]') : [];
         for (var pb = 0; pb < planBtns.length; pb++) {
@@ -17935,13 +19586,32 @@ svg[hidden] {
           planBtns[pb].classList?.toggle?.('is-active', isSelPlan);
           planBtns[pb].setAttribute?.('aria-selected', isSelPlan ? 'true' : 'false');
         }
-        var sortBtnLive = byId(root, 'ag-ac-sort-high-quota') || (filtersEl.querySelector ? filtersEl.querySelector('[data-ac-sort]') : null);
-        if (sortBtnLive) {
-          sortBtnLive.classList?.toggle?.('is-active', localState.sortByHighQuota);
-          sortBtnLive.setAttribute?.('aria-pressed', localState.sortByHighQuota ? 'true' : 'false');
-        }
       }
-      localState.lastFiltersSig = filtersStructSig + '|' + localState.planFilter + '|' + (localState.sortByHighQuota ? '1' : '0');
+      localState.lastFiltersSig = filtersStructSig + '|' + localState.planFilter + '|' + localState.sortMode;
+    }
+
+    var sortGroupRenderEl = byId(root, 'ag-ac-sort-group');
+    if (sortGroupRenderEl) {
+      var sortAriaLbl = labels.sortGroupAria || nsT('accountsPage.sortGroupAria', null, 'Account sort order');
+      if (sortGroupRenderEl.getAttribute('aria-label') !== sortAriaLbl) {
+        sortGroupRenderEl.setAttribute('aria-label', sortAriaLbl);
+      }
+      var sortModeLabels = {
+        default: labels.sortDefault || nsT('accountsPage.sortDefault', null, 'Default'),
+        fastest_reset: labels.sortFastestReset || nsT('accountsPage.sortFastestReset', null, 'Fastest Reset'),
+        high_quota: labels.sortHighQuota || nsT('accountsPage.sortHighQuota', null, 'High Quota First'),
+        low_quota: labels.sortLowQuota || nsT('accountsPage.sortLowQuota', null, 'Low Quota First')
+      };
+      var sortBtns = sortGroupRenderEl.querySelectorAll ? sortGroupRenderEl.querySelectorAll('[data-ac-sort-mode]') : [];
+      for (var sbi = 0; sbi < sortBtns.length; sbi++) {
+        var sb = sortBtns[sbi];
+        var sbMode = sb.getAttribute('data-ac-sort-mode');
+        var isModeActive = sbMode === localState.sortMode;
+        sb.classList?.toggle?.('is-active', isModeActive);
+        sb.setAttribute?.('aria-pressed', isModeActive ? 'true' : 'false');
+        var sbText = sortModeLabels[sbMode];
+        if (sbText && sb.textContent !== sbText) sb.textContent = sbText;
+      }
     }
 
     var viewBtns = container.querySelectorAll ? container.querySelectorAll('[data-ac-view]') : [];
@@ -17958,14 +19628,14 @@ svg[hidden] {
       if (!acc) return false;
       if (localState.planFilter !== 'all' && resolvePlanFilterKey(acc) !== localState.planFilter) return false;
       if (!kw) return true;
-      var hay = [acc.name, acc.email, acc.maskedEmail, acc.note, acc.planLabel, acc.tierName, acc.tierCode].filter(Boolean).join(' ').toLowerCase();
+      var noteMeta = resolveAccountEffectiveNoteMeta(acc, localState);
+      var tagTerms = resolveAccountNoteTagSearchTerms(noteMeta.noteTag, labels);
+      var hay = [acc.name, acc.email, acc.maskedEmail, noteMeta.note, tagTerms, acc.planLabel, acc.tierName, acc.tierCode].filter(Boolean).join(' ').toLowerCase();
       return hay.indexOf(kw) >= 0;
     });
 
-    if (localState.sortByHighQuota) {
-      filtered = filtered.slice().sort(function (a, b) {
-        return computePrimaryQuotaScore(b) - computePrimaryQuotaScore(a);
-      });
+    if (localState.sortMode !== 'default') {
+      filtered = sortAccountsByMode(filtered, localState.sortMode);
     }
 
     var totalPages = Math.max(1, Math.ceil(filtered.length / localState.pageSize));
@@ -17997,9 +19667,10 @@ svg[hidden] {
       page: localState.page,
       planFilter: localState.planFilter,
       searchQuery: localState.searchQuery,
+      sortMode: localState.sortMode,
       sortByHighQuota: localState.sortByHighQuota,
+      editingNoteId: localState.editingNoteId || '',
       switchingEmail: localState.switchingEmail,
-      lockZeroForEmail: opts.lockZeroForEmail || '',
       pendingConfirm: localState.pendingConfirm ? [localState.pendingConfirm.type, localState.pendingConfirm.stableId] : null,
       expanded: Array.from(localState.expandedIds).sort(),
       revealed: Array.from(localState.revealedEmailIds).sort(),
@@ -18010,10 +19681,13 @@ svg[hidden] {
         var bars = buildAccountQuotaBarsSpec(acc, labels, { directQueryEnabled: directQueryOn, nowMs: data.nowMs, calIndex: tokenCalIndex, lang: data.lang || 'zh-CN' });
         var uItem = resolveUsageEntryForAccount(acc, tokenCalIndex?.usageByScope || data.accountUsageByScope);
         var vmMeta = resolveAccountVerifiedModelsMeta(acc, labels, data.lang || 'zh-CN', data.nowMs);
+        var noteMetaSig = resolveAccountEffectiveNoteMeta(acc, localState);
         return [
           acc.accountId || acc.accountScopeKey || acc.email,
           acc.email,
           acc.name,
+          noteMetaSig.note,
+          noteMetaSig.noteTag,
           acc.isActive,
           Boolean(acc.pendingRestartTarget),
           Boolean(acc.pendingManualRestart),
@@ -18097,8 +19771,8 @@ svg[hidden] {
             var stableId = String(acc.accountId || acc.accountScopeKey || acc.email || '');
             var normEmail = String(acc.email || '').trim().toLowerCase();
             var isRowRefreshing = localState.refreshingEmails.has(normEmail);
+            var isRowRefreshDone = !isRowRefreshing && Boolean(localState.refreshDoneUntil && localState.refreshDoneUntil.has(normEmail) && Date.now() < localState.refreshDoneUntil.get(normEmail));
             var isRowSwitching = Boolean(localState.switchingEmail && localState.switchingEmail === normEmail);
-            var lockZero = opts.lockZeroForEmail && String(opts.lockZeroForEmail).toLowerCase() === normEmail;
 
             var isRowPendingRestart = Boolean(acc.pendingRestartTarget);
             var isRowActive = Boolean(acc.isActive && !isRowPendingRestart);
@@ -18234,6 +19908,46 @@ svg[hidden] {
 
             idInfo.appendChild(tagRow);
 
+            var rowNoteMeta = resolveAccountEffectiveNoteMeta(acc, localState);
+            if (rowNoteMeta.noteTag || rowNoteMeta.note) {
+              var noteRow = doc.createElement('div');
+              noteRow.className = 'ag-ac-note-row';
+              noteRow.setAttribute('data-ac-note-row', 'true');
+              if (rowNoteMeta.noteTag) {
+                var noteTagPill = doc.createElement('button');
+                noteTagPill.type = 'button';
+                noteTagPill.className = 'ag-ac-note-tag-pill';
+                noteTagPill.setAttribute('data-ac-note-tag', rowNoteMeta.noteTag);
+                noteTagPill.setAttribute('data-ac-note-trigger', 'true');
+                var tagIconSvg = createNoteTagSvg(doc, rowNoteMeta.noteTag);
+                if (tagIconSvg) noteTagPill.appendChild(tagIconSvg);
+                var noteTagText = doc.createElement('span');
+                noteTagText.textContent = resolveAccountNoteTagLabel(rowNoteMeta.noteTag, labels);
+                noteTagPill.appendChild(noteTagText);
+                noteRow.appendChild(noteTagPill);
+              }
+              if (rowNoteMeta.note) {
+                var isNoteMasked = Boolean(hideEmail && !localState.revealedEmailIds.has(stableId));
+                var notePill = doc.createElement('button');
+                notePill.type = 'button';
+                notePill.className = 'ag-ac-note-pill';
+                notePill.setAttribute('data-ac-note-pill', 'true');
+                notePill.setAttribute('data-ac-note-trigger', 'true');
+                notePill.setAttribute('data-note-masked', isNoteMasked ? 'true' : 'false');
+                var notePillSpan = doc.createElement('span');
+                notePillSpan.className = 'ag-ac-note-pill-text';
+                if (isNoteMasked) {
+                  notePillSpan.textContent = labels.noteMaskedLabel || nsT('accountsPage.noteMaskedLabel', null, 'Note masked');
+                } else {
+                  notePillSpan.textContent = rowNoteMeta.note;
+                  notePill.title = rowNoteMeta.note;
+                }
+                notePill.appendChild(notePillSpan);
+                noteRow.appendChild(notePill);
+              }
+              idInfo.appendChild(noteRow);
+            }
+
             var accUsageObj = resolveUsageEntryForAccount(acc, tokenCalIndex?.usageByScope || data.accountUsageByScope);
             var acc7dUsd = Number(accUsageObj?.rolling7dApiCostUsd || 0);
             var accTotUsd = Number(accUsageObj?.totalApiCostUsd || 0);
@@ -18312,7 +20026,8 @@ svg[hidden] {
                   + (bSpec.isArgon ? ' is-argon' : '')
                   + (bSpec.isIncomplete ? ' is-incomplete' : '')
                   + (bSpec.assumedReset ? ' is-assumed-reset' : '')
-                  + (!lockZero && !bSpec.isIncomplete && !bSpec.assumedReset && bSpec.hasVal && bSpec.pct === 0 ? ' is-exhausted' : '');
+                  + (isRowRefreshing ? ' is-refreshing-shimmer' : '')
+                  + (!bSpec.isIncomplete && !bSpec.assumedReset && bSpec.hasVal && bSpec.pct === 0 ? ' is-exhausted' : '');
                 capEl.setAttribute('data-bar-key', bSpec.barKey);
                 capEl.setAttribute('data-bar-pct', bSpec.hasVal ? String(bSpec.pct) : '');
                 capEl.setAttribute('data-bar-tone', bSpec.tone);
@@ -18321,7 +20036,7 @@ svg[hidden] {
                 capEl.title = bSpec.label
                   + ' · ' + (bSpec.assumedReset ? (bSpec.displayText || labels.backupAssumedReset || '≈ 已重置') : (bSpec.hasVal ? (bSpec.pct + '%') : (bSpec.isEnterpriseShared && bSpec.displayText ? bSpec.displayText : labels.quotaUnknown)))
                   + (bSpec.countdownText ? (' · ' + bSpec.countdownText) : '')
-                  + (!lockZero && bSpec.pacingWarnText ? (' · ' + bSpec.pacingWarnText) : '')
+                  + (bSpec.pacingWarnText ? (' · ' + bSpec.pacingWarnText) : '')
                   + (bSpec.tokenEst && bSpec.tokenEst.tooltip ? ('\n' + bSpec.tokenEst.tooltip) : '');
 
                 var topRow = doc.createElement('div');
@@ -18351,7 +20066,7 @@ svg[hidden] {
                 topRow.appendChild(pReset);
 
                 var isEntDisplay = Boolean(bSpec.isEnterpriseShared && !bSpec.hasVal);
-                var initPct = lockZero ? 0 : (bSpec.hasVal ? bSpec.pct : (isEntDisplay ? 100 : 0));
+                var initPct = bSpec.hasVal ? bSpec.pct : (isEntDisplay ? 100 : 0);
                 var pPct = doc.createElement('span');
                 pPct.className = 'ag-ac-pool-pct';
                 pPct.setAttribute('data-tone', (bSpec.hasVal || isEntDisplay) ? bSpec.tone : 'muted');
@@ -18370,7 +20085,7 @@ svg[hidden] {
                 track.appendChild(fill);
                 capEl.appendChild(track);
 
-                var showPacingWarn = Boolean(!lockZero && bSpec.pacingWarnText);
+                var showPacingWarn = Boolean(bSpec.pacingWarnText);
                 if (bSpec.tokenEst || showPacingWarn) {
                   var estRow = doc.createElement('div');
                   estRow.className = 'ag-ac-pool-est'
@@ -18450,6 +20165,18 @@ svg[hidden] {
             var opsCell = doc.createElement('div');
             opsCell.className = 'ag-ac-ops-cell';
 
+            var isEditingRowNote = localState.editingNoteId === stableId;
+            var editNoteLbl = labels.editNoteBtn || nsT('accountsPage.editNoteBtn', null, 'Note');
+            var editNoteBtn = doc.createElement('button');
+            editNoteBtn.type = 'button';
+            editNoteBtn.className = 'ag-ac-icon-btn' + (isEditingRowNote ? ' is-expanded' : '');
+            editNoteBtn.setAttribute('data-ac-op', 'edit-note');
+            editNoteBtn.setAttribute('aria-expanded', isEditingRowNote ? 'true' : 'false');
+            editNoteBtn.title = editNoteLbl;
+            editNoteBtn.setAttribute('aria-label', editNoteLbl);
+            editNoteBtn.appendChild(createIconSvg(doc, 'edit-note'));
+            opsCell.appendChild(editNoteBtn);
+
             if (acc.suspended) {
               var supBtn = doc.createElement('button');
               supBtn.type = 'button';
@@ -18473,9 +20200,11 @@ svg[hidden] {
               var canRefresh = !backupRefreshBlocked && Boolean(acc.isActive || acc.hasRefreshToken || acc.hasAccessToken);
               var rfBtn = doc.createElement('button');
               rfBtn.type = 'button';
-              rfBtn.className = 'ag-ac-icon-btn' + (isRowRefreshing ? ' is-spinning' : '');
+              rfBtn.className = 'ag-ac-icon-btn' + (isRowRefreshing ? ' is-spinning' : (isRowRefreshDone ? ' is-refresh-done' : ''));
               rfBtn.setAttribute('data-ac-op', 'refresh');
               rfBtn.setAttribute('data-can-refresh', canRefresh ? 'true' : 'false');
+              rfBtn.setAttribute('data-icon-kind', isRowRefreshDone ? 'check' : 'refresh');
+              if (isRowRefreshDone) rfBtn.setAttribute('data-refresh-feedback', 'done');
               rfBtn.title = backupRefreshBlocked
                 ? (labels.backupRefreshNeedDirect || '需要开启「允许插件直接请求 Google 接口（有封号风险）」，或者切换到该账号')
                 : (canRefresh ? labels.refreshBtn : (labels.noRefreshCredHint || '缺少 refresh_token 凭据，请重新导入凭据或重新授权'));
@@ -18484,7 +20213,7 @@ svg[hidden] {
                 rfBtn.disabled = true;
                 rfBtn.setAttribute('aria-busy', 'true');
               }
-              rfBtn.appendChild(createIconSvg(doc, 'refresh'));
+              rfBtn.appendChild(createIconSvg(doc, isRowRefreshDone ? 'check' : 'refresh'));
               opsCell.appendChild(rfBtn);
 
               var swBtn = doc.createElement('button');
@@ -18514,6 +20243,110 @@ svg[hidden] {
             summary.appendChild(poolsCell);
             summary.appendChild(rightCell);
             item.appendChild(summary);
+
+            if (localState.editingNoteId === stableId) {
+              var curDraft = (localState.editingNoteDraft && localState.editingNoteDraft.stableId === stableId)
+                ? localState.editingNoteDraft
+                : { stableId: stableId, note: rowNoteMeta.note, noteTag: rowNoteMeta.noteTag };
+              localState.editingNoteDraft = curDraft;
+
+              var noteEditor = doc.createElement('div');
+              noteEditor.className = 'ag-ac-note-editor';
+              noteEditor.setAttribute('data-ac-note-editor', 'true');
+              noteEditor.setAttribute('role', 'region');
+              noteEditor.setAttribute('aria-label', labels.editNoteTitle || nsT('accountsPage.editNoteTitle', null, 'Edit Account Note & Tag'));
+
+              var tagOptsBar = doc.createElement('div');
+              tagOptsBar.className = 'ag-ac-note-tag-options';
+              tagOptsBar.setAttribute('role', 'group');
+              for (var nti = 0; nti < ACCOUNT_NOTE_TAG_KEYS.length; nti++) {
+                var tk = ACCOUNT_NOTE_TAG_KEYS[nti];
+                var isTagAct = curDraft.noteTag === tk;
+                var tagOptBtn = doc.createElement('button');
+                tagOptBtn.type = 'button';
+                tagOptBtn.className = 'ag-ac-note-tag-opt' + (isTagAct ? ' is-active' : '');
+                tagOptBtn.setAttribute('data-ac-note-tag-opt', tk);
+                tagOptBtn.setAttribute('aria-pressed', isTagAct ? 'true' : 'false');
+                if (tk) {
+                  var optSvg = createNoteTagSvg(doc, tk);
+                  if (optSvg) tagOptBtn.appendChild(optSvg);
+                }
+                var optLblSpan = doc.createElement('span');
+                optLblSpan.textContent = resolveAccountNoteTagLabel(tk, labels);
+                tagOptBtn.appendChild(optLblSpan);
+                tagOptsBar.appendChild(tagOptBtn);
+              }
+              noteEditor.appendChild(tagOptsBar);
+
+              var inpBar = doc.createElement('div');
+              inpBar.className = 'ag-ac-note-input-bar';
+
+              var noteInp = doc.createElement('input');
+              noteInp.type = 'text';
+              noteInp.className = 'ag-ac-note-input';
+              noteInp.setAttribute('data-ac-note-input', 'true');
+              noteInp.setAttribute('maxlength', '48');
+              noteInp.maxLength = 48;
+              noteInp.autocomplete = 'off';
+              noteInp.placeholder = labels.notePlaceholder || nsT('accountsPage.notePlaceholder', null, 'Short note (e.g. daily dev, test runner)');
+              noteInp.value = curDraft.note || '';
+              var noteImeComposing = false;
+              noteInp.addEventListener('compositionstart', function () {
+                noteImeComposing = true;
+              });
+              noteInp.addEventListener('compositionend', function () {
+                noteImeComposing = false;
+                curDraft.note = String(noteInp.value || '').slice(0, 48);
+              });
+              noteInp.addEventListener('input', function () {
+                curDraft.note = String(noteInp.value || '').slice(0, 48);
+              });
+              noteInp.addEventListener('keydown', function (ev) {
+                if (!ev || noteImeComposing || ev.isComposing || ev.keyCode === 229) return;
+                if (ev.key === 'Enter') {
+                  ev.preventDefault?.();
+                  ev.stopPropagation?.();
+                  if (typeof localState.commitAccountNoteSave === 'function') {
+                    localState.commitAccountNoteSave(stableId, acc, false);
+                  }
+                } else if (ev.key === 'Escape') {
+                  ev.preventDefault?.();
+                  ev.stopPropagation?.();
+                  localState.editingNoteId = '';
+                  localState.editingNoteDraft = null;
+                  if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
+                }
+              });
+              inpBar.appendChild(noteInp);
+
+              var noteActs = doc.createElement('div');
+              noteActs.className = 'ag-ac-note-editor-actions';
+
+              var saveNoteBtn = doc.createElement('button');
+              saveNoteBtn.type = 'button';
+              saveNoteBtn.className = 'ag-ac-op-btn is-primary';
+              saveNoteBtn.setAttribute('data-ac-note-action', 'save');
+              saveNoteBtn.textContent = labels.noteSaveBtn || nsT('accountsPage.noteSaveBtn', null, 'Save');
+              noteActs.appendChild(saveNoteBtn);
+
+              var clearNoteBtn = doc.createElement('button');
+              clearNoteBtn.type = 'button';
+              clearNoteBtn.className = 'ag-ac-op-btn';
+              clearNoteBtn.setAttribute('data-ac-note-action', 'clear');
+              clearNoteBtn.textContent = labels.noteClearBtn || nsT('accountsPage.noteClearBtn', null, 'Clear');
+              noteActs.appendChild(clearNoteBtn);
+
+              var cancelNoteBtn = doc.createElement('button');
+              cancelNoteBtn.type = 'button';
+              cancelNoteBtn.className = 'ag-ac-op-btn';
+              cancelNoteBtn.setAttribute('data-ac-note-action', 'cancel');
+              cancelNoteBtn.textContent = labels.cancelBtn || nsT('accounts.addBlockedCancelBtn', null, 'Cancel');
+              noteActs.appendChild(cancelNoteBtn);
+
+              inpBar.appendChild(noteActs);
+              noteEditor.appendChild(inpBar);
+              item.appendChild(noteEditor);
+            }
 
             if (localState.pendingConfirm && localState.pendingConfirm.stableId === stableId) {
               var pc = localState.pendingConfirm;
@@ -21862,6 +23695,7 @@ svg[hidden] {
     syncSettingVersionBadges,
     validateGeminiResetHttpsUrl: typeof validateGeminiResetHttpsUrl === 'function' ? validateGeminiResetHttpsUrl : undefined,
     resolveGeminiResetSourceUrl: typeof resolveGeminiResetSourceUrl === 'function' ? resolveGeminiResetSourceUrl : undefined,
+    formatGeminiResetRelativeTime: typeof formatGeminiResetRelativeTime === 'function' ? formatGeminiResetRelativeTime : undefined,
     fetchGeminiResetStatus: typeof fetchGeminiResetStatus === 'function' ? fetchGeminiResetStatus : undefined,
     syncGeminiResetAnnouncementCards: typeof syncGeminiResetAnnouncementCards === 'function' ? syncGeminiResetAnnouncementCards : undefined,
     resetGeminiResetAnnouncementStateForTest: typeof resetGeminiResetAnnouncementStateForTest === 'function' ? resetGeminiResetAnnouncementStateForTest : undefined
@@ -21916,6 +23750,7 @@ if (typeof module !== 'undefined' && module.exports) {
     syncSettingVersionBadges,
     validateGeminiResetHttpsUrl,
     resolveGeminiResetSourceUrl,
+    formatGeminiResetRelativeTime,
     fetchGeminiResetStatus,
     syncGeminiResetAnnouncementCards,
     resetGeminiResetAnnouncementStateForTest,
