@@ -1,6 +1,31 @@
 (function (rootScope) {
   'use strict';
 
+  const __AGFspPlaceFixedTip = rootScope.__AGFspPlaceFixedTip;
+  const __AGFspResolveTipBounds = (typeof globalThis !== 'undefined' && typeof globalThis.__AGFspResolveTipBounds === 'function')
+    ? globalThis.__AGFspResolveTipBounds
+    : function __agFspTipBoundsFallback(_tipEl, _anchorEl, pad = 8) {
+        const vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
+        const vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 800;
+        return { left: 0, top: 0, right: vw, bottom: vh, minX: pad, maxX: Math.max(pad + 1, vw - pad), minY: pad, maxY: Math.max(pad + 1, vh - pad), availW: Math.max(120, vw - pad * 2), availH: Math.max(60, vh - pad * 2), originX: 0, originY: 0 };
+      };
+  const __AGFspScrollGuard = rootScope.__AGFspScrollGuard || { capture: () => null, restore: () => {} };
+  const __AG_TR__ = function __agProtoTr(lang, zhCn, zhTw, en, vars) {
+    const fn = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function')
+      ? globalThis.__AG_TR__
+      : (rootScope && typeof rootScope.__AG_TR__ === 'function' ? rootScope.__AG_TR__ : null);
+    if (fn) return fn(lang, zhCn, zhTw, en, vars);
+    const cur = String(lang || (typeof globalThis !== 'undefined' && globalThis.currentPanelLanguage) || (typeof document !== 'undefined' && document.documentElement && document.documentElement.lang) || 'zh-CN');
+    let out = /^zh-(?:tw|hk|mo|hant)/i.test(cur)
+      ? (zhTw ?? zhCn ?? en)
+      : (/^zh/i.test(cur) ? (zhCn ?? en) : (en ?? zhCn));
+    out = String(out || '');
+    if (vars && typeof vars === 'object') {
+      out = out.replace(/\{(\w+)\}/g, (_, k) => (vars[k] != null ? String(vars[k]) : ''));
+    }
+    return out;
+  };
+
   const FF = '"Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif';
 
   const PROTO_A_I18N = Object.freeze({
@@ -555,20 +580,23 @@
   }
 
   function ensureTipEl(anchorEl) {
-    const root = anchorEl && anchorEl.getRootNode ? anchorEl.getRootNode() : document;
-    const mountParent = (root && root !== document && root.appendChild) ? root : document.body;
-    let tip = (root && root.getElementById ? root.getElementById('fsp-proto-tip') : null)
-      || (root && root.querySelector ? root.querySelector('#fsp-proto-tip') : null)
-      || (typeof document !== 'undefined' ? document.getElementById('fsp-proto-tip') : null);
-    if (!tip && typeof document !== 'undefined') {
-      tip = document.createElement('div');
+    const docObj = typeof document !== 'undefined' ? document : null;
+    const root = anchorEl && typeof anchorEl.getRootNode === 'function' ? anchorEl.getRootNode() : docObj;
+    const mountParent = (root && root !== docObj && typeof root.appendChild === 'function')
+      ? root
+      : (docObj && (docObj.body || docObj.documentElement));
+    let tip = (root && typeof root.getElementById === 'function' ? root.getElementById('fsp-proto-tip') : null)
+      || (root && typeof root.querySelector === 'function' ? root.querySelector('#fsp-proto-tip') : null)
+      || (docObj && typeof docObj.getElementById === 'function' ? docObj.getElementById('fsp-proto-tip') : null);
+    if (!tip && docObj && typeof docObj.createElement === 'function' && mountParent && typeof mountParent.appendChild === 'function') {
+      tip = docObj.createElement('div');
       tip.id = 'fsp-proto-tip';
       tip.className = 'fsp-proto-tip';
       tip.setAttribute('role', 'tooltip');
       tip.setAttribute('aria-hidden', 'true');
       tip.hidden = true;
-      const radialHost = (mountParent === document.body && typeof document.getElementById === 'function')
-        ? document.getElementById('ag-context-meter-radial-host')
+      const radialHost = (mountParent === docObj.body && typeof docObj.getElementById === 'function')
+        ? docObj.getElementById('ag-context-meter-radial-host')
         : null;
       if (radialHost && radialHost.parentElement === mountParent) {
         if (typeof mountParent.insertBefore === 'function') {
@@ -589,12 +617,26 @@
     tip.classList.toggle('th-light', theme === 'light');
     tip.classList.toggle('th-dark', theme !== 'light');
     tip.classList.toggle('fsp-tip-compact', Boolean(compact));
+    if (__AGFspPlaceFixedTip) {
+      __AGFspPlaceFixedTip(tip, {
+        mode: 'anchor-center',
+        clientX,
+        rect,
+        gapY: 10,
+        pad: 8,
+        fallbackW: compact ? 214 : 244,
+        fallbackH: 120
+      });
+      return;
+    }
     const w = tip.offsetWidth || (compact ? 214 : 244);
     const h = tip.offsetHeight || 120;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
     const X = clamp(clientX - w / 2, 8, Math.max(8, vw - w - 8));
     let Y = rect.top - h - 10;
     if (Y < 16) Y = rect.bottom + 10;
+    Y = clamp(Y, 8, Math.max(8, vh - h - 8));
     tip.style.transform = `translate3d(${Math.round(X)}px,${Math.round(Y)}px,0)`;
   }
 
@@ -1572,9 +1614,10 @@
       const rawValStr = nil ? '—' : String(d.v(m));
       const bumped = prevKpiVals.has(d.k) && prevKpiVals.get(d.k) !== rawValStr;
       prevKpiVals.set(d.k, rawValStr);
+      const lvAttr = d.k === 'idle' ? ' data-fsp-lv="idle"' : '';
       const v = nil
-        ? '<b class="v nil">—</b>'
-        : `<b class="v${bumped ? ' fsp-kpi-bump' : ''}">${fmtValSmall(rawValStr)}</b>`;
+        ? `<b class="v nil"${lvAttr}>—</b>`
+        : `<b class="v${bumped ? ' fsp-kpi-bump' : ''}"${lvAttr}>${fmtValSmall(rawValStr)}</b>`;
       let sub = nil ? t('fsp.c01.waitFirst') : (tier === 'C' && d.subS ? d.subS(m) : d.sub(m));
       let pr = 0;
       if (d.k === 'ctx' && st.seg) {
@@ -1593,12 +1636,21 @@
         `<div class="cl"><i style="--tone:var(${tone})"></i><span>${escHtml(d.l)}</span></div>${body}</div></div>`;
     }
 
-    function gridHTML(tier, m) {
+    function resolveKpiCols01(tier, width) {
+      const w = Number(width) || 0;
+      if (w > 0 && w < 300) return 1;
+      if (w > 0 && w < 460) return 2;
+      const six = tier === 'C' || tier === 'S';
+      return (six || tier === 'L') ? 3 : 6;
+    }
+
+    function gridHTML(tier, m, width) {
       const six = tier === 'C' || tier === 'S';
       const list = six ? METRICS.slice(0, 6) : METRICS;
-      const cols = six || tier === 'L' ? 3 : 6;
+      const cols = resolveKpiCols01(tier, width);
+      const rows = Math.max(1, Math.ceil(list.length / cols));
       const lay = 'lay-stack';
-      return `<div class="gr fsp-k ${lay}" style="--cols:${cols};--rows:${list.length / cols}">${list.map((d, idx) => cellHTML(d, idx, tier, m, lay)).join('')}</div>`;
+      return `<div class="gr fsp-k ${lay}" data-kpi-cols="${cols}" style="--cols:${cols};--rows:${rows}">${list.map((d, idx) => cellHTML(d, idx, tier, m, lay)).join('')}</div>`;
     }
 
     function chipsHTML(w, m) {
@@ -1697,12 +1749,20 @@
     }
 
     function drawSpark(cv, pts, o) {
-      const r = (o && o.rect) || cv.getBoundingClientRect();
-      const W = r.width;
-      const H = r.height;
-      if (!W || !H) return;
-      const g = (o && o.g) || snapshotVars01(cv);
+      const shared = st.sharedCss;
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+      let W = 0, H = 0;
+      if (shared && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW;
+        H = cv._fspCssH;
+      } else {
+        const r = (o && o.rect) || cv.getBoundingClientRect();
+        W = r.width;
+        H = r.height;
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
+      if (!W || !H) return;
+      const g = shared ? (k) => shared.get(k) : ((o && o.g) || snapshotVars01(cv));
       const nextW = Math.round(W * dpr);
       const nextH = Math.round(H * dpr);
       if (cv.width !== nextW || cv.height !== nextH) {
@@ -1826,6 +1886,7 @@
       const pr = st.probe && st.probe.k === d.k && pts.length ? Math.min(st.probe.idx, pts.length - 1) : null;
       const cv = (preRead && preRead.cv) || cell.querySelector('canvas');
       if (cv) drawSpark(cv, pts, { probe: pr, d, sel: st.cell === d.k, rect: preRead && preRead.rect, g: preRead && preRead.g });
+      if (st.sharedCss) return;
       const dot = cell.querySelector('.cl i');
       const lp = pr != null ? pts[pr] : pts[pts.length - 1];
       if (dot && lp) {
@@ -1875,11 +1936,19 @@
       if (!box || !st.m) return;
       const cv = box.querySelector('canvas');
       if (!cv) return;
-      const R = (preRead && preRead.rect) || box.getBoundingClientRect();
-      const W = R.width;
-      const H = R.height;
+      const shared = st.sharedCss;
+      let W = 0, H = 0;
+      if (shared && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW;
+        H = cv._fspCssH;
+      } else {
+        const R = (preRead && preRead.rect) || box.getBoundingClientRect();
+        W = R.width;
+        H = R.height;
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       if (!W || !H) return;
-      const g = (preRead && preRead.g) || snapshotVars01(box);
+      const g = shared ? (k) => shared.get(k) : ((preRead && preRead.g) || snapshotVars01(box));
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
       const nextW = Math.round(W * dpr);
       const nextH = Math.round(H * dpr);
@@ -2088,23 +2157,33 @@
     }
 
     function render() {
-      const rect = container.getBoundingClientRect();
-      st.w = Math.round(rect.width || container.clientWidth || st.opts.width || 1040);
-      st.h = Math.round(rect.height || container.clientHeight || st.opts.height || 480);
+      const hostW = st.opts.hostManaged && Number(st.opts.width) > 0 ? Number(st.opts.width) : 0;
+      const hostH = st.opts.hostManaged && Number(st.opts.height) > 0 ? Number(st.opts.height) : 0;
+      const rect = (hostW && hostH) ? null : container.getBoundingClientRect();
+      st.w = Math.round(hostW || (rect && rect.width) || container.clientWidth || st.opts.width || 1040);
+      st.h = Math.round(hostH || (rect && rect.height) || container.clientHeight || st.opts.height || 480);
       const tier = st.folded ? 'XS' : (st.opts.forceTier || tierOf01(st.w, st.h));
       const changed = st.tier && st.tier !== tier;
       st.tier = tier;
+      st.kpiCols = resolveKpiCols01(tier, st.w);
       st.m = computeStats(st.round);
       cardEl.className = `card fsp-proto-card-01 t-${tier}${st.seg ? ' fil' : ''}`;
+      let nextHtml01 = '';
       if (tier === 'XS') {
-        cardEl.innerHTML = xsHTML(st.w, st.m);
+        nextHtml01 = xsHTML(st.w, st.m);
       } else {
         let h = headHTML(tier, st.m) + wbHTML(tier, st.m);
         if (tier === 'L' || tier === 'XL' || tier === 'FS') h += lgHTML(tier, st.m);
-        h += gridHTML(tier, st.m);
+        h += gridHTML(tier, st.m, st.w);
         if (tier === 'XL') h += chipsHTML(st.w, st.m);
         if (tier === 'FS') h += tablesHTML(st.m);
-        cardEl.innerHTML = h;
+        nextHtml01 = h;
+      }
+      if (cardEl._fspLastHtml !== nextHtml01 || !cardEl.firstChild) {
+        const sc01 = __AGFspScrollGuard.capture(cardEl, { includeRoot: false });
+        cardEl._fspLastHtml = nextHtml01;
+        cardEl.innerHTML = nextHtml01;
+        __AGFspScrollGuard.restore(cardEl, sc01);
       }
       if (changed) { void cardEl.offsetWidth; cardEl.classList.add('swap'); }
       redrawAllCanvases01();
@@ -2113,8 +2192,11 @@
     function resizeOnly01(wArg, hArg) {
       const nextW = Number.isFinite(Number(wArg)) && Number(wArg) > 0 ? Math.round(Number(wArg)) : Math.round(container.clientWidth || st.w || 1040);
       const nextH = Number.isFinite(Number(hArg)) && Number(hArg) > 0 ? Math.round(Number(hArg)) : Math.round(container.clientHeight || st.h || 480);
+      st.opts.width = nextW;
+      st.opts.height = nextH;
       const nextTier = st.folded ? 'XS' : (st.opts.forceTier || tierOf01(nextW, nextH));
-      if (st.m && st.tier === nextTier && nextTier !== 'XS' && nextTier !== 'XL' && cardEl.firstChild) {
+      const nextCols = resolveKpiCols01(nextTier, nextW);
+      if (st.m && st.tier === nextTier && st.kpiCols === nextCols && nextTier !== 'XS' && nextTier !== 'XL' && cardEl.firstChild) {
         st.w = nextW;
         st.h = nextH;
         redrawAllCanvases01();
@@ -2313,8 +2395,20 @@
       const rRoot = root.getElementById('fsp-root');
       if (rRoot && rect) {
         const rr = rRoot.getBoundingClientRect();
-        const lx = clamp(clientX - rr.left - 80, 6, Math.max(6, rr.width - 200));
-        const ty = Math.max(6, rect.bottom - rr.top + 6);
+        const bounds = __AGFspResolveTipBounds(ftip, container, 8);
+        const rootW = Math.max(120, rRoot.clientWidth || rr.width || 600);
+        const rootH = Math.max(80, rRoot.scrollHeight || rRoot.clientHeight || rr.height || 600);
+        ftip.style.maxWidth = `${Math.max(120, Math.floor(bounds.availW))}px`;
+        const tipW = Math.max(60, ftip.offsetWidth || 180);
+        const tipH = Math.max(24, ftip.offsetHeight || 34);
+        const minX = Math.max(6, Math.round(bounds.minX - rr.left));
+        const maxX = Math.max(minX, Math.round(Math.min(rootW - 6, bounds.maxX - rr.left) - tipW));
+        const minY = Math.max(6, Math.round(bounds.minY - rr.top));
+        const maxY = Math.max(minY, Math.round(Math.min(rootH - 6, bounds.maxY - rr.top) - tipH));
+        const lx = clamp(clientX - rr.left - tipW * 0.45, minX, maxX);
+        let ty = rect.bottom - rr.top + 6;
+        if (ty > maxY && rect.top - rr.top - tipH - 6 >= minY) ty = rect.top - rr.top - tipH - 6;
+        ty = clamp(ty, minY, maxY);
         ftip.style.left = `${Math.round(lx)}px`;
         ftip.style.top = `${Math.round(ty)}px`;
       }
@@ -2388,6 +2482,24 @@
         if (nextOpts) Object.assign(st.opts, nextOpts);
         if (nextLiveData !== undefined) st.norm = normalizeLiveData(nextLiveData, t);
         render();
+      },
+      setTheme(th) {
+        const isL = th === 'light';
+        cardEl.classList.toggle('th-light', isL);
+        cardEl.classList.toggle('th-dark', !isL);
+        render();
+      },
+      redrawTheme(th, sharedCss) {
+        const isL = th === 'light';
+        if (cardEl.classList.contains('th-light') !== isL) cardEl.classList.toggle('th-light', isL);
+        if (cardEl.classList.contains('th-dark') !== !isL) cardEl.classList.toggle('th-dark', !isL);
+        st.sharedCss = sharedCss || null;
+        try {
+          cardEl.querySelectorAll('.cell').forEach((cell) => drawCell(cell));
+          drawGrid();
+        } finally {
+          st.sharedCss = null;
+        }
       },
       resize: resizeOnly01,
       tickLive(pulse) {
@@ -2467,6 +2579,54 @@
   }
   function lvOf02(w, tier) {
     return ((tier === 'FS' && w >= 900) || w >= 940) ? 4 : (w >= 700 ? 3 : (w >= 550 ? 2 : (w >= 420 ? 1 : 0)));
+  }
+
+  function layoutCompactionBandLabels({ items, minX, maxX, minGap, measureWidth, summaryText, compactSummaryText }) {
+    const runPass = (limitRight) => {
+      const placed = [];
+      let omitted = 0;
+      const fits = (x1, x2) => x1 >= minX && x2 <= limitRight
+        && !placed.some((p) => !(x2 + minGap <= p.x1 || x1 >= p.x2 + minGap));
+      for (const item of items) {
+        let drew = false;
+        for (const lbl of item.candidates) {
+          const tw = Math.ceil(measureWidth(lbl));
+          let lx1 = Math.round(item.anchorX + 4);
+          let lx2 = lx1 + tw;
+          let align = 'left';
+          let drawX = lx1;
+          if (lx2 > limitRight) {
+            lx2 = Math.round(item.anchorX - 4);
+            lx1 = lx2 - tw;
+            align = 'right';
+            drawX = lx2;
+          }
+          if (fits(lx1, lx2)) {
+            placed.push({ x1: lx1, x2: lx2, align, drawX, text: lbl, isSummary: false });
+            drew = true;
+            break;
+          }
+        }
+        if (!drew) omitted += item.count || 1;
+      }
+      return { placed, omitted };
+    };
+    const fullPass = runPass(maxX);
+    if (fullPass.omitted <= 0 || (!summaryText && !compactSummaryText)) return fullPass.placed;
+
+    let chosenSummary = summaryText || compactSummaryText;
+    let badgeW = Math.ceil(measureWidth(chosenSummary));
+    if (maxX - badgeW < minX && compactSummaryText && compactSummaryText !== chosenSummary) {
+      chosenSummary = compactSummaryText;
+      badgeW = Math.ceil(measureWidth(chosenSummary));
+    }
+    const bx2 = maxX;
+    const bx1 = bx2 - badgeW;
+    if (bx1 < minX) return fullPass.placed;
+    const reservedLimit = bx1 - minGap;
+    const reservedPass = reservedLimit >= minX ? runPass(reservedLimit) : { placed: [], omitted: items.length };
+    reservedPass.placed.push({ x1: bx1, x2: bx2, align: 'right', drawX: bx2, text: chosenSummary, isSummary: true });
+    return reservedPass.placed;
   }
 
   function mountCard02(container, liveData, opts = {}) {
@@ -2776,63 +2936,292 @@
       const cv = cardEl.querySelector('canvas[data-rp]');
       st.pg = null;
       if (!cv) return;
-      const W = cv.clientWidth;
-      const H = cv.clientHeight;
+      const shared = st.sharedCss;
+      let W = 0, H = 0;
+      if (shared && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW;
+        H = cv._fspCssH;
+      } else {
+        W = cv.clientWidth;
+        H = cv.clientHeight;
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
       if (!W || !H) return;
-      cv.width = Math.round(W * dpr);
-      cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) {
+        cv.width = PW;
+        cv.height = PH;
+      }
       const x = cv.getContext('2d');
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const cs = getComputedStyle(cardEl);
-      const g = (k) => cs.getPropertyValue(k).trim();
+      const cs = shared ? null : getComputedStyle(cardEl);
+      const g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const LV = [null, g('--lv1') || '#338CED', g('--lv2') || '#00A888', g('--lv3') || '#E0A028', g('--lv4') || '#E5534B'];
       const R = pool();
       const n = R.length;
       const big = H >= 52;
-      const x0 = big ? 52 : 38;
-      const pw = Math.max(24, W - x0 - 10);
-      const mid = Math.round(H / 2);
-      const up = mid - 5;
-      const dn = H - mid - 5;
-      x.font = `400 10px ${FF}`;
+      const costTitle = t('fsp.c02.axisCost');
+      const durTitle = t('fsp.c02.axisDur');
+      const hmRef = st.opts.hostMatchedReqNums;
+      const pulseCacheKey = `${W}|${H}|${st.filter}|${st.range ? `${st.range.a}-${st.range.b}` : ''}|${st.sel ?? ''}|${st.hov}|${st.brush && st.brush.moved ? `${Math.round(st.brush.xa)}:${Math.round(st.brush.xb)}` : ''}|${costTitle}|${durTitle}|${st.opts.lang || ''}|${hmRef ? hmRef.size : -1}|${n}`;
+      let PGeo = st._pulseGeomCache;
+      const hitPulseCache = Boolean(
+        PGeo
+        && PGeo.normRef === st.norm
+        && PGeo.hmRef === hmRef
+        && PGeo.key === pulseCacheKey
+        && !(st.brush && st.brush.moved)
+      );
+
+      let hasComp, topLane, p90c, mxc, oc, p90d, mxd, od, costSub, durSub, x0, pw, mid, up, dn, topHalfH, botHalfH, showCostSub, showDurSub, costMainY, durMainY, isSinglePulse, per, gN, stW, bw, bars, singleSummary, ba, bb, hk, sk, selBox, hoverBox, rangeBox, compBuckets, denseComp, placedCompLabels, lineTopY, lineAlpha, triTopY, labelCenterY;
+
+      if (hitPulseCache) {
+        ({
+          hasComp, topLane, p90c, mxc, oc, p90d, mxd, od, costSub, durSub,
+          x0, pw, mid, up, dn, topHalfH, botHalfH, showCostSub, showDurSub,
+          costMainY, durMainY, isSinglePulse, per, gN, stW, bw, bars, singleSummary,
+          ba, bb, hk, sk, selBox, hoverBox, rangeBox, compBuckets, denseComp,
+          placedCompLabels, lineTopY, lineAlpha, triTopY, labelCenterY
+        } = PGeo);
+        for (let i = 0; i < bars.length; i++) bars[i].color = LV[bars[i].maxStage || 1];
+      } else {
+        hasComp = big && R.some((r) => r.comp);
+        topLane = hasComp ? 16 : 0;
+        const cS = [];
+        const dS = [];
+        mxc = 1e-6;
+        mxd = 1e-6;
+        for (let i = 0; i < n; i++) {
+          const r = R[i];
+          if (r.cost > mxc) mxc = r.cost;
+          if (r.dur > mxd) mxd = r.dur;
+          if (!r.live) {
+            if (r.cost > 0) cS.push(r.cost);
+            if (r.dur > 0) dS.push(r.dur);
+          }
+        }
+        p90c = n ? (quantArr(cS, 0.9) || 1e-6) : 1e-6;
+        oc = n > 0 && cS.length >= 4 && mxc > p90c * 1.4;
+        p90d = n ? (quantArr(dS, 0.9) || 1e-6) : 1e-6;
+        od = n > 0 && dS.length >= 4 && mxd > p90d * 1.4;
+        const fs = (v) => (v >= 10 ? Math.round(v) : v.toFixed(1)) + 's';
+        costSub = n ? (oc ? `P90 $${p90c.toFixed(p90c >= 1 ? 1 : 2)}` : `$${mxc.toFixed(2)}`) : '';
+        durSub = n ? (od ? `P90 ${fs(p90d)}` : fs(mxd)) : '';
+
+        x.font = `400 10px ${FF}`;
+        const maxTitleW = Math.max(x.measureText(costTitle).width, x.measureText(durTitle).width);
+        let maxSubW = 0;
+        if (big && n) {
+          x.font = `400 9px ${FF}`;
+          maxSubW = Math.max(x.measureText(costSub).width, x.measureText(durSub).width);
+        }
+        x0 = big
+          ? Math.max(58, Math.min(92, Math.ceil(Math.max(maxTitleW, maxSubW)) + 12))
+          : Math.max(38, Math.min(64, Math.ceil(maxTitleW) + 10));
+        pw = Math.max(24, W - x0 - 10);
+        mid = Math.round((H + topLane) / 2);
+        up = Math.max(8, mid - topLane - 3);
+        dn = Math.max(8, H - mid - 3);
+        topHalfH = mid - topLane;
+        botHalfH = H - mid;
+        showCostSub = Boolean(big && n && topHalfH >= 23);
+        showDurSub = Boolean(big && n && botHalfH >= 23);
+        costMainY = showCostSub ? (topLane + 10) : Math.round(topLane + topHalfH / 2 + 3.5);
+        durMainY = showDurSub ? (mid + 11) : Math.round(mid + botHalfH / 2 + 3.5);
+        isSinglePulse = n === 1;
+        per = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(pw / 3))));
+        gN = Math.ceil(n / per);
+        stW = isSinglePulse ? 0 : pw / gN;
+        bw = isSinglePulse ? Math.min(28, Math.max(12, Math.round(pw * 0.08))) : Math.max(1, Math.min(10, Math.floor(stW) - 1));
+        const pad = isSinglePulse ? Math.round(Math.min(24, Math.max(8, (pw - bw) * 0.1))) : (stW - bw) / 2;
+        const fFn = (FL[st.filter] || FL.all).f;
+        const K = 0.80;
+        const mapV = (v, p, m, o) => {
+          if (v <= 0) return 0;
+          if (!o) return Math.min(1, v / m);
+          return v <= p
+            ? (0.34 + 0.46 * (v / p))
+            : (K + (1 - K) * Math.min(1, (v - p) / Math.max(1e-6, m - p)));
+        };
+        bars = new Array(gN);
+        for (let k = 0; k < gN; k++) {
+          const i0 = k * per;
+          const i1 = Math.min(n, i0 + per);
+          let cost = 0;
+          let dur = 0;
+          let maxStage = 1;
+          let match = st.filter === 'all';
+          let live = false;
+          let comps = null;
+          for (let j = i0; j < i1; j++) {
+            const r = R[j];
+            if (r.cost > cost) cost = r.cost;
+            if (r.dur > dur) dur = r.dur;
+            const rs = r.stage || 1;
+            if (rs > maxStage) maxStage = rs;
+            if (!match && fFn(r)) match = true;
+            if (r.live) live = true;
+            if (r.comp) { if (!comps) comps = []; comps.push(r); }
+          }
+          const hu = Math.max(2, mapV(cost, p90c, mxc, oc) * up);
+          const hd = mapV(dur, p90d, mxd, od) * dn;
+          const upY = Math.round(mid - 1 - hu);
+          const upH = mid - 1 - upY;
+          const dnY = mid + 2;
+          const dnH = Math.max(2, Math.round(hd));
+          const botY = dnY + dnH;
+          bars[k] = {
+            x: Math.round(x0 + k * stW + pad), w: bw, upY, upH, dnY, dnH, topY: upY, botY, h: botY - upY,
+            cost, dur, repN: R[i1 - 1].n,
+            comps: comps || [],
+            maxStage,
+            color: LV[maxStage],
+            match,
+            live
+          };
+        }
+        singleSummary = null;
+        if (isSinglePulse && R[0] && bars[0]) {
+          const sq = R[0];
+          const costPart = Number.isFinite(sq.cost) && sq.cost > 0 ? usd(sq.cost, 3) : t('fsp.unpriced');
+          const durPart = Number.isFinite(sq.dur) && sq.dur > 0 ? sec(sq.dur) : '';
+          singleSummary = durPart ? `R${sq.n} · ${costPart} · ${durPart}` : `R${sq.n} · ${costPart}`;
+        }
+        const tempG = { W, H, x0, pw, st: stW, per, gN, mid, up, dn, topLane, bars };
+        const B = st.brush;
+        ba = -1;
+        bb = -1;
+        if (B && B.moved) [ba, bb] = brushGroups(tempG, B);
+        else if (st.range) {
+          ba = clamp(Math.floor((st.range.a - 1) / per), 0, gN - 1);
+          bb = clamp(Math.floor((st.range.b - 1) / per), 0, gN - 1);
+        }
+        hk = st.hov;
+        sk = st.sel != null ? Math.floor((st.sel - 1) / per) : -1;
+        const outline = (b) => (b ? { x: b.x - 0.5, y: b.topY - 0.5, w: b.w + 1, h: b.h + 1 } : null);
+        selBox = outline(bars[sk]);
+        hoverBox = outline(bars[hk]);
+        rangeBox = null;
+        if (ba >= 0 && bars.length) {
+          const first = bars[ba];
+          const last = bars[bb];
+          const prev = bars[ba - 1];
+          const next = bars[bb + 1];
+          const left = first.x;
+          const right = last.x + last.w;
+          const x1 = left - (prev ? Math.min(1.5, (left - prev.x - prev.w) / 2) : 1.5);
+          const x2 = right + (next ? Math.min(1.5, (next.x - right) / 2) : 1.5);
+          let y1 = Infinity;
+          let y2 = -Infinity;
+          for (let k = ba; k <= bb; k++) {
+            if (bars[k].topY < y1) y1 = bars[k].topY;
+            if (bars[k].botY > y2) y2 = bars[k].botY;
+          }
+          y1 -= 2;
+          y2 += 2;
+          rangeBox = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+        }
+        compBuckets = bars.filter((b) => b.comps && b.comps.length);
+        const totalCompCount = compBuckets.reduce((acc, b) => acc + b.comps.length, 0);
+        denseComp = compBuckets.length >= 5 || (compBuckets.length > 1 && pw / compBuckets.length < 56);
+        let maxLabelRight = x0 + pw - 2;
+        const tagEl = cardEl.querySelector('.rp-tag');
+        if (tagEl && typeof cv.getBoundingClientRect === 'function') {
+          let tagRel = shared ? cv._fspTagRel : null;
+          if (!tagRel && !shared) {
+            const cvR = cv.getBoundingClientRect();
+            const tgR = tagEl.getBoundingClientRect();
+            tagRel = {
+              localLeft: tgR.left - cvR.left,
+              relTop: tgR.top - cvR.top,
+              relBottom: tgR.bottom - cvR.top,
+              width: tgR.width,
+              cvWidth: cvR.width
+            };
+            cv._fspTagRel = tagRel;
+          }
+          if (tagRel) {
+            const tgOverlapsBand = tagRel.relTop < topLane + 4 && tagRel.relBottom > 0;
+            if (tagRel.width > 0 && tagRel.cvWidth > 0 && tgOverlapsBand && tagRel.localLeft > x0 + 36) {
+              maxLabelRight = Math.min(maxLabelRight, Math.floor(tagRel.localLeft) - 6);
+            }
+          }
+        }
+        lineTopY = topLane > 0 ? topLane : 1;
+        lineAlpha = denseComp ? 0.36 : 0.55;
+        triTopY = topLane > 0 ? topLane - 4.5 : 0;
+        labelCenterY = Math.round((triTopY - 1) / 2);
+        placedCompLabels = [];
+        if (big && topLane > 0 && compBuckets.length) {
+          const compPrefix = __AG_TR__(st.opts.lang, '\u538b\u7f29 R', '\u58d3\u7e2e R', 'Compact R');
+          const compBadgePrefix = __AG_TR__(st.opts.lang, '\u538b\u7f29 \u00d7', '\u58d3\u7e2e \u00d7', 'Compact \u00d7');
+          const labelItems = compBuckets.map((b) => {
+            const xx = Math.floor(barCenter(b)) + 0.5;
+            const repComp = b.comps[b.comps.length - 1];
+            const suffix = b.comps.length > 1 ? `\u00d7${b.comps.length}` : '';
+            const fullTxt = `${compPrefix}${repComp.n}${suffix}`;
+            const shortTxt = `R${repComp.n}${suffix}`;
+            return { anchorX: xx, count: b.comps.length, candidates: denseComp ? [shortTxt] : [fullTxt, shortTxt] };
+          });
+          const badgeTxt = `${compBadgePrefix}${totalCompCount}`;
+          x.font = `450 9px ${FF}`;
+          placedCompLabels = layoutCompactionBandLabels({
+            items: labelItems,
+            minX: x0,
+            maxX: maxLabelRight,
+            minGap: 6,
+            measureWidth: (s) => x.measureText(s).width,
+            summaryText: badgeTxt,
+            compactSummaryText: `\u00d7${totalCompCount}`
+          });
+        }
+        if (!(st.brush && st.brush.moved)) {
+          st._pulseGeomCache = {
+            normRef: st.norm, hmRef, key: pulseCacheKey,
+            hasComp, topLane, p90c, mxc, oc, p90d, mxd, od, costSub, durSub,
+            x0, pw, mid, up, dn, topHalfH, botHalfH, showCostSub, showDurSub,
+            costMainY, durMainY, isSinglePulse, per, gN, stW, bw, bars, singleSummary,
+            ba, bb, hk, sk, selBox, hoverBox, rangeBox, compBuckets, denseComp,
+            placedCompLabels, lineTopY, lineAlpha, triTopY, labelCenterY
+          };
+        }
+      }
+
+      const axisLabels = [];
+      const drawAxisText = (txt, yBase, fontSize, color) => {
+        x.font = `400 ${fontSize}px ${FF}`;
+        x.fillStyle = color;
+        x.fillText(txt, x0 - 8, yBase);
+        if (!shared) {
+          const tw = Math.ceil(x.measureText(txt).width);
+          axisLabels.push({ text: txt, x1: (x0 - 8) - tw, x2: x0 - 8, y1: yBase - fontSize, y2: yBase });
+        }
+      };
+
       x.textAlign = 'right';
       x.textBaseline = 'alphabetic';
-      x.fillStyle = g('--t2') || '#A6A7AE';
-      x.fillText(t('fsp.c02.axisCost'), x0 - 8, 12);
-      x.fillText(t('fsp.c02.axisDur'), x0 - 8, mid + 14);
+      const titleColor = g('--t2') || '#A6A7AE';
+      const subColor = g('--t3') || '#6F7079';
+      drawAxisText(costTitle, costMainY, 10, titleColor);
+      drawAxisText(durTitle, durMainY, 10, titleColor);
       x.fillStyle = g('--line-2') || 'rgba(255,255,255,0.11)';
       x.fillRect(x0, mid, pw, 1);
       if (!n) {
         x.textAlign = 'left';
-        x.fillStyle = g('--t3') || '#6F7079';
+        x.fillStyle = subColor;
         x.fillText(t('fsp.c02.waitFirst'), x0 + 8, mid - 7);
         return;
       }
-      const done = R.filter((r) => !r.live);
-      const cS = done.map((r) => r.cost).filter((v) => v > 0);
-      const dS = done.map((r) => r.dur).filter((v) => v > 0);
-      const p90c = quantArr(cS, 0.9) || 1e-6;
-      const mxc = Math.max(1e-6, ...R.map((r) => r.cost));
-      const oc = cS.length >= 4 && mxc > p90c * 1.4;
-      const p90d = quantArr(dS, 0.9) || 1e-6;
-      const mxd = Math.max(1e-6, ...R.map((r) => r.dur));
-      const od = dS.length >= 4 && mxd > p90d * 1.4;
       const K = 0.80;
-      const mapV = (v, p, m, o) => {
-        if (v <= 0) return 0;
-        if (!o) return Math.min(1, v / m);
-        return v <= p
-          ? (0.34 + 0.46 * (v / p))
-          : (K + (1 - K) * Math.min(1, (v - p) / Math.max(1e-6, m - p)));
-      };
-      const fs = (v) => (v >= 10 ? Math.round(v) : v.toFixed(1)) + 's';
       if (big) {
-        x.font = `400 9px ${FF}`;
-        x.fillStyle = g('--t3') || '#6F7079';
-        x.fillText(oc ? `P90 $${p90c.toFixed(p90c >= 1 ? 1 : 2)}` : `$${mxc.toFixed(2)}`, x0 - 8, Math.min(mid - 4, 24));
-        x.fillText(od ? `P90 ${fs(p90d)}` : fs(mxd), x0 - 8, Math.min(H - 3, mid + 26));
+        if (showCostSub) {
+          drawAxisText(costSub, Math.min(mid - 2, costMainY + 11), 9, subColor);
+        }
+        if (showDurSub) {
+          drawAxisText(durSub, Math.min(H - 2, durMainY + 11), 9, subColor);
+        }
         x.strokeStyle = g('--line-2') || 'rgba(255,255,255,0.11)';
         x.lineWidth = 1;
         x.setLineDash([2, 3]);
@@ -2842,84 +3231,50 @@
         x.stroke();
         x.setLineDash([]);
       }
-      const isSinglePulse = n === 1;
-      const per = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(pw / 3))));
-      const gN = Math.ceil(n / per);
-      const stW = isSinglePulse ? 0 : pw / gN;
-      const bw = isSinglePulse ? Math.min(28, Math.max(12, Math.round(pw * 0.08))) : Math.max(1, Math.min(10, Math.floor(stW) - 1));
-      const pad = isSinglePulse ? Math.round(Math.min(24, Math.max(8, (pw - bw) * 0.1))) : (stW - bw) / 2;
-      const fFn = (FL[st.filter] || FL.all).f;
-      const bars = Array.from({ length: gN }, (_, k) => {
-        const sl = R.slice(k * per, (k + 1) * per);
-        const cost = Math.max(...sl.map((r) => r.cost));
-        const dur = Math.max(...sl.map((r) => r.dur));
-        const hu = Math.max(2, mapV(cost, p90c, mxc, oc) * up);
-        const hd = mapV(dur, p90d, mxd, od) * dn;
-        const upY = Math.round(mid - 1 - hu);
-        const upH = mid - 1 - upY;
-        const dnY = mid + 2;
-        const dnH = Math.max(2, Math.round(hd));
-        const botY = dnY + dnH;
-        return {
-          x: Math.round(x0 + k * stW + pad), w: bw, upY, upH, dnY, dnH, topY: upY, botY, h: botY - upY,
-          cost, dur, repN: sl[sl.length - 1].n,
-          color: LV[Math.max(...sl.map((r) => r.stage || 1))],
-          match: st.filter === 'all' || sl.some(fFn),
-          live: sl.some((r) => r.live)
+      if (singleSummary && bars[0]) {
+        const sb = bars[0];
+        x.save();
+        x.strokeStyle = hexRgba(sb.color || '#338CED', 0.36);
+        x.lineWidth = 0.75;
+        x.setLineDash([3, 3]);
+        x.beginPath();
+        x.moveTo(sb.x + sb.w, sb.upY + 0.5);
+        x.lineTo(x0 + pw, sb.upY + 0.5);
+        x.stroke();
+        x.setLineDash([]);
+        x.font = `400 9px ${FF}`;
+        x.textAlign = 'left';
+        x.textBaseline = 'alphabetic';
+        x.fillStyle = titleColor;
+        x.fillText(singleSummary, Math.min(x0 + pw - 4, sb.x + sb.w + 8), Math.max(topLane + 10, Math.min(mid - 3, sb.upY + 4)));
+        x.restore();
+      }
+      const G = (st.pg = { W, H, x0, pw, st: stW, per, gN, mid, up, dn, topLane, bars, selBox, hoverBox, rangeBox });
+      if (!shared) {
+        cv._pulseGeom = {
+          x0,
+          topLane,
+          upMaxH: up,
+          dnMaxH: dn,
+          axisLabels,
+          singleSummary,
+          bars: bars.map((b) => ({ costUSD: b.cost, costPx: b.upH, durSec: b.dur, durPx: b.dnH, x: b.x, w: b.w, upY: b.upY }))
         };
-      });
-      let singleSummary = null;
-      if (isSinglePulse && R[0] && bars[0]) {
-        const sq = R[0];
-        const costPart = Number.isFinite(sq.cost) && sq.cost > 0 ? usd(sq.cost, 3) : t('fsp.unpriced');
-        const durPart = Number.isFinite(sq.dur) && sq.dur > 0 ? sec(sq.dur) : '';
-        singleSummary = durPart ? `R${sq.n} · ${costPart} · ${durPart}` : `R${sq.n} · ${costPart}`;
+        cv._brush = { kind: 'req', x0, pw, st: Math.max(1, stW), per, nMin: R[0]?.n || 1, nMax: R[R.length - 1]?.n || n, bars };
+        if (cv.style.cursor !== 'grab') cv.style.cursor = 'grab';
       }
-      const G = (st.pg = { W, H, x0, pw, st: stW, per, gN, mid, up, dn, bars, selBox: null, hoverBox: null, rangeBox: null });
-      cv._pulseGeom = {
-        upMaxH: up,
-        dnMaxH: dn,
-        singleSummary,
-        bars: bars.map((b) => ({ costUSD: b.cost, costPx: b.upH, durSec: b.dur, durPx: b.dnH, x: b.x, w: b.w }))
-      };
-      cv._brush = { kind: 'req', x0, pw, st: Math.max(1, stW), per, nMin: R[0]?.n || 1, nMax: R[R.length - 1]?.n || n, bars };
-      cv.style.cursor = 'grab';
-      const B = st.brush;
-      let ba = -1;
-      let bb = -1;
-      if (B && B.moved) [ba, bb] = brushGroups(G, B);
-      else if (st.range) {
-        ba = clamp(Math.floor((st.range.a - 1) / per), 0, gN - 1);
-        bb = clamp(Math.floor((st.range.b - 1) / per), 0, gN - 1);
-      }
-      const hk = st.hov;
-      const sk = st.sel != null ? Math.floor((st.sel - 1) / per) : -1;
-      const outline = (b) => (b ? { x: b.x - 0.5, y: b.topY - 0.5, w: b.w + 1, h: b.h + 1 } : null);
-      G.selBox = outline(bars[sk]);
-      G.hoverBox = outline(bars[hk]);
       const boxPath = (box, rad) => { x.beginPath(); x.roundRect(box.x, box.y, box.w, box.h, rad); };
-      if (ba >= 0) {
-        const first = bars[ba];
-        const last = bars[bb];
-        const prev = bars[ba - 1];
-        const next = bars[bb + 1];
-        const left = first.x;
-        const right = last.x + last.w;
-        const x1 = left - (prev ? Math.min(1.5, (left - prev.x - prev.w) / 2) : 1.5);
-        const x2 = right + (next ? Math.min(1.5, (next.x - right) / 2) : 1.5);
-        const selected = bars.slice(ba, bb + 1);
-        const y1 = Math.min(...selected.map((b) => b.topY)) - 2;
-        const y2 = Math.max(...selected.map((b) => b.botY)) + 2;
-        G.rangeBox = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
-        boxPath(G.rangeBox, 2);
+      if (rangeBox) {
+        boxPath(rangeBox, 2);
         x.fillStyle = g('--sel') || 'rgba(255,255,255,0.06)';
         x.fill();
-        x.strokeStyle = g('--t2') || '#A6A7AE';
+        x.strokeStyle = titleColor;
         x.lineWidth = 1;
         x.stroke();
       }
       const breath = 0.55 + 0.45 * Math.abs(Math.sin(Date.now() / 480));
-      bars.forEach((b, k) => {
+      for (let k = 0; k < bars.length; k++) {
+        const b = bars[k];
         const inR = ba < 0 || (k >= ba && k <= bb);
         let a = b.match && inR ? 1 : 0.2;
         if (hk >= 0 && k !== hk && a === 1) a = 0.6;
@@ -2929,28 +3284,46 @@
         x.fillRect(b.x, b.upY, b.w, b.upH);
         x.globalAlpha = a * 0.62;
         x.fillRect(b.x, b.dnY, b.w, b.dnH);
-      });
+      }
       x.globalAlpha = 1;
-      R.forEach((r, i) => {
-        if (!r.comp) return;
-        const xx = Math.floor(barCenter(bars[Math.floor(i / per)])) + 0.5;
-        x.strokeStyle = g('--t1') || '#ECECEF';
-        x.globalAlpha = 0.55;
+      const compLabels = [];
+      const colT1 = g('--t1') || '#ECECEF';
+      for (let i = 0; i < compBuckets.length; i++) {
+        const b = compBuckets[i];
+        const xx = Math.floor(barCenter(b)) + 0.5;
+        x.strokeStyle = colT1;
+        x.globalAlpha = lineAlpha;
         x.setLineDash([2, 2]);
         x.beginPath();
-        x.moveTo(xx, 1);
+        x.moveTo(xx, lineTopY);
         x.lineTo(xx, H - 1);
         x.stroke();
         x.setLineDash([]);
-        x.globalAlpha = 1;
-        if (big) {
-          x.font = `400 9px ${FF}`;
-          x.textAlign = 'left';
-          x.fillStyle = g('--t2') || '#A6A7AE';
-          x.fillText('压缩 R' + r.n, xx + 4, 10);
+        if (topLane > 0) {
+          x.fillStyle = titleColor;
+          x.globalAlpha = denseComp ? 0.78 : 0.92;
+          x.beginPath();
+          x.moveTo(xx, topLane - 1);
+          x.lineTo(xx - 2.5, triTopY);
+          x.lineTo(xx + 2.5, triTopY);
+          x.closePath();
+          x.fill();
         }
-      });
-      x.strokeStyle = g('--t1') || '#ECECEF';
+        x.globalAlpha = 1;
+      }
+      if (placedCompLabels.length) {
+        for (let i = 0; i < placedCompLabels.length; i++) {
+          const p = placedCompLabels[i];
+          x.font = p.isSummary ? `450 9px ${FF}` : `400 9px ${FF}`;
+          x.textAlign = p.align;
+          x.textBaseline = 'middle';
+          x.fillStyle = p.isSummary ? subColor : titleColor;
+          x.fillText(p.text, p.drawX, labelCenterY);
+          if (!shared) compLabels.push({ x1: p.x1, x2: p.x2, y1: 1, y2: Math.max(10, Math.floor(triTopY)), text: p.text, isSummary: p.isSummary });
+        }
+      }
+      if (!shared) cv._compLabels = compLabels;
+      x.strokeStyle = colT1;
       if (G.hoverBox && hk !== sk) {
         boxPath(G.hoverBox, 1.5);
         x.lineWidth = 1;
@@ -2974,19 +3347,25 @@
       tb.style.paddingBottom = '';
     }
 
-    function reqTip(r, grp) {
+    function reqTip(r, grp, comps) {
       if (!tip || !r) return;
       const [a, b, d] = segs(r);
       const tot = Math.max(0.1, a + b + d);
       const fl = flagsOf(r);
       if (r.ttft != null && r.ttft > 6) fl.push([t('fsp.c02.fSlow'), '--lv3']);
       if (r.hit != null && r.hit < 85 && !r.brk) fl.push([t('fsp.c02.fLow'), '--lv3']);
+      const compList = Array.isArray(comps) && comps.length ? comps : (r.comp ? [r] : []);
+      const compRowLabel = escHtml(__AG_TR__(st.opts.lang, '\u672c\u67f1\u538b\u7f29', '\u672c\u67f1\u58d3\u7e2e', 'Compactions'));
+      const compRow = compList.length
+        ? `<div class="tp-r">${compRowLabel}<b>${compList.slice(0, 4).map((c) => `R${c.n}`).join(' \u00b7 ')}${compList.length > 4 ? ` +${compList.length - 4}` : ''}</b></div>`
+        : '';
       tip.innerHTML = `<div class="tp-h" style="--c:var(--fsp-lv${r.stage || 1})"><i></i>R${r.n} · S${r.step} · P${r.p}<span>${escHtml(stageName(r.stage || 1))}</span></div>` +
         `<div class="tp-m">${escHtml(r.model)} · ${escHtml(r.agent)}${grp > 1 ? ` · 本柱聚合 ${grp} 次` : ''}</div>` +
         `<div class="tp-v">${usd(r.cost, 3)}<small>缓存省 <em>${usd(r.saved, 3)}</em></small></div>` +
         `<div class="tp-r">${escHtml(t('fsp.c02.colHit'))}<b class="${hitCls(r.hit)}">${r.hit == null ? '—' : r.hit.toFixed(1) + '%'}</b></div>` +
         `<div class="tp-r">${escHtml(t('fsp.c02.colCtx'))} · ${escHtml(t('fsp.c02.colFresh'))}<b>${tk(r.inp)} · ${tk(r.fresh)}</b></div>` +
         `<div class="tp-r">${escHtml(t('fsp.c02.colOut'))} · ${escHtml(t('fsp.c02.colThink'))}<b>${r.fail ? '—' : Math.round(r.out).toLocaleString('en') + ' · ' + Math.round(r.think).toLocaleString('en')}</b></div>` +
+        compRow +
         `<div class="tp-bar">${barHTML(r, tot, true)}</div>` +
         `<div class="tp-r">首字 · 流式 · 工具<b>${r.ttft == null ? '—' : sec(a)} · ${sec(b)} · ${d > 0.05 ? sec(d) : '—'}</b></div>` +
         `<div class="tp-r">总耗时<b>${sec(r.dur)}</b></div>` +
@@ -3009,29 +3388,36 @@
 
     function render() {
       annotateStages();
-      const rect = container.getBoundingClientRect();
-      st.w = Math.round(rect.width || container.clientWidth || st.opts.width || 1060);
-      st.h = Math.round(rect.height || container.clientHeight || st.opts.height || 480);
+      const hostW = st.opts.hostManaged && Number(st.opts.width) > 0 ? Number(st.opts.width) : 0;
+      const hostH = st.opts.hostManaged && Number(st.opts.height) > 0 ? Number(st.opts.height) : 0;
+      const rect = (hostW && hostH) ? null : container.getBoundingClientRect();
+      st.w = Math.round(hostW || (rect && rect.width) || container.clientWidth || st.opts.width || 1060);
+      st.h = Math.round(hostH || (rect && rect.height) || container.clientHeight || st.opts.height || 480);
       const tier = st.folded ? 'XS' : (st.opts.forceTier || tierOf02(st.w, st.h));
       const changed = st.tier && st.tier !== tier;
-      const tb0 = cardEl.querySelector('.tb');
-      const sc = tb0 ? tb0.scrollTop : 0;
       st.tier = tier;
       cardEl.className = `card fsp-proto-card-02 t-${tier}`;
+      let nextHtml02 = '';
       if (tier === 'XS') {
-        cardEl.innerHTML = xsHTML(st.w);
+        nextHtml02 = xsHTML(st.w);
       } else {
-        const showP = !!PULSE_H02[tier] && st.h >= 160;
+        const showP = !!PULSE_H02[tier] && st.h >= 160 && (subset().length > 0 || Boolean(st.range));
         const showF = tier !== 'C' && tier !== 'S' && st.h >= 200;
-        const ph = showP ? PULSE_H02[tier] : 0;
+        const hasComp02 = showP && PULSE_H02[tier] >= 52 && pool().some((r) => r.comp);
+        const ph = showP ? (hasComp02 ? PULSE_H02[tier] + 14 : PULSE_H02[tier]) : 0;
         const tag = st.range && showP ? `<span class="rp-tag">${t('fsp.c02.brushTag', { a: st.range.a, b: st.range.b, n: subset().length })}</span>` : '';
-        cardEl.innerHTML = headHTML(st.w, tier) +
+        nextHtml02 = headHTML(st.w, tier) +
           (showP ? `<div class="rp-w" style="height:${ph}px"><canvas data-rp data-fsp-v="reqpulse" aria-label="请求脉冲"></canvas>${tag}</div>` : '') +
           tableHTML(st.w, tier) +
           (showF ? footHTML(st.w) : '');
       }
+      if (cardEl._fspLastHtml !== nextHtml02 || !cardEl.firstChild) {
+        const sc02 = __AGFspScrollGuard.capture(cardEl, { includeRoot: false });
+        cardEl._fspLastHtml = nextHtml02;
+        cardEl.innerHTML = nextHtml02;
+        __AGFspScrollGuard.restore(cardEl, sc02);
+      }
       const tb = cardEl.querySelector('.tb');
-      if (tb) tb.scrollTop = sc;
       if (changed) { void cardEl.offsetWidth; cardEl.classList.add('swap'); }
       drawPulse();
       snapWholeRows();
@@ -3054,7 +3440,7 @@
           if (st.hov !== k) {
             st.hov = k;
             drawPulse();
-            reqTip(repOf(k), st.pg.per);
+            reqTip(repOf(k), st.pg.per, st.pg.bars[k] && st.pg.bars[k].comps);
           }
           showSharedTip(tip, e.clientX, cv.getBoundingClientRect(), detectTheme(container, st.opts.theme), false);
           return;
@@ -3250,7 +3636,38 @@
         if (nextLiveData !== undefined) st.norm = normalizeLiveData(nextLiveData, t);
         render();
       },
-      resize: render,
+      setTheme(th) {
+        const isL = th === 'light';
+        cardEl.classList.toggle('th-light', isL);
+        cardEl.classList.toggle('th-dark', !isL);
+        render();
+      },
+      redrawTheme(th, sharedCss) {
+        const isL = th === 'light';
+        if (cardEl.classList.contains('th-light') !== isL) cardEl.classList.toggle('th-light', isL);
+        if (cardEl.classList.contains('th-dark') !== !isL) cardEl.classList.toggle('th-dark', !isL);
+        st.sharedCss = sharedCss || null;
+        try { drawPulse(); } finally { st.sharedCss = null; }
+      },
+      resize(wArg, hArg) {
+        const nextW = Number.isFinite(Number(wArg)) && Number(wArg) > 0 ? Math.round(Number(wArg)) : Math.round(container.clientWidth || st.w || 1060);
+        const nextH = Number.isFinite(Number(hArg)) && Number(hArg) > 0 ? Math.round(Number(hArg)) : Math.round(container.clientHeight || st.h || 480);
+        st.opts.width = nextW;
+        st.opts.height = nextH;
+        const nextTier = st.folded ? 'XS' : (st.opts.forceTier || tierOf02(nextW, nextH));
+        if (
+          st.tier === nextTier
+          && nextTier !== 'XS'
+          && lvOf02(st.w, st.tier) === lvOf02(nextW, nextTier)
+          && cardEl.firstChild
+        ) {
+          st.w = nextW;
+          st.h = nextH;
+          drawPulse();
+          return;
+        }
+        render();
+      },
       tickLive(pulse) {
         const cv = cardEl.querySelector('canvas[data-rp]');
         const G = st.pg;
@@ -3644,15 +4061,42 @@
       const cv = cardEl.querySelector('canvas[data-tr]');
       st.pg = null;
       if (!cv) return;
-      const W = cv.clientWidth;
-      const H = cv.clientHeight;
+      const shared = st.sharedCss;
+      let W = 0, H = 0;
+      if (shared && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW;
+        H = cv._fspCssH;
+      } else {
+        W = cv.clientWidth;
+        H = cv.clientHeight;
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
       if (!W || !H) return;
-      const cs = getComputedStyle(cardEl);
-      const varCache = Object.create(null);
-      const varKeys = ['--track', '--line', '--line-2', '--sel', '--t1', '--t2', '--t3', '--lv1', '--lv2', '--lv3', '--lv4', '--c-inj', '--c-msg', ...CATS.map((c) => c.v)];
-      for (const k of varKeys) varCache[k] = cs.getPropertyValue(k).trim();
-      const g = (k) => (k in varCache ? varCache[k] : cs.getPropertyValue(k).trim());
+      const axEl03 = cardEl.querySelector('.ax');
+      let axRel = shared ? cv._fspAx03Rel : null;
+      if (!axRel && !shared && axEl03 && typeof cv.getBoundingClientRect === 'function' && typeof axEl03.getBoundingClientRect === 'function') {
+        const cvR03 = cv.getBoundingClientRect();
+        const axRct03 = axEl03.getBoundingClientRect();
+        axRel = {
+          localLeft: axRct03.left - cvR03.left,
+          relTop: axRct03.top - cvR03.top,
+          relBottom: axRct03.bottom - cvR03.top,
+          width: axRct03.width,
+          cvWidth: cvR03.width
+        };
+        cv._fspAx03Rel = axRel;
+      }
+      let g;
+      if (shared) {
+        g = (k) => shared.get(k);
+      } else {
+        const cs = getComputedStyle(cardEl);
+        const varCache = Object.create(null);
+        const varKeys = ['--track', '--line', '--line-2', '--sel', '--t1', '--t2', '--t3', '--lv1', '--lv2', '--lv3', '--lv4', '--c-inj', '--c-msg', ...CATS.map((c) => c.v)];
+        for (const k of varKeys) varCache[k] = cs.getPropertyValue(k).trim();
+        g = (k) => (k in varCache ? varCache[k] : cs.getPropertyValue(k).trim());
+      }
       const nextW = Math.round(W * dpr);
       const nextH = Math.round(H * dpr);
       if (cv.width !== nextW || cv.height !== nextH) {
@@ -3662,43 +4106,223 @@
       const x = cv.getContext('2d');
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const { nar, x0: baseX0, FW, pw: basePw } = dims(W);
-      x.font = '10px "Cascadia Mono", Consolas, monospace';
-      const ttftLabelW = Math.ceil(x.measureText(t('fsp.col.ttft') || 'TTFT').width || 0);
-      const x0 = Math.max(baseX0, ttftLabelW + 14);
-      const pw = Math.max(40, W - x0 - FW - (FW ? 4 : 10));
+      const { nar, x0: baseX0, FW } = dims(W);
       const big = H >= 170;
       const P = pool();
       const n = P.length;
       const TT = big ? 18 : 12;
       const OT = big ? 17 : 11;
       const axR = big ? 12 : 0;
-      const yLim = n ? 21 : 9;
-      const oY = H - 4 - axR;
-      const tY = oY - OT - 6;
-      const yb = tY - TT - 9;
-      const H1 = Math.max(24, yb - yLim);
-      const { per, gN } = grouping(n, pw);
-      const singleDimKey = st.cat && modeOf(st.tier) === 'layer' ? st.cat : null;
-      const peaks = Array.from({ length: gN }, (_, k) => {
-        const sl = P.slice(k * per, (k + 1) * per);
-        return sl.reduce((b, r) => {
-          const bv = singleDimKey ? (b.cat[singleDimKey] || 0) : b.ctx;
-          const rv = singleDimKey ? (r.cat[singleDimKey] || 0) : r.ctx;
-          return rv > bv ? r : b;
-        }, sl[0]);
-      });
-      const mainVals = peaks.map((q) => (singleDimKey ? (q.cat[singleDimKey] || 0) : q.ctx));
-      const AX = yAxisOf(mainVals, Boolean(singleDimKey));
-      cv._axisLeft = x0;
-      cv._trendAxisTopTok = AX.yMax;
-      cv._trendSoloCat = singleDimKey || null;
-      cv._brush = { kind: 'req', x0, pw, st: Math.max(1, pw / Math.max(1, gN)), per, nMin: P[0]?.n || 1, nMax: P[P.length - 1]?.n || n };
-      cv.style.cursor = 'grab';
-      const span = Math.max(1, AX.yMax - AX.yMin);
+      const curMode = modeOf(st.tier);
+      const singleDimKey = st.cat && curMode === 'layer' ? st.cat : null;
+      const hmRef03 = st.opts.hostMatchedReqNums;
+      const trendCacheKey = `${W}|${H}|${st.tier}|${curMode}|${st.yAxis}|${singleDimKey || ''}|${st.range ? `${st.range.a}-${st.range.b}` : ''}|${st.sel ?? ''}|${st.hov}|${hmRef03 ? hmRef03.size : -1}|${n}|${st.opts.lang || ''}`;
+      const cachedTGeo = st._trendGeomCache;
+      const hitTrendCache = Boolean(
+        cachedTGeo
+        && cachedTGeo.normRef === st.norm
+        && cachedTGeo.hmRef === hmRef03
+        && cachedTGeo.key === trendCacheKey
+        && !(st.brush && st.brush.moved)
+      );
+
+      let x0, pw, per, gN, peaks, AX, hasComp, summaryRowH, yLim, oY, tY, yb, H1, span, yThr, yHalf, single, stW, bw, bars, ba, bb, hk, sk, selBox, hoverBox, rangeBox, compBars, denseComp3, triTop3, bandY, placed3, tickYs;
+      const getAxSafeRight = (bandCenterY) => {
+        let maxR = x0 + pw - 2;
+        if (axRel) {
+          const axOverlaps = axRel.relTop < bandCenterY + 6 && axRel.relBottom > bandCenterY - 6;
+          if (axRel.width > 0 && axRel.cvWidth > 0 && axOverlaps && axRel.localLeft > x0 + 36) {
+            maxR = Math.min(maxR, Math.floor(axRel.localLeft) - 6);
+          }
+        }
+        return maxR;
+      };
+
+      if (hitTrendCache) {
+        ({
+          x0, pw, per, gN, peaks, AX, hasComp, summaryRowH, yLim, oY, tY, yb, H1, span, yThr, yHalf,
+          single, stW, bw, bars, ba, bb, hk, sk, selBox, hoverBox, rangeBox,
+          compBars, denseComp3, triTop3, bandY, placed3, tickYs
+        } = cachedTGeo);
+      } else {
+        x.font = '10px "Cascadia Mono", Consolas, monospace';
+        const ttftLabelW = Math.ceil(x.measureText(t('fsp.col.ttft') || 'TTFT').width || 0);
+        x0 = Math.max(baseX0, ttftLabelW + 14);
+        pw = Math.max(40, W - x0 - FW - (FW ? 4 : 10));
+        ({ per, gN } = grouping(n, pw));
+        peaks = new Array(gN);
+        const mainVals = new Array(gN);
+        for (let k = 0; k < gN; k++) {
+          const i0 = k * per;
+          const i1 = Math.min(n, i0 + per);
+          let best = P[i0];
+          let bv = singleDimKey ? (best.cat[singleDimKey] || 0) : best.ctx;
+          for (let j = i0 + 1; j < i1; j++) {
+            const r = P[j];
+            const rv = singleDimKey ? (r.cat[singleDimKey] || 0) : r.ctx;
+            if (rv > bv) { best = r; bv = rv; }
+          }
+          peaks[k] = best;
+          mainVals[k] = bv;
+        }
+        AX = yAxisOf(mainVals, Boolean(singleDimKey));
+        hasComp = Boolean(!singleDimKey && n > 0 && P.some((r) => r.comp));
+        summaryRowH = !AX.full && n ? 18 : 0;
+        yLim = !n ? 9 : (AX.full ? (hasComp ? 24 : 21) : (hasComp ? 36 : 21));
+        oY = H - 4 - axR;
+        tY = oY - OT - 6;
+        yb = tY - TT - 9;
+        H1 = Math.max(24, yb - yLim);
+        span = Math.max(1, AX.yMax - AX.yMin);
+        const YcLocal = (v) => yb - clamp((v - AX.yMin) / span, 0, 1) * H1;
+        yThr = Math.round(YcLocal(THR()));
+        yHalf = Math.round(YcLocal(LIMIT() / 2));
+        tickYs = [];
+        if (!AX.full) {
+          const ts = stepCeil(span / 3.2);
+          for (let tv = Math.floor(AX.yMin / ts) * ts + ts; tv < AX.yMax; tv += ts) {
+            const yy = Math.round(YcLocal(tv));
+            if (yy - yLim < 6 || yb - yy < 11) continue;
+            tickYs.push({ y: yy, label: tkAx(tv) });
+          }
+        }
+        single = n === 1;
+        stW = 0;
+        let pad = 0;
+        if (single) bw = Math.min(44, Math.max(20, Math.round(pw * 0.14)));
+        else if (n > 0) {
+          stW = pw / gN;
+          bw = clamp(Math.floor(stW * 0.78), 2, Math.min(14, Math.max(2, Math.floor(stW) - 1)));
+          pad = (stW - bw) / 2;
+        } else {
+          bw = 2;
+        }
+        bars = [];
+        if (n > 0) {
+          const tVals = [];
+          const oVals = [];
+          for (let k = 0; k < gN; k++) {
+            const q = peaks[k];
+            if (q.ttft > 0) tVals.push(q.ttft);
+            const ot = q.out + q.think;
+            if (ot > 0) oVals.push(ot);
+          }
+          const tRef = softRef(tVals);
+          const oRef = softRef(oVals);
+          bars = new Array(gN);
+          for (let k = 0; k < gN; k++) {
+            const i0 = k * per;
+            const i1 = Math.min(n, i0 + per);
+            const q = peaks[k];
+            const vMain = singleDimKey ? (q.cat[singleDimKey] || 0) : q.ctx;
+            const bx = single ? Math.round(x0 + Math.min(28, Math.max(8, (pw - bw) * 0.12))) : Math.round(x0 + k * stW + pad);
+            const h = Math.min(H1, Math.max(2, Math.round(((vMain - AX.yMin) / span) * H1)));
+            const topY = yb - h;
+            const ttH = q.ttft ? Math.max(1, Math.round(softFill(q.ttft, tRef) * TT)) : 0;
+            const ot = q.out + q.think;
+            const oH = ot > 0 ? Math.max(1, Math.round(softFill(ot, oRef) * OT)) : 0;
+            const thH = ot > 0 ? Math.round((oH * q.think) / ot) : 0;
+            let live = false;
+            const slComps = [];
+            for (let j = i0; j < i1; j++) {
+              const rr = P[j];
+              if (rr.live) live = true;
+              if (rr.comp) slComps.push({ r: rr, prev: j > 0 ? P[j - 1] : null });
+            }
+            bars[k] = {
+              k, x: bx, w: bw, topY, botY: yb, h, ttY: tY - ttH, ttH, oTop: oY - oH, oH, thH,
+              q, a: P[i0].n, b: P[i1 - 1].n, live,
+              comp: slComps.length ? slComps[slComps.length - 1].r : null,
+              comps: slComps
+            };
+          }
+        }
+        const tempG = { W, H, x0, pw, st: stW, per, gN, bars };
+        const B = st.brush;
+        ba = -1;
+        bb = -1;
+        if (B && B.moved && bars.length) [ba, bb] = brushGroups(tempG, B);
+        else if (st.range && bars.length) {
+          ba = clamp(Math.floor((st.range.a - 1) / per), 0, gN - 1);
+          bb = clamp(Math.floor((st.range.b - 1) / per), 0, gN - 1);
+        }
+        hk = st.hov;
+        sk = st.sel != null && st.sel <= n ? Math.floor((st.sel - 1) / per) : -1;
+        const outline = (b) => (b ? { x: b.x - 0.5, y: b.topY - 0.5, w: b.w + 1, h: b.h + 1 } : null);
+        selBox = outline(bars[sk]);
+        hoverBox = outline(bars[hk]);
+        rangeBox = null;
+        if (ba >= 0 && bars.length) {
+          const first = bars[ba];
+          const last = bars[bb];
+          const prev = bars[ba - 1];
+          const next = bars[bb + 1];
+          const left = first.x;
+          const right = last.x + last.w;
+          const x1 = left - (prev ? Math.min(1.5, (left - prev.x - prev.w) / 2) : 1.5);
+          const x2 = right + (next ? Math.min(1.5, (next.x - right) / 2) : 1.5);
+          let y1 = Infinity;
+          for (let k = ba; k <= bb; k++) if (bars[k].topY < y1) y1 = bars[k].topY;
+          y1 = Math.max(1, y1 - 2);
+          rangeBox = { x: x1, y: y1, w: x2 - x1, h: yb + 2 - y1 };
+        }
+        compBars = !singleDimKey ? bars.filter((b) => b.comps && b.comps.length) : [];
+        const totalComp3 = compBars.reduce((acc, b) => acc + b.comps.length, 0);
+        denseComp3 = compBars.length >= 4 || (compBars.length > 1 && pw / compBars.length < 78);
+        triTop3 = yLim - 4.5;
+        bandY = AX.full ? Math.round((triTop3 - 1) / 2) : Math.round(summaryRowH + (triTop3 - summaryRowH) / 2);
+        placed3 = [];
+        if (compBars.length) {
+          const maxCompRight = getAxSafeRight(bandY);
+          const compPrefix3 = __AG_TR__(st.opts.lang, '\u538b\u7f29 R', '\u58d3\u7e2e R', 'Compact R');
+          const compBadgePrefix3 = __AG_TR__(st.opts.lang, '\u538b\u7f29 \u00d7', '\u58d3\u7e2e \u00d7', 'Compact \u00d7');
+          const items3 = compBars.map((b) => {
+            const rep = b.comps[b.comps.length - 1];
+            const r = rep.r;
+            const prev = rep.prev;
+            const xx = b.x - 1 + 0.5;
+            const suffix = b.comps.length > 1 ? `\u00d7${b.comps.length}` : '';
+            const longLabel = prev
+              ? `${compPrefix3}${r.n}${suffix} \u00b7 ${tk(prev.ctx)}\u2192${tk(r.ctx)}`
+              : `${compPrefix3}${r.n}${suffix} \u00b7 \u2192${tk(r.ctx)}`;
+            const midLabel = `${compPrefix3}${r.n}${suffix}`;
+            const shortLabel = `R${r.n}${suffix}`;
+            return {
+              anchorX: xx,
+              count: b.comps.length,
+              candidates: denseComp3 ? [shortLabel] : (big ? [longLabel, midLabel, shortLabel] : [midLabel, shortLabel])
+            };
+          });
+          const badgeTxt = `${compBadgePrefix3}${totalComp3}`;
+          x.font = `450 9px ${FF}`;
+          placed3 = layoutCompactionBandLabels({
+            items: items3,
+            minX: x0,
+            maxX: maxCompRight,
+            minGap: 8,
+            measureWidth: (s) => x.measureText(s).width,
+            summaryText: badgeTxt,
+            compactSummaryText: `\u00d7${totalComp3}`
+          });
+        }
+        if (!(st.brush && st.brush.moved)) {
+          st._trendGeomCache = {
+            normRef: st.norm, hmRef: hmRef03, key: trendCacheKey,
+            x0, pw, per, gN, peaks, AX, hasComp, summaryRowH, yLim, oY, tY, yb, H1, span, yThr, yHalf,
+            single, stW, bw, bars, ba, bb, hk, sk, selBox, hoverBox, rangeBox,
+            compBars, denseComp3, triTop3, bandY, placed3, tickYs
+          };
+        }
+      }
+
+      if (!shared) {
+        cv._axisLeft = x0;
+        cv._trendAxisTopTok = AX.yMax;
+        cv._trendSoloCat = singleDimKey || null;
+        cv._brush = { kind: 'req', x0, pw, st: Math.max(1, pw / Math.max(1, gN)), per, nMin: P[0]?.n || 1, nMax: P[P.length - 1]?.n || n };
+        if (cv.style.cursor !== 'grab') cv.style.cursor = 'grab';
+      }
       const Yc = (v) => yb - clamp((v - AX.yMin) / span, 0, 1) * H1;
-      const yThr = Math.round(Yc(THR()));
-      const yHalf = Math.round(Yc(LIMIT() / 2));
       const hline = (y, col, dash, a = 1, x1 = x0, x2 = W - 2) => {
         x.strokeStyle = col;
         x.globalAlpha = a;
@@ -3712,144 +4336,121 @@
         x.globalAlpha = 1;
       };
 
+      const colT1 = g('--t1') || '#ECECEF';
+      const colT2 = g('--t2') || '#A6A7AE';
+      const colT3 = g('--t3') || '#6F7079';
+      const colLine = g('--line') || 'rgba(255,255,255,0.065)';
+      const colLine2 = g('--line-2') || 'rgba(255,255,255,0.115)';
+      const colLv4 = g('--lv4') || '#E5534B';
+
       x.font = `400 9.5px ${FF}`;
       x.textAlign = 'right';
       if (AX.full) {
-        hline(yLim, g('--t3') || '#6F7079', [3, 3], 0.7);
-        hline(yThr, g('--lv4') || '#E5534B', [4, 3], 0.6);
-        hline(yHalf, g('--line') || 'rgba(255,255,255,0.065)');
-        hline(yb, g('--line-2') || 'rgba(255,255,255,0.115)');
+        hline(yLim, colT3, [3, 3], 0.7);
+        hline(yThr, colLv4, [4, 3], 0.6);
+        hline(yHalf, colLine);
+        hline(yb, colLine2);
         x.textBaseline = 'alphabetic';
-        x.fillStyle = g('--t2') || '#A6A7AE';
+        x.fillStyle = colT2;
         x.fillText(tk(LIMIT()), x0 - 6, yLim + 3);
         x.textBaseline = 'top';
-        x.fillStyle = g('--lv4') || '#E5534B';
+        x.fillStyle = colLv4;
         x.fillText(nar ? tk(THR()) : `${tk(THR())} (97%)`, x0 - 6, yThr + 3);
         x.textBaseline = 'middle';
-        x.fillStyle = g('--t3') || '#6F7079';
+        x.fillStyle = colT3;
         x.fillText(tk(LIMIT() / 2), x0 - 6, yHalf + 0.5);
         x.fillText('0', x0 - 6, yb);
       } else {
-        const ts = stepCeil(span / 3.2);
         x.textBaseline = 'middle';
-        x.fillStyle = g('--t3') || '#6F7079';
-        for (let tv = Math.floor(AX.yMin / ts) * ts + ts; tv < AX.yMax; tv += ts) {
-          const y = Math.round(Yc(tv));
-          if (y - yLim < 6 || yb - y < 11) continue;
-          hline(y, g('--line') || 'rgba(255,255,255,0.065)', null, 1, x0, x0 + pw);
-          x.fillText(tkAx(tv), x0 - 6, y + 0.5);
+        x.fillStyle = colT3;
+        for (let i = 0; i < tickYs.length; i++) {
+          const tkItem = tickYs[i];
+          hline(tkItem.y, colLine, null, 1, x0, x0 + pw);
+          x.fillStyle = colT3;
+          x.fillText(tkItem.label, x0 - 6, tkItem.y + 0.5);
         }
-        hline(yb, g('--line-2') || 'rgba(255,255,255,0.115)');
+        hline(yb, colLine2);
         if (AX.yMin > 0) {
+          x.fillStyle = colT3;
           x.fillText(tkAx(AX.yMin), x0 - 12, yb + 0.5);
-          x.strokeStyle = g('--t2') || '#A6A7AE';
+          x.strokeStyle = colT2;
           x.lineWidth = 1;
           x.beginPath();
           [0, 3].forEach((d) => { x.moveTo(x0 - 8.5 + d, yb + 2.5); x.lineTo(x0 - 6.5 + d, yb - 1.5); });
           x.stroke();
         } else {
+          x.fillStyle = colT3;
           x.fillText('0', x0 - 6, yb + 0.5);
         }
         if (n) {
-          const ty = Math.round(yLim / 2) + 0.5;
+          const ty = summaryRowH ? Math.round(summaryRowH / 2) + 0.5 : Math.round(yLim / 2) + 0.5;
+          const sumMaxR = getAxSafeRight(ty);
           if (singleDimKey) {
             const cat = CAT[singleDimKey];
             const col = g(cat.v) || '#338CED';
             x.fillStyle = col;
             x.fillRect(x0, ty - 3.5, 7, 7);
             x.textAlign = 'left';
-            x.fillStyle = g('--t2') || '#A6A7AE';
-            x.fillText(t('fsp.c03.focusDimSummary', { name: cat.l, peak: tk(AX.dataMax) }), x0 + 12, ty);
+            x.fillStyle = colT2;
+            let dimTxt = String(t('fsp.c03.focusDimSummary', { name: cat.l, peak: tk(AX.dataMax) }) || '');
+            const dimAvailW = Math.max(24, sumMaxR - (x0 + 12));
+            if (x.measureText(dimTxt).width > dimAvailW) {
+              while (dimTxt.length > 2 && x.measureText(dimTxt + '…').width > dimAvailW) dimTxt = dimTxt.slice(0, -1);
+              dimTxt += '…';
+            }
+            x.fillText(dimTxt, x0 + 12, ty);
             x.textAlign = 'right';
           } else {
             const cur = P[n - 1].ctx;
             const parts = nar
               ? [[t('fsp.c03.distCompactShort'), '--t3'], [tk(THR()), '--lv4'], [t('fsp.c03.distRemain'), '--t3'], [tk(Math.max(0, THR() - cur)), '--t1']]
               : [[t('fsp.c03.distCompact'), '--t3'], [tk(THR()), '--lv4'], [t('fsp.c03.distRemain'), '--t3'], [tk(Math.max(0, THR() - cur)), '--t1']];
-            hline(ty - 0.5, g('--lv4') || '#E5534B', [2, 2], 0.75, x0, x0 + 9);
+            hline(ty - 0.5, colLv4, [2, 2], 0.75, x0, x0 + 9);
             x.textAlign = 'left';
             let txPos = x0 + 14;
-            parts.forEach(([s, v]) => { x.fillStyle = g(v) || '#A6A7AE'; x.fillText(s, txPos, ty); txPos += x.measureText(s).width; });
+            for (const [rawSeg, v] of parts) {
+              const seg = String(rawSeg || '');
+              const remW = sumMaxR - txPos;
+              if (remW <= 8) break;
+              let drawSeg = seg;
+              const segW = x.measureText(drawSeg).width;
+              if (segW > remW) {
+                while (drawSeg.length > 1 && x.measureText(drawSeg + '…').width > remW) drawSeg = drawSeg.slice(0, -1);
+                x.fillStyle = g(v) || colT2;
+                x.fillText(drawSeg + '…', txPos, ty);
+                break;
+              }
+              x.fillStyle = g(v) || colT2;
+              x.fillText(drawSeg, txPos, ty);
+              txPos += segW;
+            }
             x.textAlign = 'right';
           }
         }
       }
       x.textBaseline = 'middle';
-      x.fillStyle = g('--t2') || '#A6A7AE';
+      x.fillStyle = colT2;
       x.fillText(t('fsp.c03.trackTtft'), x0 - 6, tY - TT / 2);
       x.fillText(t('fsp.c03.trackOut'), x0 - 6, oY - OT / 2);
-      hline(tY, g('--line') || 'rgba(255,255,255,0.065)', null, 1, x0, x0 + pw);
-      hline(oY, g('--line') || 'rgba(255,255,255,0.065)', null, 1, x0, x0 + pw);
+      hline(tY, colLine, null, 1, x0, x0 + pw);
+      hline(oY, colLine, null, 1, x0, x0 + pw);
 
-      const G = (st.pg = { W, H, x0, pw, FW, yLim, yb, H1, tY, oY, TT, OT, yThr, ax: AX, per, gN, st: 0, bars: [], selBox: null, hoverBox: null, rangeBox: null, ba: -1, bb: -1, sk: -1, hk: -1, fc: null, singleDimKey });
+      const G = (st.pg = { W, H, x0, pw, FW, yLim, yb, H1, tY, oY, TT, OT, yThr, ax: AX, per, gN, st: stW, bars, selBox, hoverBox, rangeBox, ba, bb, sk, hk, fc: null, singleDimKey });
       if (FW && !singleDimKey) drawForecast(x, g, G, Yc, big);
       if (!n) {
-        cv._trendAxisLabels = [];
-        cv._singleReqGeom = null;
+        if (!shared) { cv._trendAxisLabels = []; cv._singleReqGeom = null; }
         return;
       }
 
-      const single = n === 1;
-      let stW = 0;
-      let bw;
-      let pad = 0;
-      if (single) bw = Math.min(44, Math.max(20, Math.round(pw * 0.14)));
-      else {
-        stW = pw / gN;
-        bw = clamp(Math.floor(stW * 0.78), 2, Math.min(14, Math.max(2, Math.floor(stW) - 1)));
-        pad = (stW - bw) / 2;
+      if (!shared) {
+        let nonZero = 0;
+        for (let i = 0; i < bars.length; i++) if (bars[i].h > 0) nonZero += 1;
+        cv._trendBarStats = { totalBars: bars.length, nonZeroBars: nonZero, growComplete: true };
       }
-      G.st = stW;
-      const tRef = softRef(peaks.map((q) => q.ttft).filter((v) => v > 0));
-      const oRef = softRef(peaks.map((q) => q.out + q.think).filter((v) => v > 0));
-      const bars = (G.bars = Array.from({ length: gN }, (_, k) => {
-        const sl = P.slice(k * per, (k + 1) * per);
-        const q = peaks[k];
-        const vMain = singleDimKey ? (q.cat[singleDimKey] || 0) : q.ctx;
-        const bx = single ? Math.round(x0 + Math.min(28, Math.max(8, (pw - bw) * 0.12))) : Math.round(x0 + k * stW + pad);
-        const h = Math.min(H1, Math.max(2, Math.round(((vMain - AX.yMin) / span) * H1)));
-        const topY = yb - h;
-        const ttH = q.ttft ? Math.max(1, Math.round(softFill(q.ttft, tRef) * TT)) : 0;
-        const ot = q.out + q.think;
-        const oH = ot > 0 ? Math.max(1, Math.round(softFill(ot, oRef) * OT)) : 0;
-        const thH = ot > 0 ? Math.round((oH * q.think) / ot) : 0;
-        return { k, x: bx, w: bw, topY, botY: yb, h, ttY: tY - ttH, ttH, oTop: oY - oH, oH, thH, q, a: sl[0].n, b: sl[sl.length - 1].n, live: sl.some((r) => r.live), comp: sl.find((r) => r.comp) || null };
-      }));
-      cv._trendBarStats = {
-        totalBars: bars.length,
-        nonZeroBars: bars.filter((b) => b.h > 0).length,
-        growComplete: true
-      };
 
-      const B = st.brush;
-      let ba = -1;
-      let bb = -1;
-      if (B && B.moved) [ba, bb] = brushGroups(G, B);
-      else if (st.range) {
-        ba = clamp(Math.floor((st.range.a - 1) / per), 0, gN - 1);
-        bb = clamp(Math.floor((st.range.b - 1) / per), 0, gN - 1);
-      }
-      G.ba = ba;
-      G.bb = bb;
-      const hk = (G.hk = st.hov);
-      const sk = (G.sk = st.sel != null && st.sel <= n ? Math.floor((st.sel - 1) / per) : -1);
-      const outline = (b) => (b ? { x: b.x - 0.5, y: b.topY - 0.5, w: b.w + 1, h: b.h + 1 } : null);
-      G.selBox = outline(bars[sk]);
-      G.hoverBox = outline(bars[hk]);
-      if (ba >= 0) {
-        const first = bars[ba];
-        const last = bars[bb];
-        const prev = bars[ba - 1];
-        const next = bars[bb + 1];
-        const left = first.x;
-        const right = last.x + last.w;
-        const x1 = left - (prev ? Math.min(1.5, (left - prev.x - prev.w) / 2) : 1.5);
-        const x2 = right + (next ? Math.min(1.5, (next.x - right) / 2) : 1.5);
-        const y1 = Math.max(1, Math.min(...bars.slice(ba, bb + 1).map((b) => b.topY)) - 2);
-        const y2 = yb + 2;
-        G.rangeBox = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+      if (rangeBox) {
         x.beginPath();
-        x.roundRect(x1, y1, x2 - x1, y2 - y1, 2);
+        x.roundRect(rangeBox.x, rangeBox.y, rangeBox.w, rangeBox.h, 2);
         x.fillStyle = g('--sel') || 'rgba(255,255,255,0.06)';
         x.fill();
       }
@@ -3866,10 +4467,10 @@
         hline(b.topY, lv, [3, 3], 0.5, x1, x2);
         x.textAlign = 'left';
         x.textBaseline = 'alphabetic';
-        x.fillStyle = g('--t2') || '#A6A7AE';
+        x.fillStyle = colT2;
         x.fillText(`R${b.q.n} · ${tk(b.q.ctx)} · ${pctS(b.q.ctx / LIMIT())}`, x1 + 8, b.topY - 5);
       }
-      const layer = modeOf(st.tier) === 'layer';
+      const layer = curMode === 'layer';
       const breath = 0.55 + 0.45 * Math.abs(Math.sin(Date.now() / 480));
       const CC = Object.fromEntries(CATS.map((k) => [k.k, g(k.v) || '#338CED']));
       const cFresh = g('--lv1') || '#338CED';
@@ -3878,7 +4479,8 @@
       const cTTw = g('--lv3') || '#E0A028';
       const cOut = g('--c-msg') || '#338CED';
 
-      bars.forEach((b, k) => {
+      for (let k = 0; k < bars.length; k++) {
+        const b = bars[k];
         const inR = ba < 0 || (k >= ba && k <= bb);
         const q = b.q;
         let a = inR || k === sk ? 1 : 0.22;
@@ -3891,7 +4493,8 @@
         } else if (layer) {
           let acc = 0;
           let yPrev = yb;
-          STACK.forEach((key) => {
+          for (let si = 0; si < STACK.length; si++) {
+            const key = STACK[si];
             acc += q.cat[key] || 0;
             const yTop = key === 'msg' ? b.topY : yb - Math.round(b.h * Math.min(1, acc / Math.max(1, q.ctx)));
             if (yPrev - yTop > 0) {
@@ -3900,7 +4503,7 @@
               x.fillRect(b.x, yTop, b.w, yPrev - yTop);
             }
             yPrev = Math.min(yPrev, yTop);
-          });
+          }
         } else {
           const hn = clamp(Math.round((q.fresh / Math.max(1, q.ctx)) * b.h), 1, b.h);
           x.globalAlpha = a;
@@ -3918,64 +4521,82 @@
           if (oh > 0) x.fillRect(b.x, oY - oh, b.w, oh);
           if (b.thH) { x.globalAlpha = a * sa * 0.42; x.fillRect(b.x, b.oTop, b.w, b.thH); }
         }
-      });
+      }
       x.globalAlpha = 1;
-      if (!singleDimKey) {
-        bars.forEach((b, k) => {
-          if (!b.comp || k === 0) return;
-          const r = b.comp;
-          const prev = P[r.n - 2];
-          if (!prev) return;
+      const trendCompLabels = [];
+      if (compBars.length) {
+        for (let i = 0; i < compBars.length; i++) {
+          const b = compBars[i];
           const xx = b.x - 1 + 0.5;
-          x.strokeStyle = g('--t1') || '#ECECEF';
-          x.globalAlpha = 0.6;
+          x.strokeStyle = colT1;
+          x.globalAlpha = denseComp3 ? 0.34 : 0.58;
           x.setLineDash([2, 2]);
           x.beginPath();
           x.moveTo(xx, yLim);
           x.lineTo(xx, yb);
           x.stroke();
           x.setLineDash([]);
+          x.fillStyle = colT2;
+          x.globalAlpha = denseComp3 ? 0.78 : 0.94;
+          x.beginPath();
+          x.moveTo(xx, yLim - 0.5);
+          x.lineTo(xx - 2.5, triTop3);
+          x.lineTo(xx + 2.5, triTop3);
+          x.closePath();
+          x.fill();
           x.globalAlpha = 1;
-          const t1 = `压缩 R${r.n}`;
-          const t2 = `${tk(prev.ctx)} → ${tk(r.ctx)}`;
-          x.font = `450 9.5px ${FF}`;
+        }
+        for (let i = 0; i < placed3.length; i++) {
+          const p = placed3[i];
+          x.font = p.isSummary ? `450 9px ${FF}` : `400 9px ${FF}`;
+          x.textAlign = p.align;
           x.textBaseline = 'middle';
-          const tw = Math.max(x.measureText(t1).width, big ? x.measureText(t2).width : 0);
-          const rt = xx + 5 + tw <= x0 + pw - 2;
-          x.textAlign = rt ? 'left' : 'right';
-          const lx = rt ? xx + 5 : xx - 5;
-          const ly = yThr + 15;
-          x.fillStyle = g('--t1') || '#ECECEF';
-          x.fillText(t1, lx, ly);
-          if (big) { x.font = `400 9.5px ${FF}`; x.fillStyle = g('--t3') || '#6F7079'; x.fillText(t2, lx, ly + 13); }
-        });
+          x.fillStyle = p.isSummary ? colT3 : colT2;
+          x.fillText(p.text, p.drawX, bandY);
+          if (!shared) {
+            trendCompLabels.push({
+              x1: p.x1,
+              x2: p.x2,
+              y1: bandY - 4.5,
+              y2: Math.min(Math.floor(triTop3), bandY + 4.5),
+              text: p.text,
+              isSummary: p.isSummary
+            });
+          }
+        }
+      }
+      if (!shared) {
+        cv._compLabels = trendCompLabels;
+        cv._trendGeom = { yLim, yb, hasComp };
       }
       const lb = bars[gN - 1];
       const lbCenterX = lb.x + lb.w / 2;
       x.globalAlpha = lb.live ? breath : 1;
-      x.fillStyle = g('--t1') || '#ECECEF';
+      x.fillStyle = colT1;
       x.beginPath();
       x.arc(lbCenterX, lb.topY - 4.5, 2.25, 0, Math.PI * 2);
       x.fill();
       x.globalAlpha = 1;
-      if (single) {
-        cv._trendAxisLabels = ['R1'];
-        cv._singleReqGeom = {
-          centerX: lbCenterX,
-          mainCenterX: lbCenterX,
-          ttftCenterX: lbCenterX,
-          outCenterX: lbCenterX,
-          labelCenterX: lbCenterX,
-          dotX: lbCenterX
-        };
-      } else {
-        cv._trendAxisLabels = [`R${P[0].n}`, `R${P[n - 1].n}`];
-        cv._singleReqGeom = null;
+      if (!shared) {
+        if (single) {
+          cv._trendAxisLabels = ['R1'];
+          cv._singleReqGeom = {
+            centerX: lbCenterX,
+            mainCenterX: lbCenterX,
+            ttftCenterX: lbCenterX,
+            outCenterX: lbCenterX,
+            labelCenterX: lbCenterX,
+            dotX: lbCenterX
+          };
+        } else {
+          cv._trendAxisLabels = [`R${P[0].n}`, `R${P[n - 1].n}`];
+          cv._singleReqGeom = null;
+        }
       }
       if (big) {
         x.font = `400 9.5px ${FF}`;
         x.textBaseline = 'alphabetic';
-        x.fillStyle = g('--t3') || '#6F7079';
+        x.fillStyle = colT3;
         if (single) { x.textAlign = 'center'; x.fillText('R1', lbCenterX, H - 3); }
         else { x.textAlign = 'left'; x.fillText(`R${P[0].n}`, x0, H - 3); x.textAlign = 'right'; x.fillText(`R${P[n - 1].n}`, x0 + pw, H - 3); }
       }
@@ -3983,7 +4604,7 @@
         const r = G.rangeBox;
         x.beginPath();
         x.roundRect(r.x, r.y, r.w, r.h, 2);
-        x.strokeStyle = g('--t2') || '#A6A7AE';
+        x.strokeStyle = colT2;
         x.lineWidth = 1;
         x.stroke();
       }
@@ -4020,6 +4641,7 @@
         `<div class="tp-c">${top4.map((k) => `<span><i style="--c:var(--fsp-${k.v.slice(2)})"></i>${escHtml(k.l)}<b>${tk(r.cat[k.k] || 0)}</b></span>`).join('')}</div>` +
         `<div class="tp-r">首字<b class="${r.ttft > 6 ? 'wa' : ''}">${r.ttft == null ? '等待中…' : sec(r.ttft)}</b></div>` +
         `<div class="tp-r">输出 · 思考<b>${Math.round(r.out).toLocaleString('en')} · ${Math.round(r.think).toLocaleString('en')}</b></div>` +
+        (b.comps && b.comps.length ? `<div class="tp-r">${escHtml(__AG_TR__(st.opts.lang, '\u538b\u7f29\u660e\u7ec6', '\u58d3\u7e2e\u660e\u7d30', 'Compactions'))}<b>${b.comps.slice(0, 2).map((c) => c.prev ? `R${c.r.n} ${tk(c.prev.ctx)}\u2192${tk(c.r.ctx)}` : `R${c.r.n} \u2192${tk(c.r.ctx)}`).join(' \u00b7 ')}${b.comps.length > 2 ? ` +${b.comps.length - 2}` : ''}</b></div>` : '') +
         `<div class="tp-tg">${tagChip(rl, rc, true)}${r.trim ? tagChip('裁剪 −' + tk(r.trim), '--t3', true) : ''}${r.live ? tagChip('生成中', '--lv1', true) : ''}</div>` +
         `<div class="tp-d">点击锁定该柱，按住左右拖拽框选请求区间.</div>`;
     }
@@ -4042,20 +4664,24 @@
     }
 
     function render() {
-      const rect = container.getBoundingClientRect();
-      st.w = Math.round(rect.width || container.clientWidth || st.opts.width || 1060);
-      st.h = Math.round(rect.height || container.clientHeight || st.opts.height || 480);
+      const hostW = st.opts.hostManaged && Number(st.opts.width) > 0 ? Number(st.opts.width) : 0;
+      const hostH = st.opts.hostManaged && Number(st.opts.height) > 0 ? Number(st.opts.height) : 0;
+      const rect = (hostW && hostH) ? null : container.getBoundingClientRect();
+      st.w = Math.round(hostW || (rect && rect.width) || container.clientWidth || st.opts.width || 1060);
+      st.h = Math.round(hostH || (rect && rect.height) || container.clientHeight || st.opts.height || 480);
       const tier = st.folded ? 'XS' : (st.opts.forceTier || tierOf03(st.w, st.h));
       const changed = st.tier && st.tier !== tier;
-      const sc = Array.from(cardEl.querySelectorAll('.tb')).map((e) => e.scrollTop);
       st.tier = tier;
       cardEl.className = `card fsp-proto-card-03 t-${tier}`;
-      if (tier === 'XS') {
-        cardEl.innerHTML = xsHTML(st.w);
-      } else {
-        cardEl.innerHTML = headHTML(st.w, tier) + (showLegend(tier) ? legendHTML() : '') + trendHTML(st.w, st.h, tier) + (tier === 'XL' || tier === 'FS' ? ledgerHTML(st.h, tier) : '');
+      const nextHtml03 = tier === 'XS'
+        ? xsHTML(st.w)
+        : headHTML(st.w, tier) + (showLegend(tier) ? legendHTML() : '') + trendHTML(st.w, st.h, tier) + (tier === 'XL' || tier === 'FS' ? ledgerHTML(st.h, tier) : '');
+      if (cardEl._fspLastHtml !== nextHtml03 || !cardEl.firstChild) {
+        const sc03 = __AGFspScrollGuard.capture(cardEl, { includeRoot: false });
+        cardEl._fspLastHtml = nextHtml03;
+        cardEl.innerHTML = nextHtml03;
+        __AGFspScrollGuard.restore(cardEl, sc03);
       }
-      cardEl.querySelectorAll('.tb').forEach((e, i) => { if (sc[i]) e.scrollTop = sc[i]; });
       if (changed) { void cardEl.offsetWidth; cardEl.classList.add('swap'); }
       drawTrend();
     }
@@ -4245,9 +4871,24 @@
         if (nextLiveData !== undefined) st.norm = normalizeLiveData(nextLiveData, t);
         render();
       },
+      setTheme(th) {
+        const isL = th === 'light';
+        cardEl.classList.toggle('th-light', isL);
+        cardEl.classList.toggle('th-dark', !isL);
+        render();
+      },
+      redrawTheme(th, sharedCss) {
+        const isL = th === 'light';
+        if (cardEl.classList.contains('th-light') !== isL) cardEl.classList.toggle('th-light', isL);
+        if (cardEl.classList.contains('th-dark') !== !isL) cardEl.classList.toggle('th-dark', !isL);
+        st.sharedCss = sharedCss || null;
+        try { drawTrend(); } finally { st.sharedCss = null; }
+      },
       resize(wArg, hArg) {
         const nextW = Number.isFinite(Number(wArg)) && Number(wArg) > 0 ? Math.round(Number(wArg)) : Math.round(container.clientWidth || st.w || 1060);
         const nextH = Number.isFinite(Number(hArg)) && Number(hArg) > 0 ? Math.round(Number(hArg)) : Math.round(container.clientHeight || st.h || 480);
+        st.opts.width = nextW;
+        st.opts.height = nextH;
         const nextTier = st.folded ? 'XS' : (st.opts.forceTier || tierOf03(nextW, nextH));
         if (st.tier === nextTier && nextTier !== 'XS' && cardEl.querySelector('canvas[data-tr]')) {
           st.w = nextW;
