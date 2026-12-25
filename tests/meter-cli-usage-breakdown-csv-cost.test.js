@@ -218,7 +218,6 @@ test('daily and monthly breakdowns render aligned tables with per-row USD costs 
     assert.match(monthlyText, /2026-12/);
     assert.match(monthlyText, /\n\s+Total\s+.*\$\d+\.\d{4}/);
 
-    // Strictly read-only
     assert.equal(fs.readFileSync(fx.ledgerPath, 'utf8'), fx.ledgerBefore);
     assert.equal(fs.readdirSync(fx.agDir).filter((f) => f.includes('.bak') || f.includes('archive')).length, 0);
   } finally {
@@ -250,7 +249,6 @@ test('--since and --until filter totals, rows, models, and costs inclusively and
       + core.calculateRequestApiCost(fx.calls.c_week_sonnet).costUSD;
     assert.ok(Math.abs(filtered.referenceCostUSD - expectedCost) < 1e-4);
 
-    // Invalid calendar date (Feb 30)
     const badDate = await cliMonitor.queryCliUsage({
       since: '2026-02-30',
       agDir: fx.agDir,
@@ -261,7 +259,6 @@ test('--since and --until filter totals, rows, models, and costs inclusively and
     assert.equal(badDate.ok, false);
     assert.equal(badDate.code, 'INVALID_DATE');
 
-    // Inverted range (--since > --until)
     const inverted = await cliMonitor.queryCliUsage({
       since: '2026-12-24',
       until: '2026-12-10',
@@ -273,7 +270,6 @@ test('--since and --until filter totals, rows, models, and costs inclusively and
     assert.equal(inverted.ok, false);
     assert.equal(inverted.code, 'INVALID_DATE_RANGE');
 
-    // CLI exits with code 1 on inverted range
     const procBad = spawnSync(process.execPath, [
       CLI_PATH, 'usage', 'daily', '--since', '2026-12-24', '--until', '2026-12-10',
       '--ag-dir', fx.agDir, '--cli-dir', fx.cliDir, '--state-dir', fx.stateDir
@@ -303,7 +299,6 @@ test('--today, --week, and --model queries populate granular USD costs, cache sa
     assert.equal(todayRes.topModels.length, 1);
     assert.ok(Math.abs(todayRes.topModels[0].costUSD - expectedToday.costUSD) < 1e-4);
 
-    // Summary text displays per-model USD cost next to model entry
     const todayText = cliMonitor.formatCliUsageText(todayRes);
     assert.match(todayText, /模型分布 \(Top\):/);
     assert.match(todayText, /- .*:\s+[\d.]+[KMB]?\s+\(\$\d+\.\d{4}\)/);
@@ -361,7 +356,6 @@ test('CLI CSV treats account and model text as literals and preserves numeric co
 test('CSV export produces valid RFC 4180 CSV with no banners/ANSI and rejects --json + --csv', async () => {
   const fx = createUsageFixture();
   try {
-    // End-to-end CLI daily --csv
     const procDaily = spawnSync(process.execPath, [
       CLI_PATH, 'usage', 'daily', '--since', '2026-12-10', '--until', '2026-12-24', '--csv',
       '--ag-dir', fx.agDir, '--cli-dir', fx.cliDir, '--state-dir', fx.stateDir
@@ -374,14 +368,13 @@ test('CSV export produces valid RFC 4180 CSV with no banners/ANSI and rejects --
       dailyLines[0],
       'date,account,model,input_tokens,cache_write_tokens,cache_read_tokens,output_tokens,total_tokens,steps,cost_usd,cache_savings_usd'
     );
-    assert.equal(dailyLines.length, 4); // header + 3 rows
+    assert.equal(dailyLines.length, 4);
     const firstRow = parseCsvLine(dailyLines[1]);
     assert.equal(firstRow[0], '2026-12-10');
     assert.equal(firstRow[1], 'all');
     assert.equal(Number(firstRow[7]), 232000);
     assert.ok(Number(firstRow[9]) > 0);
 
-    // End-to-end CLI monthly --account alice@example.com --csv
     const procMonthly = spawnSync(process.execPath, [
       CLI_PATH, 'usage', 'monthly', '--account', 'alice@example.com', '--csv',
       '--ag-dir', fx.agDir, '--cli-dir', fx.cliDir, '--state-dir', fx.stateDir
@@ -397,7 +390,6 @@ test('CSV export produces valid RFC 4180 CSV with no banners/ANSI and rejects --
     assert.equal(novRow[0], '2026-11');
     assert.equal(novRow[1], 'alice@example.com');
 
-    // RFC 4180 escaping for fields containing commas and quotes
     const escapedCsv = cliMonitor.formatCliUsageCsv({
       ok: true,
       mode: 'daily',
@@ -430,7 +422,6 @@ test('CSV export produces valid RFC 4180 CSV with no banners/ANSI and rejects --
     assert.ok(escapedLine.includes('"Model, ""Pro"" Edition"'));
     assert.equal(parseCsvLine(escapedLine)[2], 'Model, "Pro" Edition');
 
-    // Reject --json + --csv
     const procConflict = spawnSync(process.execPath, [
       CLI_PATH, 'usage', 'daily', '--json', '--csv',
       '--ag-dir', fx.agDir, '--cli-dir', fx.cliDir, '--state-dir', fx.stateDir
@@ -439,7 +430,6 @@ test('CSV export produces valid RFC 4180 CSV with no banners/ANSI and rejects --
     assert.match(procConflict.stderr, /--json.*--csv/);
     assert.equal(procConflict.stdout.trim(), '');
 
-    // Error in --csv mode writes error to stderr and leaves stdout empty
     const procCsvErr = spawnSync(process.execPath, [
       CLI_PATH, 'usage', 'daily', '--since', '2026-12-30', '--until', '2026-12-01', '--csv',
       '--ag-dir', fx.agDir, '--cli-dir', fx.cliDir, '--state-dir', fx.stateDir
@@ -463,9 +453,7 @@ test('request-level prompt-length pricing tiers are preserved in daily cost tota
 
   try {
     const dayKey = '2026-12-24';
-    // Two calls on the same day for gemini-3.1-pro-preview:
-    // Call 1: small prompt (50k total prompt -> <= 200k tier: $2/1M in, $12/1M out)
-    // Call 2: large prompt (300k total prompt -> > 200k tier: $4/1M in, $18/1M out)
+
     const callSmall = {
       callId: 'c_tier_small',
       cascadeId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
@@ -503,7 +491,6 @@ test('request-level prompt-length pricing tiers are preserved in daily cost tota
     const expectedLarge = core.calculateRequestApiCost(callLarge);
     const expectedTotal = Number((expectedSmall.costUSD + expectedLarge.costUSD).toFixed(6));
 
-    // Rolled-up single-request cost would put all 350k prompt into >200k tier (higher than actual sum)
     const rolledUpWrong = core.calculateRequestApiCost({
       model: 'gemini-3.1-pro-preview',
       inputTokens: 350000,
@@ -564,8 +551,7 @@ test('summary, daily, and monthly CSV exports include all models beyond top 10 a
   fs.mkdirSync(stateDir, { recursive: true });
 
   try {
-    // 12 distinct models (all priced) spanning 2 months / 3 days so summary, daily, and monthly
-    // exports each aggregate differently while summing to the exact same token and USD cost totals.
+
     const modelSpecs = [
       { model: 'claude-opus-5-5', label: 'Claude Opus 5.5', date: '2026-12-24', input: 12000, cw: 1000, cr: 20000, out: 2000 },
       { model: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', date: '2026-12-24', input: 11000, cw: 500, cr: 18000, out: 1800 },
@@ -634,7 +620,6 @@ test('summary, daily, and monthly CSV exports include all models beyond top 10 a
     assert.equal(summaryRes.topModels.length, 10, 'topModels remains capped at 10 for backward compatibility');
     assert.equal(summaryRes.totals.totalTokens, expectedTotalTokens);
 
-    // Screen display stays capped at top 6 models
     const screenText = cliMonitor.formatCliUsageText(summaryRes);
     const renderedModelLines = screenText.split('\n').filter((line) => line.startsWith('    - '));
     assert.equal(renderedModelLines.length, 6, 'screen display must remain capped at 6 models');
@@ -666,7 +651,6 @@ test('summary, daily, and monthly CSV exports include all models beyond top 10 a
       return out;
     };
 
-    // Verify both direct formatCliUsageCsv and end-to-end CLI --csv
     const summaryCsv = cliMonitor.formatCliUsageCsv(summaryRes);
     const dailyCsv = cliMonitor.formatCliUsageCsv(dailyRes);
     const monthlyCsv = cliMonitor.formatCliUsageCsv(monthlyRes);

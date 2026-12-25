@@ -114,7 +114,6 @@ test('runBoundedWorkerPool caps concurrency and preserves deterministic output o
   assert.equal(inFlight, 4, 'default worker pool concurrency must cap at 4');
   assert.equal(maxInFlight, 4, 'default worker pool concurrency must be 4');
 
-  // Complete out of order: finish item 3 and item 1 first, then drain remaining.
   gates[3].resolve();
   gates[1].resolve();
   await waitForCondition(() => started.length === 6, 'next 2 items dispatched after 2 complete');
@@ -129,7 +128,6 @@ test('runBoundedWorkerPool caps concurrency and preserves deterministic output o
   assert.equal(maxInFlight, 4, 'default worker pool concurrency must be 4');
   assert.deepEqual(out, items.map((i) => `item-${i}`), 'results must preserve input order');
 
-  // Custom concurrency = 2
   const customGates = items.map(() => createDeferred());
   const customStarted = [];
   let customInFlight = 0;
@@ -195,12 +193,10 @@ test('dispatchAccountsAction batch refresh_quota uses bounded worker pool and pr
 
   const actionPromise = accountsMod.dispatchAccountsAction(mockMgr, { action: 'refresh_quota', force: true });
 
-  // First 4 eligible accounts start concurrently.
   await waitForCondition(() => startedEmails.length === 4, 'first 4 eligible accounts started');
   assert.equal(inFlight, 4);
   assert.equal(maxInFlight, 4);
 
-  // Resolve acct3-fail-fast BEFORE acct1-fail-slow to deterministically verify firstError follows st.accounts order.
   gatesByEmail.get('acct3-fail-fast@example.com').resolve();
   gatesByEmail.get('acct2-ok@example.com').resolve();
   await waitForCondition(() => startedEmails.length === 6, 'remaining 2 eligible accounts dispatched');
@@ -276,7 +272,6 @@ test('20-account batch refresh avoids head-of-line blocking under bounded concur
     keepalive: {}
   }, null, 2), 'utf8');
 
-  // Direct Cloud Code query enabled so standby accounts hit mocked fetch directly.
   fs.writeFileSync(path.join(stateDir, 'plugin_settings.json'), JSON.stringify({
     directBackupAccountQuotaQueryEnabled: true
   }, null, 2), 'utf8');
@@ -366,17 +361,14 @@ test('20-account batch refresh avoids head-of-line blocking under bounded concur
       directBackupAccountQuotaQueryEnabled: true
     });
 
-    // Wait until 4 concurrent loadCodeAssist calls are simultaneously in flight (1 slow + 3 normal).
     await waitForCondition(() => activeLoadCalls === 4 && initialNormalGates.length === 3, '4 concurrent workers in flight');
     assert.equal(maxConcurrentLoadCalls, 4, 'must saturate default concurrency bound of 4');
 
-    // Release the 3 initial normal accounts while slowEmail remains blocked; the 3 free workers must drain all 19 normal accounts.
     for (const g of initialNormalGates) g.resolve();
     await waitForCondition(() => completedNormalBeforeSlow === accountCount - 1, 'all 19 normal accounts complete while slow account is blocked');
     assert.equal(completedNormalBeforeSlow, accountCount - 1, 'all 19 normal accounts must complete without head-of-line blocking from slow account');
     assert.equal(maxConcurrentLoadCalls, 4, 'worker pool must never exceed 4 concurrent calls');
 
-    // Now release the slow account and verify full completion + persistence.
     slowReleased = true;
     slowGate.resolve();
     const res = await actionPromise;
@@ -387,7 +379,6 @@ test('20-account batch refresh avoids head-of-line blocking under bounded concur
     assert.equal(res.results.length, accountCount);
     assert.equal(maxConcurrentLoadCalls, 4, 'must run 4 concurrent workers');
 
-    // Verify 20/20 accounts persisted cleanly to accounts_v1.json with zero lost updates.
     const persisted = JSON.parse(fs.readFileSync(storePath, 'utf8'));
     let persistedCount = 0;
     for (let i = 0; i < accountCount; i++) {
@@ -409,7 +400,6 @@ test('hydrateMissingAvatars fetches remote avatars concurrently up to worker lim
   fs.mkdirSync(stateDir, { recursive: true });
   fs.mkdirSync(agDir, { recursive: true });
 
-  // 1x1 transparent PNG
   const pngBuf = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
     'base64'
@@ -430,7 +420,6 @@ test('hydrateMissingAvatars fetches remote avatars concurrently up to worker lim
     activeReqs += 1;
     totalReqs += 1;
     if (activeReqs > maxActiveReqs) maxActiveReqs = activeReqs;
-    // Hold the first 4 requests until all 4 arrive concurrently, then flush immediately.
     if (totalReqs <= 4) {
       firstWaveResponses.push(res);
       if (firstWaveResponses.length === 4) {
@@ -536,12 +525,10 @@ test('renderer refreshAllAccounts runs bounded concurrent workers without thrott
   assert.equal(inFlight, 4);
   assert.equal(maxInFlight, 4, 'refreshAllAccounts must run up to 4 concurrent workers (fails if reverted to sequential)');
 
-  // Complete first account -> next queued account must dispatch immediately with zero throttle timers.
   gatesByEmail.get('acct0@example.com').resolve();
   await waitForCondition(() => startedEmails.length === 5, '5th account dispatched immediately without throttle');
   assert.equal(scheduledDelays.filter((d) => Number(d) >= 100 && Number(d) <= 1000).length, 0, 'refreshAllAccounts must not schedule inter-account throttle timers');
 
-  // Complete remaining accounts out of order (acct3 fails, acct7 lacks refresh token).
   for (const email of ['acct3@example.com', 'acct2@example.com', 'acct4@example.com', 'acct5@example.com', 'acct6@example.com', 'acct1@example.com']) {
     gatesByEmail.get(email).resolve();
   }
@@ -561,7 +548,6 @@ test('renderer refreshAllAccounts runs bounded concurrent workers without thrott
     'errors must preserve deterministic account order'
   );
 
-  // Cancellation test: 10 accounts, 4 workers; cancel deterministically once 4 have started.
   const cancelAccounts = Array.from({ length: 10 }, (_, i) => ({
     email: `cancel${i}@example.com`,
     isActive: i === 0,
@@ -610,8 +596,6 @@ test('renderer refreshAllAccounts serializes no-IPC onAccountsPageAction fallbac
     quotaSnapshot: makeMockQuotaSnapshot(60, 60, 60, 60)
   }));
 
-  // 1) No-IPC fallback: window.contextMeterAPI is absent and refreshSingleAccountForAll is omitted.
-  // Mimic src/renderer/main.js performAccountAction's accountsUiState.busy guard.
   const noIpcCtx = loadHostSettingsContext({ windowObj: {} });
   let mainBusy = false;
   let fallbackInFlight = 0;
@@ -667,7 +651,6 @@ test('renderer refreshAllAccounts serializes no-IPC onAccountsPageAction fallbac
     'all 6 accounts must refresh in active-first order in the no-IPC fallback'
   );
 
-  // 2) IPC transport available: window.contextMeterAPI.accountsAction preserves bounded concurrency = 4.
   const ipcGates = new Map(sixAccounts.map((a) => [a.email, createDeferred()]));
   let ipcInFlight = 0;
   let ipcMaxInFlight = 0;

@@ -446,8 +446,7 @@ test('R15-10: qbCreateEl 优先使用容器 ownerDocument 且 pickPoolColor 在 
   qb.pickPoolColor('pool:shared_gemini_carbon:5h', firstDot, () => {}, { ownerKey: 'owner-1', focusCleanupDelayMs: 0 });
   pickers = subDoc.body.querySelectorAll('[data-ag-pool-color-picker="true"]');
   assert.equal(pickers.length, 1);
-  // Opening the native dialog blurs the input. Only a return to the owning window
-  // schedules cleanup, so an active picker can still deliver its change event.
+
   pickers[0].dispatchEvent({ type: 'blur' });
   assert.equal(subDoc.body.querySelectorAll('[data-ag-pool-color-picker="true"]').length, 1);
   subDoc.defaultView.dispatchEvent(new Event('focus'));
@@ -686,7 +685,6 @@ test('R15-11: sidebar-account resolveDualWindowQuota 修复 isFallbackPool 重�
   assert.equal(resDefaultNoView.pctWeekly, 72);
   assert.equal(resDefaultNoView.isFallbackPool, false);
 
-  // Live quota must identify the active account before it can override a snapshot.
   const unscoped = resolveDual(baseAcc, {
     currentModel: { poolKey: 'shared_gemini_carbon' },
     pools: [{ poolKey: 'shared_gemini_carbon', buckets: [{ windowKey: '5h', remainingFraction: 0.01 }] }]

@@ -64,7 +64,6 @@ test('Slack provider formatting, URL masking, SSRF preservation, and cost payloa
   assert.ok(!masked.includes('SuperSecretSlackToken9999'), `Slack webhook token must be masked: ${masked}`);
   assert.ok(masked.includes('••••'), `Masked Slack URL should include mask marker: ${masked}`);
 
-  // SSRF protections remain intact for Slack
   assert.equal(webhook.validateWebhookTargetUrl('http://hooks.slack.com/services/T0/B0/X0').ok, false);
   assert.equal(webhook.validateWebhookTargetUrl('https://user:pass@hooks.slack.com/services/T0/B0/X0').ok, false);
   assert.equal(webhook.validateWebhookTargetUrl('https://169.254.169.254/services/T0/B0/X0').ok, false);
@@ -104,7 +103,6 @@ test('Slack provider formatting, URL masking, SSRF preservation, and cost payloa
   assert.equal(formatted.body.includes('alice@example.com'), false);
   assert.equal(formatted.body.includes('/Users/alice'), false);
 
-  // Test Slack delivery via test_webhook action
   const srv = await createLocalWebhookServer();
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-slack-test-'));
   try {
@@ -135,13 +133,11 @@ test('Slack provider formatting, URL masking, SSRF preservation, and cost payloa
 test('costBudget validation, defaults, and persistence across reloads', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-budget-cfg-'));
   try {
-    // Defaults disable caps so upgrading users get no unexpected alerts
     const initial = collector.getPluginSettings(tmpDir).webhookNotification;
     assert.deepEqual(initial.costBudget, { dailyCapUSD: 0, monthlyCapUSD: 0, warningPct: 80 });
     assert.equal(initial.events.costBudgetWarning, true);
     assert.equal(initial.events.costBudgetExceeded, true);
 
-    // Reject invalid numeric values
     const invalidCases = [
       { costBudget: { dailyCapUSD: -1 }, expectedCode: 'invalid_cost_budget' },
       { costBudget: { monthlyCapUSD: -0.01 }, expectedCode: 'invalid_cost_budget' },
@@ -165,7 +161,6 @@ test('costBudget validation, defaults, and persistence across reloads', () => {
       assert.equal(res.code, tc.expectedCode);
     }
 
-    // Save valid Slack + costBudget settings and verify persistence
     const saveOk = collector.savePluginSettings({
       webhookNotification: {
         enabled: true,
@@ -230,7 +225,6 @@ test('Threshold boundary math, disabled event/cap suppression, and per-period de
     }, tmpDir);
     assert.equal(saveRes.ok, true);
 
-    // 1. Below warning threshold -> 0 alerts
     await collector.evaluateCostBudgetAlertsAsync({
       dailySpendUSD: 7.99,
       monthlySpendUSD: 79.99,
@@ -242,7 +236,6 @@ test('Threshold boundary math, disabled event/cap suppression, and per-period de
     });
     assert.equal(srv.received.length, 0);
 
-    // 2. Daily reaches 80% ($8.00) -> 1 daily warning
     await collector.evaluateCostBudgetAlertsAsync({
       dailySpendUSD: 8.0,
       monthlySpendUSD: 50.0,
@@ -256,7 +249,6 @@ test('Threshold boundary math, disabled event/cap suppression, and per-period de
     assert.ok(srv.received[0].jsonBody.text.includes('2026-12-24'));
     assert.ok(srv.received[0].jsonBody.text.includes('$8.00 / $10.00'));
 
-    // 3. Simulated app restart (clear in-memory cooldowns) + refresh at $9.50 -> still suppressed by persisted marker!
     webhook.resetWebhookCooldownForTest();
     await collector.evaluateCostBudgetAlertsAsync({
       dailySpendUSD: 9.5,
@@ -269,7 +261,6 @@ test('Threshold boundary math, disabled event/cap suppression, and per-period de
     });
     assert.equal(srv.received.length, 1, 'Daily warning must not re-fire across app restarts');
 
-    // 4. Daily reaches 100% ($10.00) and monthly reaches 80% ($80.00) -> 2 new alerts
     await collector.evaluateCostBudgetAlertsAsync({
       dailySpendUSD: 10.0,
       monthlySpendUSD: 80.0,
@@ -281,7 +272,6 @@ test('Threshold boundary math, disabled event/cap suppression, and per-period de
     });
     assert.equal(srv.received.length, 3);
 
-    // 5. Persisted markers contain exact keys
     const settingsAfter = collector.loadCustomPlanSettings(tmpDir);
     const markers = settingsAfter.uiPreferences.costBudgetAlertMarkers;
     assert.ok(markers['daily:2026-12-24:warning']);
@@ -289,7 +279,6 @@ test('Threshold boundary math, disabled event/cap suppression, and per-period de
     assert.ok(markers['monthly:2026-12:warning']);
     assert.equal(markers['monthly:2026-12:exceeded'], undefined);
 
-    // 6. Repeat at $12 daily / $85 monthly -> suppressed
     webhook.resetWebhookCooldownForTest();
     await collector.evaluateCostBudgetAlertsAsync({
       dailySpendUSD: 12.0,
@@ -302,7 +291,6 @@ test('Threshold boundary math, disabled event/cap suppression, and per-period de
     });
     assert.equal(srv.received.length, 3);
 
-    // 7. Next calendar day (2026-12-25) fires daily alert again, while monthly warning stays suppressed until 100%
     await collector.evaluateCostBudgetAlertsAsync({
       dailySpendUSD: 8.5,
       monthlySpendUSD: 100.0,
@@ -317,7 +305,6 @@ test('Threshold boundary math, disabled event/cap suppression, and per-period de
     assert.ok(markersDay2['daily:2026-12-25:warning']);
     assert.ok(markersDay2['monthly:2026-12:exceeded']);
 
-    // 8. Disabled cost event checkboxes suppress cost alerts without affecting switch_succeeded
     collector.savePluginSettings({
       webhookNotification: {
         enabled: true,
@@ -388,7 +375,6 @@ test('collectTokenHistoryAsync computes costEstimateToday alongside costEstimate
       }
     }, tmpDir);
 
-    // Seed a priced ledger call for today whose cost exceeds $1
     const ledgerPath = collector.getPricingLedgerPath(tmpDir);
     collector.recordModelCalls([
       {
@@ -415,7 +401,6 @@ test('collectTokenHistoryAsync computes costEstimateToday alongside costEstimate
     assert.ok(snap.costEstimateToday.pricedCostUSD >= 1, `Expected daily pricedCostUSD >= 1, got ${snap.costEstimateToday.pricedCostUSD}`);
     assert.ok(snap.costEstimateCurrentMonth.pricedCostUSD >= snap.costEstimateToday.pricedCostUSD);
 
-    // Wait briefly for fire-and-forget async webhook delivery to complete
     const deadline = Date.now() + 3000;
     while (srv.received.length === 0 && Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 25));
@@ -441,7 +426,6 @@ test('Settings UI markup, search index, and 21-language cost budget error resolu
   const whItem = searchItems.find((it) => it.id === 'accountsPage.webhookNotification');
   assert.ok(whItem && whItem.keywords.includes('slack'));
 
-  // Verify 21-language error resolution for new cost budget error codes
   const i18nPath = path.join(__dirname, '..', 'src', 'renderer', 'i18n.js');
   const localesDir = path.join(__dirname, '..', 'src', 'renderer', 'locales');
   const localeBundles = {};

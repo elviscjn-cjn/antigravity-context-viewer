@@ -1094,7 +1094,6 @@ test('buildIdeStatusSummary: 透传配额新鲜度与账号不匹配标记，降
     })
   };
 
-  // Scenario 1: rate-limit backoff serving cached quota
   const backoffSummary = await buildIdeStatusSummary({
     ...baseOpts,
     fetchQuotaSnapshotFromHost: async () => ({
@@ -1120,7 +1119,6 @@ test('buildIdeStatusSummary: 透传配额新鲜度与账号不匹配标记，降
   assert.equal(backoffSummary.quotaSummary, '62% (5h)');
   assert.equal(backoffSummary.pools.length, 1);
 
-  // Cache hit without backoff
   const cacheHitSummary = await buildIdeStatusSummary({
     ...baseOpts,
     fetchQuotaSnapshotFromHost: async () => ({
@@ -1139,7 +1137,6 @@ test('buildIdeStatusSummary: 透传配额新鲜度与账号不匹配标记，降
   assert.equal(cacheHitSummary.syncState, 'cached');
   assert.equal(cacheHitSummary.dataFreshness, 'collector_ttl_cache');
 
-  // Scenario 2: account identity mismatch suppresses mismatched pool percentages
   const mismatchSummary = await buildIdeStatusSummary({
     ...baseOpts,
     fetchQuotaSnapshotFromHost: async () => ({
@@ -1168,7 +1165,6 @@ test('buildIdeStatusSummary: 透传配额新鲜度与账号不匹配标记，降
   assert.equal(mismatchSummary.lowestQuotaPct, null);
   assert.equal(mismatchSummary.lowQuotaWarning, false);
 
-  // Stale discarded response suppresses discarded pools
   const discardedSummary = await buildIdeStatusSummary({
     ...baseOpts,
     fetchQuotaSnapshotFromHost: async () => ({
@@ -1188,7 +1184,6 @@ test('buildIdeStatusSummary: 透传配额新鲜度与账号不匹配标记，降
   assert.equal(discardedSummary.quotaSummary, '未知');
   assert.deepEqual(discardedSummary.pools, []);
 
-  // Scenario 3: explicit stale snapshot
   const staleSummary = await buildIdeStatusSummary({
     ...baseOpts,
     fetchQuotaSnapshotFromHost: async () => ({
@@ -1204,7 +1199,6 @@ test('buildIdeStatusSummary: 透传配额新鲜度与账号不匹配标记，降
   });
   assert.equal(staleSummary.syncState, 'stale');
 
-  // Top-level error with no pools
   const errorSummary = await buildIdeStatusSummary({
     ...baseOpts,
     fetchQuotaSnapshotFromHost: async () => ({
@@ -1214,7 +1208,6 @@ test('buildIdeStatusSummary: 透传配额新鲜度与账号不匹配标记，降
   });
   assert.equal(errorSummary.syncState, 'error');
 
-  // Normal live fresh response remains fresh
   const freshSummary = await buildIdeStatusSummary({
     ...baseOpts,
     fetchQuotaSnapshotFromHost: async () => ({

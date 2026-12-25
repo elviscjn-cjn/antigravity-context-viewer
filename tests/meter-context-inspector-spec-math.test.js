@@ -207,7 +207,6 @@ test('1. Subagent filtering: main(100k) -> subagent(12k) -> main(105k) produces 
   );
   assert.equal(snap.subagentCount, 1, 'subagentCount from agentCollabHub must be preserved');
 
-  // Fallback src.calls branch must also exclude subagent entries
   const snapFromCalls = api.omCtxBuildSnapshot({
     calls: [
       { stepIndex: 1, turnIndex: 1, inputTokens: 100000 },
@@ -262,7 +261,6 @@ test('2. Step vs Turn cache parity: cacheWriteTokens included in denominator (40
   assert.equal(turnSeries[0].cacheHitPct, 40, 'Turn mode Turn 1 must match Step mode (40%, not 80%)');
   assert.equal(turnSeries[1].cacheHitPct, null, 'Turn mode Turn 2 missing telemetry must be null (not 0%)');
 
-  // Verify DOM rendering in Turn mode via segmented button toggle
   const container = doc.createElement('div');
   doc.body.appendChild(container);
   api.renderContextInspectorInto(container, payload, { lang: 'en', active: true });
@@ -277,7 +275,6 @@ test('2. Step vs Turn cache parity: cacheWriteTokens included in denominator (40
   assert.match(bars[1].title, /Cache Hit —$/, 'Turn 2 bar tooltip must show — without trailing % or 0%');
   assert.doesNotMatch(bars[1].title, /0%|—%/);
 
-  // Selected step detail card for Turn 2 (default latest) must display —
   const stepFields = container.querySelector('.om-ctx-step-fields');
   assert.ok(stepFields);
   assert.match(stepFields.textContent, /Cache Hit —/);
@@ -329,7 +326,6 @@ test('3. Post-compaction precedence: prefers postCompactEstimate (32000) over st
   assert.match(readout.textContent, /32\.0k \/ 200\.0k/i, 'header readout must show 32.0k / 200.0k and ignore stale db.used 185k');
   assert.doesNotMatch(readout.textContent, /185/);
 
-  // Verify token breakdown track includes snap.cacheWrite alongside cacheRead, freshIn, and outputTok
   const cacheTrack = container.querySelectorAll('.om-scale').find((el) => el.getAttribute('data-track') === 'cache');
   assert.ok(cacheTrack, 'cache breakdown track must exist');
   assert.equal(cacheTrack.children.length, 4, 'token breakdown track must include cacheRead, cacheWrite, freshIn, and output');
@@ -341,7 +337,6 @@ test('3. Post-compaction precedence: prefers postCompactEstimate (32000) over st
 });
 
 test('4. Shared spec helper resolveSessionContextTokens & minimal-harness local fallback parity', () => {
-  // Direct unit check on lib/meter-metrics-spec.js
   const compacted = metricsSpec.resolveSessionContextTokens({
     latest: { compacted: true, postCompactEstimate: 32000, actual: 185000, budget: 200000 },
     dbContext: { usedTokens: 185000, maxTokens: 512000 }
@@ -365,7 +360,6 @@ test('4. Shared spec helper resolveSessionContextTokens & minimal-harness local 
   assert.equal(dbFallback.usedTokens, 320900);
   assert.equal(dbFallback.budgetTokens, 512000);
 
-  // Verify safe local fallback inside context-inspector.js when globalThis.__AGMetricsSpec is absent
   const { api: fallbackApi } = loadContextInspectorVm({ withMetricsSpec: false });
   const fbSnap = fallbackApi.omCtxBuildSnapshot({
     latest: { compacted: true, postCompactEstimate: 32000, actual: 185000, budget: 200000 },

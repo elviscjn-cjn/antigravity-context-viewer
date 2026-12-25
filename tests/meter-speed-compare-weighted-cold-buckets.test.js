@@ -90,10 +90,8 @@ test('Case 1: mixed hot call and 100-call cold bucket preserves bucket weights a
   assert.ok(Math.abs(stats.ttft.mean - expectedTtftMean) < 0.01, `expected ttft.mean ~${expectedTtftMean}, got ${stats.ttft.mean}`);
   assert.ok(Math.abs(stats.ttft.mean - 1.04) < 0.02, `expected ttft.mean within 0.02 of 1.04, got ${stats.ttft.mean}`);
 
-  // Weighted thinking ratio: (80 + 100*20) / (100 + 100*200) = 2080 / 20100 ~= 10%
   assert.equal(stats.thinkRatioPct, 10);
 
-  // Also check e2e mode uses tpsCount
   const statsE2e = computeModelStats(model, 'e2e');
   assert.equal(statsE2e.tps.n, 101);
   assert.ok(Math.abs(statsE2e.tps.mean - 99.21) < 0.1);
@@ -168,7 +166,6 @@ test('Case 2: cold-only pool with unequal buckets weights by per-metric observat
   assert.ok(Math.abs(stats.tps.mean - 99.21) < 0.1, `expected weighted tps.mean ~99.21, got ${stats.tps.mean}`);
   assert.ok(Math.abs(stats.ttft.mean - 1.04) < 0.02, `expected weighted ttft.mean ~1.04, got ${stats.ttft.mean}`);
 
-  // Verify partial per-metric observation counts (e.g. ttftCount < count)
   const partialCollected = collectSpeedLedgerRecords({
     speedRecords: [],
     speedAggregateBuckets: [
@@ -281,7 +278,6 @@ test('Non-divisible cold buckets preserve exact token totals for thinkRatioPct a
     totalTokens: 1198
   };
 
-  // Archived-only non-divisible bucket: 100 calls, 149 output tokens, 49 thinking tokens
   const coldOnlyCollected = collectSpeedLedgerRecords({
     speedRecords: [],
     speedAggregateBuckets: [nonDivisibleBucket]
@@ -298,7 +294,6 @@ test('Non-divisible cold buckets preserve exact token totals for thinkRatioPct a
   );
   assert.equal(coldOnlyStats.thinkRatioPct, 33);
 
-  // Mix of non-divisible archived bucket + live samples
   const liveSamples = [
     {
       callId: 'live-nondiv-1',
@@ -346,7 +341,6 @@ test('Non-divisible cold buckets preserve exact token totals for thinkRatioPct a
   });
   const mixedStats = computeModelStats(mixedPool.models[0], 'streaming');
 
-  // Exact totals: outputTokens = 149 + 51 + 100 = 300 across 102 calls; thinkingTokens = 49 + 17 + 34 = 100
   assert.equal(mixedStats.outputTokens.n, 102);
   const expectedMixedMean = 300 / 102;
   assert.ok(

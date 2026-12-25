@@ -189,7 +189,6 @@ test('sidebar-account: resolveDualWindowQuota 严格校验账号身份与新鲜�
     ]
   };
 
-  // 1. Mismatched accountScopeKey + email -> must fall back to Account B snapshot
   const mismatched = ctrl.resolveDualWindowQuota(accB, quotaViewFromA);
   assert.equal(mismatched.pct5h, 95);
   assert.equal(mismatched.pctWeekly, 88);
@@ -200,7 +199,6 @@ test('sidebar-account: resolveDualWindowQuota 严格校验账号身份与新鲜�
   assert.equal(mismatched.isStale, true);
   assert.equal(mismatched.isMismatch, true);
 
-  // 2. Mismatched email only (scope omitted on quotaView) -> rejected
   const emailMismatch = ctrl.resolveDualWindowQuota(accB, {
     ...quotaViewFromA,
     accountScopeKey: undefined,
@@ -213,7 +211,6 @@ test('sidebar-account: resolveDualWindowQuota 严格校验账号身份与新鲜�
   assert.equal(emailMismatch.isStale, true);
   assert.equal(emailMismatch.isMismatch, true);
 
-  // 3. Explicit rejection flags even when scope & email match
   const matchingBase = {
     ...quotaViewFromA,
     accountScopeKey: 'acct_b_scope',
@@ -238,7 +235,6 @@ test('sidebar-account: resolveDualWindowQuota 严格校验账号身份与新鲜�
   assert.equal(flaggedUnverified.isStale, true);
   assert.equal(flaggedUnverified.isMismatch, false);
 
-  // 4. Newly added account with empty quotaSnapshot + rejected quotaView -> empty quota state
   const freshAcc = {
     accountId: 'acc-new',
     accountScopeKey: 'acct_new_scope',
@@ -254,7 +250,6 @@ test('sidebar-account: resolveDualWindowQuota 严格校验账号身份与新鲜�
   assert.equal(emptyFallback.isStale, true);
   assert.equal(emptyFallback.isMismatch, true);
 
-  // 5. Legacy fixture omitting both accountScopeKey and email -> prefers acc.quotaSnapshot when available
   const legacyQuotaView = {
     pools: quotaViewFromA.pools,
     credits: quotaViewFromA.credits
@@ -272,7 +267,6 @@ test('sidebar-account: resolveDualWindowQuota 严格校验账号身份与新鲜�
   assert.equal(legacyWithoutSnap.isStale, true);
   assert.equal(legacyWithoutSnap.isMismatch, false);
 
-  // 6. Verified same-account live quotaView (case-insensitive scope/email match) -> live
   const verifiedLive = ctrl.resolveDualWindowQuota(accB, matchingBase);
   assert.equal(verifiedLive.pct5h, 5);
   assert.equal(verifiedLive.pctWeekly, 10);
@@ -282,7 +276,6 @@ test('sidebar-account: resolveDualWindowQuota 严格校验账号身份与新鲜�
   assert.equal(verifiedLive.isStale, false);
   assert.equal(verifiedLive.isMismatch, false);
 
-  // 7. Verified same-account live quotaView marked syncState='stale' -> live + isStale=true
   const verifiedStale = ctrl.resolveDualWindowQuota(accB, { ...matchingBase, syncState: 'stale' });
   assert.equal(verifiedStale.quotaSource, 'live');
   assert.equal(verifiedStale.isStale, true);
@@ -587,7 +580,6 @@ test('sidebar-account: syncQuotaCardContent 渲染账号不匹配/缓存快照/�
     const valWk = qsr.getElementById('ag-sa-quota-val-week');
     const valCredits = qsr.getElementById('ag-sa-quota-val-credits');
 
-    // 1. Mismatch state: renders Account B's snapshot + danger mismatch badge
     assert.equal(val5h.textContent, '95% left');
     assert.equal(valWk.textContent, '88% left');
     assert.equal(valCredits.textContent, '500 credits');
@@ -599,7 +591,6 @@ test('sidebar-account: syncQuotaCardContent 渲染账号不匹配/缓存快照/�
     assert.equal(cardEl.getAttribute('data-stale'), 'true');
     assert.equal(cardEl.getAttribute('data-quota-source'), 'snapshot');
 
-    // 2. Cached snapshot (same percentages & credits) -> render(false) must repaint badge to Cached
     stateObj.quotaView = null;
     ctrl.render(false);
     assert.equal(statusEl.hidden, false);
@@ -610,7 +601,6 @@ test('sidebar-account: syncQuotaCardContent 渲染账号不匹配/缓存快照/�
     assert.equal(cardEl.getAttribute('data-stale'), 'true');
     assert.equal(cardEl.getAttribute('data-quota-source'), 'snapshot');
 
-    // 3. Verified live same-account quotaView (identical percentages & credits) -> render(false) hides badge
     stateObj.quotaView = {
       accountScopeKey: 'acct_b',
       email: 'b@example.com',
@@ -624,7 +614,6 @@ test('sidebar-account: syncQuotaCardContent 渲染账号不匹配/缓存快照/�
     assert.equal(cardEl.getAttribute('data-stale'), 'false');
     assert.equal(cardEl.getAttribute('data-mismatch'), 'false');
 
-    // 4. Verified live same-account quotaView with syncState='stale' -> render(false) shows Stale badge
     stateObj.quotaView = {
       accountScopeKey: 'acct_b',
       email: 'b@example.com',

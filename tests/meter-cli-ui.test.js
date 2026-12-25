@@ -821,7 +821,6 @@ test('CLI dashboard preserves prior sessions on /api/sessions failure, updates s
   assert.match(sb.elements.get('session-container').innerHTML, /alpha-workspace/);
   assert.doesNotMatch(sb.elements.get('session-container').innerHTML, /data-stale="true"/);
 
-  // Simulate HTTP 500 on /api/sessions
   sessionMode = 'http500';
   await sb.ctx.runLoadCycle();
   await sb.flushMicrotasks();
@@ -833,7 +832,6 @@ test('CLI dashboard preserves prior sessions on /api/sessions failure, updates s
   assert.match(sb.elements.get('session-container').innerHTML, /alpha-workspace/, 'prior session cards must be preserved');
   assert.match(sb.elements.get('session-container').innerHTML, /data-stale="true"/, 'preserved cards must be marked stale');
 
-  // Two more network errors escalate to offline
   sessionMode = 'network';
   await sb.ctx.runLoadCycle();
   await sb.flushMicrotasks();
@@ -844,7 +842,6 @@ test('CLI dashboard preserves prior sessions on /api/sessions failure, updates s
   assert.equal(sb.elements.get('auto-refresh-indicator').getAttribute('data-sync-state'), 'offline');
   assert.match(sb.elements.get('session-container').innerHTML, /alpha-workspace/);
 
-  // Recovery to genuine empty session list clears banner and renders empty state
   sessionMode = 'empty';
   await sb.ctx.runLoadCycle();
   await sb.flushMicrotasks();
@@ -909,7 +906,6 @@ test('CLI dashboard fetches distinct today and month usage periods and flags usa
   assert.equal(sb.elements.get('kpi-usage-error').hidden, true);
   assert.equal(sb.elements.get('kpi-card-usage').getAttribute('data-usage-error'), 'false');
 
-  // Month usage failure is flagged clearly
   monthShouldFail = true;
   await sb.ctx.runLoadCycle();
   await sb.flushMicrotasks();
@@ -957,7 +953,6 @@ test('CLI dashboard modal handles validation, HTTP errors, network failures inli
   const sb = createDashboardSandbox(html, fetchMock);
   await sb.flushMicrotasks();
 
-  // Open modal and test invalid limit validation
   sb.ctx.openContextModal('gemini-2.5-pro', 'Gemini 2.5 Pro', 128000);
   sb.elements.get('modal-limit-input').value = '0';
   await sb.elements.get('modal-btn-save').onclick();
@@ -965,7 +960,6 @@ test('CLI dashboard modal handles validation, HTTP errors, network failures inli
   assert.equal(sb.elements.get('modal-error-alert').hidden, false);
   assert.equal(sb.elements.get('context-modal').classList.contains('open'), true);
 
-  // Test HTTP 403 error inline + pending disabled state
   sb.elements.get('modal-limit-input').value = '256000';
   mutationMode = 'http403';
   await sb.elements.get('modal-btn-save').onclick();
@@ -976,14 +970,12 @@ test('CLI dashboard modal handles validation, HTTP errors, network failures inli
   assert.match(sb.elements.get('modal-error-alert').innerText, /Invalid CSRF token/);
   assert.equal(sb.elements.get('context-modal').classList.contains('open'), true);
 
-  // Test network failure on clear
   mutationMode = 'network';
   await sb.elements.get('modal-btn-clear').onclick();
   assert.equal(sb.elements.get('modal-btn-clear').disabled, false);
   assert.equal(sb.elements.get('modal-error-alert').hidden, false);
   assert.match(sb.elements.get('modal-error-alert').innerText, /Failed to fetch/);
 
-  // Test successful save closes modal and renders toast
   mutationMode = 'ok';
   await sb.elements.get('modal-btn-save').onclick();
   await sb.flushMicrotasks();
@@ -996,7 +988,6 @@ test('CLI dashboard modal handles validation, HTTP errors, network failures inli
 test('CLI dashboard i18n supports modules.json locale, ?lang= override, /api/i18n, RTL, English fallback, and zero hardcoded Chinese in English mode', async () => {
   const enHtml = renderDashboardHtml({ csrfToken: 'csrf-i18n', lang: 'en' });
   assert.match(enHtml, /<html lang="en" dir="ltr">/);
-  // Strip native language selector options (e.g. 简体中文 / 繁體中文 / 日本語) before checking for stray CJK strings
   const enWithoutLangSelect = enHtml.replace(/<select id="lang-select"[\s\S]*?<\/select>/, '');
   assert.equal(/[\u4e00-\u9fff]/.test(enWithoutLangSelect), false, 'English mode must not contain hardcoded Chinese UI strings');
 
@@ -1099,7 +1090,6 @@ test('CLI dashboard modals, tabs, toast, and CSS satisfy ARIA, keyboard focus, a
   const sb = createDashboardSandbox(html, fetchMock);
   await sb.flushMicrotasks();
 
-  // Opening context modal from trigger button and pressing Escape returns focus
   const triggerBtn = { id: 'trigger-btn', focused: false, focus() { this.focused = true; } };
   sb.ctx.openContextModal('gemini-2.5-pro', 'Gemini 2.5 Pro', 128000, triggerBtn);
   assert.equal(sb.elements.get('context-modal').classList.contains('open'), true);
@@ -1112,7 +1102,6 @@ test('CLI dashboard modals, tabs, toast, and CSS satisfy ARIA, keyboard focus, a
   assert.equal(sb.elements.get('context-modal').getAttribute('aria-hidden'), 'true');
   assert.equal(triggerBtn.focused, true, 'focus must return to trigger element on Escape');
 
-  // ArrowRight navigation on timeline tabs updates aria-selected and moves focus
   let prevented = false;
   sb.tabBtns[0].dispatchEvent('keydown', { key: 'ArrowRight', preventDefault: () => { prevented = true; } });
   assert.equal(prevented, true);
@@ -1138,8 +1127,6 @@ test('CLI dashboard copy-share awaits clipboard result and shows localized failu
     }
   });
 
-  // 1) English mode: verify deferred clipboard.writeText does not show success toast before settling,
-  //    and shows localized error toast when clipboard.writeText rejects.
   const enHtml = renderDashboardHtml({ csrfToken: 'csrf-copy-en', lang: 'en' });
   const sbEn = createDashboardSandbox(enHtml, fetchMock);
   await sbEn.flushMicrotasks();
@@ -1159,7 +1146,6 @@ test('CLI dashboard copy-share awaits clipboard result and shows localized failu
   assert.match(sbEn.elements.get('toast-region').innerHTML, /Failed to copy session link to clipboard\./);
   assert.doesNotMatch(sbEn.elements.get('toast-region').innerHTML, /Session link copied to clipboard\./);
 
-  // When clipboard.writeText resolves, success toast is displayed
   sbEn.ctx.navigator.clipboard = {
     writeText: async () => {}
   };
@@ -1168,7 +1154,6 @@ test('CLI dashboard copy-share awaits clipboard result and shows localized failu
   assert.match(sbEn.elements.get('toast-region').innerHTML, /data-toast-tone="success"/);
   assert.match(sbEn.elements.get('toast-region').innerHTML, /Session link copied to clipboard\./);
 
-  // 2) Fallback execCommand('copy') returning false shows localized error toast (also tested in zh-CN)
   const zhHtml = renderDashboardHtml({ csrfToken: 'csrf-copy-zh', lang: 'zh-CN' });
   const sbZh = createDashboardSandbox(zhHtml, fetchMock);
   await sbZh.flushMicrotasks();
@@ -1181,7 +1166,6 @@ test('CLI dashboard copy-share awaits clipboard result and shows localized failu
   assert.match(sbZh.elements.get('toast-region').innerHTML, /复制会话定位链接失败/);
   assert.doesNotMatch(sbZh.elements.get('toast-region').innerHTML, /已复制会话定位链接/);
 
-  // Fallback execCommand('copy') returning true shows localized success toast
   sbZh.ctx.document.execCommand = () => true;
   const execTrueResult = await sbZh.ctx.handleDelegatedActionClick(makeShareClickEvent());
   assert.equal(execTrueResult, true);
@@ -1221,11 +1205,9 @@ test('CLI dashboard cache hit rate reuses monitor definition (includes cacheCrea
   const sb = createDashboardSandbox(html, fetchMock);
   await sb.flushMicrotasks();
 
-  // Mixed usage: 100 input + 100 cache creation + 100 cache read => 33.3% (not 50%)
   assert.equal(sb.elements.get('kpi-cache-rate').innerText, '33.3%');
   assert.match(sb.elements.get('kpi-cache-tokens').innerText, /100/);
 
-  // Zero usage: 0 input + 0 cache creation + 0 cache read => 0%
   usageTotals = {
     totalTokens: 0,
     inputTokens: 0,

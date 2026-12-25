@@ -98,7 +98,6 @@ test('1. bypasses 300-row cap across hot and cold SQLite archives and preserves 
     const coldSeedJsonPath = path.join(tmpDir, 'cold_seed.json');
     const baseTs = Date.UTC(2026, 9, 1, 10, 0, 0);
 
-    // Seed 220 hot calls and 140 cold calls (total 360 > 300 cap)
     const hotCalls = [];
     for (let i = 0; i < 220; i++) {
       const isErr = i % 10 === 0;
@@ -144,33 +143,27 @@ test('1. bypasses 300-row cap across hot and cold SQLite archives and preserves 
     seedSqliteLedger(coldSeedJsonPath, coldCalls);
     fs.copyFileSync(getPricingLedgerSqlitePath(coldSeedJsonPath), getPricingLedgerColdArchivePath(ledgerJsonPath));
 
-    // All records across hot + cold must exceed 300 (360 total)
     const allRes = queryFilteredLedgerRecords({ status: 'all', source: 'all', accountScopeKey: 'all', sortBy: 'time_desc' }, { ledgerJsonPath });
     assert.equal(allRes.ok, true);
     assert.equal(allRes.records.length, 360);
     assert.ok(allRes.records[0].timestamp > allRes.records[allRes.records.length - 1].timestamp);
 
-    // Filter parity: status=error
     const errRes = queryFilteredLedgerRecords({ status: 'error', source: 'all', accountScopeKey: 'all' }, { ledgerJsonPath });
     assert.equal(errRes.records.length, 22);
     assert.ok(errRes.records.every((r) => r.status === 'error'));
 
-    // Filter parity: source=cli
     const cliRes = queryFilteredLedgerRecords({ status: 'all', source: 'cli', accountScopeKey: 'all' }, { ledgerJsonPath });
     assert.equal(cliRes.records.length, 55);
     assert.ok(cliRes.records.every((r) => r.source === 'cli'));
 
-    // Filter parity: accountScopeKey + masked output
     const bobRes = queryFilteredLedgerRecords({ status: 'all', source: 'all', accountScopeKey: 'bob.builder@example.com' }, { ledgerJsonPath });
     assert.equal(bobRes.records.length, 146);
     assert.equal(bobRes.records[0].accountScopeKey, maskAccountIdentifier('bob.builder@example.com'));
     assert.ok(!bobRes.records[0].accountScopeKey.includes('@'));
 
-    // Raw account scope option
     const bobRawRes = queryFilteredLedgerRecords({ status: 'all', source: 'all', accountScopeKey: 'bob.builder@example.com', rawAccountScope: true }, { ledgerJsonPath });
     assert.equal(bobRawRes.records[0].accountScopeKey, 'bob.builder@example.com');
 
-    // Cost parity with calculateRequestApiCost
     const sampleCall = hotCalls[5];
     const expectedCalc = calculateRequestApiCost(sampleCall);
     const exportedSample = allRes.records.find((r) => r.callId === sampleCall.callId);
@@ -178,7 +171,6 @@ test('1. bypasses 300-row cap across hot and cold SQLite archives and preserves 
     assert.equal(exportedSample.costUsd, expectedCalc.costUSD);
     assert.equal(exportedSample.cacheSavedUsd, expectedCalc.cacheSavingsUSD);
 
-    // Sort parity: time_asc, cost_desc, tokens_desc, duration_desc, speed_desc, cache_hit_asc
     const ascRes = queryFilteredLedgerRecords({ sortBy: 'time_asc' }, { ledgerJsonPath });
     assert.ok(ascRes.records[0].timestamp <= ascRes.records[ascRes.records.length - 1].timestamp);
 
@@ -283,7 +275,6 @@ test('3. save dialog preserves exact confirmed path with both filenames present,
       }
     ]);
 
-    // Suggested default filename sanitization against reserved Windows names & path traversal
     const sanitized = buildDefaultLedgerFilename('csv', { status: 'error' }, new Date(Date.UTC(2026, 9, 2, 12, 0, 0)));
     assert.ok(sanitized.endsWith('.csv'));
     assert.ok(!sanitized.includes('..') && !sanitized.includes('/') && !sanitized.includes('\\'));
@@ -297,7 +288,6 @@ test('3. save dialog preserves exact confirmed path with both filenames present,
     assert.ok(!/^CON\./i.test(reservedRes.suggestedFilename));
     assert.ok(!reservedRes.suggestedFilename.includes('..'));
 
-    // Both "report 1.csv" and "report-1.csv" exist in the destination directory
     const outDir = path.join(tmpDir, 'out');
     fs.mkdirSync(outDir, { recursive: true });
     const spaceFile = path.join(outDir, 'report 1.csv');
@@ -305,7 +295,6 @@ test('3. save dialog preserves exact confirmed path with both filenames present,
     fs.writeFileSync(spaceFile, 'old-space-report', 'utf8');
     fs.writeFileSync(hyphenFile, 'existing-hyphen-sentinel', 'utf8');
 
-    // Save dialog cancel leaves both existing files untouched and creates no temp files
     const cancelRes = await exportLedgerToDiskAsync(
       { format: 'csv', suggestedFilename: '../../CON' },
       {
@@ -324,7 +313,6 @@ test('3. save dialog preserves exact confirmed path with both filenames present,
     assert.equal(fs.readFileSync(hyphenFile, 'utf8'), 'existing-hyphen-sentinel');
     assert.deepEqual(fs.readdirSync(outDir).sort(), ['report 1.csv', 'report-1.csv']);
 
-    // Confirming "report 1.csv" writes to exact confirmed path without touching "report-1.csv"
     const spaceSaveRes = await exportLedgerToDiskAsync(
       { format: 'csv' },
       {
@@ -340,7 +328,6 @@ test('3. save dialog preserves exact confirmed path with both filenames present,
     assert.equal(fs.readFileSync(hyphenFile, 'utf8'), 'existing-hyphen-sentinel', '"report-1.csv" must NOT be modified or overwritten');
     assert.deepEqual(fs.readdirSync(outDir).sort(), ['report 1.csv', 'report-1.csv']);
 
-    // Atomic JSON write succeeds cleanly
     const targetFile = path.join(outDir, 'ledger-export.json');
     const saveRes = await exportLedgerToDiskAsync(
       { format: 'json' },
@@ -357,7 +344,6 @@ test('3. save dialog preserves exact confirmed path with both filenames present,
     const savedJson = JSON.parse(fs.readFileSync(targetFile, 'utf8'));
     assert.equal(savedJson.count, 1);
 
-    // Native disk write helper requires showSaveDialog and refuses caller-supplied outputPath
     const sneakyPath = path.join(outDir, 'sneaky-output.csv');
     const noDialogDiskRes = await exportLedgerToDiskAsync(
       { format: 'csv', outputPath: sneakyPath, useSaveDialog: false, ledgerJsonPath: attackerLedgerJsonPath },
@@ -367,7 +353,6 @@ test('3. save dialog preserves exact confirmed path with both filenames present,
     assert.equal(noDialogDiskRes.error, 'save_dialog_required');
     assert.equal(fs.existsSync(sneakyPath), false);
 
-    // Fallback exportLedgerAsync without dialog is content-only: ignores outputPath and payload ledgerJsonPath
     const contentOnlyRes = await exportLedgerAsync(
       { format: 'csv', outputPath: sneakyPath, ledgerJsonPath: attackerLedgerJsonPath, agDir: tmpDir },
       { ledgerJsonPath }
@@ -378,7 +363,6 @@ test('3. save dialog preserves exact confirmed path with both filenames present,
     assert.ok(contentOnlyRes.content.includes('Clean session'));
     assert.ok(!contentOnlyRes.content.includes('ATTACKER_LEDGER_DATA'));
 
-    // pickLedgerExportRequest strips untrusted filesystem/dialog fields
     const picked = pickLedgerExportRequest({
       format: 'json',
       status: 'error',
@@ -396,7 +380,6 @@ test('3. save dialog preserves exact confirmed path with both filenames present,
     assert.equal(picked.stateDir, undefined);
     assert.equal(picked.returnContent, undefined);
 
-    // Verify meter-main.js context-meter:export-ledger requires native save dialog and allowlists payload
     const meterMainSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-main.js'), 'utf8');
     const ledgerHandlerStart = meterMainSrc.indexOf("ipcMain.handle('context-meter:export-ledger'");
     assert.ok(ledgerHandlerStart >= 0, 'meter-main.js must register context-meter:export-ledger');
@@ -406,7 +389,6 @@ test('3. save dialog preserves exact confirmed path with both filenames present,
     assert.ok(ledgerHandlerBlock.includes('pickLedgerExportRequest'), 'context-meter:export-ledger must allowlist request fields');
     assert.ok(ledgerHandlerBlock.includes('exportLedgerToDiskAsync'), 'context-meter:export-ledger must use exportLedgerToDiskAsync');
 
-    // Empty filter returns empty=true without calling showSaveDialog
     let dialogCalled = false;
     const emptyRes = await exportLedgerToDiskAsync(
       { format: 'csv', status: 'error' },
@@ -474,12 +456,10 @@ test('4. live-host /export-ledger browser request returns content-only CSV/JSON,
 
     process.env.AG_DIR = hostDir;
 
-    // Verify live-host.js registers /export-ledger route and uses content-only export
     const liveHostSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'live-host.js'), 'utf8');
     assert.ok(liveHostSrc.includes("'/export-ledger'"), 'live-host.js must register /export-ledger');
     assert.ok(liveHostSrc.includes('exportLedgerContentAsync'), 'live-host.js must use content-only exportLedgerContentAsync');
 
-    // Exercise the real live-host HTTP handler with hostile payload fields
     const secret = 'ledger-export-test-secret';
     const origin = 'http://127.0.0.1:43210';
     const handler = createLiveRequestHandler({
@@ -969,7 +949,6 @@ test('6. browser request-ledger export returns blob_download_failed when URL.cre
     const toastEl = table.shadow.querySelector('.rt-toast-bar');
     assert.ok(exportBtn && csvOption && toastEl, 'export controls and toast bar must exist');
 
-    // Case 1: URL.createObjectURL throws -> must return blob_download_failed and show error toast (not success toast)
     shouldThrowBlobUrl = true;
     const failDone = new Promise((resolve) => { exportSettled = resolve; });
     exportBtn.click();
@@ -984,7 +963,6 @@ test('6. browser request-ledger export returns blob_download_failed when URL.cre
     assert.equal(toastEl.classList.contains('is-ok'), false, 'failure must NOT show success toast');
     assert.ok(toastEl.textContent.includes('blob_download_failed'), `error toast should include blob_download_failed, got: ${toastEl.textContent}`);
 
-    // Case 2: URL.createObjectURL succeeds -> returns server ok response, clicks download link, shows success toast
     shouldThrowBlobUrl = false;
     const okDone = new Promise((resolve) => { exportSettled = resolve; });
     exportBtn.click();

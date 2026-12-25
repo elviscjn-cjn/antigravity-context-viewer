@@ -838,7 +838,6 @@ test('异构记录跨排序模式与未定价记录汇总守恒，且未超上�
     assert.equal(summaryEl.textContent, initialSummary, `heterogeneous sortBy=${mode} should not alter summary`);
   }
 
-  // Filter to error -> 0 matches -> pagerEmpty unchanged
   t.setStatusFilter('error');
   assert.equal(pagerEl.textContent, 'Showing 0 of 0');
   assert.match(summaryEl.textContent, /0 requests/);

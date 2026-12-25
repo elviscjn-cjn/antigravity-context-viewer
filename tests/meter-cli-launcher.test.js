@@ -390,7 +390,6 @@ test('cli.js defaults to safe grouped bilingual help on bare run, exits 0 on hel
   const { spawnSync } = require('node:child_process');
   const { parseCliArgs, CLI_KNOWN_COMMANDS, CLI_COMMAND_CATALOG, resolveCliLocale, formatUsage } = require('../cli');
 
-  // Safe bare invocation defaults to help with exitCode 0
   assert.deepEqual(parseCliArgs([]), {
     cmd: 'help',
     showHelp: true,
@@ -443,7 +442,6 @@ test('cli.js defaults to safe grouped bilingual help on bare run, exits 0 on hel
     }, `${JSON.stringify(helpAfterValueFlag)} must resolve to help before consuming option values`);
   }
 
-  // Flag-only invocations without a subcommand must be rejected explicitly (not defaulted to install)
   assert.deepEqual(parseCliArgs(['--path', 'a.asar']), {
     cmd: 'unknown',
     showHelp: true,
@@ -452,13 +450,11 @@ test('cli.js defaults to safe grouped bilingual help on bare run, exits 0 on hel
     unknownArg: '--path'
   });
 
-  // Explicit subcommands continue to parse cleanly
   assert.equal(parseCliArgs(['install', '--path', 'a.asar', '--pure-meter-only']).cmd, 'install');
   assert.equal(parseCliArgs(['install', '--path', 'a.asar', '--pure-meter-only']).exitCode, 0);
   assert.equal(parseCliArgs(['status', '--port', '58321']).cmd, 'status');
   assert.equal(parseCliArgs(['proxy:set', 'http://127.0.0.1:7890', '--path', 'a.asar']).cmd, 'proxy:set');
 
-  // Invalid flags, commands, and missing values are rejected
   assert.equal(parseCliArgs(['--unknown']).showHelp, true);
   assert.equal(parseCliArgs(['--unknown']).exitCode, 1);
   assert.equal(parseCliArgs(['unknown-cmd']).showHelp, true);
@@ -481,7 +477,6 @@ test('cli.js defaults to safe grouped bilingual help on bare run, exits 0 on hel
     }, `${JSON.stringify(argv)} must reject missing value without dispatching command`);
   }
 
-  // Locale resolution precedence: --lang > LC_ALL > LC_MESSAGES > LANG > system locale
   assert.equal(resolveCliLocale(['--lang', 'zh-CN'], { LC_ALL: 'en_US.UTF-8', LANG: 'en_US.UTF-8' }, 'en-US'), 'zh-CN');
   assert.equal(resolveCliLocale(['--lang=en'], { LC_ALL: 'zh_CN.UTF-8', LANG: 'zh_CN.UTF-8' }, 'zh-CN'), 'en');
   assert.equal(resolveCliLocale([], { LC_ALL: 'zh_CN.UTF-8', LANG: 'en_US.UTF-8' }, 'en-US'), 'zh-CN');
@@ -492,7 +487,6 @@ test('cli.js defaults to safe grouped bilingual help on bare run, exits 0 on hel
   assert.equal(resolveCliLocale([], {}, 'zh-CN'), 'zh-CN');
   assert.equal(resolveCliLocale([], {}, 'en-US'), 'en');
 
-  // Catalog completeness: 60 commands, zero duplicates, 100% present in both English and Simplified Chinese usage
   const catalogCommands = CLI_COMMAND_CATALOG.flatMap(g => g.commands.map(c => c.name));
   assert.equal(catalogCommands.length, 60, 'CLI_COMMAND_CATALOG must list all 60 commands');
   assert.equal(CLI_KNOWN_COMMANDS.size, 60, 'CLI_KNOWN_COMMANDS must contain 60 unique commands');

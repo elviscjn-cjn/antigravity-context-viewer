@@ -961,7 +961,7 @@ test('16. 大于 64 KiB 的长 transcript 流式全量扫描、mtime/size 缓存
 
     const tPath = path.join(logsDir, 'transcript.jsonl');
     const baseMs = Date.UTC(2026, 11, 24, 10, 0, 0);
-    const pad = '长文本填充_'.repeat(680); // multi-byte UTF-8 padding so total file exceeds 64 KiB
+    const pad = '长文本填充_'.repeat(680);
     const lines = [];
     for (let turn = 0; turn < 12; turn += 1) {
       lines.push(JSON.stringify({
@@ -1052,7 +1052,6 @@ test('16. 大于 64 KiB 的长 transcript 流式全量扫描、mtime/size 缓存
       assert.equal(detail1.contextUsedTokens, 10000);
       assert.equal(detail1.cacheHitRate, row1.cacheHitRate);
 
-      // Append a 13th turn and verify cache invalidation updates all totals
       fs.appendFileSync(
         tPath,
         [
@@ -1124,7 +1123,6 @@ test('17. getSessionDetail latestCw 来源判定：账本会话不重复计入 c
 
     const nowMs = Date.UTC(2026, 11, 24, 11, 0, 0);
 
-    // 1) Ledger-backed session (flatCalls non-empty): inputTokens=2000 + cacheCreationInputTokens=3000 + cacheReadTokens=4000 + outputTokens=1000 => 10000
     fs.writeFileSync(path.join(agDir, 'pricing_ledger_v1.json'), JSON.stringify({
       version: 1,
       calls: {
@@ -1157,7 +1155,6 @@ test('17. getSessionDetail latestCw 来源判定：账本会话不重复计入 c
       'utf8'
     );
 
-    // 2) Transcript-only session (flatCalls empty, falls back to tail.lastModelStep)
     fs.writeFileSync(
       path.join(cliDir, 'brain', sidTranscriptOnly, '.system_generated', 'logs', 'transcript.jsonl'),
       [

@@ -172,7 +172,8 @@ export const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/sync-work-steps-rule',
   '/predict-next-prompt',
   '/host-theme',
-  '/host-install-path'
+  '/host-install-path',
+  '/export-ledger'
 ]);
 
 const CONVERSATION_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

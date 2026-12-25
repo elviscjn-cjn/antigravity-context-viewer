@@ -1172,13 +1172,11 @@ test('status-bar freshness: 缓存退避、账号不匹配、过期与异常状�
     pools: [{ title: 'Gemini', percentText: '62%', windowShort: '5h', countdownText: '3h' }]
   };
 
-  // Fresh state preserves exact existing output
   const freshState = formatStatusBarState(baseFresh, { lowQuotaThresholdPct: 20, lang: 'en' });
   assert.equal(freshState.isWarning, false);
   assert.equal(freshState.text, '$(pulse) AGY: 120K (12%) · 62%');
   assert.equal(/cached|stale|mismatch/i.test(freshState.tooltip), false);
 
-  // Scenario 1: rate-limit backoff cached quota (EN & zh-CN)
   const backoffEn = formatStatusBarState({
     ...baseFresh,
     quotaSummary: '62% (5h)',
@@ -1202,7 +1200,6 @@ test('status-bar freshness: 缓存退避、账号不匹配、过期与异常状�
   assert.match(backoffZh.text, /缓存/);
   assert.match(backoffZh.tooltip, /限流退避/);
 
-  // Generic cached (non-backoff)
   const cachedEn = formatStatusBarState({
     ...baseFresh,
     syncState: 'cached',
@@ -1212,7 +1209,6 @@ test('status-bar freshness: 缓存退避、账号不匹配、过期与异常状�
   assert.match(cachedEn.text, /\[Cached\]/);
   assert.match(cachedEn.tooltip, /Cached \(not live\)/i);
 
-  // Scenario 2: account mismatch warning & suppression of leaked quota
   const mismatchEn = formatStatusBarState({
     ...baseFresh,
     quotaSummary: '92% (5h)',
@@ -1238,7 +1234,6 @@ test('status-bar freshness: 缓存退避、账号不匹配、过期与异常状�
   assert.match(mismatchZh.text, /账号不一致/);
   assert.match(mismatchZh.tooltip, /账号不一致/);
 
-  // Scenario 3: explicit stale syncState
   const staleEn = formatStatusBarState({
     ...baseFresh,
     syncState: 'stale',
@@ -1249,7 +1244,6 @@ test('status-bar freshness: 缓存退避、账号不匹配、过期与异常状�
   assert.match(staleEn.text, /62% \[Stale\]/);
   assert.match(staleEn.tooltip, /Stale/i);
 
-  // Error state
   const errorEn = formatStatusBarState({
     ...baseFresh,
     quotaSummary: '未知',
@@ -1261,7 +1255,6 @@ test('status-bar freshness: 缓存退避、账号不匹配、过期与异常状�
   assert.match(errorEn.text, /\[Error\]/);
   assert.match(errorEn.tooltip, /Refresh error/i);
 
-  // Localized status and tooltip must both use the selected locale.
   const staleFr = formatStatusBarState({
     ...baseFresh,
     syncState: 'stale'

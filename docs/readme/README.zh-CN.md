@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.58 (2026-12-25)</b> · 修复单账号连续对话期间因 3 分钟心跳宽限与 30 分钟同号切段导致的调用未归属问题并自动恢复已核实窗口记录 (#558)、加固本地 CloudCode 代理来源校验与会话批量删除异常回滚隔离 (#547)、补齐签名后原生产物哈希校验与发布证明流水线 (#546)、保留 IP 隧道 TLS 证书身份校验 (#550) 并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.59 (2026-12-25)</b> · 支持请求明细账本与套餐用量按筛选条件导出 CSV / JSON、额度新鲜度标识及每日与每月费用上限 Webhook 预警 (#549), 支持 CLI 按日/按月与 CSV 用量统计及 21 语抗断连 CLI 看板 (#548), 继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

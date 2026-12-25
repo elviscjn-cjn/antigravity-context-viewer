@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.58 (2026-12-25)</b> · Eliminates false <code>unattributed</code> call splits during continuous single-account sessions and recovers window-verified ledger records (#558), hardens local CloudCode proxy host/origin checks &amp; partial batch-delete rollback isolation (#547), verifies post-signing native checksums with release provenance (#546), preserves IP-literal TLS identity across CONNECT tunnels (#550), and delivers continued performance and stability optimizations · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.59 (2026-12-25)</b> · Filtered CSV &amp; JSON exports for Request Ledger and Usage Billing (#549), CLI daily/monthly/CSV usage breakdowns with localized resilient CLI Dashboard sync (#548), quota freshness badges across IDE/sidebar/accounts, daily &amp; monthly USD spend-cap webhook alerts with Slack support, and continued performance and stability optimizations · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>

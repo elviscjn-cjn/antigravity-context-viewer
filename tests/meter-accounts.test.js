@@ -5954,7 +5954,6 @@ test('refreshAccountQuota 身份核验与缓存/切号锁保护：中途切号�
     st.activeAccountEmail = emailA;
     mgr.saveStore(st);
 
-    // 1) 正常刷新账号 A，建立基线（0.9 / AI Pro / 2 条 SQLite 账本快照：5h + weekly）
     const initRes = await mgr.refreshAccountQuota(emailA, { force: true, manual: true, nowMs: t0 });
     assert.equal(initRes.ok, true);
     assert.equal(initRes.status, 'updated');
@@ -5967,7 +5966,6 @@ test('refreshAccountQuota 身份核验与缓存/切号锁保护：中途切号�
     const ledgerBefore = readLedger();
     assert.equal(ledgerBefore.snapshots.length, 2, '基线应写入 5h 与 weekly 共 2 条快照');
 
-    // 2) 宿主中途切换到账号 B（0.2 / Google AI Ultra），再次刷新账号 A 必须被拒绝且不污染账号 A 与账本
     currentHost = { email: emailB, tierId: 'g1-ultra-tier', tierName: 'Google AI Ultra', g5h: 0.2, g7d: 0.4 };
     const switchMismatchRes = await mgr.refreshAccountQuota(emailA, { force: true, manual: true, nowMs: t0 + 60000 });
     assert.equal(switchMismatchRes.ok, false);
@@ -5991,7 +5989,6 @@ test('refreshAccountQuota 身份核验与缓存/切号锁保护：中途切号�
       '中途切号不得在账号 A 账本中捏造消耗下降'
     );
 
-    // 3) 即使自定义 hostFetcher 返回 ok:true，只要缺失 email、错配 email、错配 accountScopeKey、accountSwitched:true 或 identityVerified:false 都必须拒绝
     const sampleSnap = storeAfterSwitch.accounts[emailA].quotaSnapshot;
     const missingEmailRes = await mgr.refreshAccountQuota(emailA, {
       force: true,
@@ -6038,7 +6035,6 @@ test('refreshAccountQuota 身份核验与缓存/切号锁保护：中途切号�
     assert.equal(unverifiedFlagRes.ok, false);
     assert.equal(unverifiedFlagRes.reason, 'unverified_account');
 
-    // 4) 非实时缓存响应（fromCacheOnly: true, dataFreshness: 'auto_quota_gated_cache'）不得返回 ok:true / status:'updated' 且不写账本
     const cachedRes = await mgr.refreshAccountQuota(emailA, {
       force: true,
       manual: true,
@@ -6060,7 +6056,6 @@ test('refreshAccountQuota 身份核验与缓存/切号锁保护：中途切号�
     assert.equal(mgr.getAccountRefreshStatus(emailA).state, 'cached');
     assert.equal(readLedger().snapshots.length, 2);
 
-    // 5) 切号锁激活导致 syncActiveHostQuotaSnapshot 返回 null 时，不得记录 state:'updated' 或返回 ok:true
     const switchLockPath = mgr.getPaths().switchLockPath;
     fs.writeFileSync(switchLockPath, JSON.stringify({ pid: process.pid, acquiredAtMs: Date.now() }), 'utf8');
     try {
@@ -6333,7 +6328,6 @@ test('被动轮询渲染层与采集器联合回归：宿主从 A 切到 B 后�
   const api = sandbox.__AGContextMeter;
 
   try {
-    // 初始轮询：宿主处于账号 A（0.85）
     hostNowMs = t0;
     await api.refreshQuotaForTest(false, { source: 'auto_poll', isBackground: false, _legacyTestBypass: true });
     const stateA = api.getQuotaGenerationStateForTest();
@@ -6342,14 +6336,12 @@ test('被动轮询渲染层与采集器联合回归：宿主从 A 切到 B 后�
     assert.equal(stateA.error, null);
     assert.equal(stateA.snapshot.pools[0].buckets[0].remainingFraction, 0.85);
 
-    // 宿主侧账号由 A 切换为 B（0.32）
     hostEmail = emailB;
     hostTierId = 'g1-ultra-tier';
     hostTierName = 'Google AI Ultra';
     hostFrac5h = 0.32;
     hostFrac7d = 0.78;
 
-    // 显式指定 expectedAccountScopeKey: scopeA 的定向刷新仍必须严格拒绝，不得混写缓存
     const explicitMismatch = await collectorMod.fetchQuotaSnapshotFromHost({
       origin,
       force: true,
@@ -6364,7 +6356,6 @@ test('被动轮询渲染层与采集器联合回归：宿主从 A 切到 B 后�
     assert.equal(explicitMismatch.accountSwitched, false);
     assert.equal(explicitMismatch.errorKind, 'account_mismatch');
 
-    // 切换 A -> B 后第 1 次被动轮询（仍在 15s TTL 内）：若命中缓存也只能保留 A 的缓存于 A 名下，绝不得在 B 名下展示 A 的缓存
     hostNowMs = t0 + 5000;
     await api.refreshQuotaForTest(false, { source: 'bg_poll', isBackground: true, _legacyTestBypass: true });
     const statePoll1 = api.getQuotaGenerationStateForTest();
@@ -6374,7 +6365,6 @@ test('被动轮询渲染层与采集器联合回归：宿主从 A 切到 B 后�
     assert.equal(statePoll1.snapshot.pools[0].buckets[0].remainingFraction, 0.85);
     assert.equal(statePoll1.error, null);
 
-    // 切换 A -> B 后第 2 次被动轮询（TTL 过期后实时重探）：通过可信身份校验收敛到 B（0.32）
     hostNowMs = t0 + 20000;
     await api.refreshQuotaForTest(false, { source: 'bg_poll', isBackground: true, _legacyTestBypass: true });
     const statePoll2 = api.getQuotaGenerationStateForTest();
@@ -6388,7 +6378,6 @@ test('被动轮询渲染层与采集器联合回归：宿主从 A 切到 B 后�
     assert.equal(statePoll2.errorKind, null);
     assert.equal(statePoll2.snapshot.pools[0].buckets[0].remainingFraction, 0.32, '渲染层必须展示 B 的实时额度 0.32');
 
-    // 第 3 次被动轮询（稳态 B）：持续保持在 B 且可正常更新额度
     hostFrac5h = 0.29;
     hostNowMs = t0 + 40000;
     await api.refreshQuotaForTest(false, { source: 'auto_poll', isBackground: false, _legacyTestBypass: true });
@@ -6397,7 +6386,6 @@ test('被动轮询渲染层与采集器联合回归：宿主从 A 切到 B 后�
     assert.equal(statePoll3.error, null);
     assert.equal(statePoll3.snapshot.pools[0].buckets[0].remainingFraction, 0.29);
 
-    // 额外防线：当渲染层已收敛到 B 时，若意外收到 A 的非实时缓存回包，绝不得把 A 的缓存额度展示出来或把作用域回退到 A
     overrideNextGetQuota = async () => ({
       ok: true,
       data: {

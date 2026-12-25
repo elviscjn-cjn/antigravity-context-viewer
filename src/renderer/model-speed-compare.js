@@ -1821,8 +1821,6 @@
     };
   }
 
-  // Note: When cold-archived buckets lack per-call histograms, weighted quantiles over
-  // aggregated bucket means approximate tail percentiles without expanding buckets in memory.
   function weightedQuantile(sortedPairs, cumWeights, totalWeight, p) {
     if (!Array.isArray(sortedPairs) || !sortedPairs.length || !(totalWeight > 0)) return 0;
     if (sortedPairs.length === 1) return sortedPairs[0].value;

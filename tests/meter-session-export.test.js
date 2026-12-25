@@ -823,7 +823,6 @@ test('10. 导出完成条「打开文件」(ag-se-open) 协同安全打开通道
 test('11. 导出损坏 JSONL 计数、工具输出截断标记、fullToolOutput 完整模式与边界用例', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-export-trunc-test-'));
   try {
-    // A) 混合有效与损坏 JSONL + 8,500 字符工具输出（含尾部哨兵）
     const cid = 'test-trunc-session-3001';
     const logsDir = path.join(tmpDir, 'brain', cid, '.system_generated', 'logs');
     fs.mkdirSync(logsDir, { recursive: true });
@@ -873,7 +872,6 @@ test('11. 导出损坏 JSONL 计数、工具输出截断标记、fullToolOutput 
     assert.equal(meta.ok, true);
     assert.equal(meta.skippedLines, 2);
 
-    // 默认截断模式：Markdown
     const mdTrunc = await exportSessionTranscriptAsync(
       { conversationId: cid, format: 'md', includeTools: true },
       { appDataDir: tmpDir }
@@ -886,7 +884,6 @@ test('11. 导出损坏 JSONL 计数、工具输出截断标记、fullToolOutput 
     assert.equal(mdTrunc.content.includes(sentinel), false);
     assert.ok(mdTrunc.content.includes('已跳过 2 行损坏的 JSONL 记录'));
 
-    // 默认截断模式：HTML
     const htmlTrunc = await exportSessionTranscriptAsync(
       { conversationId: cid, format: 'html', includeTools: true },
       { appDataDir: tmpDir }
@@ -899,7 +896,6 @@ test('11. 导出损坏 JSONL 计数、工具输出截断标记、fullToolOutput 
     assert.equal(htmlTrunc.content.includes(sentinel), false);
     assert.ok(htmlTrunc.content.includes('已跳过 2 行损坏的 JSONL 记录'));
 
-    // 默认截断模式：PDF (print-html)
     const pdfTrunc = await exportSessionTranscriptAsync(
       { conversationId: cid, format: 'pdf', includeTools: true },
       { appDataDir: tmpDir }
@@ -911,7 +907,6 @@ test('11. 导出损坏 JSONL 计数、工具输出截断标记、fullToolOutput 
     assert.ok(pdfTrunc.printHtml.includes('[truncated: 500 characters omitted]'));
     assert.equal(pdfTrunc.printHtml.includes(sentinel), false);
 
-    // fullToolOutput: true 模式：Markdown 与 HTML 均保留尾部哨兵且不产生截断计数
     const mdFull = await exportSessionTranscriptAsync(
       { conversationId: cid, format: 'md', includeTools: true, fullToolOutput: true },
       { appDataDir: tmpDir }
@@ -934,7 +929,6 @@ test('11. 导出损坏 JSONL 计数、工具输出截断标记、fullToolOutput 
     assert.ok(htmlFull.content.includes(sentinel));
     assert.equal(htmlFull.content.includes('[truncated:'), false);
 
-    // maxToolOutputChars: 0 等价于不截断
     const mdZeroMax = await exportSessionTranscriptAsync(
       { conversationId: cid, format: 'md', includeTools: true, maxToolOutputChars: 0 },
       { appDataDir: tmpDir }
@@ -944,7 +938,6 @@ test('11. 导出损坏 JSONL 计数、工具输出截断标记、fullToolOutput 
     assert.equal(mdZeroMax.omittedToolOutputChars, 0);
     assert.ok(mdZeroMax.content.includes(sentinel));
 
-    // B) 全部行损坏时仍返回 EMPTY_SESSION，并附带 skippedLines
     const corruptCid = 'test-all-corrupt-3002';
     const corruptLogsDir = path.join(tmpDir, 'brain', corruptCid, '.system_generated', 'logs');
     fs.mkdirSync(corruptLogsDir, { recursive: true });
@@ -961,7 +954,6 @@ test('11. 导出损坏 JSONL 计数、工具输出截断标记、fullToolOutput 
     assert.equal(emptyRes.code, 'EMPTY_SESSION');
     assert.equal(emptyRes.skippedLines, 3);
 
-    // C) 合法 JSONL 且输出 <= 8000 字符时无警告且计数为 0
     const validCid = 'test-valid-short-3003';
     const validLogsDir = path.join(tmpDir, 'brain', validCid, '.system_generated', 'logs');
     fs.mkdirSync(validLogsDir, { recursive: true });
@@ -985,7 +977,6 @@ test('11. 导出损坏 JSONL 计数、工具输出截断标记、fullToolOutput 
     assert.equal(validRes.content.includes('解析警告'), false);
     assert.equal(validRes.content.includes('[truncated:'), false);
 
-    // D) formatExportToolOutput 边界用例：null、非字符串、精确 8000 边界、代理对边界
     assert.deepEqual(formatExportToolOutput(null), { text: '', truncated: false, omittedChars: 0, originalLength: 0 });
     assert.deepEqual(formatExportToolOutput(undefined), { text: '', truncated: false, omittedChars: 0, originalLength: 0 });
     assert.equal(formatExportToolOutput(12345).text, '12345');
@@ -997,7 +988,6 @@ test('11. 导出损坏 JSONL 计数、工具输出截断标记、fullToolOutput 
     assert.equal(emojiFmt.truncated, true);
     assert.equal(emojiFmt.omittedChars, 52);
     assert.ok(emojiFmt.text.startsWith('C'.repeat(7999) + '\n... [truncated: 52 characters omitted]'));
-    // 确保截断前缀不含孤立高代理码元
     const prefixPart = emojiFmt.text.split('\n... [truncated:')[0];
     const lastCodeUnit = prefixPart.charCodeAt(prefixPart.length - 1);
     assert.equal(lastCodeUnit >= 0xD800 && lastCodeUnit <= 0xDBFF, false);

@@ -1365,7 +1365,6 @@ test('15. hideCornerProgress 视图模型、顶栏/内联/精简视图一键关�
   assert.equal(vmHiddenClaimed.mode, 'claimed');
   assert.equal(vmHiddenClaimed.hideCornerProgress, true);
 
-  // Full header pill & inline bar dismiss unmounts #ag-star-corner-pill from DOM
   const doc = createMiniDom();
   const shadow = doc.createElement('div');
   const panel = doc.createElement('section');
@@ -1399,7 +1398,6 @@ test('15. hideCornerProgress 视图模型、顶栏/内联/精简视图一键关�
   assert.equal(dismissBtn.getAttribute('aria-label'), 'Dismiss star prompt');
   assert.equal(dismissBtn.title, 'Dismiss star prompt');
 
-  // Open inline bar first, then dismiss via corner pill button -> unmounts pill & closes inline bar
   claimBtn.click();
   assert.equal(inlineBar.hidden, false);
   dismissBtn.click();
@@ -1408,13 +1406,11 @@ test('15. hideCornerProgress 视图模型、顶栏/内联/精简视图一键关�
   assert.equal(pill.parentElement, null);
   assert.equal(inlineBar.hidden, true, '关闭后必须收起内联条');
 
-  // Re-enabling hideCornerProgress: false remounts #ag-star-corner-pill before #btn-github-repo
   ctrl.render({ cachedStars: 2410, cachedAt: Date.now(), hideCornerProgress: false });
   const remountedPill = panel.querySelector('#ag-star-corner-pill');
   assert.ok(remountedPill, '重新开启后必须重新挂载 #ag-star-corner-pill');
   assert.equal(actions.children.indexOf(remountedPill) < actions.children.indexOf(ghBtn), true);
 
-  // Dismiss via inline popover bar button
   const remountedClaimBtn = panel.querySelector('[data-testid="ag-star-corner-claim-btn"]');
   remountedClaimBtn.click();
   assert.equal(inlineBar.hidden, false);
@@ -1426,7 +1422,6 @@ test('15. hideCornerProgress 视图模型、顶栏/内联/精简视图一键关�
   assert.equal(inlineBar.hidden, true);
   ctrl.dispose();
 
-  // Compact view: dismiss button & null suppression when hideCornerProgress is true
   let compactDismissCount = 0;
   const compactVisible = starBadgeUi.buildCompactCornerBadgeEl(doc, {
     cachedStars: 2410,
@@ -1449,7 +1444,6 @@ test('15. hideCornerProgress 视图模型、顶栏/内联/精简视图一键关�
   });
   assert.equal(compactHidden, null, 'hideCornerProgress 为 true 时精简视图必须返回 null');
 
-  // Settings card HTML, init, render, and backend savePluginSettings persistence
   const cardHtml = starBadgeUi.buildStarBadgeSettingsCardHtml();
   assert.ok(cardHtml.includes('id="ag-star-card-sw-header-prompt"'));
   assert.ok(cardHtml.includes('data-star-action="toggleHeaderPrompt"'));
@@ -1498,11 +1492,9 @@ test('15. hideCornerProgress 视图模型、顶栏/内联/精简视图一键关�
     assert.equal(promptSw.getAttribute('aria-checked'), 'false');
     assert.equal(promptSw.classList.contains('is-on'), false);
 
-    // Reload from disk preserves dismissed state
     const reloaded = collector.getPluginSettings({ settingsPath: tmp.settingsPath });
     assert.equal(reloaded.starBadge.hideCornerProgress, true);
 
-    // Toggle back on in Settings
     promptSw.click();
     assert.equal(toggleCalls, 2);
     assert.equal(persistedBadge.hideCornerProgress, false);

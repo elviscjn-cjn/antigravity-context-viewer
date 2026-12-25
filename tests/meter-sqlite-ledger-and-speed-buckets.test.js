@@ -437,7 +437,6 @@ test('savePricingLedger with useSqlite persists JSON watermarks so deleted calls
     });
     const jsonStBefore = fs.statSync(jsonPath);
 
-    // Full save to SQLite after deleting deleted-call-2 while legacy JSON still contains both calls
     const saveRes = collector.savePricingLedger({
       version: '1.0.0',
       updatedAt: '2026-12-10T10:10:00Z',
@@ -446,13 +445,11 @@ test('savePricingLedger with useSqlite persists JSON watermarks so deleted calls
     assert.equal(saveRes.ok, true);
     assert.equal(saveRes.sqlite, true);
 
-    // Legacy JSON file must remain untouched on disk
     assert.equal(fs.existsSync(jsonPath), true);
     const jsonStAfter = fs.statSync(jsonPath);
     assert.equal(jsonStAfter.size, jsonStBefore.size);
     assert.equal(jsonStAfter.mtimeMs, jsonStBefore.mtimeMs);
 
-    // Reloading must NOT resurrect deleted-call-2 from the stale legacy JSON file
     const reloaded = collector.loadPricingLedger(tmpDir);
     assert.deepEqual(Object.keys(reloaded.calls), ['keep-1']);
     assert.equal(reloaded.calls['deleted-call-2'], undefined);
@@ -485,7 +482,6 @@ test('writeSqliteLedgerAllSync clears stale JSON watermarks when legacy JSON is 
     });
     assert.equal(storage.ensureSqliteLedgerMigratedSync(jsonPath, { force: true }).ok, true);
 
-    // Remove legacy JSON and perform full SQLite write -> watermarks should be cleared
     fs.unlinkSync(jsonPath);
     const writeRes = storage.writeSqliteLedgerAllSync(jsonPath, {
       version: '1.0.0',
@@ -494,12 +490,10 @@ test('writeSqliteLedgerAllSync clears stale JSON watermarks when legacy JSON is 
     });
     assert.equal(writeRes.ok, true);
 
-    // Verify no sync occurs while JSON is absent
     const migAbsent = storage.ensureSqliteLedgerMigratedSync(jsonPath);
     assert.equal(migAbsent.ok, true);
     assert.equal(migAbsent.syncedExternalJson, undefined);
 
-    // Later external JSON creation must trigger sync
     const laterCall = {
       ...baseCall,
       callId: 'later-json-1',
@@ -531,7 +525,6 @@ test('ensureSqliteLedgerMigratedSync upgrades streaming row to final with author
     const t0 = Date.UTC(2026, 11, 10, 12, 0, 0);
     const t1 = t0 + 15000;
 
-    // Seed SQLite via initial JSON with streaming c1 (600 tokens)
     const streamingC1 = {
       callId: 'c1',
       responseId: 'c1',
@@ -554,7 +547,6 @@ test('ensureSqliteLedgerMigratedSync upgrades streaming row to final with author
     assert.equal(migInit.ok, true);
     assert.equal(migInit.migrated, true);
 
-    // Update pricing_ledger_v1.json for c1 from streaming (600) to final (2800)
     const finalC1 = {
       ...streamingC1,
       inputTokens: 1800,
@@ -582,7 +574,6 @@ test('ensureSqliteLedgerMigratedSync upgrades streaming row to final with author
     assert.equal(afterUpgrade.calls.c1.totalTokens, 2800);
     assert.equal(afterUpgrade.calls.c1.costUSD, 0.014);
 
-    // Now write an older streaming record back to pricing_ledger_v1.json and sync -> final SQLite row must stay intact
     storage.writeMapJsonStreamingSync(jsonPath, { version: '1.0.0', updatedAt: new Date(t0).toISOString() }, 'calls', {
       c1: { ...streamingC1, inputTokens: 300, outputTokens: 150, totalTokens: 450, costUSD: 0.001 }
     });
@@ -614,7 +605,6 @@ test('mergeExternalJsonCallRecord accepts monotonic numeric increases for newer 
     timestamp: 1700000000000
   };
 
-  // Newer final record with higher totals -> monotonic increase accepted
   const newerHigher = storage.mergeExternalJsonCallRecord(baseFinal, {
     ...baseFinal,
     inputTokens: 1200,
@@ -628,7 +618,6 @@ test('mergeExternalJsonCallRecord accepts monotonic numeric increases for newer 
   assert.equal(newerHigher.merged.costUSD, 0.009);
   assert.equal(newerHigher.merged.timestamp, 1700000010000);
 
-  // Older final record with lower totals -> rejected
   const olderLower = storage.mergeExternalJsonCallRecord(newerHigher.merged, {
     ...baseFinal,
     totalTokens: 600,
@@ -638,7 +627,6 @@ test('mergeExternalJsonCallRecord accepts monotonic numeric increases for newer 
   assert.equal(olderLower.changed, false);
   assert.equal(olderLower.merged.totalTokens, 1600);
 
-  // Stale streaming record with even higher timestamp -> rejected because existing is final
   const staleStreaming = storage.mergeExternalJsonCallRecord(newerHigher.merged, {
     ...baseFinal,
     status: 'streaming',
@@ -660,7 +648,6 @@ test('streaming-to-final external JSON import reconciles cacheTokens and cacheRe
     const t0 = Date.UTC(2026, 11, 10, 14, 0, 0);
     const t1 = t0 + 10000;
 
-    // Seed SQLite with streaming rows using cacheTokens only, both spellings, and cross-spelling
     const streamingCalls = {
       c_cache_only: {
         callId: 'c_cache_only',
@@ -717,7 +704,6 @@ test('streaming-to-final external JSON import reconciles cacheTokens and cacheRe
     assert.equal(migInit.ok, true);
     assert.equal(migInit.migrated, true);
 
-    // Second import: update pricing_ledger_v1.json with final observations (input 100, cache 90, output 20, total 210)
     const finalCalls = {
       c_cache_only: {
         ...streamingCalls.c_cache_only,
@@ -777,7 +763,6 @@ test('streaming-to-final external JSON import reconciles cacheTokens and cacheRe
     assert.equal(loadedAfterFinal.calls.c_both_aliases.cacheReadTokens, 90);
     assert.equal(loadedAfterFinal.calls.c_cross_alias.cacheReadTokens, 90);
 
-    // Verify collector token history aggregation reads the reconciled 90 cache tokens per call (3 * 210 = 630)
     collector.resetTokenHistoryMemoryCacheForTest();
     const history = await collector.collectTokenHistoryAsync({
       agDir: tmpDir,
@@ -792,7 +777,6 @@ test('streaming-to-final external JSON import reconciles cacheTokens and cacheRe
     assert.equal(history.dailyMap['2026-12-10']?.output, 60);
     assert.equal(history.dailyMap['2026-12-10']?.total, 630);
 
-    // Re-importing the same final JSON (simulating another external sync pass) must be idempotent
     const futureTime2 = new Date(Date.now() + 4000);
     fs.utimesSync(jsonPath, futureTime2, futureTime2);
     const migReimport = storage.ensureSqliteLedgerMigratedSync(jsonPath);
@@ -821,7 +805,6 @@ test('streaming-to-final merge distinguishes explicit zeros from absent values a
     const t0 = Date.UTC(2026, 11, 10, 15, 0, 0);
     const t1 = t0 + 10000;
 
-    // 1. Direct unit check: streaming 100/50/150/$0.001 -> final 100/0/100/$0 must adopt explicit zeros
     const streamingRec = {
       callId: 'z_direct',
       responseId: 'z_direct',
@@ -870,7 +853,6 @@ test('streaming-to-final merge distinguishes explicit zeros from absent values a
       finalExplicitZero.merged.totalTokens
     );
 
-    // 2. Direct unit check: absent / null / undefined fields in final record must preserve existing streaming values
     const finalAbsentFields = storage.mergeExternalJsonCallRecord(streamingRec, {
       callId: 'z_direct',
       status: 'final',
@@ -889,7 +871,6 @@ test('streaming-to-final merge distinguishes explicit zeros from absent values a
     assert.equal(finalAbsentFields.merged.totalTokens, 170);
     assert.equal(finalAbsentFields.merged.costUSD, 0.001);
 
-    // 3. Direct unit check: already-final record must NOT regress to 0 from another final record
     const alreadyFinal = {
       ...streamingRec,
       status: 'final',
@@ -915,7 +896,6 @@ test('streaming-to-final merge distinguishes explicit zeros from absent values a
     assert.equal(finalZeroRegression.merged.totalTokens, 170);
     assert.equal(finalZeroRegression.merged.costUSD, 0.001);
 
-    // 4. End-to-end SQLite external JSON sync: streaming 100/50/150/$0.001 -> final 100/0/100/$0
     const streamingCalls = {
       z_e2e: {
         callId: 'z_e2e',
@@ -968,7 +948,6 @@ test('streaming-to-final merge distinguishes explicit zeros from absent values a
     assert.equal(rec.costUSD, 0);
     assert.equal(rec.inputTokens + rec.outputTokens, rec.totalTokens);
 
-    // Verify collector aggregation reflects the consistent 100/0/100/$0 final record
     collector.resetTokenHistoryMemoryCacheForTest();
     const history = await collector.collectTokenHistoryAsync({
       agDir: tmpDir,
@@ -982,7 +961,6 @@ test('streaming-to-final merge distinguishes explicit zeros from absent values a
     assert.equal(history.dailyMap['2026-12-10']?.output, 0);
     assert.equal(history.dailyMap['2026-12-10']?.total, 100);
 
-    // Re-importing the same final JSON must be idempotent
     const futureTime2 = new Date(Date.now() + 4000);
     fs.utimesSync(jsonPath, futureTime2, futureTime2);
     const migReimport = storage.ensureSqliteLedgerMigratedSync(jsonPath);
@@ -1002,7 +980,6 @@ test('savePricingLedger surfaces explicit warning and structured fallback metada
   try {
     const jsonPath = path.join(tmpDir, 'pricing_ledger_v1.json');
     const sqlitePath = storage.getPricingLedgerSqlitePath(jsonPath);
-    // Create a directory at sqlitePath so writeSqliteLedgerAllSync deterministically fails
     fs.mkdirSync(sqlitePath, { recursive: true });
 
     const ledger = {
@@ -1026,14 +1003,12 @@ test('savePricingLedger surfaces explicit warning and structured fallback metada
       }
     };
 
-    // Strict mode returns structured failure without writing fallback JSON
     const strictRes = collector.savePricingLedger(ledger, tmpDir, { useSqlite: true, failOnSqliteError: true });
     assert.equal(strictRes.ok, false);
     assert.equal(strictRes.phase, 'sqlite_write_all');
     assert.ok(strictRes.error);
     assert.equal(fs.existsSync(jsonPath), false);
 
-    // Default mode emits warning, writes fallback JSON, and returns structured fallback metadata
     const fallbackRes = collector.savePricingLedger(ledger, tmpDir, { useSqlite: true });
     assert.equal(fallbackRes.ok, true);
     assert.equal(fallbackRes.sqlite, false);

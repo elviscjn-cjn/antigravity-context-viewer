@@ -136,7 +136,6 @@ test('Round 3-3: 损坏冷归档文件向存储流、账号汇总与窗口汇总
     const nowMs = Date.UTC(2026, 11, 14, 12, 0, 0);
     const recentMs = nowMs - 3600 * 1000;
 
-    // 1 hot call: 1,500 tokens, $0.10 explicit priced cost
     const writeRes = storage.writeSqliteLedgerAllSync(ledgerJsonPath, {
       version: '1.0.0',
       updatedAt: new Date(nowMs).toISOString(),
@@ -158,7 +157,6 @@ test('Round 3-3: 损坏冷归档文件向存储流、账号汇总与窗口汇总
     assert.equal(writeRes.ok, true);
     assert.equal(writeRes.written, 1);
 
-    // Healthy hot-only installation (no cold archive file on disk)
     const absentCallRes = storage.forEachSqliteLedgerCallSync(ledgerJsonPath, () => {});
     assert.equal(absentCallRes.ok, true);
     assert.equal(absentCallRes.hotOk, true);
@@ -191,7 +189,6 @@ test('Round 3-3: 损坏冷归档文件向存储流、账号汇总与窗口汇总
     assert.equal(healthyWinSum.totalTokens, 1500);
     assert.equal(healthyWinSum.costUsd, 0.1);
 
-    // Corrupt pricing_ledger_v1.cold-archive.sqlite
     fs.writeFileSync(coldSqlPath, 'CORRUPT_COLD_ARCHIVE_BYTES_NOT_SQLITE', 'utf8');
 
     const corruptCallRes = storage.forEachSqliteLedgerCallSync(ledgerJsonPath, () => {});
@@ -204,7 +201,6 @@ test('Round 3-3: 损坏冷归档文件向存储流、账号汇总与窗口汇总
     assert.ok(corruptCallRes.coldError.length > 0);
     assert.equal(corruptCallRes.scanned, 1);
 
-    // Strict requireColdArchive: true must fail ok when cold archive is corrupt
     const strictCallRes = storage.forEachSqliteLedgerCallSync(ledgerJsonPath, () => {}, { requireColdArchive: true });
     assert.equal(strictCallRes.ok, false);
     assert.equal(strictCallRes.hotOk, true);
@@ -213,14 +209,12 @@ test('Round 3-3: 损坏冷归档文件向存储流、账号汇总与窗口汇总
     assert.equal(strictCallRes.coldArchiveFailed, true);
     assert.ok(strictCallRes.coldError && strictCallRes.coldError.length > 0);
 
-    // includeColdArchive: false must NOT report coldArchiveFailed
     const noColdCallRes = storage.forEachSqliteLedgerCallSync(ledgerJsonPath, () => {}, { includeColdArchive: false });
     assert.equal(noColdCallRes.ok, true);
     assert.equal(noColdCallRes.hasColdArchive, false);
     assert.equal(noColdCallRes.coldArchiveFailed, false);
     assert.equal(noColdCallRes.coldError, null);
 
-    // Windowed reader with corrupt cold archive
     const corruptWinRes = storage.forEachSqliteLedgerCallsInWindowSync(
       ledgerJsonPath,
       {
@@ -254,7 +248,6 @@ test('Round 3-3: 损坏冷归档文件向存储流、账号汇总与窗口汇总
     assert.equal(strictWinRes.ok, false);
     assert.equal(strictWinRes.coldArchiveFailed, true);
 
-    // Account summary & window summary return hot totals + partialHistory: true + coldArchiveError
     const partialAccountSum = collector.computeAccountApiUsageSummary(accounts, { stateDir: tmpDir, nowMs: nowMs + 60000 });
     assert.equal(partialAccountSum['partial@example.com'].totalTokens, 1500);
     assert.equal(partialAccountSum['partial@example.com'].totalApiCostUsd, 0.1);
@@ -401,7 +394,6 @@ test('Round 3-5: 健康冷归档下 partialHistory 为 false 且不含 coldArchi
     const healthyCliText = cliMonitor.formatCliUsageText(healthyCli);
     assert.equal(healthyCliText.includes('Partial History'), false);
 
-    // Corrupt cold archive and re-query via CLI
     fs.writeFileSync(coldSqlPath, 'BROKEN_COLD_ARCHIVE_PAYLOAD', 'utf8');
     const corruptCli = await cliMonitor.queryCliUsage({
       period: 'all',
@@ -476,7 +468,6 @@ test('Round 3-6: 冷归档路径为目录或 statSync 返回 EACCES 时 CLI 与�
     assert.equal(archRes.ok, true);
     assert.equal(archRes.archivedCount, 1);
 
-    // 1. Baseline healthy read (populates coldArchiveCacheByPath)
     const baseOpts = {
       period: 'all',
       agDir: tmpDir,
@@ -490,7 +481,6 @@ test('Round 3-6: 冷归档路径为目录或 statSync 返回 EACCES 时 CLI 与�
     assert.equal(Object.prototype.hasOwnProperty.call(healthyCli, 'coldArchiveError'), false);
     assert.equal(healthyCli.totals.totalTokens, 7500);
 
-    // 2. Replace cold archive file with a directory (non-file path type)
     fs.renameSync(coldSqlPath, coldBackupPath);
     fs.mkdirSync(coldSqlPath);
 
@@ -504,19 +494,16 @@ test('Round 3-6: 冷归档路径为目录或 statSync 返回 EACCES 时 CLI 与�
     assert.ok(dirCliText.includes('Partial History'));
     assert.ok(dirCliText.includes('pricing_ledger_v1.cold-archive.sqlite'));
 
-    // Repeat query while directory is still in place: must still report partialHistory (not cached as empty)
     const dirCli2 = await cliMonitor.queryCliUsage(baseOpts);
     assert.equal(dirCli2.partialHistory, true);
     assert.match(dirCli2.coldArchiveError || '', /EISDIR|directory/i);
 
-    // Storage & collector account/window summaries also report directory path as partial history
     const dirStreamRes = storage.forEachSqliteLedgerCallSync(ledgerJsonPath, () => {});
     assert.equal(dirStreamRes.ok, true);
     assert.equal(dirStreamRes.hasColdArchive, true);
     assert.equal(dirStreamRes.coldArchiveFailed, true);
     assert.match(dirStreamRes.coldError || '', /EISDIR|directory/i);
 
-    // Restore valid cold archive file and verify immediate recovery (not cached as empty)
     fs.rmSync(coldSqlPath, { recursive: true, force: true });
     fs.renameSync(coldBackupPath, coldSqlPath);
     const recoveredFromDirCli = await cliMonitor.queryCliUsage(baseOpts);
@@ -525,7 +512,6 @@ test('Round 3-6: 冷归档路径为目录或 statSync 返回 EACCES 时 CLI 与�
     assert.equal(Object.prototype.hasOwnProperty.call(recoveredFromDirCli, 'coldArchiveError'), false);
     assert.equal(recoveredFromDirCli.totals.totalTokens, 7500);
 
-    // 3. Inject EACCES on statSync for the archive path (cross-platform deterministic check)
     const eaccesStatSync = (p) => {
       if (path.resolve(String(p || '')) === path.resolve(coldSqlPath)) {
         const err = new Error(`EACCES: permission denied, stat '${p}'`);
@@ -544,19 +530,16 @@ test('Round 3-6: 冷归档路径为目录或 statSync 返回 EACCES 时 CLI 与�
     assert.ok(eaccesCliText.includes('Partial History'));
     assert.ok(eaccesCliText.includes('pricing_ledger_v1.cold-archive.sqlite'));
 
-    // Repeat query under EACCES: must still report partialHistory
     const eaccesCli2 = await cliMonitor.queryCliUsage({ ...baseOpts, _coldArchiveStatSync: eaccesStatSync });
     assert.equal(eaccesCli2.partialHistory, true);
     assert.match(eaccesCli2.coldArchiveError || '', /EACCES/i);
 
-    // Without EACCES: immediate recovery proves EACCES was never cached as an empty read
     const recoveredFromEaccesCli = await cliMonitor.queryCliUsage(baseOpts);
     assert.equal(recoveredFromEaccesCli.ok, true);
     assert.equal(recoveredFromEaccesCli.partialHistory, false);
     assert.equal(Object.prototype.hasOwnProperty.call(recoveredFromEaccesCli, 'coldArchiveError'), false);
     assert.equal(recoveredFromEaccesCli.totals.totalTokens, 7500);
 
-    // 4. On non-root POSIX, also verify real OS EACCES via chmod 0o000 symlink target (zero mocking)
     if (process.platform !== 'win32' && typeof process.getuid === 'function' && process.getuid() !== 0) {
       lockedDir = path.join(tmpDir, 'locked-cold-dir');
       fs.mkdirSync(lockedDir);
@@ -595,7 +578,6 @@ test('Round 3-6: 冷归档路径为目录或 statSync 返回 EACCES 时 CLI 与�
       assert.equal(osEaccesWinSum.partialHistory, true);
       assert.match(osEaccesWinSum.coldArchiveError || '', /EACCES/i);
 
-      // Restore permissions and confirm immediate recovery
       fs.chmodSync(lockedDir, 0o700);
       const osRecoveredCli = await cliMonitor.queryCliUsage(baseOpts);
       assert.equal(osRecoveredCli.ok, true);
