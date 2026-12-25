@@ -370,11 +370,17 @@ Want to contribute? Read [`CONTRIBUTING.md`](../../CONTRIBUTING.md) before openi
 
 This project started purely out of passion. As more people rely on it every day, I want to keep developing and refining it — maintaining multiple Ultra / Pro / Plus subscriptions for multi-account and multi-model testing, with over 20 billion tokens consumed so far.
 
-If this tool helps your workflow, feel free to buy me a coffee via **[Afdian](https://afdian.com/a/elvis06)** (Alipay / WeChat Pay) or scan the WeChat Reward QR code below. Every bit of support goes toward renewing subscriptions and covering ongoing development costs. Thank you!
+If this tool helps your workflow, feel free to buy me a coffee via **[Afdian](https://afdian.com/a/elvis06)** (Alipay / WeChat Pay), scan the WeChat Reward QR code below, or use any of the crypto addresses. Every bit of support goes toward renewing subscriptions and covering ongoing development costs. Thank you!
 
 <p align="center">
   <img src="../assets/wechat-sponsor.jpg" width="220" alt="WeChat Reward QR Code" />
 </p>
+
+| Network | Supported Assets | Address |
+| --- | --- | --- |
+| **EVM** (BEP-20 / Arbitrum / Base / ERC-20) | USDT / USDC / ETH *(BEP-20 / Arbitrum / Base lowest fee)* | `0xB447760C1dd8EF37eEE20e3e54e51F1641DDFFE7` |
+| **TRON** (TRC-20) | USDT / TRX | `TJWmxx3BogGUn2Zwgh952q4AmPDau6xVbJ` |
+| **Solana** | USDT / USDC / SOL | `DNDDTgpQ6GAPDQymSY9TnWcfVvavQ5tACHV6Pk1sBDks` |
 
 ---
 
