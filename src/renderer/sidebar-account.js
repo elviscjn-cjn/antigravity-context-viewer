@@ -195,6 +195,12 @@ function createSidebarAccountController(deps = {}) {
   let lastLang = 'zh-CN';
   let switchingEmail = null;
   let refreshingActive = false;
+  const SA_REFRESH_TURN_MS = 540;
+  const SA_REFRESH_DONE_MS = 400;
+  let refreshVisualPhase = 'idle';
+  let refreshTurnTimer = null;
+  let refreshDoneTimer = null;
+  let refreshLastSucceeded = true;
   let lastActionFeedback = '';
   let lastActionTone = 'idle';
   let lastActionFeedbackAction = null;
@@ -1878,7 +1884,7 @@ ${sharedTierBadgeCss}
   stroke-linecap: round;
   fill: none;
   pointer-events: none;
-  transition: stroke-dasharray 220ms ease, stroke-dashoffset 220ms ease, opacity 160ms ease;
+  transition: stroke-dasharray 320ms cubic-bezier(0.22, 1, 0.36, 1), stroke-dashoffset 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
 }
 .sa-quota-arc-fill {
   stroke: var(--sa-quota-remain);
@@ -1886,7 +1892,7 @@ ${sharedTierBadgeCss}
   stroke-linecap: round;
   fill: none;
   pointer-events: none;
-  transition: stroke-dasharray 220ms ease, stroke 140ms ease, opacity 160ms ease;
+  transition: stroke-dasharray 320ms cubic-bezier(0.22, 1, 0.36, 1), stroke 160ms ease, opacity 180ms ease;
 }
 .sa-quota-ring-btn[data-hover-arc="5h"] #ag-sa-quota-5h-fill {
   stroke: var(--sa-quota-remain-active);
@@ -2429,6 +2435,7 @@ ${sharedTierBadgeCss}
   height: 100%;
   border-radius: 999px;
   background: var(--sa-ok);
+  transition: width 280ms cubic-bezier(0.22, 1, 0.36, 1), background-color 200ms ease;
 }
 .sa-opt-fill[data-tone="warn"] { background: var(--sa-warn); }
 .sa-opt-fill[data-tone="danger"] { background: var(--sa-danger); }
@@ -3034,13 +3041,40 @@ ${sharedTierBadgeCss}
   min-width: 0;
 }
 .sa-action-left svg { color: var(--sa-text-sec); flex-shrink: 0; }
-.sa-action.is-spinning svg { animation: sa-spin 760ms linear infinite; }
-.sa-action.is-spin-once svg { animation: sa-spin 520ms cubic-bezier(0.22, 0.8, 0.32, 1) 1; }
+.sa-action-left .sa-ico-done { display: none; color: var(--sa-ok, #34d399); }
+.sa-action.is-refreshing .sa-ico-refresh,
+.sa-action.is-spinning .sa-ico-refresh,
+.sa-action.is-spin-once .sa-ico-refresh,
+.sa-action.is-spinning svg.sa-ico-refresh,
+.sa-action.is-spin-once svg.sa-ico-refresh {
+  transform-origin: 50% 50%;
+  animation: sa-spin 540ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+}
+.sa-action.is-refreshing.is-spin-alt .sa-ico-refresh,
+.sa-action.is-spinning.is-spin-alt .sa-ico-refresh {
+  transform-origin: 50% 50%;
+  animation: sa-spin-alt 540ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+}
+.sa-action.is-refresh-done .sa-ico-refresh { display: none; }
+.sa-action.is-refresh-done .sa-ico-done { display: inline-block; }
+.sa-list.is-syncing-subtle,
+.sa-quota-ring-btn.is-syncing-subtle,
+.sa-quota-card.is-syncing-subtle {
+  animation: sa-subtle-breathe 960ms cubic-bezier(0.22, 1, 0.36, 1) 2;
+}
 
 /* 核心微动效 @keyframes */
 @keyframes sa-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+@keyframes sa-spin-alt {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes sa-subtle-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.8; }
 }
 @keyframes sa-item-reveal {
   0% {
@@ -3113,6 +3147,9 @@ ${sharedTierBadgeCss}
   .sa-action, .sa-anim-item-reveal, .sa-anim-dock-up,
   .sa-anim-trigger-settle, .sa-anim-check-draw, .sa-anim-check-glow,
   .sa-action.is-spinning svg, .sa-action.is-spin-once svg,
+  .sa-action.is-refreshing .sa-ico-refresh, .sa-action.is-refreshing.is-spin-alt .sa-ico-refresh,
+  .sa-list.is-syncing-subtle, .sa-quota-ring-btn.is-syncing-subtle, .sa-quota-card.is-syncing-subtle,
+  .sa-opt-fill,
   .sa-quota-ring-btn, .sa-quota-arc-fill, .sa-quota-arc-track,
   .sa-quota-card, .sa-quota-tip,
   .sa-language-wheel, .sa-language-wheel-overlay, .sa-lw-float-pill, .sa-lw-touch-dot, .sa-lw-close, .sa-lw-back {
@@ -3246,9 +3283,10 @@ ${sharedTierBadgeCss}
     </div>
     <div class="sa-divider"></div>
     <div id="ag-sa-footer" class="sa-footer">
-      <button id="ag-sa-act-refresh" class="sa-action" type="button" role="menuitem">
+      <button id="ag-sa-act-refresh" class="sa-action" type="button" role="menuitem" data-refresh-state="idle">
         <span class="sa-action-left">
-          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.45-3.72"/><path d="M13.5 2.8v2.7h-2.7"/></svg>
+          <svg class="sa-ico-refresh" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.45-3.72"/><path d="M13.5 2.8v2.7h-2.7"/></svg>
+          <svg class="sa-ico-done" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4L6.5 11.7L12.8 4.8"/></svg>
           <span id="ag-sa-lbl-refresh"></span>
         </span>
       </button>
@@ -4422,6 +4460,99 @@ ${sharedTierBadgeCss}
     }
   }
 
+  function clearRefreshVisualTimers() {
+    if (refreshTurnTimer) {
+      clearTimeout(refreshTurnTimer);
+      refreshTurnTimer = null;
+    }
+    if (refreshDoneTimer) {
+      clearTimeout(refreshDoneTimer);
+      refreshDoneTimer = null;
+    }
+    refreshVisualPhase = 'idle';
+  }
+
+  function syncRefreshSubtleNodes() {
+    const active = Boolean(refreshingActive || refreshVisualPhase === 'spinning');
+    const listNode = getPopEl('ag-sa-list');
+    if (listNode) listNode.classList.toggle('is-syncing-subtle', active);
+    const ringNode = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+    if (ringNode) ringNode.classList.toggle('is-syncing-subtle', active);
+    const cardNode = getQuotaEl('ag-sa-quota-card');
+    if (cardNode) cardNode.classList.toggle('is-syncing-subtle', active);
+  }
+
+  function settleRefreshVisualToDoneOrIdle() {
+    if (disposed) return;
+    const btn = getPopEl('ag-sa-act-refresh');
+    if (btn) {
+      btn.classList.remove('is-refreshing', 'is-spinning', 'is-spin-once', 'is-spin-alt');
+    }
+    syncRefreshSubtleNodes();
+    if (!refreshLastSucceeded) {
+      refreshVisualPhase = 'idle';
+      if (btn) {
+        btn.classList.remove('is-refresh-done');
+        setAttrIfChanged(btn, 'data-refresh-state', 'idle');
+      }
+      return;
+    }
+    refreshVisualPhase = 'done';
+    if (btn) {
+      btn.classList.add('is-refresh-done');
+      setAttrIfChanged(btn, 'data-refresh-state', 'done');
+    }
+    if (refreshDoneTimer) clearTimeout(refreshDoneTimer);
+    refreshDoneTimer = setTimeout(() => {
+      refreshDoneTimer = null;
+      if (disposed || refreshVisualPhase !== 'done') return;
+      refreshVisualPhase = 'idle';
+      const curBtn = getPopEl('ag-sa-act-refresh');
+      if (curBtn) {
+        curBtn.classList.remove('is-refresh-done');
+        setAttrIfChanged(curBtn, 'data-refresh-state', 'idle');
+      }
+    }, SA_REFRESH_DONE_MS);
+  }
+
+  function beginRefreshVisualCycle() {
+    if (disposed) return;
+    if (refreshTurnTimer) {
+      clearTimeout(refreshTurnTimer);
+      refreshTurnTimer = null;
+    }
+    if (refreshDoneTimer) {
+      clearTimeout(refreshDoneTimer);
+      refreshDoneTimer = null;
+    }
+    refreshVisualPhase = 'spinning';
+    refreshLastSucceeded = true;
+    const reduced = prefersReducedMotion();
+    const btn = getPopEl('ag-sa-act-refresh');
+    if (btn) {
+      btn.classList.remove('is-refresh-done', 'is-spin-alt');
+      if (!reduced) btn.classList.add('is-refreshing', 'is-spinning');
+      setAttrIfChanged(btn, 'data-refresh-state', 'spinning');
+    }
+    syncRefreshSubtleNodes();
+    if (reduced) return;
+
+    const scheduleNextTurn = () => {
+      refreshTurnTimer = setTimeout(() => {
+        refreshTurnTimer = null;
+        if (disposed || refreshVisualPhase !== 'spinning') return;
+        const curBtn = getPopEl('ag-sa-act-refresh');
+        if (refreshingActive) {
+          if (curBtn) curBtn.classList.toggle('is-spin-alt');
+          scheduleNextTurn();
+          return;
+        }
+        settleRefreshVisualToDoneOrIdle();
+      }, SA_REFRESH_TURN_MS);
+    };
+    scheduleNextTurn();
+  }
+
   function render(force = false, opts = {}) {
     if (disposed || !shadowRoot) return;
     updateCompactAttr();
@@ -4438,7 +4569,21 @@ ${sharedTierBadgeCss}
     const planStatus = st.planStatus || null;
     const matPrefs = resolvePlanMaterialPrefs(st);
     if (st.lang) lastLang = String(st.lang);
-    const dualQuota = resolveDualWindowQuota(activeAcc, quotaView);
+    let dualQuota = resolveDualWindowQuota(activeAcc, quotaView);
+    if (
+      !switchedAccount
+      && activeAcc
+      && (refreshingActive || refreshVisualPhase === 'spinning')
+      && !dualQuota.hasAny
+      && !dualQuota.isMismatch
+      && lastDualQuota
+      && lastDualQuota.hasAny
+    ) {
+      dualQuota = {
+        ...lastDualQuota,
+        isStale: true
+      };
+    }
     lastDualQuota = dualQuota;
     const planInfo = activeAcc ? normalizePlanBadge(activeAcc, quotaView, planStatus) : { text: '', fullText: '', isUltra: false, unknown: true, visualTier: 'unknown', specKey: 'unknown', isPaid: false };
 
@@ -4676,10 +4821,15 @@ ${sharedTierBadgeCss}
     if (actRefresh) {
       const nextDisabled = busy || refreshingActive || !activeAcc;
       if (actRefresh.disabled !== nextDisabled) actRefresh.disabled = nextDisabled;
-      if (actRefresh.classList.contains('is-spinning') !== refreshingActive) {
-        actRefresh.classList.toggle('is-spinning', refreshingActive);
+      const shouldKeepSpinCls = !prefersReducedMotion() && (refreshingActive || refreshVisualPhase === 'spinning');
+      if (actRefresh.classList.contains('is-spinning') !== shouldKeepSpinCls) {
+        actRefresh.classList.toggle('is-spinning', shouldKeepSpinCls);
+      }
+      if (actRefresh.classList.contains('is-refreshing') !== shouldKeepSpinCls) {
+        actRefresh.classList.toggle('is-refreshing', shouldKeepSpinCls);
       }
     }
+    syncRefreshSubtleNodes();
     const actAdd = getPopEl('ag-sa-act-add');
     if (actAdd && actAdd.disabled !== busy) actAdd.disabled = busy;
     const popApiValEl = getPopEl('ag-sa-pop-api-val');
@@ -4750,177 +4900,281 @@ ${sharedTierBadgeCss}
           ];
         })
       });
+      const existingRows = listEl.querySelectorAll ? Array.from(listEl.querySelectorAll('.sa-opt-row') || []) : [];
       const existingOptsCount = listEl.querySelectorAll ? listEl.querySelectorAll('.sa-opt, .sa-empty').length : 0;
       const shouldRebuildList = listSig !== lastListSig || existingOptsCount === 0 || Boolean(opts.animateOpen);
       if (shouldRebuildList) {
         lastListSig = listSig;
         const prevScrollTop = Number(listEl.scrollTop || 0);
-        for (const ch of Array.from(listEl.children || [])) {
-          if (ch && ch !== pillEl && ch.id !== 'ag-sa-hover-pill') {
-            try { ch.remove(); } catch { listEl.removeChild(ch); }
+        const canPatchRowsInPlace = Boolean(
+          !opts.animateOpen
+          && accounts.length > 0
+          && existingRows.length === accounts.length
+          && existingRows.every((r, idx) => r.getAttribute('data-account-key') === String(accounts[idx]?.accountId || accounts[idx]?.email || ''))
+        );
+
+        const patchSingleAccountRowInPlace = (row, acc, shouldAnimateCheck) => {
+          row._agSaAcc = acc;
+          const accKey = String(acc.accountId || acc.email || '');
+          setAttrIfChanged(row, 'data-account-key', accKey);
+          const normAccEmail = String(acc.email || '').trim().toLowerCase();
+          const isPendingRestartThis = Boolean(acc.pendingRestartTarget);
+          const isEffectiveActive = Boolean(acc.isActive && !isPendingRestartThis);
+          const isSwitchingThis = Boolean(switchingEmail && normAccEmail && switchingEmail === normAccEmail);
+          const missingCred = !acc.hasRefreshToken;
+          const needsReauthBadge = Boolean(!acc.suspended && (acc.authInvalid || missingCred));
+          const showInlineReauthBtn = Boolean(needsReauthBadge && !acc.isActive && typeof onAddAccount === 'function');
+
+          const nextRowCls = `sa-opt-row${isEffectiveActive ? ' is-active' : ''}${isPendingRestartThis ? ' is-pending-restart' : ''}${acc.suspended ? ' is-suspended' : ''}${isSwitchingThis ? ' is-switching' : ''}${showInlineReauthBtn ? ' has-reauth' : ''}`;
+          if (row.className !== nextRowCls) row.className = nextRowCls;
+
+          const btn = row.querySelector?.('.sa-opt');
+          if (!btn) return;
+          const nextBtnCls = `sa-opt${isEffectiveActive ? ' is-active' : ''}${isPendingRestartThis ? ' is-pending-restart' : ''}${acc.suspended ? ' is-suspended' : ''}${isSwitchingThis ? ' is-switching' : ''}`;
+          if (btn.className !== nextBtnCls) btn.className = nextBtnCls;
+          setAttrIfChanged(btn, 'aria-checked', isEffectiveActive ? 'true' : 'false');
+          setAttrIfChanged(btn, 'data-account-id', accKey);
+          setAttrIfChanged(btn, 'data-account-email', acc.email || '');
+
+          const avRing = btn.querySelector?.('.sa-avatar-ring');
+          const av = btn.querySelector?.('.sa-avatar');
+          const avT = av?.querySelector?.('span');
+          if (av && avT) renderAvatarNode(av, avT, acc);
+
+          const pInfo = normalizePlanBadge(acc, acc.isActive ? quotaView : null, acc.isActive ? planStatus : null);
+          const itemShowPaidRing = Boolean(pInfo && pInfo.isPaid);
+          if (avRing) {
+            const nextRingCls = `sa-avatar-ring${itemShowPaidRing ? ' is-paid-ring' : ''}`;
+            if (avRing.className !== nextRingCls) avRing.className = nextRingCls;
+            setAttrIfChanged(avRing, 'data-paid-ring', itemShowPaidRing ? 'true' : 'false');
+            syncActiveAvatarHatNode(doc, avRing, isEffectiveActive, 'saopt');
           }
-        }
-        if (accounts.length === 0) {
-          const empty = doc.createElement('div');
-          empty.className = 'sa-empty';
-          empty.textContent = t('sidebarAccount.emptyAccounts');
-          listEl.appendChild(empty);
-        } else {
-          const shouldAnimateCheck = Boolean(opts.animateOpen || switchedAccount);
-          for (const acc of accounts) {
-            const normAccEmail = String(acc.email || '').trim().toLowerCase();
-            const isPendingRestartThis = Boolean(acc.pendingRestartTarget);
-            const isEffectiveActive = Boolean(acc.isActive && !isPendingRestartThis);
-            const isSwitchingThis = Boolean(switchingEmail && normAccEmail && switchingEmail === normAccEmail);
-            const missingCred = !acc.hasRefreshToken;
-            const needsReauthBadge = Boolean(!acc.suspended && (acc.authInvalid || missingCred));
-            const showInlineReauthBtn = Boolean(needsReauthBadge && !acc.isActive && typeof onAddAccount === 'function');
-            const row = doc.createElement('div');
-            row.className = `sa-opt-row${isEffectiveActive ? ' is-active' : ''}${isPendingRestartThis ? ' is-pending-restart' : ''}${acc.suspended ? ' is-suspended' : ''}${isSwitchingThis ? ' is-switching' : ''}${showInlineReauthBtn ? ' has-reauth' : ''}`;
-            row.setAttribute('role', 'presentation');
-            row.setAttribute('data-sa-magnetic', 'true');
-            const btn = doc.createElement('button');
-            btn.type = 'button';
-            btn.className = `sa-opt${isEffectiveActive ? ' is-active' : ''}${isPendingRestartThis ? ' is-pending-restart' : ''}${acc.suspended ? ' is-suspended' : ''}${isSwitchingThis ? ' is-switching' : ''}`;
-            btn.setAttribute('role', 'menuitemradio');
-            btn.setAttribute('aria-checked', isEffectiveActive ? 'true' : 'false');
-            btn.setAttribute('data-sa-magnetic', 'true');
-            btn.setAttribute('data-account-id', acc.accountId || acc.email || '');
-            btn.setAttribute('data-account-email', acc.email || '');
 
-            const avRing = doc.createElement('span');
-            const avGap = doc.createElement('span');
-            avGap.className = 'sa-avatar-ring-gap';
-            const av = doc.createElement('span');
-            av.className = 'sa-avatar';
-            const avT = doc.createElement('span');
-            av.appendChild(avT);
-            renderAvatarNode(av, avT, acc);
-            avGap.appendChild(av);
-            avRing.appendChild(avGap);
+          const accDispEmail = formatAccountEmailForDisplay(acc, hideEmail);
+          const accDispName = acc.name || accDispEmail || '--';
+          const top = btn.querySelector?.('.sa-opt-top');
+          if (top) {
+            let nm = top.querySelector?.('.sa-opt-name');
+            if (!nm) {
+              nm = doc.createElement('span');
+              nm.className = 'sa-opt-name';
+              top.insertBefore(nm, top.firstChild || null);
+            }
+            setTextIfChanged(nm, accDispName);
+            setTitleIfChanged(nm, accDispName);
 
-            const info = doc.createElement('span');
-            info.className = 'sa-opt-info';
-
-            const top = doc.createElement('span');
-            top.className = 'sa-opt-top';
-            const nm = doc.createElement('span');
-            nm.className = 'sa-opt-name';
-            const accDispEmail = formatAccountEmailForDisplay(acc, hideEmail);
-            const accDispName = acc.name || accDispEmail || '--';
-            nm.textContent = accDispName;
-            nm.title = accDispName;
-            top.appendChild(nm);
-            const pInfo = normalizePlanBadge(acc, acc.isActive ? quotaView : null, acc.isActive ? planStatus : null);
-            const itemShowPaidRing = Boolean(pInfo && pInfo.isPaid);
-            avRing.className = `sa-avatar-ring${itemShowPaidRing ? ' is-paid-ring' : ''}`;
-            avRing.setAttribute('data-paid-ring', itemShowPaidRing ? 'true' : 'false');
-            if (isEffectiveActive) { syncActiveAvatarHatNode(doc, avRing, true, 'saopt'); }
+            let pb = top.querySelector?.('.sa-plan');
             if (pInfo.text) {
-              const pb = doc.createElement('span');
+              if (!pb) {
+                pb = doc.createElement('span');
+                top.insertBefore(pb, nm.nextSibling || null);
+              }
               applySidebarPlanBadge(pb, pInfo, matPrefs);
-              top.appendChild(pb);
+            } else if (pb) {
+              try { pb.remove(); } catch { top.removeChild(pb); }
             }
+
+            let pendTag = top.querySelector?.('[data-sa-pending-restart="true"]');
             if (isPendingRestartThis) {
-              const pendTag = doc.createElement('span');
-              pendTag.className = 'sa-opt-auth-tag';
-              pendTag.setAttribute('data-sa-pending-restart', 'true');
-              pendTag.textContent = t('accounts.pendingRestartTag') || '待重启生效';
-              top.appendChild(pendTag);
+              if (!pendTag) {
+                pendTag = doc.createElement('span');
+                pendTag.className = 'sa-opt-auth-tag';
+                pendTag.setAttribute('data-sa-pending-restart', 'true');
+                top.appendChild(pendTag);
+              }
+              setTextIfChanged(pendTag, t('accounts.pendingRestartTag') || '待重启生效');
+            } else if (pendTag) {
+              try { pendTag.remove(); } catch { top.removeChild(pendTag); }
             }
+
+            let authTag = top.querySelector?.('[data-sa-auth-state]');
             if (needsReauthBadge) {
-              const authTag = doc.createElement('span');
-              authTag.className = 'sa-opt-auth-tag';
-              authTag.setAttribute('data-sa-auth-state', acc.authInvalid ? 'auth_invalid' : (acc.isActive ? 'active_no_backup' : 'missing_auth'));
-              authTag.textContent = acc.authInvalid
+              if (!authTag) {
+                authTag = doc.createElement('span');
+                authTag.className = 'sa-opt-auth-tag';
+                top.appendChild(authTag);
+              }
+              setAttrIfChanged(authTag, 'data-sa-auth-state', acc.authInvalid ? 'auth_invalid' : (acc.isActive ? 'active_no_backup' : 'missing_auth'));
+              setTextIfChanged(authTag, acc.authInvalid
                 ? t('accounts.reauthRequired')
                 : (acc.isActive
                   ? (t('sidebarAccount.activeNoBackupBadge') || '未备份凭据')
-                  : (t('sidebarAccount.missingAuthBadge') || '缺少授权'));
-              top.appendChild(authTag);
+                  : (t('sidebarAccount.missingAuthBadge') || '缺少授权')));
+            } else if (authTag) {
+              try { authTag.remove(); } catch { top.removeChild(authTag); }
             }
+          }
 
-            const em = doc.createElement('span');
-            em.className = 'sa-opt-email';
-            em.textContent = accDispEmail;
-            if (accDispEmail) em.title = accDispEmail;
+          const em = btn.querySelector?.('.sa-opt-email');
+          if (em) {
+            setTextIfChanged(em, accDispEmail);
+            setTitleIfChanged(em, accDispEmail || '');
+          }
 
-            const qInfo = resolveCompactQuotaHint(acc);
-            const qRow = doc.createElement('span');
-            qRow.className = 'sa-opt-quota';
+          const qInfo = resolveCompactQuotaHint(acc);
+          const qRow = btn.querySelector?.('.sa-opt-quota');
+          if (qRow) {
+            let bar = qRow.querySelector?.('.sa-opt-bar');
+            let fill = bar?.querySelector?.('.sa-opt-fill');
+            let qTxt = qRow.querySelector?.('.sa-opt-qtext');
+            const holdBarWhileRefreshing = Boolean((refreshingActive || refreshVisualPhase === 'spinning') && qInfo.pct === null && bar && fill);
             if (qInfo.pct !== null) {
-              const bar = doc.createElement('span');
-              bar.className = 'sa-opt-bar';
-              const fill = doc.createElement('span');
-              fill.className = 'sa-opt-fill';
-              fill.setAttribute('data-tone', qInfo.tone);
-              fill.style.width = `${qInfo.pct}%`;
-              bar.appendChild(fill);
-              qRow.appendChild(bar);
+              if (!bar || !fill) {
+                bar = doc.createElement('span');
+                bar.className = 'sa-opt-bar';
+                fill = doc.createElement('span');
+                fill.className = 'sa-opt-fill';
+                bar.appendChild(fill);
+                qRow.insertBefore(bar, qTxt || qRow.firstChild || null);
+              }
+              setAttrIfChanged(fill, 'data-tone', qInfo.tone);
+              setStyleIfChanged(fill, 'width', `${qInfo.pct}%`);
+            } else if (bar && !holdBarWhileRefreshing) {
+              try { bar.remove(); } catch { qRow.removeChild(bar); }
             }
-            const qTxt = doc.createElement('span');
-            qTxt.className = 'sa-opt-qtext';
-            qTxt.setAttribute('data-tone', qInfo.tone);
-            qTxt.textContent = qInfo.text;
-            if (qInfo.text) qTxt.title = qInfo.text;
-            qRow.appendChild(qTxt);
-
-            info.appendChild(top);
-            info.appendChild(em);
-            info.appendChild(qRow);
-
-            const chk = doc.createElement('span');
-            chk.className = 'sa-opt-check';
-            chk.setAttribute('aria-hidden', 'true');
-            if (isSwitchingThis) {
-              chk.appendChild(createSpinnerSvg(doc));
-            } else if (isEffectiveActive) {
-              chk.appendChild(createTickSVG(doc, shouldAnimateCheck && !prefersReducedMotion()));
+            if (!qTxt) {
+              qTxt = doc.createElement('span');
+              qTxt.className = 'sa-opt-qtext';
+              qRow.appendChild(qTxt);
             }
+            if (!holdBarWhileRefreshing) {
+              setAttrIfChanged(qTxt, 'data-tone', qInfo.tone);
+              setTextIfChanged(qTxt, qInfo.text);
+              setTitleIfChanged(qTxt, qInfo.text || '');
+            }
+          }
 
-            btn.appendChild(avRing);
-            btn.appendChild(info);
-            btn.appendChild(chk);
+          const chk = btn.querySelector?.('.sa-opt-check');
+          if (chk) {
+            const wantState = isSwitchingThis ? 'spinner' : (isEffectiveActive ? 'tick' : 'none');
+            if (chk.getAttribute('data-chk-kind') !== wantState) {
+              setAttrIfChanged(chk, 'data-chk-kind', wantState);
+              while (chk.firstChild) chk.removeChild(chk.firstChild);
+              if (wantState === 'spinner') {
+                chk.appendChild(createSpinnerSvg(doc));
+              } else if (wantState === 'tick') {
+                chk.appendChild(createTickSVG(doc, shouldAnimateCheck && !prefersReducedMotion()));
+              }
+            }
+          }
 
-            btn.addEventListener('click', (ev) => {
-              ev?.stopPropagation?.();
-              if (busy || switchingEmail) {
-                setFeedback(t('sidebarAccount.busyBlocked'), 'idle');
-                return;
-              }
-              if (acc.isActive) {
-                setFeedback(t('sidebarAccount.alreadyActive'), 'idle');
-                return;
-              }
-              if (acc.suspended) {
-                setFeedback(t('sidebarAccount.suspendedSwitchBlocked'), 'error');
-                return;
-              }
-              void executeDirectSwitch(acc);
-            });
-
-            row.appendChild(btn);
-            if (showInlineReauthBtn) {
-              const reauthInline = doc.createElement('button');
+          let reauthInline = row.querySelector?.('[data-sa-reauth-btn="true"]');
+          if (showInlineReauthBtn) {
+            const reauthLabel = t('accounts.reauthOAuthBtn');
+            if (!reauthInline) {
+              reauthInline = doc.createElement('button');
               reauthInline.type = 'button';
               reauthInline.className = 'sa-opt-reauth-inline';
               reauthInline.setAttribute('data-sa-reauth-btn', 'true');
-              reauthInline.setAttribute('data-account-id', acc.accountId || acc.email || '');
-              reauthInline.setAttribute('data-account-email', acc.email || '');
-              const reauthLabel = t('accounts.reauthOAuthBtn');
-              reauthInline.textContent = reauthLabel;
-              reauthInline.setAttribute('aria-label', `${reauthLabel} ${accDispName}`);
               reauthInline.addEventListener('click', (ev) => {
                 ev?.stopPropagation?.();
                 void runAddOrReauthAction();
               });
               row.appendChild(reauthInline);
             }
-
-            listEl.appendChild(row);
+            setAttrIfChanged(reauthInline, 'data-account-id', accKey);
+            setAttrIfChanged(reauthInline, 'data-account-email', acc.email || '');
+            setTextIfChanged(reauthInline, reauthLabel);
+            setAttrIfChanged(reauthInline, 'aria-label', `${reauthLabel} ${accDispName}`);
+          } else if (reauthInline) {
+            try { reauthInline.remove(); } catch { row.removeChild(reauthInline); }
           }
+        };
+
+        if (canPatchRowsInPlace) {
+          const shouldAnimateCheck = Boolean(switchedAccount);
+          for (let i = 0; i < accounts.length; i += 1) {
+            patchSingleAccountRowInPlace(existingRows[i], accounts[i], shouldAnimateCheck);
+          }
+        } else {
+          for (const ch of Array.from(listEl.children || [])) {
+            if (ch && ch !== pillEl && ch.id !== 'ag-sa-hover-pill') {
+              try { ch.remove(); } catch { listEl.removeChild(ch); }
+            }
+          }
+          if (accounts.length === 0) {
+            const empty = doc.createElement('div');
+            empty.className = 'sa-empty';
+            empty.textContent = t('sidebarAccount.emptyAccounts');
+            listEl.appendChild(empty);
+          } else {
+            const shouldAnimateCheck = Boolean(opts.animateOpen || switchedAccount);
+            for (const acc of accounts) {
+              const accKey = String(acc.accountId || acc.email || '');
+              const row = doc.createElement('div');
+              row.setAttribute('role', 'presentation');
+              row.setAttribute('data-sa-magnetic', 'true');
+              row.setAttribute('data-account-key', accKey);
+              row._agSaAcc = acc;
+
+              const btn = doc.createElement('button');
+              btn.type = 'button';
+              btn.className = 'sa-opt';
+              btn.setAttribute('role', 'menuitemradio');
+              btn.setAttribute('data-sa-magnetic', 'true');
+
+              const avRing = doc.createElement('span');
+              avRing.className = 'sa-avatar-ring';
+              const avGap = doc.createElement('span');
+              avGap.className = 'sa-avatar-ring-gap';
+              const av = doc.createElement('span');
+              av.className = 'sa-avatar';
+              const avT = doc.createElement('span');
+              av.appendChild(avT);
+              avGap.appendChild(av);
+              avRing.appendChild(avGap);
+
+              const info = doc.createElement('span');
+              info.className = 'sa-opt-info';
+              const top = doc.createElement('span');
+              top.className = 'sa-opt-top';
+              const nm = doc.createElement('span');
+              nm.className = 'sa-opt-name';
+              top.appendChild(nm);
+              const em = doc.createElement('span');
+              em.className = 'sa-opt-email';
+              const qRow = doc.createElement('span');
+              qRow.className = 'sa-opt-quota';
+              const qTxt = doc.createElement('span');
+              qTxt.className = 'sa-opt-qtext';
+              qRow.appendChild(qTxt);
+              info.appendChild(top);
+              info.appendChild(em);
+              info.appendChild(qRow);
+
+              const chk = doc.createElement('span');
+              chk.className = 'sa-opt-check';
+              chk.setAttribute('aria-hidden', 'true');
+
+              btn.appendChild(avRing);
+              btn.appendChild(info);
+              btn.appendChild(chk);
+
+              btn.addEventListener('click', (ev) => {
+                ev?.stopPropagation?.();
+                const curAcc = row._agSaAcc || acc;
+                if (busy || switchingEmail) {
+                  setFeedback(t('sidebarAccount.busyBlocked'), 'idle');
+                  return;
+                }
+                if (curAcc.isActive) {
+                  setFeedback(t('sidebarAccount.alreadyActive'), 'idle');
+                  return;
+                }
+                if (curAcc.suspended) {
+                  setFeedback(t('sidebarAccount.suspendedSwitchBlocked'), 'error');
+                  return;
+                }
+                void executeDirectSwitch(curAcc);
+              });
+
+              row.appendChild(btn);
+              patchSingleAccountRowInPlace(row, acc, shouldAnimateCheck);
+              listEl.appendChild(row);
+            }
+          }
+          if (prevScrollTop > 0) listEl.scrollTop = prevScrollTop;
         }
-        if (prevScrollTop > 0) listEl.scrollTop = prevScrollTop;
       }
     }
 
@@ -5958,25 +6212,26 @@ ${sharedTierBadgeCss}
     getPopEl('ag-sa-act-refresh')?.addEventListener('click', async (ev) => {
       ev?.stopPropagation?.();
       if (refreshingActive || typeof onRefreshActive !== 'function') return;
-      const btn = getPopEl('ag-sa-act-refresh');
-      if (btn && !prefersReducedMotion()) {
-        btn.classList.remove('is-spin-once');
-        void btn.offsetWidth;
-        btn.classList.add('is-spin-once');
-      }
       refreshingActive = true;
+      beginRefreshVisualCycle();
       setFeedback(t('sidebarAccount.refreshing'), 'idle');
       try {
         const res = await onRefreshActive();
         if (res && res.ok === false) {
+          refreshLastSucceeded = false;
           setFeedback(res.error || res.message || t('accounts.actionFail'), 'error');
         } else {
+          refreshLastSucceeded = true;
           setFeedback(res?.message || t('sidebarAccount.refreshDone'), 'ok');
         }
       } catch (err) {
+        refreshLastSucceeded = false;
         setFeedback(err?.message || t('accounts.actionFail'), 'error');
       } finally {
         refreshingActive = false;
+        if (refreshVisualPhase === 'spinning' && prefersReducedMotion()) {
+          settleRefreshVisualToDoneOrIdle();
+        }
         render(true);
       }
     });
@@ -6630,6 +6885,7 @@ ${sharedTierBadgeCss}
     thinkingAttrObserver = null;
     thinkingObserverActive = false;
     thinkingActive = false;
+    clearRefreshVisualTimers();
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
     if (closeAnimTimer) { clearTimeout(closeAnimTimer); closeAnimTimer = null; }
     if (languageCloseTimer) { clearTimeout(languageCloseTimer); languageCloseTimer = null; }
