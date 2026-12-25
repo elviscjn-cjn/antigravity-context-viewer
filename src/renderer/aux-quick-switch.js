@@ -10,6 +10,50 @@
   const MIN_SIDE_BY_SIDE_WIDTH_PX = 620;
   const SPLIT_HYSTERESIS_PX = 24;
   const MIN_MAIN_CHAT_SAFE_WIDTH_PX = 360;
+  const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
+
+  function isAuxDocHidden(doc, win) {
+    try {
+      if (doc && (doc.visibilityState === 'hidden' || doc.hidden === true)) return true;
+      const w = win || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+      if (w) {
+        const sx = Number(w.screenX);
+        const sy = Number(w.screenY);
+        if ((Number.isFinite(sx) && sx <= MINIMIZED_SCREEN_COORD_THRESHOLD)
+          || (Number.isFinite(sy) && sy <= MINIMIZED_SCREEN_COORD_THRESHOLD)) {
+          return true;
+        }
+      }
+    } catch { }
+    return false;
+  }
+
+  function isExplicitPaneScopeRoot(node, doc) {
+    if (!node || typeof node !== 'object') return false;
+    if (node.nodeType === 9) return false;
+    if (doc && (node === doc || node === doc.body || node === doc.documentElement)) return false;
+    return true;
+  }
+
+  function resolvePaneSheetScope(scopeRoot, doc = null, extraNodes = []) {
+    const candidates = [scopeRoot, ...(Array.isArray(extraNodes) ? extraNodes : [])];
+    for (const node of candidates) {
+      if (!node) continue;
+      if (typeof node.matches === 'function' && node.matches('.agy-sheet')) return node;
+      const sheet = node.closest?.('.agy-sheet') || null;
+      if (sheet) return sheet;
+    }
+    const hasExplicitScope = candidates.some((node) => isExplicitPaneScopeRoot(node, doc));
+    if (hasExplicitScope) return null;
+    if (doc && typeof doc.querySelector === 'function') {
+      const sheets = typeof doc.querySelectorAll === 'function'
+        ? Array.from(doc.querySelectorAll('.agy-sheet') || [])
+        : [];
+      if (sheets.length > 1) return null;
+      return sheets[0] || doc.querySelector('.agy-sheet') || null;
+    }
+    return null;
+  }
 
   const AUX_QS_I18N = Object.freeze({
     'zh-CN': Object.freeze({
@@ -467,12 +511,12 @@
       background: var(--muted, rgba(255, 255, 255, 0.06)) !important;
       color: var(--foreground, #ececef) !important;
     }
-    html[data-ag-cm-aux-tab-active="true"] [data-testid="aux-pane-floating-composer-host"],
-    html[data-ag-cm-aux-tab-active="true"] .agy-floating-composer-host,
-    html[data-ag-cm-aux-tab-active="true"] [data-testid="aux-pane-floating-composer"],
     .agy-sheet[data-ag-cm-aux-tab-active="true"] [data-testid="aux-pane-floating-composer-host"],
     .agy-sheet[data-ag-cm-aux-tab-active="true"] .agy-floating-composer-host,
-    .agy-sheet[data-ag-cm-aux-tab-active="true"] [data-testid="aux-pane-floating-composer"] {
+    .agy-sheet[data-ag-cm-aux-tab-active="true"] [data-testid="aux-pane-floating-composer"],
+    html[data-ag-cm-aux-tab-active="true"] [data-testid="aux-pane-floating-composer-host"],
+    html[data-ag-cm-aux-tab-active="true"] .agy-floating-composer-host,
+    html[data-ag-cm-aux-tab-active="true"] [data-testid="aux-pane-floating-composer"] {
       display: none !important;
       visibility: hidden !important;
       pointer-events: none !important;
@@ -585,11 +629,15 @@
       newTabViewEl: null,
       isV2: false
     };
+    const explicitScope = isExplicitPaneScopeRoot(auxEl, doc);
+    const explicitSheet = explicitScope
+      ? ((typeof auxEl.matches === 'function' && auxEl.matches('.agy-sheet')) ? auxEl : (auxEl.closest?.('.agy-sheet') || null))
+      : null;
     let scope = auxEl && auxEl.getAttribute?.('data-side-panel-focus-scope') === 'true'
       ? auxEl
       : (auxEl?.closest?.('[data-side-panel-focus-scope="true"]')
         || auxEl?.querySelector?.('[data-side-panel-focus-scope="true"]')
-        || doc?.querySelector?.('[data-side-panel-open="true"] [data-side-panel-focus-scope="true"]')
+        || (!explicitScope ? doc?.querySelector?.('[data-side-panel-open="true"] [data-side-panel-focus-scope="true"]') : null)
         || auxEl
         || null);
     if (!scope || typeof scope.querySelector !== 'function') return fallback;
@@ -599,6 +647,9 @@
     if (!stripEl || !bodyEl) {
       let ancestor = scope.parentElement?.closest?.('[data-side-panel-focus-scope="true"]') || null;
       while (ancestor && (!stripEl || !bodyEl)) {
+        if (explicitSheet && typeof explicitSheet.contains === 'function' && !explicitSheet.contains(ancestor)) {
+          break;
+        }
         const upStrip = ancestor.querySelector?.('[data-side-panel-strip="true"], [data-side-panel-strip]') || null;
         const upBody = ancestor.querySelector?.('[data-side-panel-body="true"], [data-side-panel-body]') || null;
         if (upStrip && upBody) {
@@ -609,7 +660,7 @@
         }
         ancestor = ancestor.parentElement?.closest?.('[data-side-panel-focus-scope="true"]') || null;
       }
-      if ((!stripEl || !bodyEl) && typeof doc?.querySelectorAll === 'function') {
+      if (!explicitScope && (!stripEl || !bodyEl) && typeof doc?.querySelectorAll === 'function') {
         try {
           for (const cand of Array.from(doc.querySelectorAll('[data-side-panel-open="true"] [data-side-panel-focus-scope="true"], [data-aux-pane-open="true"] [data-side-panel-focus-scope="true"]') || [])) {
             if (!cand || cand === scope) continue;
@@ -867,7 +918,8 @@
   function createNativeAuxTabCoexistenceController(deps = {}) {
     const doc = deps.document || (typeof document !== 'undefined' ? document : null);
     const win = deps.window || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
-    const isDocHidden = () => Boolean(doc?.visibilityState === 'hidden' || doc?.hidden === true);
+    const explicitScopeRoot = deps.scopeRoot || null;
+    const isDocHidden = () => isAuxDocHidden(doc, win);
     let lang = resolveLang(deps.lang);
     let tabOpen = deps.initialTabOpen !== false;
     let active = Boolean(deps.initialActive);
@@ -953,15 +1005,27 @@
     };
 
     function ensureVisibilityListener() {
-      if (visibilityBound || !doc || typeof doc.addEventListener !== 'function') return;
+      if (visibilityBound) return;
       visibilityBound = true;
-      doc.addEventListener('visibilitychange', onDocumentVisibilityChange);
+      if (doc && typeof doc.addEventListener === 'function') {
+        doc.addEventListener('visibilitychange', onDocumentVisibilityChange);
+      }
+      if (win && typeof win.addEventListener === 'function') {
+        win.addEventListener('focus', onDocumentVisibilityChange);
+        win.addEventListener('resize', onDocumentVisibilityChange);
+      }
     }
 
     function detachVisibilityListener() {
-      if (!visibilityBound || !doc || typeof doc.removeEventListener !== 'function') return;
+      if (!visibilityBound) return;
       visibilityBound = false;
-      try { doc.removeEventListener('visibilitychange', onDocumentVisibilityChange); } catch { }
+      if (doc && typeof doc.removeEventListener === 'function') {
+        try { doc.removeEventListener('visibilitychange', onDocumentVisibilityChange); } catch { }
+      }
+      if (win && typeof win.removeEventListener === 'function') {
+        try { win.removeEventListener('focus', onDocumentVisibilityChange); } catch { }
+        try { win.removeEventListener('resize', onDocumentVisibilityChange); } catch { }
+      }
     }
 
     function disconnectStripObservers() {
@@ -1143,26 +1207,35 @@
     }
 
     function resolveAuxSheetElement() {
-      const fromScope = currentScopeEl?.closest?.('.agy-sheet') || null;
-      if (fromScope) return fromScope;
-      const fromStrip = currentStripEl?.closest?.('.agy-sheet') || null;
-      if (fromStrip) return fromStrip;
-      if (doc && typeof doc.querySelector === 'function') {
-        return doc.querySelector('.agy-sheet') || null;
-      }
-      return null;
+      return resolvePaneSheetScope(
+        explicitScopeRoot || currentScopeEl || lastSyncTarget.auxEl,
+        doc,
+        [currentScopeEl, currentStripEl, currentBodyEl, lastSyncTarget.auxEl]
+      );
     }
 
     function syncAuxTabActiveHostAttrs(isTabActive) {
       const htmlEl = doc?.documentElement || null;
       const sheetEl = resolveAuxSheetElement();
+      const hasAnySheet = Boolean(sheetEl || doc?.querySelector?.('.agy-sheet'));
       if (isTabActive) {
-        if (htmlEl) setAttrIfChanged(htmlEl, 'data-ag-cm-aux-tab-active', 'true');
         if (lastMarkedSheetEl && lastMarkedSheetEl !== sheetEl) {
           removeAttrIfPresent(lastMarkedSheetEl, 'data-ag-cm-aux-tab-active');
         }
-        if (sheetEl) setAttrIfChanged(sheetEl, 'data-ag-cm-aux-tab-active', 'true');
-        lastMarkedSheetEl = sheetEl;
+        if (sheetEl) {
+          if (htmlEl) removeAttrIfPresent(htmlEl, 'data-ag-cm-aux-tab-active');
+          setAttrIfChanged(sheetEl, 'data-ag-cm-aux-tab-active', 'true');
+          lastMarkedSheetEl = sheetEl;
+        } else {
+          if (htmlEl) {
+            if (hasAnySheet) {
+              removeAttrIfPresent(htmlEl, 'data-ag-cm-aux-tab-active');
+            } else {
+              setAttrIfChanged(htmlEl, 'data-ag-cm-aux-tab-active', 'true');
+            }
+          }
+          lastMarkedSheetEl = null;
+        }
       } else {
         if (htmlEl) removeAttrIfPresent(htmlEl, 'data-ag-cm-aux-tab-active');
         if (sheetEl) removeAttrIfPresent(sheetEl, 'data-ag-cm-aux-tab-active');
@@ -1570,8 +1643,9 @@
 
     function sync(auxEl, pluginHostEl = null, opts = {}) {
       if (disposed || !doc) return { supported: false, active: false };
+      const effectiveAuxEl = auxEl || explicitScopeRoot || null;
       if (opts.lang) lang = resolveLang(opts.lang);
-      if (auxEl) lastSyncTarget.auxEl = auxEl;
+      if (effectiveAuxEl) lastSyncTarget.auxEl = effectiveAuxEl;
       if (pluginHostEl) lastSyncTarget.pluginHostEl = pluginHostEl;
       if (opts.mainChatWidthPx !== undefined) lastSyncTarget.mainChatWidthPx = opts.mainChatWidthPx;
       ensureVisibilityListener();
@@ -1594,7 +1668,7 @@
         };
       }
 
-      const info = detectNativeAuxPanelStructure(auxEl, doc);
+      const info = detectNativeAuxPanelStructure(effectiveAuxEl, doc);
       if (!info.supported) {
         return { ...info, active: false, tabOpen };
       }
@@ -1664,11 +1738,23 @@
         const stripAttrHealthy = isTabActive
           ? info.stripEl.getAttribute?.('data-ag-cm-tab-active') === 'true'
           : info.stripEl.getAttribute?.('data-ag-cm-tab-active') === null;
-        const rootAuxAttrHealthy = !doc?.documentElement || (
-          isTabActive
-            ? doc.documentElement.getAttribute?.('data-ag-cm-aux-tab-active') === 'true'
-            : doc.documentElement.getAttribute?.('data-ag-cm-aux-tab-active') === null
-        );
+        const activeSheetEl = resolveAuxSheetElement();
+        const hasSheetScope = Boolean(activeSheetEl);
+        const hasAnyDocSheet = hasSheetScope || Boolean(doc?.querySelector?.('.agy-sheet'));
+        const rootAuxAttrHealthy = hasSheetScope
+          ? (
+            (isTabActive
+              ? activeSheetEl.getAttribute?.('data-ag-cm-aux-tab-active') === 'true'
+              : activeSheetEl.getAttribute?.('data-ag-cm-aux-tab-active') === null)
+            && (!doc?.documentElement || doc.documentElement.getAttribute?.('data-ag-cm-aux-tab-active') === null)
+          )
+          : (
+            !doc?.documentElement || (
+              isTabActive && !hasAnyDocSheet
+                ? doc.documentElement.getAttribute?.('data-ag-cm-aux-tab-active') === 'true'
+                : doc.documentElement.getAttribute?.('data-ag-cm-aux-tab-active') === null
+            )
+          );
         const launcherCardHealthy = !info.newTabViewEl || Boolean(info.newTabViewEl.querySelector?.('[data-testid="new-tab-card-context-meter"]'));
         const anchorClassicMenu = typeof doc.querySelector === 'function'
           ? doc.querySelector('[data-testid="side-panel-plus-open-file"], [data-testid="side-panel-plus-new-preview"]')
@@ -1927,7 +2013,7 @@
     let qsVisibilityBound = false;
     let disposed = false;
     const win = deps.window || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
-    const isQsDocHidden = () => Boolean(doc?.visibilityState === 'hidden' || doc?.hidden === true);
+    const isQsDocHidden = () => isAuxDocHidden(doc, win);
 
     function cancelQsHiddenRaf() {
       if (qsHiddenResumeRafId) {
@@ -1957,15 +2043,27 @@
     };
 
     function bindQsVisibility() {
-      if (qsVisibilityBound || !doc || typeof doc.addEventListener !== 'function') return;
+      if (qsVisibilityBound) return;
       qsVisibilityBound = true;
-      doc.addEventListener('visibilitychange', onQsVisibilityChange);
+      if (doc && typeof doc.addEventListener === 'function') {
+        doc.addEventListener('visibilitychange', onQsVisibilityChange);
+      }
+      if (win && typeof win.addEventListener === 'function') {
+        win.addEventListener('focus', onQsVisibilityChange);
+        win.addEventListener('resize', onQsVisibilityChange);
+      }
     }
 
     function unbindQsVisibility() {
-      if (!qsVisibilityBound || !doc || typeof doc.removeEventListener !== 'function') return;
+      if (!qsVisibilityBound) return;
       qsVisibilityBound = false;
-      try { doc.removeEventListener('visibilitychange', onQsVisibilityChange); } catch { }
+      if (doc && typeof doc.removeEventListener === 'function') {
+        try { doc.removeEventListener('visibilitychange', onQsVisibilityChange); } catch { }
+      }
+      if (win && typeof win.removeEventListener === 'function') {
+        try { win.removeEventListener('focus', onQsVisibilityChange); } catch { }
+        try { win.removeEventListener('resize', onQsVisibilityChange); } catch { }
+      }
     }
 
     function ensureStyle(targetRoot) {
@@ -2313,6 +2411,9 @@
     MIN_SIDE_BY_SIDE_WIDTH_PX,
     SPLIT_HYSTERESIS_PX,
     MIN_MAIN_CHAT_SAFE_WIDTH_PX,
+    MINIMIZED_SCREEN_COORD_THRESHOLD,
+    isAuxDocHidden,
+    resolvePaneSheetScope,
     getAuxQuickSwitchCopy,
     detectNativeAuxPanelStructure,
     ensureNativePlusButtonProtected,
