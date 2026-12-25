@@ -8093,6 +8093,7 @@
       surface.addEventListener('focusin', onPagePointerOver);
       surface.addEventListener('focusout', onPagePointerOut);
       surface.addEventListener('keydown', ev => {
+        if (!ev || ev.isComposing || ev.keyCode === 229) return;
         if (ev.key === 'Escape') hideHoverTip();
       });
       surface.addEventListener('scroll', (ev) => {
@@ -8372,10 +8373,12 @@
           closeThemedSelectMenu();
         };
         const onKeyDown = (ev) => {
-          if (!themedSelectMenuEl) return;
+          if (!themedSelectMenuEl || !ev || ev.isComposing || ev.keyCode === 229) return;
           const k = ev?.key;
           if (k === 'Escape') {
-            ev.preventDefault();
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            ev.stopImmediatePropagation?.();
             closeThemedSelectMenu({ restoreFocus: true });
           } else if (k === 'ArrowDown') {
             ev.preventDefault();
@@ -8475,9 +8478,13 @@
       }
       try { archiveMenuEl?.remove?.(); } catch { }
       archiveMenuEl = null;
-      if (archiveMenuTrigger) {
-        archiveMenuTrigger.setAttribute('aria-expanded', 'false');
-        archiveMenuTrigger = null;
+      const prevTrigger = archiveMenuTrigger;
+      archiveMenuTrigger = null;
+      if (prevTrigger) {
+        prevTrigger.setAttribute('aria-expanded', 'false');
+        if (opts.restoreFocus && prevTrigger.isConnected !== false) {
+          try { prevTrigger.focus(); } catch { }
+        }
       }
     }
 
@@ -8552,7 +8559,13 @@
         closeArchiveMenu();
       };
       const onKeyDown = (ev) => {
-        if (ev?.key === 'Escape') closeArchiveMenu();
+        if (!ev || ev.isComposing || ev.keyCode === 229) return;
+        if (ev?.key === 'Escape') {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          ev.stopImmediatePropagation?.();
+          closeArchiveMenu({ restoreFocus: true });
+        }
       };
       const openedAtScroll = Number(pageEl?.scrollTop || 0);
       const onViewportChange = () => {
@@ -9061,6 +9074,7 @@
       dateChip.className = 'ag-ci-btn ag-ci-date-chip';
       dateChip.setAttribute('data-om-date-range-chip', 'true');
       dateChip.title = copy.dateRangeCustom;
+      dateChip.setAttribute('aria-expanded', 'false');
       const customSeg = doc.createElement('div');
       customSeg.className = 'ag-ci-date-popover';
       customSeg.setAttribute('data-ag-ci-custom-range', 'true');
@@ -9091,6 +9105,7 @@
         sessionPage = 1;
         pageScrollMemory = pageEl?.scrollTop || 0;
         customSeg.hidden = true;
+        dateChip.setAttribute('aria-expanded', 'false');
         pageCtrl.setFilters({ dateRange: 'custom' });
       });
       const clearBtn = doc.createElement('button');
@@ -9105,6 +9120,7 @@
         sessionPage = 1;
         pageScrollMemory = pageEl?.scrollTop || 0;
         customSeg.hidden = true;
+        dateChip.setAttribute('aria-expanded', 'false');
         pageCtrl.setFilters({ dateRange: '7d' });
       });
       customSeg.appendChild(startInp);
@@ -9113,6 +9129,7 @@
       customSeg.appendChild(clearBtn);
       dateChip.addEventListener('click', () => {
         customSeg.hidden = !customSeg.hidden;
+        dateChip.setAttribute('aria-expanded', customSeg.hidden ? 'false' : 'true');
         if (!customSeg.hidden) {
           try { startInp.focus({ preventScroll: true }); } catch { try { startInp.focus(); } catch { } }
         }
@@ -13229,16 +13246,41 @@
       }
     };
 
+    let sashDragListenersBound = false;
+
+    const bindSashDragListeners = () => {
+      if (sashDragListenersBound) return;
+      sashDragListenersBound = true;
+      win?.addEventListener?.('pointermove', onSashPointerMove, true);
+      win?.addEventListener?.('pointerup', onSashPointerEnd, true);
+      win?.addEventListener?.('pointercancel', onSashPointerEnd, true);
+      win?.addEventListener?.('blur', onSashPointerEnd);
+    };
+
+    const unbindSashDragListeners = () => {
+      if (!sashDragListenersBound) return;
+      sashDragListenersBound = false;
+      win?.removeEventListener?.('pointermove', onSashPointerMove, true);
+      win?.removeEventListener?.('pointerup', onSashPointerEnd, true);
+      win?.removeEventListener?.('pointercancel', onSashPointerEnd, true);
+      win?.removeEventListener?.('blur', onSashPointerEnd);
+    };
+
     const onSashPointerDown = (ev) => {
       if (disposed || (!pageCtrl.getState().active && !profileActive)) return;
       const t = ev?.target;
       if (typeof t?.closest === 'function' && t.closest('[data-testid="sidebar-sash"], [data-sash-handle], [data-split-sash]')) {
         sashDragging = true;
+        bindSashDragListeners();
       }
     };
 
-    const onSashPointerMove = () => {
+    const onSashPointerMove = (ev) => {
       if (disposed || !sashDragging) return;
+      if (ev && ev.isTrusted !== false && ev.pointerType === 'mouse' && ev.buttons === 0) {
+        onSashPointerEnd();
+        return;
+      }
       if (typeof win?.requestAnimationFrame !== 'function') {
         repositionActiveFullPages();
         return;
@@ -13252,13 +13294,14 @@
     };
 
     const onSashPointerEnd = () => {
+      unbindSashDragListeners();
       if (!sashDragging) return;
       sashDragging = false;
       if (sashRafId) {
         try { win?.cancelAnimationFrame?.(sashRafId); } catch { }
         sashRafId = 0;
       }
-      repositionActiveFullPages();
+      if (!disposed) repositionActiveFullPages();
     };
 
     const onSidebarInsightsBtnClick = (ev) => {
@@ -13320,12 +13363,97 @@
       if (profileActive) closeProfileHome({ viaNativeNav: true });
     };
 
-    const onKeyDown = (ev) => {
-      if (disposed) return;
-      if (ev?.key === 'Escape') {
-        if (pageCtrl.getState().active) pageCtrl.closePage({ viaNativeNav: false });
-        else if (profileActive) closeProfileHome({ viaNativeNav: false });
+    const isVisibleSubOverlay = (el) => {
+      if (!el || el.nodeType !== 1 || el.hidden === true || el.isConnected === false) return false;
+      if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) return false;
+      if (el.getAttribute?.('aria-hidden') === 'true') return false;
+      return true;
+    };
+
+    const closeTopmostActiveSubOverlay = (activeRoot) => {
+      if (themedSelectMenuEl && themedSelectMenuEl.isConnected !== false) {
+        closeThemedSelectMenu({ restoreFocus: true });
+        return true;
       }
+      if (archiveMenuEl && archiveMenuEl.isConnected !== false) {
+        closeArchiveMenu({ restoreFocus: true });
+        return true;
+      }
+      if (modelSpeedCompareCtrl?.hasOpenPopover?.()) {
+        try { modelSpeedCompareCtrl.closeActivePopover?.({ restoreFocus: true }); } catch { }
+        return true;
+      }
+      if (
+        pageCtrl.getState().active
+        && fullPageShellState?.customSeg
+        && isVisibleSubOverlay(fullPageShellState.customSeg)
+      ) {
+        fullPageShellState.customSeg.hidden = true;
+        fullPageShellState.dateChip?.setAttribute?.('aria-expanded', 'false');
+        try { fullPageShellState.dateChip?.focus?.(); } catch { }
+        return true;
+      }
+      const subOverlaySelector = [
+        '[role="dialog"]',
+        '[aria-modal="true"]',
+        '[role="menu"]',
+        '[role="listbox"]',
+        '.ag-ci-date-popover',
+        '[data-ag-ci-custom-range="true"]',
+        '.om-hm-palette-editor',
+        '[data-om-hm-palette-editor="true"]',
+        '.ag-orch-detail-drawer',
+        '[data-ag-popover-open="true"]',
+        '[data-ag-dropdown-open="true"]',
+        '[data-ag-modal-open="true"]'
+      ].join(', ');
+      const candidates = [];
+      if (activeRoot && typeof activeRoot.querySelectorAll === 'function') {
+        try {
+          for (const node of Array.from(activeRoot.querySelectorAll(subOverlaySelector) || [])) {
+            if (node !== activeRoot && isVisibleSubOverlay(node)) candidates.push(node);
+          }
+        } catch { }
+      }
+      if (doc?.body && typeof doc.body.querySelectorAll === 'function') {
+        try {
+          const portalSelector = '#ag-themed-select-menu, #ag-ci-archive-menu, [data-spd-popover], [data-ag-insights-submodal="true"], [data-ag-profile-submodal="true"]';
+          for (const node of Array.from(doc.body.querySelectorAll(portalSelector) || [])) {
+            if (isVisibleSubOverlay(node) && !candidates.includes(node)) candidates.push(node);
+          }
+        } catch { }
+      }
+      if (!candidates.length) return false;
+      const topOverlay = candidates[candidates.length - 1];
+      const closeBtn = topOverlay.querySelector?.('[data-close], [data-ag-close], [data-om-hm-palette-close], [data-modal-close], button[aria-label="Close"], button[aria-label="关闭"]');
+      if (closeBtn && typeof closeBtn.click === 'function') {
+        try { closeBtn.click(); } catch { }
+      }
+      if (isVisibleSubOverlay(topOverlay)) {
+        topOverlay.hidden = true;
+        try {
+          if (topOverlay.getAttribute?.('data-ag-popover-open') === 'true') topOverlay.removeAttribute('data-ag-popover-open');
+          if (topOverlay.getAttribute?.('data-ag-dropdown-open') === 'true') topOverlay.removeAttribute('data-ag-dropdown-open');
+          if (topOverlay.getAttribute?.('data-ag-modal-open') === 'true') topOverlay.removeAttribute('data-ag-modal-open');
+        } catch { }
+      }
+      return true;
+    };
+
+    const onKeyDown = (ev) => {
+      if (disposed || !ev || ev.isComposing || ev.keyCode === 229) return;
+      if (ev.key !== 'Escape') return;
+      if (ev.defaultPrevented) return;
+      const pageOpen = pageCtrl.getState().active;
+      if (!pageOpen && !profileActive) return;
+      const activeRoot = pageOpen ? pageEl : profileEl;
+      if (closeTopmostActiveSubOverlay(activeRoot)) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        return;
+      }
+      if (pageOpen) pageCtrl.closePage({ viaNativeNav: false });
+      else if (profileActive) closeProfileHome({ viaNativeNav: false });
     };
 
     const onHostThemePaletteChange = (ev) => {
@@ -13469,9 +13597,6 @@
       doc?.addEventListener?.('click', onDocGlobalClick, true);
       doc?.addEventListener?.('keydown', onKeyDown);
       doc?.addEventListener?.('pointerdown', onSashPointerDown, true);
-      win?.addEventListener?.('pointermove', onSashPointerMove, true);
-      win?.addEventListener?.('pointerup', onSashPointerEnd, true);
-      win?.addEventListener?.('pointercancel', onSashPointerEnd, true);
       win?.addEventListener?.('resize', onWindowResize);
       win?.addEventListener?.('ag-open-profile-home', onOpenProfileHomeEvent);
       win?.addEventListener?.('ag-host-theme-palette-change', onHostThemePaletteChange);
@@ -13896,9 +14021,6 @@
         doc?.removeEventListener?.('click', onDocGlobalClick, true);
         doc?.removeEventListener?.('keydown', onKeyDown);
         doc?.removeEventListener?.('pointerdown', onSashPointerDown, true);
-        win?.removeEventListener?.('pointermove', onSashPointerMove, true);
-        win?.removeEventListener?.('pointerup', onSashPointerEnd, true);
-        win?.removeEventListener?.('pointercancel', onSashPointerEnd, true);
         win?.removeEventListener?.('resize', onWindowResize);
         win?.removeEventListener?.('ag-open-profile-home', onOpenProfileHomeEvent);
         win?.removeEventListener?.('ag-host-theme-palette-change', onHostThemePaletteChange);
@@ -13907,6 +14029,7 @@
         win?.removeEventListener?.('ag-heatmap-threshold-change', onHeatThresholdChangeEvent);
         globalListenersBound = false;
       }
+      unbindSashDragListeners();
       if (boundClickBtnEl) {
         try { boundClickBtnEl.removeEventListener?.('click', onSidebarInsightsBtnClick, true); } catch { }
         boundClickBtnEl = null;
@@ -14148,6 +14271,60 @@
     let observer = null;
     if (typeof MO === 'function' && (doc.body || doc.documentElement)) {
       let scheduled = false;
+      let cachedConvView = null;
+      const CHAT_VIEWPORT_SELECTOR = '[data-testid="conversation-view"], [data-testid="autoscroll-viewport"], [data-testid="chat-scroll-viewport"], [data-testid="messages-scroll"], [data-testid="chat-viewport"], [data-testid="message-list"], .ag-chat-scroll-viewport, .chat-scroll-viewport, .conversation-scroll-viewport';
+      const isConnectedNode = (el) => Boolean(el && el.isConnected !== false && (!doc?.body || el === doc.body || doc.body.contains?.(el) !== false));
+      const isInsideConnectedChatStream = (el) => {
+        if (!el || el.nodeType !== 1) return false;
+        if (
+          el.id === 'ag-om-session-tabs'
+          || el.id === 'ag-om-session-tabs-root'
+          || el.id === 'ag-om-session-tabs-host'
+          || el.classList?.contains?.('om-st-tablist')
+        ) {
+          return false;
+        }
+        if (cachedConvView && isConnectedNode(cachedConvView)) {
+          if (el === cachedConvView || cachedConvView.contains?.(el)) return true;
+        } else {
+          cachedConvView = null;
+        }
+        let cur = el;
+        while (cur && cur.nodeType === 1) {
+          const tid = cur.getAttribute?.('data-testid') || '';
+          if (tid === 'conversation-view' && isConnectedNode(cur)) {
+            cachedConvView = cur;
+            return true;
+          }
+          if (
+            tid === 'autoscroll-viewport'
+            || tid === 'chat-scroll-viewport'
+            || tid === 'messages-scroll'
+            || tid === 'chat-viewport'
+            || tid === 'message-list'
+            || tid === 'user-message'
+            || tid === 'assistant-message'
+            || cur.classList?.contains?.('prose')
+            || cur.classList?.contains?.('markdown-body')
+            || cur.classList?.contains?.('ag-chat-scroll-viewport')
+            || cur.classList?.contains?.('chat-scroll-viewport')
+            || cur.classList?.contains?.('conversation-scroll-viewport')
+            || cur.getAttribute?.('data-ag-chat-viewport') === 'true'
+          ) {
+            if (isConnectedNode(cur)) return true;
+          }
+          if (typeof cur.matches === 'function') {
+            try {
+              if (cur.matches(CHAT_VIEWPORT_SELECTOR) && isConnectedNode(cur)) {
+                if (tid === 'conversation-view') cachedConvView = cur;
+                return true;
+              }
+            } catch { }
+          }
+          cur = cur.parentElement || null;
+        }
+        return false;
+      };
       const runSync = () => {
         scheduled = false;
         syncNow();
@@ -14156,8 +14333,13 @@
         if (scheduled || isReordering) return;
         for (const m of mutations || []) {
           if (!m || m.type !== 'childList' || !m.addedNodes?.length) continue;
-          for (const node of Array.from(m.addedNodes)) {
+          const targetEl = m.target?.nodeType === 1 ? m.target : m.target?.parentElement;
+          if (targetEl && isInsideConnectedChatStream(targetEl)) continue;
+          const added = m.addedNodes;
+          for (let i = 0; i < added.length; i += 1) {
+            const node = added[i];
             if (!node || node.nodeType !== 1) continue;
+            if (!targetEl && node.parentElement && isInsideConnectedChatStream(node.parentElement)) continue;
             if (
               node.id === 'ag-om-session-tabs'
               || node.id === 'ag-om-session-tabs-root'
