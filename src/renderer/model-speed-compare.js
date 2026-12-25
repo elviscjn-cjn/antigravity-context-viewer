@@ -4047,6 +4047,8 @@
     const HIDDEN_ANCESTOR_SELECTOR = '[hidden], [aria-hidden="true"], [data-collapsed="true"]';
     let visibilityCacheValue = null;
     let visibilityCacheAt = -Infinity;
+    let winListenersBound = false;
+    let raceWindowListenersBound = false;
     let visibilityBound = false;
     let scrollDocBound = false;
     let toastTimer = null;
@@ -4302,6 +4304,13 @@
     function isViewportOrPanelHidden() {
       if (disposed) return true;
       if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+      if (win) {
+        try {
+          const sx = Number(win.screenX);
+          const sy = Number(win.screenY);
+          if ((Number.isFinite(sx) && sx <= -30000) || (Number.isFinite(sy) && sy <= -30000)) return true;
+        } catch { }
+      }
       if (rootEl && rootEl.isConnected === false) return true;
       if (containerEl && containerEl.isConnected === false) return true;
 
@@ -4378,12 +4387,60 @@
       return wasRunning;
     }
 
+    function bindRaceWindowVisibilityListeners() {
+      if (raceWindowListenersBound || disposed || !win || typeof win.addEventListener !== 'function') return;
+      win.addEventListener('blur', onWindowBlur);
+      win.addEventListener('focus', onWindowFocus);
+      raceWindowListenersBound = true;
+      activeGlobalListeners += 2;
+    }
+
+    function unbindRaceWindowVisibilityListeners() {
+      if (!raceWindowListenersBound) return;
+      raceWindowListenersBound = false;
+      if (win && typeof win.removeEventListener === 'function') {
+        try { win.removeEventListener('blur', onWindowBlur); } catch { }
+        try { win.removeEventListener('focus', onWindowFocus); } catch { }
+      }
+      activeGlobalListeners = Math.max(0, activeGlobalListeners - 2);
+    }
+
+    function resumeWaterfallRaceIfPaused() {
+      if (disposed || !pausedByVisibility || state.wfRaceRunning) return false;
+      if (isViewportOrPanelHidden()) return false;
+      if (typeof startRace !== 'function') {
+        pausedByVisibility = false;
+        unbindRaceWindowVisibilityListeners();
+        return false;
+      }
+      startRace();
+      return Boolean(state.wfRaceRunning);
+    }
+
     function onVisibilityChange() {
       if (disposed) return;
       invalidateVisibilityCache();
       if (isViewportOrPanelHidden()) {
         pauseWaterfallRaceForHidden();
       }
+    }
+
+    function onWindowBlur() {
+      if (disposed) return;
+      invalidateVisibilityCache();
+      if (isViewportOrPanelHidden()) {
+        pauseWaterfallRaceForHidden();
+      }
+    }
+
+    function onWindowFocus() {
+      if (disposed) return;
+      invalidateVisibilityCache();
+      if (isViewportOrPanelHidden()) {
+        pauseWaterfallRaceForHidden();
+        return;
+      }
+      resumeWaterfallRaceIfPaused();
     }
 
     function stopAgentRaf() {
@@ -6458,6 +6515,8 @@
         } else {
           button.textContent = length >= MAX_TOK ? replayText : startText;
         }
+        pausedByVisibility = false;
+        unbindRaceWindowVisibilityListeners();
         applyRaceState(length, { playing: false, skipInputSync: Boolean(meta?.fromInput) });
       }, { transformValue: v => Math.round(v) });
 
@@ -6547,6 +6606,7 @@
         if (state.wfRaceRunning) {
           stopWaterfallRace();
           pausedByVisibility = false;
+          unbindRaceWindowVisibilityListeners();
           button.textContent = state.crossTokens >= MAX_TOK ? replayText : startText;
           applyRaceState(state.crossTokens, { playing: false });
           return;
@@ -6554,10 +6614,12 @@
         invalidateVisibilityCache();
         if (isViewportOrPanelHidden()) {
           pausedByVisibility = true;
+          bindRaceWindowVisibilityListeners();
           button.textContent = state.crossTokens >= MAX_TOK ? replayText : startText;
           return;
         }
         pausedByVisibility = false;
+        bindRaceWindowVisibilityListeners();
         const fromTokens = state.crossTokens >= MAX_TOK - 5 ? MIN_TOK : Math.max(MIN_TOK, state.crossTokens);
         const ratioRemaining = Math.max(0.05, (MAX_TOK - fromTokens) / SPAN_TOK);
         const durationMs = fromTokens <= MIN_TOK
@@ -6586,6 +6648,8 @@
           applyRaceState(curTokens, { playing: progress < 1, elapsedSec: elapsedMs / 1000 });
           if (progress >= 1) {
             stopWaterfallRace();
+            pausedByVisibility = false;
+            unbindRaceWindowVisibilityListeners();
             button.textContent = replayText;
             return true;
           }
@@ -7339,6 +7403,10 @@
     }
     function setView(id) {
       if (!ALL_VIEW_IDS.includes(id) || disposed) return;
+      if (id !== 'crossover') {
+        pausedByVisibility = false;
+        unbindRaceWindowVisibilityListeners();
+      }
       state.view=id;
       renderNavigation();
       renderHeader();
@@ -7416,12 +7484,13 @@
     }
     function onKeyDown(ev) {
       if (!ev || ev.isComposing || ev.keyCode === 229) return;
-      if (ev.key==='Escape') {
-        if (naming) editName(false);
-        if (activePopoverEl) closeActivePopover({restoreFocus:true});
-        pinned=null;
-        spotlight(null,ev);
-      }
+      if (ev.key !== 'Escape') return;
+      invalidateVisibilityCache();
+      if (isViewportOrPanelHidden()) return;
+      if (naming) editName(false);
+      if (activePopoverEl) closeActivePopover({ restoreFocus: true });
+      pinned = null;
+      spotlight(null, ev);
     }
     function onRootKeyDown(ev) {
       if (!ev || ev.isComposing || ev.keyCode === 229) return;
@@ -7473,9 +7542,12 @@
     rootEl.addEventListener('click',onRootClick);
     rootEl.addEventListener('keydown',onRootKeyDown);
     for (const event of ['mouseover','mouseout','click']) wsEl.addEventListener(event,handleSeries);
-    win?.addEventListener?.('resize', onWindowResize);
-    win?.addEventListener?.('keydown', onKeyDown);
-    activeGlobalListeners += 2;
+    if (win && typeof win.addEventListener === 'function') {
+      win.addEventListener('resize', onWindowResize);
+      win.addEventListener('keydown', onKeyDown);
+      winListenersBound = true;
+      activeGlobalListeners += 2;
+    }
     if (doc && typeof doc.addEventListener === 'function') {
       doc.addEventListener('visibilitychange', onVisibilityChange);
       visibilityBound = true;
@@ -7543,9 +7615,14 @@
       rootEl.removeEventListener('click', onRootClick);
       rootEl.removeEventListener('keydown',onRootKeyDown);
       for (const event of ['mouseover','mouseout','click']) wsEl.removeEventListener(event,handleSeries);
-      win?.removeEventListener?.('resize', onWindowResize);
-      win?.removeEventListener?.('keydown', onKeyDown);
-      activeGlobalListeners = Math.max(0, activeGlobalListeners - 2);
+      pausedByVisibility = false;
+      unbindRaceWindowVisibilityListeners();
+      if (winListenersBound && win && typeof win.removeEventListener === 'function') {
+        try { win.removeEventListener('resize', onWindowResize); } catch { }
+        try { win.removeEventListener('keydown', onKeyDown); } catch { }
+        winListenersBound = false;
+        activeGlobalListeners = Math.max(0, activeGlobalListeners - 2);
+      }
       if (visibilityBound && doc && typeof doc.removeEventListener === 'function') {
         try { doc.removeEventListener('visibilitychange', onVisibilityChange); } catch { }
         visibilityBound = false;

@@ -1,50 +1,66 @@
-# v1.1.61
+# v1.1.62
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.61_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.61_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.61_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.61.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.62_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.62_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.62_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.62.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **CLI 多账号 Profile 隔离感知与 SQLite 会话数据库存储保护**. 在 CLI 监控器、启动器与存储体检中纳入 `JETSKI_APP_DATA_DIR` 及 `profiles` 子目录扫描, 采用确定性短哈希防止相似邮箱目录碰撞并补齐 Tail 缓存 Token 累加; 将 `.db` / `.db-wal` / `.db-shm` 纳入受保护会话文件计入体积并为异步 JSON 落盘增加瞬态重命名重试.
-- **Remote Control MCP 2.43.1 Helium 配额闭环与工作区只读边界加固**. 在 Remote Control MCP 账号摘要、瓶颈评估、切号建议与看板中纳入 `shared_gemini_helium` 配额池; 扩充 `meter-workspace-fs` 敏感凭据拦截清单以保护本地运行态会话令牌与 CLI 凭据文件, 并补齐写入重命名重试.
-- **双模共存宿主守卫热刷新与社区增量游标一致性**. 在 `host-guard` 启用、升级刷新与启动自愈入口识别双模共存态以支持守护热重启, 修复 Windows 路径尾部反斜杠参数转义; 在社区广场 `401` 匿名降级时归位缓存指纹并在增量分页出现失败时保留同步游标不漏帖.
-- **2.43.1 双栏导出/分叉隔离、120Hz 事件去重与写缓存账目对齐**. 禁止双栏非聚焦窗格导出借用隔壁窗格标题并保持含 `_new` 草稿槽的分叉双栏结构; 在支持 `PointerEvent` 的环境下移除冗余鼠标双绑事件并为悬浮球、粒子与反馈组件补齐 Windows 离屏最小化冻结及焦点唤醒; 在 Token 环形图、缓存命中率分母、趋势速览条与热力图明细中统一计入 `cacheWriteTokens`, 回填跨会话洞察单日归档会话数, 继续优化整体流畅性与稳定性.
+- **在线更新抗代理限流与 TLS 断连四重回退加固 (#560)**. 针对共用代理出口触发 `api.github.com` 403 限流且代理隧道在 `github.com` TLS 握手前断连的场景, 为 `requestGithubUrl` 补齐握手前瞬态断连重试与 `auto` 模式自动直连回退, 新增 `raw.githubusercontent.com` 独立 CDN 清单回退通道与本机已授权社区 GitHub 凭证只读复用, 并支持在已知目标版本号时直接拉取官方 `checksums.txt` 与对应资产包完成 SHA-256 校验升级.
+- **多中转站同名外部模型自动区分、内联档位同步与 2.43.1 双栏菜单全挂载**. 当多个启用中转站/服务商配置了同名模型时, 自动附加服务商区分标识并在原生模型下拉菜单与设置页子代理路由中清晰展示, 确保各中转站同名行的内联思考强度胶囊严格绑定各自独立 `slot` 零串台; 同步回写已保存内联档位状态, 跳过 120Hz 消息流字符变更并支持 `Antigravity 2.43.1` 双栏双触发器与双菜单页脚挂载.
+- **Claude 流式工具调用去重、启动器原子落盘与外部 Node SQLite 回退**. 为 `custom-generation` 补齐空 `turn.parts` 守卫并对 Claude 流式 `tool_use` 与末尾消息快照按 `id` 去重; 将外部模型参考单价改为 `placeholder` 展示避免保存单项时固化未改项; 将快捷方式记录与启动配置升级为原子替换并在重启代理降级时持久化 `bypassed` 状态, 为 `readExternalToolsIndex` 增加外部系统 Node SQLite 回退.
+- **套餐用量筛选汇总闭合、Recent-N 侧栏快照缓存恢复与最小化休眠加固**. 切换套餐用量芯片隐藏序列时同步重算卡片顶部合计并补齐 `max` 档位与 `TEAM_PREMIUM` / `ENTERPRISE` (5x) 及 `PLUS` 识别; 修复开启状态筛选与 Recent-N 滑窗截断时侧栏快照短路失效的问题并对齐 `2.43.1` `__TSR_ROUTER__`; 在测速擂台与社区广场中补齐 Windows 离屏最小化静默与 `[::1]` 本地媒体白名单, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
+- 感谢 @jackgojo931-cyber 反馈并提供在线更新代理限流与回退异常截图 (#560).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1161-en">
+<details id="v1162-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.61_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.61_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.61_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.61.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.62_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.62_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.62_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.62.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Isolated CLI Profile Discovery & SQLite Session Storage Protection**. Included `JETSKI_APP_DATA_DIR` and `profiles` directories across CLI monitoring, launching, and storage scans, eliminated email-directory collisions via short hashes, included cache tokens in tail fallbacks, and marked `.db` / `.db-wal` / `.db-shm` files as protected transcript storage with async rename retries.
-- **Remote Control MCP 2.43.1 Helium Advisories & Workspace Read Hardening**. Integrated `shared_gemini_helium` bottleneck tracking and account ranking in Remote Control MCP, and blocked local runtime token files and CLI credential paths during `allowLocalReadOnly` reads in `meter-workspace-fs` with transient rename retries.
-- **Dual-Coexist Host Guard Hot-Refresh & Community Sync Cursor Safety**. Preserved daemon hot-restarts for dual-coexist installs across `host-guard` lifecycle hooks while fixing trailing-backslash quoting on Windows, and re-keyed HTTP 401 anonymous fallback snapshots while holding `lastFullSyncIso` cursors when incremental pages fail.
-- **2.43.1 Split-Pane Export/Branch Isolation, 120Hz Pointer Deduplication & `cacheWriteTokens` Accounting**. Prevented unfocused split-pane exports from borrowing sibling titles, preserved `_new` dual-pane topologies during turn branching, skipped duplicate mouse listeners when `PointerEvent` is available with Windows minimized sleep/focus wakeups, and included `cacheWriteTokens` across ring totals, hit-rate denominators, trend bars, and heatmap popovers while reconciling single-day archived session counts with continued performance and stability optimizations.
+- **Resilient In-App Update Fallbacks Under Shared-Proxy Rate Limits & TLS Drops (#560)**. Added pre-response TLS disconnect retry and `auto`-mode direct fallback in `requestGithubUrl`, introduced a fourth `raw.githubusercontent.com` CDN manifest fallback and optional read-only reuse of authorized local community GitHub tokens, and allowed `applyUpdateAsync` to proceed via deterministic official asset URLs with strict `checksums.txt` SHA-256 verification whenever the target release version is already known.
+- **Multi-Provider Duplicate Model Disambiguation, Effort Sync & 2.43.1 Dual-Menu Mounting**. Automatically disambiguated identical model names across multiple enabled external providers with clean provider labels and isolated `slot` bindings so inline effort capsules never cross-target another provider; synced saved inline effort states, fast-skipped 120Hz message-stream mutations, and mounted provider footers across all active `Antigravity 2.43.1` split-pane menus.
+- **Claude Streaming Tool-Call Deduplication, Atomic Launcher Persistence & SQLite Fallbacks**. Guarded missing `turn.parts` arrays and deduplicated Claude SSE `tool_use` blocks against final message snapshots by `id`; moved built-in external model reference rates to placeholders; wrote launcher records and `bypassed` proxy fallback states atomically, and added external system Node SQLite fallback for `readExternalToolsIndex`.
+- **Usage Billing Filter Totals, Recent-N Sidebar Snapshot Caching & Minimized Sleep Guards**. Updated card totals live when toggling Usage Billing legend chips while recognizing `max` effort and `TEAM_PREMIUM` / `ENTERPRISE` (5x) plus `PLUS` tiers; restored O(1) snapshot short-circuiting under Recent-N status filtering and aligned `2.43.1` `__TSR_ROUTER__` lookups; suspended minimized speed-arena and community loops while allowing `http://[::1]` media previews, with continued performance and stability optimizations.
 
 ### Credits
 
+- Thanks to @jackgojo931-cyber for reporting Issue #560.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.62 - 2026-12-25
+
+### 简体中文
+- 修复共用代理出口触发 `api.github.com` 403 限流且网页回退 TLS 握手断连导致的在线更新失败, 补齐握手断连重试与直连回退、`raw.githubusercontent.com` 独立 CDN 回退及已知目标版本确定性 SHA-256 校验直装 (#560).
+- 支持多个中转站/服务商配置同名外部模型时自动附加服务商区分标识并按独立 `slot` 绑定内联思考档位防串台, 同步已保存档位状态并支持 `2.43.1` 双栏触发器与双菜单挂载及 120Hz 消息流快跳.
+- 去重 `custom-generation` Claude 流式 `tool_use` 调用并分离外部模型参考单价占位提示, 原子落盘启动器配置与 `bypassed` 代理状态并为 `readExternalToolsIndex` 增加外部 Node SQLite 回退.
+- 联动刷新套餐用量芯片筛选合计与 5x 套餐识别, 恢复 Recent-N 侧栏快照缓存并适配 `2.43.1` `__TSR_ROUTER__`, 冻结最小化测速与社区轮询并支持 `[::1]` 本地媒体以继续优化.
+
+### English
+- Fixed in-app update failures under shared-proxy GitHub 403 rate limits and TLS handshake disconnects via pre-response retry/direct fallback, `raw.githubusercontent.com` CDN fallback, and known-version deterministic SHA-256 verified installs (#560).
+- Disambiguated identical external model names across multiple providers with provider badges and isolated effort `slot` bindings, synced saved inline effort state, and mounted `2.43.1` split-pane menus with 120Hz message fast-skip.
+- Deduplicated Claude streaming `tool_use` blocks, separated reference pricing placeholders, persisted launcher records and `bypassed` proxy states atomically, and added external Node SQLite fallback for `readExternalToolsIndex`.
+- Synced Usage Billing filter-chip card totals with 5x tier recognition, restored Recent-N sidebar snapshot O(1) caching with `2.43.1` `__TSR_ROUTER__` support, and paused minimized speed/community loops with `[::1]` media allowlisting and continued optimizations.
 
 ## v1.1.61 - 2026-12-25
 

@@ -271,6 +271,20 @@ const {
     return String(Math.round(clamped));
   }
 
+  function extractCompactHostClient(rawBaseUrl) {
+    const raw = String(rawBaseUrl || '').trim();
+    if (!raw) return '';
+    try {
+      const u = new URL(raw);
+      if (u.host) return u.host;
+    } catch { }
+    return raw.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, '').split(/[/?#]/)[0].trim();
+  }
+
+  function getModelDuplicateKey(model) {
+    return String(model?.label || model?.id || '').trim().toLowerCase();
+  }
+
   function prepareDetectEntriesSearchIndex(entries, stats = null) {
     if (!Array.isArray(entries)) return [];
     for (let i = 0; i < entries.length; i += 1) {
@@ -1210,6 +1224,14 @@ const {
         background: color-mix(in srgb, var(--ag-ns-accent, #3b82f6) 14%, transparent);
         color: var(--ag-ns-accent, #60a5fa);
       }
+      .ctx-ext-chip.is-provider {
+        background: color-mix(in srgb, #10b981 14%, transparent);
+        color: #10b981;
+        max-width: 240px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
       .ctx-ext-model-drawer {
         padding: 12px;
         border-top: 1px solid var(--ag-ns-border, rgba(127, 127, 127, 0.14));
@@ -1419,7 +1441,7 @@ const {
         font-size: 10.5px;
         color: var(--ag-ns-muted, rgba(154, 154, 166, 0.85));
         flex: none;
-        max-width: 110px;
+        max-width: 220px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -1870,15 +1892,74 @@ const {
       return { mode, targetModelId, slotOverrides };
     }
 
+    function computeCrossProviderModelContext() {
+      const enabledProviders = workingProviders.filter((p) => p && p.enabled !== false);
+      const providerIdsByModelKey = new Map();
+      const nameCount = new Map();
+      for (const p of enabledProviders) {
+        const rawName = String(p.name || p._preset?.name || '').trim();
+        if (rawName) {
+          const nameKey = rawName.toLowerCase();
+          nameCount.set(nameKey, (nameCount.get(nameKey) || 0) + 1);
+        }
+        const seenKeysInProvider = new Set();
+        for (const m of (p.models || [])) {
+          const mid = String(m?.id || '').trim();
+          if (!mid || m.enabled === false) continue;
+          const dupKey = getModelDuplicateKey(m);
+          if (!dupKey || seenKeysInProvider.has(dupKey)) continue;
+          seenKeysInProvider.add(dupKey);
+          if (!providerIdsByModelKey.has(dupKey)) providerIdsByModelKey.set(dupKey, new Set());
+          providerIdsByModelKey.get(dupKey).add(p.id || p._key);
+        }
+      }
+      const duplicateModelKeys = new Set();
+      for (const [dupKey, provSet] of providerIdsByModelKey.entries()) {
+        if (provSet.size > 1) duplicateModelKeys.add(dupKey);
+      }
+      const tagCount = new Map();
+      const initialTags = new Map();
+      for (const p of enabledProviders) {
+        const pKey = p.id || p._key;
+        const rawName = String(p.name || p._preset?.name || '').trim();
+        const compactHost = extractCompactHostClient(p.baseUrl);
+        let tag;
+        if (!rawName) {
+          tag = compactHost || String(p.id || '').trim();
+        } else if ((nameCount.get(rawName.toLowerCase()) || 0) > 1) {
+          tag = compactHost ? `${rawName} (${compactHost})` : rawName;
+        } else {
+          tag = rawName;
+        }
+        initialTags.set(pKey, tag);
+        const normTag = tag.toLowerCase();
+        tagCount.set(normTag, (tagCount.get(normTag) || 0) + 1);
+      }
+      const providerTagById = new Map();
+      for (const p of enabledProviders) {
+        const pKey = p.id || p._key;
+        let tag = initialTags.get(pKey) || '';
+        if (tag && (tagCount.get(tag.toLowerCase()) || 0) > 1 && p.id && !tag.includes(p.id)) {
+          tag = `${tag} [${p.id}]`;
+        }
+        providerTagById.set(pKey, tag);
+      }
+      return { duplicateModelKeys, providerTagById };
+    }
+
     function collectEnabledExternalModelChoices() {
+      const { duplicateModelKeys, providerTagById } = computeCrossProviderModelContext();
       const list = [];
       for (const p of workingProviders) {
         if (!p || p.enabled === false) continue;
-        const provLabel = String(p.name || p._preset?.name || p.id || '').trim();
+        const provLabel = providerTagById.get(p.id || p._key)
+          || String(p.name || p._preset?.name || extractCompactHostClient(p.baseUrl) || p.id || '').trim();
         for (const m of (p.models || [])) {
           const mid = String(m?.id || '').trim();
           if (!mid || m.enabled === false) continue;
           const label = String(m.label || m.upstreamId || mid).trim();
+          const dupKey = getModelDuplicateKey(m);
+          const isDuplicateAcrossProviders = Boolean(dupKey && duplicateModelKeys.has(dupKey));
           const brand = resolveBrandClient({
             id: mid,
             upstreamId: m.upstreamId,
@@ -1907,7 +1988,9 @@ const {
             value: `${p.id}::${mid}`,
             aliases,
             label,
+            triggerLabel: isDuplicateAcrossProviders && provLabel ? `${label} \u00b7 ${provLabel}` : label,
             subLabel: provLabel,
+            isDuplicateAcrossProviders,
             brand
           });
         }
@@ -2078,9 +2161,11 @@ const {
         }
         const valText = doc.createElement('span');
         valText.className = 'ctx-ext-select-value';
-        valText.textContent = selectedItem
-          ? selectedItem.label
+        const initialDisplayText = selectedItem
+          ? (selectedItem.triggerLabel || selectedItem.label)
           : (value ? value : (placeholder || ''));
+        valText.textContent = initialDisplayText;
+        valText.title = initialDisplayText;
         valMain.appendChild(valText);
         trigger.appendChild(valMain);
 
@@ -2150,6 +2235,10 @@ const {
               const subEl = doc.createElement('span');
               subEl.className = 'ctx-ext-select-opt-sub';
               subEl.textContent = item.subLabel;
+              subEl.title = item.subLabel;
+              if (item.isDuplicateAcrossProviders) {
+                subEl.setAttribute('data-ext-provider-disambig', 'true');
+              }
               left.appendChild(subEl);
             }
             optBtn.appendChild(left);
@@ -2173,7 +2262,9 @@ const {
               trigger.setAttribute('data-value', item.value);
               valMain.replaceChildren();
               if (item.brand) valMain.appendChild(createBrandSvgElement(doc, item.brand, 14));
-              valText.textContent = item.label;
+              const nextDisplayText = item.triggerLabel || item.label;
+              valText.textContent = nextDisplayText;
+              valText.title = nextDisplayText;
               valMain.appendChild(valText);
               for (const b of menu.querySelectorAll('.ctx-ext-select-option')) {
                 const isNow = b === optBtn;
@@ -2664,6 +2755,8 @@ const {
         nameInp.value = cur.name || '';
         nameInp.addEventListener('input', () => {
           cur.name = nameInp.value;
+          syncModelProviderBadgesInPlace();
+          if (subCfg.mode === 'custom') renderSubagentBodyInPlace();
           markDirtyInPlace();
         });
         grid.appendChild(makeField(trExt('extModels.field.providerName', null, 'Provider Name'), nameInp));
@@ -2754,6 +2847,8 @@ const {
             cur.allowLanHttp = true;
             lanHttpSw.setAttribute('aria-checked', 'true');
           }
+          syncModelProviderBadgesInPlace();
+          if (subCfg.mode === 'custom') renderSubagentBodyInPlace();
           markDirtyInPlace();
         });
         const baseWrap = makeField(trExt('extModels.field.baseUrl', null, 'API Base URL'), baseInp, false, true);
@@ -2975,6 +3070,34 @@ const {
 
         const modelsList = doc.createElement('div');
         modelsList.className = 'ctx-ext-models-list';
+        let renderedModelCards = [];
+
+        const syncModelProviderBadgesInPlace = () => {
+          const { duplicateModelKeys, providerTagById } = computeCrossProviderModelContext();
+          const provTag = providerTagById.get(cur.id || cur._key)
+            || String(cur.name || cur._preset?.name || extractCompactHostClient(cur.baseUrl) || cur.id || '').trim();
+          for (const row of renderedModelCards) {
+            const dupKey = getModelDuplicateKey(row.m);
+            const shouldShow = cur.enabled !== false
+              && row.m.enabled !== false
+              && Boolean(dupKey)
+              && duplicateModelKeys.has(dupKey)
+              && Boolean(provTag);
+            let badgeEl = row.tags.querySelector('[data-ext-provider-badge="true"]');
+            if (shouldShow) {
+              if (!badgeEl) {
+                badgeEl = doc.createElement('span');
+                badgeEl.className = 'ctx-ext-chip is-provider';
+                badgeEl.setAttribute('data-ext-provider-badge', 'true');
+                row.tags.appendChild(badgeEl);
+              }
+              badgeEl.textContent = provTag;
+              badgeEl.title = provTag;
+            } else if (badgeEl) {
+              badgeEl.remove();
+            }
+          }
+        };
 
         const populateModelDrawer = (drawer, m, idx, cardKey, headRefs) => {
           drawer.replaceChildren();
@@ -2994,6 +3117,8 @@ const {
               headRefs.idSpan.textContent = m.upstreamId || m.id || '';
               headRefs.idSpan.title = headRefs.idSpan.textContent;
             }
+            syncModelProviderBadgesInPlace();
+            if (subCfg.mode === 'custom') renderSubagentBodyInPlace();
             markDirtyInPlace();
           });
           mGrid.appendChild(makeField(trExt('extModels.field.modelId', null, 'Model ID'), idInp));
@@ -3010,6 +3135,8 @@ const {
               headRefs.nameSpan.textContent = nextTitle;
               headRefs.nameSpan.title = nextTitle;
             }
+            syncModelProviderBadgesInPlace();
+            if (subCfg.mode === 'custom') renderSubagentBodyInPlace();
             markDirtyInPlace();
           });
           mGrid.appendChild(makeField(trExt('extModels.field.displayName', null, 'Display Name'), lblInp));
@@ -3140,7 +3267,7 @@ const {
                 ? trExt('extModels.pricing.custom', null, 'Custom')
                 : (baseRate ? trExt('extModels.pricing.reference', null, 'Reference') : trExt('extModels.pricing.unpriced', null, 'Unpriced')));
           };
-          const rateSrc = (hasValidCustomPricing(m.pricing) ? m.pricing : baseRate) || {};
+          const customPricing = hasValidCustomPricing(m.pricing) ? m.pricing : null;
           syncPricingSummary();
           pricingDetails.appendChild(pricingSum);
           const pGrid = doc.createElement('div');
@@ -3168,7 +3295,10 @@ const {
             pInp.step = 'any';
             pInp.className = 'ctx-ext-input';
             pInp.setAttribute('data-ext-model-input', `${cardKey}:price:${pk}`);
-            pInp.value = rateSrc[pk] != null ? String(rateSrc[pk]) : '';
+            const customVal = customPricing ? sanitizeExtPrice(customPricing[pk]) : undefined;
+            pInp.value = customVal !== undefined ? String(customVal) : '';
+            const refVal = baseRate ? sanitizeExtPrice(baseRate[pk]) : undefined;
+            if (refVal !== undefined) pInp.placeholder = String(refVal);
             priceInputs[pk] = pInp;
             pInp.addEventListener('input', syncPricingFromInputs);
             pGrid.appendChild(makeField(trExt(pKey, null, pk), pInp));
@@ -3200,6 +3330,7 @@ const {
 
         const renderModelsListInPlace = () => {
           modelsList.replaceChildren();
+          renderedModelCards = [];
           const rows = cur.models || [];
           clearAllBtn.disabled = rows.length === 0;
           if (rows.length === 0) {
@@ -3234,6 +3365,7 @@ const {
               m.enabled = !(m.enabled !== false);
               sw.setAttribute('aria-checked', String(m.enabled !== false));
               syncProviderCountInPlace(container, cur);
+              syncModelProviderBadgesInPlace();
               if (subCfg.mode === 'custom') renderSubagentBodyInPlace();
               inPlacePatchCount += 1;
               markDirtyInPlace();
@@ -3386,8 +3518,10 @@ const {
 
             card.appendChild(headRow);
             card.appendChild(drawer);
+            renderedModelCards.push({ card, tags, m });
             modelsList.appendChild(card);
           });
+          syncModelProviderBadgesInPlace();
         };
 
         if (detectState.providerKey === cur._key && (detectState.error || Array.isArray(detectState.entries))) {
@@ -3479,7 +3613,8 @@ const {
               dGrid.replaceChildren(...nextNodes);
             };
 
-            qInp.addEventListener('input', () => {
+            const scheduleDetectFilterUpdate = (ev) => {
+              if (ev && (ev.isComposing || ev.keyCode === 229)) return;
               const nextQuery = qInp.value;
               if (detectState.query === nextQuery && !detectSearchRafId) return;
               detectState.query = nextQuery;
@@ -3496,6 +3631,20 @@ const {
                 if (disposed || dGrid.isConnected === false) return;
                 renderDetectGrid();
               });
+            };
+            qInp.addEventListener('input', scheduleDetectFilterUpdate);
+            qInp.addEventListener('compositionend', () => scheduleDetectFilterUpdate(null));
+            qInp.addEventListener('keydown', (ev) => {
+              if (ev.isComposing || ev.keyCode === 229) return;
+              if (ev.key === 'Escape' && (qInp.value || detectState.query)) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                ev.stopImmediatePropagation?.();
+                cancelDetectSearchRaf();
+                qInp.value = '';
+                detectState.query = '';
+                renderDetectGrid();
+              }
             });
             dTop.appendChild(qInp);
 
