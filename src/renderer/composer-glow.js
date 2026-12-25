@@ -655,6 +655,10 @@
 
       float dPx = sdRoundedBox(p, halfBox, safeR);
       float dCss = dPx / uDpr;
+      if (dCss < -18.0) {
+        gl_FragColor = vec4(0.0);
+        return;
+      }
       float s = boxArcParam(p, halfBox, safeR);
 
       // 画布边缘平滑归零（真实输入框默认最后 48 CSS px）
@@ -1566,7 +1570,7 @@
           alpha: true,
           antialias: false,
           premultipliedAlpha: false,
-          powerPreference: 'high-performance'
+          powerPreference: 'low-power'
         };
         const factory = typeof getCanvasContextFactory === 'function' ? getCanvasContextFactory() : null;
         gl = typeof factory === 'function'
@@ -4181,7 +4185,7 @@
     function initGL() {
       if (!canvas) return false;
       try {
-        const opts = { alpha: true, antialias: false, premultipliedAlpha: false, powerPreference: 'high-performance' };
+        const opts = { alpha: true, antialias: false, premultipliedAlpha: false, powerPreference: 'low-power' };
         gl = canvasContextFactory
           ? canvasContextFactory(canvas, 'webgl', opts)
           : (typeof canvas.getContext === 'function' ? canvas.getContext('webgl', opts) : null);

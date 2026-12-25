@@ -523,7 +523,7 @@ test('AGContextSettingsUI exports syncSettingVersionBadges and authoritative map
     'row-palette': '0.9.0',
     'ag-ns-row-radial-orb': '0.9.1',
     'row-panel-dock-mode': '0.9.1',
-    'ag-ns-row-panel-lang': '0.9.3',
+    'ag-ns-row-panel-lang': '1.1.66',
     'ag-ac-row-autoSwitchRule': '0.9.3',
     'ag-ns-row-cli-icon-color': '0.9.4',
     'ag-ac-row-directBackupAccountQuotaQueryEnabled': '0.9.4',
@@ -559,7 +559,8 @@ test('AGContextSettingsUI exports syncSettingVersionBadges and authoritative map
     'ag-cbs-block-backup': '1.1.24',
     'ag-ns-row-update-proxy': '1.1.29',
     'update-proxy-settings-block': '1.1.29',
-    'ag-ns-row-show-setting-version-tags': '1.1.35'
+    'ag-ns-row-show-setting-version-tags': '1.1.35',
+    'ag-dbg-row-perf-policy': '1.1.67'
   };
 
   for (const [key, expectedVer] of Object.entries(expectedSamples)) {

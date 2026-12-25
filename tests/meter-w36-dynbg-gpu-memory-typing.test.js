@@ -902,8 +902,9 @@ test('W36-4: 毛玻璃合成隔离、思考期气泡模糊收紧与打字突发�
   assert.match(css, /html\.ag-dynbg-active\.ag-dynbg-translucent-bubbles \[data-testid="user-message-bubble"\][\s\S]*?contain:\s*layout style;/);
   assert.match(css, /html\.ag-dynbg-active \[data-ag-dynbg-glass="bubble"\]\s*\{[^}]*contain:\s*layout style;/);
   assert.match(css, /html\.ag-dynbg-active\[data-ag-thinking-active="true"\] \[data-ag-dynbg-glass="bubble"\][\s\S]*?backdrop-filter:\s*blur\(9px\) saturate\(1\.18\)\s*!important;/);
-  assert.match(css, /html\.ag-dynbg-active\[data-ag-typing-burst="true"\] \[data-ag-dynbg-glass="bubble"\][\s\S]*?backdrop-filter:\s*none\s*!important;[\s\S]*?background-color:\s*rgba\(30,\s*33,\s*44,\s*0\.72\)\s*!important;/);
-  assert.match(css, /html\.ag-dynbg-active\.ag-dynbg-light\[data-ag-typing-burst="true"\] \[data-ag-dynbg-glass="bubble"\][\s\S]*?backdrop-filter:\s*none\s*!important;[\s\S]*?background-color:\s*rgba\(255,\s*255,\s*255,\s*0\.78\)\s*!important;/);
+  assert.match(css, /html\.ag-dynbg-active\[data-ag-typing-burst="true"\] \[data-ag-dynbg-glass="bubble"\][\s\S]*?backdrop-filter:\s*none\s*!important;[\s\S]*?background-color:\s*rgba\(24,\s*27,\s*36,\s*0\.86\)\s*!important;/);
+  assert.match(css, /html\.ag-dynbg-active\.ag-dynbg-light\[data-ag-typing-burst="true"\] \[data-ag-dynbg-glass="bubble"\][\s\S]*?backdrop-filter:\s*none\s*!important;[\s\S]*?background-color:\s*rgba\(250,\s*252,\s*255,\s*0\.90\)\s*!important;/);
+  assert.doesNotMatch(css, /transition:[^\n;]*backdrop-filter/);
   assert.doesNotMatch(css, /\binfinite\b/);
 
   ctrl.dispose();

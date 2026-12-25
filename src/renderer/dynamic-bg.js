@@ -1445,7 +1445,7 @@ html.ag-dynbg-active [data-ag-dynbg-sidebar-static="true"] {
 [data-ag-dynbg-chrome="right-sidebar"],
 [data-ag-dynbg-chrome="topbar"],
 [data-ag-dynbg-chrome="composer"] {
-  transition: background-color 420ms ease, backdrop-filter 420ms ease, -webkit-backdrop-filter 420ms ease;
+  transition: background-color 420ms ease;
 }
 /* 左侧栏外层严禁直接叠加 backdrop-filter 与 backdrop-filter 过渡，将毛玻璃抽离至独立 ::before 伪元素背板，避免包裹内部虚拟滚动列表/吸顶分组头引发 Chromium 滚动重影 */
 [data-ag-dynbg-chrome="sidebar"] {
@@ -1587,7 +1587,7 @@ html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrom
 }
 /* 思考期间所有实体控件、新建会话按钮、当前选中会话行、顶栏/右上角侧边栏按钮统一液态透明毛玻璃（深浅双模式） */
 [data-ag-dynbg-glass] {
-  transition: background-color 320ms ease, border-color 320ms ease, backdrop-filter 320ms ease, -webkit-backdrop-filter 320ms ease, box-shadow 320ms ease;
+  transition: background-color 320ms ease, border-color 320ms ease, box-shadow 320ms ease;
 }
 html.ag-dynbg-active.ag-dynbg-thinking [data-ag-dynbg-glass="chip"],
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="toggle-aux-sidebar"],
@@ -1987,7 +1987,7 @@ html.ag-dynbg-active[data-ag-typing-burst="true"] [data-ag-dynbg-glass="chip-sub
 html.ag-dynbg-active[data-ag-typing-burst="true"] [data-ag-dynbg-glass="title-pill"]:not([role="dialog"]):not([aria-modal="true"]) {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  background-color: rgba(30, 33, 44, 0.72) !important;
+  background-color: rgba(24, 27, 36, 0.86) !important;
 }
 html.ag-dynbg-active.ag-dynbg-light[data-ag-typing-burst="true"] [data-ag-dynbg-glass="bubble"],
 html.ag-dynbg-active.ag-dynbg-light[data-ag-typing-burst="true"].ag-dynbg-thinking [data-ag-dynbg-glass="bubble"],
@@ -2000,7 +2000,7 @@ html.ag-dynbg-active.ag-dynbg-light[data-ag-typing-burst="true"] [data-ag-dynbg-
 html.ag-dynbg-active.ag-dynbg-light[data-ag-typing-burst="true"] [data-ag-dynbg-glass="title-pill"]:not([role="dialog"]):not([aria-modal="true"]) {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  background-color: rgba(255, 255, 255, 0.78) !important;
+  background-color: rgba(250, 252, 255, 0.90) !important;
 }
 `;
   }
@@ -5546,11 +5546,14 @@ html.ag-dynbg-active.ag-dynbg-light[data-ag-typing-burst="true"] [data-ag-dynbg-
       if (isCanvasRenderActive()) {
         captureHostBaseColor(stageEl);
         if (ensureStyleAndCanvas()) {
+          const scopeChanged = prevFullImmersive !== isFullImmersiveThinkingNow();
+          syncCanvasBoundsNow(Boolean(opts.forceBounds) || scopeChanged);
+          if (!hasPaintedSinceMount || canvasNeedsPaint) {
+            renderSingleFrame(nowMsFn());
+          }
           syncRootClasses();
           applyDomSurfaceMarks(stageEl);
           ensureStageResizeObserver(stageEl);
-          const scopeChanged = prevFullImmersive !== isFullImmersiveThinkingNow();
-          syncCanvasBoundsNow(Boolean(opts.forceBounds) || scopeChanged);
           maybeWakeRaf();
         }
       } else if (activeState === 'done' && getMaxWeight() <= DYNAMIC_BG_IDLE_EPSILON) {

@@ -1,52 +1,68 @@
-# v1.1.66
+# v1.1.67
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.66_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.66_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.66_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.66.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.67_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.67_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.67_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.67.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **同步 Antigravity 2.43.1 全量客户端语种 (共 32 种语言) 并默认自动跟随客户端与系统语言**. 在完整保留插件既有 21 种语种 (含 `ar` 与 `nb-NO`) 的基础上, 补齐新版 Antigravity 2.43.1 客户端新增覆盖的 11 种官方语种 (`es-419`、`bn`、`cs`、`fi`、`fil`、`kk`、`ms`、`ro`、`si`、`sv`、`uz`, 合计 32 种语言, 全面同步面板词典、圆形纯矢量国旗 3D 滚轮、守护通知、Sidecar、CLI 看板与 VS Code 扩展); 未手动覆盖插件语言时默认自动跟随客户端实时语言与系统语言, 并在客户端切换语言时实时联动.
-- **补全「最近会话」客户端原生右键菜单与行内快捷操作**. 为左侧栏「最近会话」条目补齐悬停归档与更多操作 (`⋮`) 按钮, 并完整打通客户端原生会话右键菜单与虚拟列表等价动作委托 (涵盖归档、删除、原地重命名、仅固定此对话、固定整个项目、标记为未读与已读、复制对话名称 / 对话 ID / 项目名称、分支会话、向右与向下分屏, 并兼容插件会话状态与导出).
-- **批量管理触发式扫选提示与提问悬浮导航条右边界无残影收起**. 将侧栏「批量管理」旁的 `Ctrl 扫过即选` 微动提示优化为进入批量模式后弹出显示、退出批量模式即收起 (同时保留按住 `Ctrl` / `Cmd` 直接扫选自动进批量态); 为对话页侧贴「上一提问 / 下一提问 / 书签」悬浮条补齐内层裁剪轨道与右边界齐平 `clip-path` 及平滑收起淡出时序, 消除收起时穿过分割线的文字残影.
-- **CLI 大头部工作区扫描、工作步骤思考流汉化防风控 (#563) 与界面无障碍稳定性增强**. 升级实时工作步骤与思考过程免费汉化通道为原生批量 `POST /translate_a/t?client=at` 并支持双官方域名 `302/429` 独立冷却回退、思考正文段落聚合防逐词入队、流式完结即时冲刷及历史折叠思考区零等待翻译 (#563); 支持 `2.43.1` 超大技能头部会话工作区扫描与双栏复合 `cascadeId` 解析, 为工作区静态预览补齐音视频 HTTP `206 Range` 拖动、UTF-16 文本解码与端口空闲自动回收, 防止 `.ts` 代码片段误拉起系统视频播放器, 并修复平铺状态栏隐形焦点、Windows `-30000` 最小化唤醒与单附件草稿恢复以继续优化.
+- **大幅降低思考态动态光学背景与输入框流光的 GPU 及显存占用**. 在完整保留全窗口沉浸穿透、环境玻璃染色、半透明毛玻璃气泡与迎接彩色 Logo 视觉效果的前提下, 为动态光学背景新增「均衡省电 / 超低功耗 / 原生高刷」三档渲染能效策略 (默认均衡省电对开场点阵保持高锐度, 对思考态低频极光启用硬件平滑缩放, 像素填充量降低 75% 以上), 移除 WebGL 双缓冲保留与 `backdrop-filter` 过渡重建, 并将输入框流光与打字光效 DPR 上限收敛至 `1.5` 及低功耗优先加上框内空白区着色器早退.
+- **思考结束后即时归零回收离屏画布内存**. 在动态光学背景完成退场以及输入框流光、打字预测光效进入空闲隐藏态后, 主动将离屏 WebGL 与 2D Canvas 缓冲区归零或收缩至 `1x1` 并裁剪历史会话状态缓存, 避免思考结束后高分辨率帧缓冲纹理长期滞留内存.
+- **根除模型思考期间输入框打字卡顿掉帧**. 将打字预测光效的 `input`、`selectionchange` 与 `keyup` 合并为单帧单次 `requestAnimationFrame` 光标几何测量, 移除输入框流光击键栈内的同步布局读取, 并在用户打字与输入法组合窗口期内自动暂停根级极光变量广播、放宽背景重绘间隔并以高对比半实色临时接管历史气泡毛玻璃重采样.
+- **完整面板多轮压缩标记聚合、存储清理失败回滚与继续优化 (#559)**. 集成完整面板图表相邻压缩事件 `×N` 聚合标注与本地化提示、存储清理清单写入失败时的备份校验原子回滚、分栏拖拽期间悬浮导航条布局避让与分割线热区保护、Windows 隐藏媒体属性过滤, 以及 Antigravity 2.43.1 非工作台启动底板层 CDP 跳过与单目标超时隔离以继续优化.
 
 ### 致谢
 
-- 感谢 @Aemilia-Lia 深入定位并反馈实时工作步骤与思考过程汉化在代理环境下的 302/429 风控降级与流式思考正文分段入队问题 (#563).
+- 感谢 @Xiao11wa 在社区留言板详细反馈全开光学特效时思考态 GPU / 内存占用与输入框打字掉帧场景 (#161).
+- 感谢 @creep-crow 贡献完整面板压缩标记布局、存储清理失败回滚与分栏导航分割线保护修复 (#559).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1166-en">
+<details id="v1167-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.66_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.66_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.66_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.66.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.67_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.67_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.67_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.67.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **32-Language Alignment with Antigravity 2.43.1 & Automatic Client / System Language Following**. Preserved all 21 existing plugin locales (including `ar` and `nb-NO`) and added all 11 remaining Antigravity 2.43.1 locales (`es-419`, `bn`, `cs`, `fi`, `fil`, `kk`, `ms`, `ro`, `si`, `sv`, `uz`) across panel dictionaries, 32 circular vector flag wheels, host-guard notifications, Sidecar, CLI dashboard, and VS Code NLS; automatically follows the active client/system language by default with live `<html lang>` sync when not manually overridden.
-- **Full Native Context Menu & Hover Actions for Recent Sessions**. Added hover Archive and More Options (`⋮`) buttons to Recent Sessions rows and wired full native context-menu delegation plus virtualized fallback parity covering Archive, Delete, inline Rename, Pin This Conversation, Pin Entire Project, Mark Unread/Read, Copy (Conversation Name / Conversation ID / Project Name), Fork, and Split (Right / Down / Replace / Remove).
-- **Triggered Batch Sweep Hint & Clean Right-Edge Nav Capsule Clipping**. Changed the Batch Management `Ctrl` sweep hint to pop in only while batch mode is active and collapse on exit, and added an inner clipping track plus strict right-edge `clip-path` and faster text fade timing to the floating turn-navigation capsule to eliminate right-divider collapse ghosting.
-- **Large-Header CLI Workspace Discovery, Resilient Thought/Step Translation (#563) & UI Resilience**. Upgraded free work-step and thought translation to native multi-segment `POST /translate_a/t?client=at` batching with dual-host `302/429` cooldown failover, paragraph-level thought coalescing, instant completion flush, and zero-wait historical thought expansion (#563); expanded CLI transcript workspace scanning up to 256 KB with `2.43.1` split-pane `cascadeId` support, added HTTP `206 Range` media seeking, UTF-16 BOM decoding, and idle port reclamation to workspace previews, prevented `.ts` snippets from launching video players, and fixed flat toolbar focus handling, Windows `-30000` wakeups, and single-attachment draft restore with continued optimizations.
+- **Lower Thinking-State GPU & VRAM Footprint Across All Optical Effects**. Preserved every visual effect (full-window optical aurora, ambient glass tinting, translucent user bubbles, Composer Glow, Typing Prediction FX, and welcome color logo) while adding a `Balanced / Eco Power / Native High-Refresh` rendering efficiency policy (hardware-upsampling low-frequency thinking aurora to cut pixel throughput by 75%+), disabling `preserveDrawingBuffer` and `backdrop-filter` transitions, switching Composer Glow to `low-power` WebGL with interior fragment early-exit, and capping glow/beam DPR at `1.5`.
+- **Immediate Post-Thinking Offscreen Buffer Reclamation**. Explicitly zeroes detached WebGL canvases (`0x0`) when thinking finishes and shrinks idle hidden Composer Glow and Typing Prediction FX buffers to `1x1` with bounded session-state pruning so high-resolution framebuffers never linger in memory.
+- **Zero-Jank Composer Typing During Active Reasoning**. Coalesced `input`, `selectionchange`, and `keyup` caret measurements into at most one `requestAnimationFrame` read per frame, removed synchronous `getBoundingClientRect` calls from Composer Glow keystrokes, and added a `480ms` typing/IME burst yield window that pauses root CSS variable broadcasts, relaxes background aurora cadence, and isolates historical bubble blur resampling.
+- **Full Panel Compaction Marker Aggregation, Storage Rollback & Continued Optimizations (#559)**. Integrated aggregated `×N` multi-compaction chart markers with localized tooltips in Full Panel, atomic backup-verified file rollback on unpublished storage-reclaim failures, splitter-safe turn-navigation capsule deferral during pane resizing, Windows hidden/system media filtering, and Antigravity 2.43.1 non-workbench CDP backdrop target filtering with per-target timeout isolation and continued optimizations.
 
 ### Credits
 
-- Thanks to @Aemilia-Lia for the detailed root-cause report on proxy-resilient work-step/thought translation and streaming paragraph coalescing (#563).
+- Thanks to @Xiao11wa for reporting the all-effects thinking-state GPU/memory load and typing frame-drop scenario (#161).
+- Thanks to @creep-crow for contributing Full Panel compaction marker aggregation, storage-reclaim rollback safety, and splitter-safe navigation guards (#559).
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.67 - 2026-12-25
+
+### 简体中文
+- 为动态光学背景新增均衡省电 / 超低功耗 / 原生高刷三档渲染策略与思考极光硬件平滑缩放, 移除双缓冲保留与 `backdrop-filter` 过渡动画, 并优化输入框流光着色器早退与 `1.5x` DPR 收敛以大幅降低思考态 GPU 占用.
+- 在思考结束及输入框流光、打字预测光效空闲隐藏后立即将离屏 WebGL / Canvas 缓冲区归零或缩至 `1x1`, 消除思考后内存长期滞留.
+- 将打字光效光标几何读取合并为单帧单次测量、移除击键同步回流并在打字突发窗口期暂停根级极光变量写入与气泡毛玻璃重算, 根除思考时打字掉帧.
+- 集成完整面板多轮压缩标记聚合、存储清理失败原子回滚、分栏分割线导航避让 (#559) 及 2.43.1 启动底板层 CDP 跳过与单目标超时隔离以继续优化.
+
+### English
+- Added Balanced / Eco Power / Native High-Refresh rendering policies with hardware-upsampled thinking aurora, disabled WebGL `preserveDrawingBuffer` and `backdrop-filter` transitions, and added Composer Glow interior fragment early-exit with `1.5x` DPR capping to cut thinking-state GPU load.
+- Reclaimed detached and idle offscreen WebGL/Canvas buffers (`0x0` / `1x1`) immediately after thinking or focus loss to eliminate lingering memory overhead.
+- Coalesced typing-FX caret reads to one `rAF` pass per frame, eliminated synchronous keystroke reflows, and paused root aurora variable writes plus historical bubble blur resampling during typing bursts.
+- Integrated Full Panel multi-compaction marker aggregation, atomic storage-reclaim rollback, splitter-safe navigation guards (#559), and Antigravity 2.43.1 non-workbench CDP backdrop filtering with continued optimizations.
 
 ## v1.1.66 - 2026-12-25
 

@@ -418,6 +418,7 @@ test('R36-02: Antigravity 2.43.1 双层 WebContentsView 真机模拟，/json/lis
   assert.equal(i18nRes.targets[0].id, 'workbench-main');
 
   const probeRes = await liveI18n.probeRuntimeI18nTargets({
+    chineseConfig: { enabled: true, language: 'zh-CN', brandTitle: 'english', shouldInject: true },
     connectTimeoutMs: 150,
     evalTimeoutMs: 150,
     _discoverCdp: async () => ({ port, pages: rawJsonList, allPages: rawJsonList })
@@ -534,6 +535,7 @@ test('R36-03: 单目标 WebSocket 握手超时与 Runtime.evaluate 硬超时立�
   assert.ok(i18nElapsed < 1500, `live-i18n parallel timeout elapsed ${i18nElapsed.toFixed(1)}ms`);
 
   const probeOut = await liveI18n.probeRuntimeI18nTargets({
+    chineseConfig: { enabled: true, language: 'zh-CN', brandTitle: 'english', shouldInject: true },
     connectTimeoutMs: 90,
     evalTimeoutMs: 90,
     _discoverCdp: async () => ({ port, pages: mixedPages, allPages: mixedPages })

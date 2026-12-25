@@ -1965,7 +1965,8 @@ const {
     'ag-ac-row-geminiResetAnnouncementEnabled': '1.1.40',
     'ag-ns-row-geminiResetAnnouncementEnabled': '1.1.40',
     'ag-ns-row-auto-compact-idle-minutes': '1.1.64',
-    'ag-ns-row-panel-lang': '1.1.66'
+    'ag-ns-row-panel-lang': '1.1.66',
+    'ag-dbg-row-perf-policy': '1.1.67'
   });
   const SETTING_ROW_SINCE_VERSIONS = SETTING_SINCE_VERSIONS;
 
