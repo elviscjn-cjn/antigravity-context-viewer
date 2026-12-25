@@ -443,9 +443,10 @@ test('R25-04.1: 关闭防沉默叮嘱完整原子还原外部 GEMINI.md.external
       assert.equal(fs.readFileSync(env.geminiMdPath, 'utf8').includes(rehydrate.EXT_GEMINI_MD_BEGIN_MARKER), false);
       assert.equal(fs.readFileSync(env.geminiMdPath, 'utf8').includes(rehydrate.GEMINI_MD_BEGIN_MARKER), true);
 
+      const disableOpts = { ...opts, restoreExternalBackup: true };
       const disableRes = mode === 'sync'
-        ? rehydrate.disableAntiSilenceNudge(opts)
-        : await rehydrate.disableAntiSilenceNudgeAsync(opts);
+        ? rehydrate.disableAntiSilenceNudge(disableOpts)
+        : await rehydrate.disableAntiSilenceNudgeAsync(disableOpts);
       assert.equal(disableRes.ok, true);
       assert.equal(disableRes.changed, true);
       assert.equal(disableRes.restoredExternalBackup, true);

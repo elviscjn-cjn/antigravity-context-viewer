@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.52 (2026-12-25)</b> · 修复原生设置页开启「达到阈值时自动发送压缩命令」后阈值百分比输入框被锁死无法编辑的问题 (#555) 并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.53 (2026-12-25)</b> · 校准 CLI 看板今日与本月 Token KPI 统计周期、支持外接模型代理重开重建 Keep-Alive 连接池与 Windows <code>py -3</code> 参数探测、拦截自动切号异步刷新后的并发误切并纳入 2.43.1 Helium 配额目标、将单轮净写缓存计入右侧栏上下文占用、配对 2.43.1 双栏文件辅助面板与新分栏代码折叠、消除请求明细表全局 <code>Escape</code> 劫持与设置页监听累积并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

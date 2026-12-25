@@ -1,46 +1,64 @@
-# v1.1.52
+# v1.1.53
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.52_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.52_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.52_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.52.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.53_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.53_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.53_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.53.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **修复原生设置页自动压缩阈值数字框开启后被锁死的问题 (#555)**. 将原生设置页自动压缩忙碌态对齐为慢保存阈值 (`compactPrefsSlowBusy || isRehydrateBusy`) 并在保存完成 `finally` 阶段同步刷新原生设置控件状态, 同时仅在输入框回车或失焦提交 (`commit`) 且数值变更时执行持久化保存, 避免按键输入过程中被中途置灰打断并继续优化.
+- **CLI 看板周期口径校准与 CLI 会话伴侣加固**. 修复 CLI 本地看板将历史全量 Token 混入今日 KPI 卡片的问题并把写缓存纳入顶部缓存命中率分母, 在进程探活遇到 `EPERM` 时保留存活服务锁文件; 为 `resolveCliWorkspace` 补齐纯 CLI 会话 `agCliDir/brain` 工作区反查与 LRU 容量上限, 并在 `meter-cli-companion` 退出时解绑全局进程信号监听.
+- **外接模型代理连接池自愈与防沉默叮嘱备份还原保护**. 在 `cloudcode-proxy` 关闭后再次开启时自动重建全新的直连 Keep-Alive Agent 并在上游探活完成后即时回收隧道套接字; 支持活跃前置外部防沉默钩子与显式还原场景下的 `GEMINI.md.external.bak` 安全还原, 同时支持 Windows `py -3` 参数透传探测并落盘真实可执行路径.
+- **自动切号并发刷新复核防误切与 Antigravity 2.43.1 Helium 目标支持**. 在 `evaluateAutoSwitch` 异步刷新候选账号配额返回后严格复核当前活跃账号未发生人工切换且主账号触发池未跨过重置时间窗口, 杜绝手动切号后被旧评估二次切走; 在内置自动切号目标与 Webhook 告警标签中正式纳入 `shared_gemini_helium` 独立池.
+- **单轮写缓存上下文口径闭环、2.43.1 双栏侧栏/代码折叠配对与 Escape 防劫持**. 在右侧栏单轮记录回退计算中纳入净写缓存 Token 并补齐上下文透视仪写缓存色段与折叠态定时器节流; 在 `2.43.1` 双栏模式下配对当前聚焦分栏的顶栏锚点、文件辅助侧栏及 `_new` 新挂载对话栏的代码块自动折叠; 消除请求明细表捕获态 `Escape` 对外层弹窗和输入法的误拦截以及设置页重复打开时的全局监听器累积, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
-- 感谢 @Aemilia-Lia 反馈并精准分析 Issue #555.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1152-en">
+<details id="v1153-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.52_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.52_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.52_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.52.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.53_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.53_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.53_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.53.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Native Settings Auto-Compact Threshold Input Unlock (#555)**. Aligned `status.autoCompactBusy` with `compactPrefsSlowBusy || isRehydrateBusy`, refreshed native settings controls unconditionally when preference saves settle, and deferred `autoCompactThreshold` persistence to `blur` / `Enter` commit events so intermediate keystrokes never re-disable the input, alongside continued performance and stability optimizations.
+- **Accurate CLI Dashboard Period KPIs & CLI Companion Lifecycle Hardening**. Separated `today` and `month` usage queries in CLI dashboards instead of reusing all-time totals, included cache-creation tokens in topbar cache-hit denominators, preserved live server locks on `EPERM`, resolved workspaces from CLI-only `agCliDir/brain` transcripts with bounded LRU caching, and detached process signal listeners on companion exit.
+- **Self-Healing CloudCode Proxy Keep-Alive Agents & Safe Rehydrate Backup Restoration**. Lazily recreated direct Keep-Alive agents after proxy restarts while closing one-shot probe tunnel sockets, supported safe atomic `GEMINI.md.external.bak` restoration for preexisting or explicit external backup rollbacks, and forwarded `py -3` launcher arguments during Windows Python resolution.
+- **Post-Refresh Auto-Switch Race Guards & Antigravity 2.43.1 Helium Quota Targets**. Re-verified active account identity and post-refresh quota reset timestamps in `evaluateAutoSwitch` so manual account switches or window resets during candidate polling abort stale switches, and added `shared_gemini_helium` to built-in auto-switch targets and Webhook pool labels.
+- **Per-Turn Cache-Write Context Accounting, 2.43.1 Split-Pane Pairing & Scoped Escape Handling**. Folded net cache-write tokens into `right-pane-session` fallback context totals and `context-inspector` cache tracks while pausing hidden countdown timers, paired `aux-file-tabs` and dynamic `_new` code-block collapse observers with the focused `2.43.1` split pane, prevented background `requests-table` instances from hijacking global `Escape` shortcuts, and deduplicated settings-page document listeners with continued performance and stability optimizations.
 
 ### Credits
 
-- Thanks to @Aemilia-Lia for reporting and diagnosing Issue #555.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.53 - 2026-12-25
+
+### 简体中文
+- 校准 CLI 看板今日与本月 Token KPI 统计周期及缓存命中率写缓存分母, 补齐纯 CLI 会话工作区反查与 companion 退出信号解绑.
+- 支持 `cloudcode-proxy` 重开时惰性重建 Keep-Alive 直连连接池与探活隧道即时回收, 加固外部 `GEMINI.md` 备份还原与 Windows `py -3` 参数透传.
+- 拦截 `evaluateAutoSwitch` 候选刷新后的手动切号与配额重置并发误切, 并在自动切号目标与 Webhook 标签中纳入 `2.43.1` 独立 Helium 配额池.
+- 将单轮净写缓存计入右侧栏上下文占用与透视仪轨道, 配对 `2.43.1` 双栏聚焦文件侧栏与动态新分栏代码折叠, 修复请求明细表全局 `Escape` 劫持与设置页监听泄漏并继续优化.
+
+### English
+- Separated today and monthly token KPIs with cache-write hit-rate denominators in CLI dashboards, and added `agCliDir/brain` workspace lookup plus companion signal cleanup.
+- Lazily recreated direct Keep-Alive agents in `cloudcode-proxy` with probe tunnel cleanup, hardened external `GEMINI.md` backup restoration, and forwarded Windows `py -3` probe args.
+- Guarded `evaluateAutoSwitch` against manual switches and quota resets during async candidate polling, and added `2.43.1` `shared_gemini_helium` auto-switch targets and Webhook labels.
+- Included net cache-write tokens in per-turn context usage and inspector tracks, paired `2.43.1` split-pane aux tabs and dynamic code-collapse roots, fixed global `Escape` hijacking in `requests-table` and settings listener leaks, and delivered continued optimizations.
 
 ## v1.1.52 - 2026-12-25
 
