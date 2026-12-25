@@ -2436,9 +2436,6 @@
       state.includeCredentials = Boolean(includeCredsChk.checked);
       state.syncDirty = true;
     });
-    passInp?.addEventListener?.('input', () => {
-      state.syncDirty = true;
-    });
 
     byId(root, 'ag-cbs-btn-export')?.addEventListener?.('click', () => { void handleExport('file'); });
     byId(root, 'ag-cbs-btn-copy-json')?.addEventListener?.('click', () => { void handleExport('copy'); });
