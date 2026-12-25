@@ -444,6 +444,7 @@ test('3. 四视图切换栏 (.om-st-tablist) 与设置顶/侧导航磁吸悬停�
 
   const { doc } = createMockDom();
 
+  doc.defaultView = { PointerEvent: class PointerEvent {} };
   const tablist = doc.createElement('div');
   tablist.className = 'om-st-tablist';
   tablist.setAttribute('role', 'tablist');
@@ -474,6 +475,8 @@ test('3. 四视图切换栏 (.om-st-tablist) 与设置顶/侧导航磁吸悬停�
   assert.equal(omGlider.hoverPill.style.opacity, '1');
 
   fourViewBtns[4].dispatchEvent({ type: 'mouseover', bubbles: true });
+  assert.equal(omGlider.hoverPill.style.transform, 'translate3d(168px, 3px, 0)', 'Ignore duplicate compatibility mouse events');
+  fourViewBtns[4].dispatchEvent({ type: 'pointerover', bubbles: true });
   assert.equal(omGlider.hoverPill.style.transform, 'translate3d(332px, 3px, 0)');
 
   tablist.dispatchEvent({ type: 'pointerleave', bubbles: false });

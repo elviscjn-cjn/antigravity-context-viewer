@@ -270,6 +270,7 @@ test('2. 顶部 [提意见 · Issue | 加功能 · PR] 单槽轨道接入 attach
   const prevGlider = globalThis.attachMagneticSegmentedGlider;
   globalThis.attachMagneticSegmentedGlider = uiFeedbackMod.attachMagneticSegmentedGlider;
   const doc = createGliderMiniDom();
+  doc.defaultView = { PointerEvent: class PointerEvent {} };
 
   try {
     const ctrl = portalMod.createQuickSubmitModalController({
