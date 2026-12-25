@@ -672,9 +672,18 @@ test('W9-Pro1 Windows 风格 Ctrl 键帽微动画引导：紧凑尺寸、中繁�
   ctrl.mount();
 
   const headerBar = env.doc.querySelector('[data-testid="ag-batch-header-bar"]');
+  const ctrlHint = env.doc.querySelector('[data-testid="ag-batch-ctrl-hint"]');
   const keycap = env.doc.querySelector('[data-testid="ag-batch-ctrl-keycap"]');
   const hintText = env.doc.querySelector('[data-testid="ag-batch-ctrl-hint-text"]');
-  assert.ok(headerBar && keycap && hintText);
+  assert.ok(headerBar && ctrlHint && keycap && hintText);
+  assert.equal(ctrlHint.hidden, true);
+  assert.equal(ctrlHint.getAttribute('data-open'), 'false');
+  assert.equal(ctrlHint.getAttribute('aria-hidden'), 'true');
+
+  ctrl.enterSelectionMode();
+  assert.equal(ctrlHint.hidden, false);
+  assert.equal(ctrlHint.getAttribute('data-open'), 'true');
+  assert.equal(ctrlHint.getAttribute('aria-hidden'), 'false');
   assert.equal(keycap.tagName, 'KBD');
   assert.equal(keycap.classList.contains('ag-sbm-ctrl-keycap'), true);
   assert.equal(keycap.textContent, 'Ctrl');
@@ -686,11 +695,17 @@ test('W9-Pro1 Windows 风格 Ctrl 键帽微动画引导：紧凑尺寸、中繁�
   ctrl.setLang('en');
   assert.equal(hintText.textContent, 'Sweep');
 
+  ctrl.exitSelectionMode();
+  assert.equal(ctrlHint.hidden, true);
+  assert.equal(ctrlHint.getAttribute('data-open'), 'false');
+  assert.equal(ctrlHint.getAttribute('aria-hidden'), 'true');
+
   const css = batchUi.buildSessionBatchCss();
   assert.doesNotMatch(css, /\binfinite\b/i);
   assert.match(css, /\.ag-sbm-ctrl-hint\s*\{[^}]*height:\s*18px;[^}]*max-height:\s*20px;/);
-  assert.match(css, /\.ag-sbm-ctrl-keycap\s*\{[^}]*height:\s*16px;[^}]*animation-iteration-count:\s*2;/);
-  assert.match(css, /\.ag-sbm-header-bar:hover\s+\.ag-sbm-ctrl-keycap\s*\{[^}]*animation-iteration-count:\s*1;/);
+  assert.match(css, /\.ag-sbm-ctrl-hint\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
+  assert.match(css, /\.ag-sbm-ctrl-keycap\s*\{[^}]*height:\s*16px;/);
+  assert.match(css, /\.ag-sbm-ctrl-hint\[data-open="true"\]\s+\.ag-sbm-ctrl-keycap\s*\{[^}]*animation-name:\s*agSbmCtrlKeycapPress;[^}]*animation-iteration-count:\s*2;/);
   assert.match(css, /translate3d\(0,\s*1\.5px,\s*0\)/);
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.ag-sbm-ctrl-keycap[\s\S]*animation:\s*none\s*!important/);
 
