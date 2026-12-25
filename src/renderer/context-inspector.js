@@ -947,11 +947,61 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     }
   };
 
+  const isInspectorNodeHidden = (el) => {
+    if (!el) return false;
+    if (el.isConnected === false) return true;
+    if (el.hidden === true) return true;
+    if (typeof el.hasAttribute === 'function'
+      ? el.hasAttribute('hidden')
+      : (el.getAttribute?.('hidden') !== null && el.getAttribute?.('hidden') !== undefined)) {
+      return true;
+    }
+    if (String(el.getAttribute?.('aria-hidden') || '').trim().toLowerCase() === 'true') return true;
+    if (String(el.style?.display || '').trim().toLowerCase() === 'none') return true;
+    const cssText = typeof el.style?.cssText === 'string' ? el.style.cssText : '';
+    if (cssText && /(?:^|;)\s*display\s*:\s*none\b/i.test(cssText)) return true;
+    try {
+      const cs = win?.getComputedStyle?.(el);
+      if (cs && String(cs.display || '').trim().toLowerCase() === 'none') return true;
+    } catch { }
+    return false;
+  };
+
+  const isInspectorContainerVisible = () => {
+    if (doc.visibilityState === 'hidden') return false;
+    const visited = new Set();
+    const walkChain = (startEl) => {
+      let cur = startEl;
+      let depth = 0;
+      while (cur && depth < 32 && !visited.has(cur)) {
+        visited.add(cur);
+        if (isInspectorNodeHidden(cur)) return false;
+        if (cur.parentElement) {
+          cur = cur.parentElement;
+        } else {
+          const root = typeof cur.getRootNode === 'function' ? cur.getRootNode() : null;
+          cur = (root && root.host && root.host !== cur) ? root.host : null;
+        }
+        depth += 1;
+      }
+      return true;
+    };
+    if (!walkChain(scrollRoot)) return false;
+    if (containerEl && !visited.has(containerEl) && !walkChain(containerEl)) return false;
+    const rootNode = typeof scrollRoot.getRootNode === 'function'
+      ? scrollRoot.getRootNode()
+      : (typeof containerEl.getRootNode === 'function' ? containerEl.getRootNode() : null);
+    const shadowHost = rootNode && rootNode.host ? rootNode.host : null;
+    if (shadowHost && !visited.has(shadowHost) && !walkChain(shadowHost)) return false;
+    return true;
+  };
+
   const tickCacheTimer = () => {
     if (st.disposed || scrollRoot.isConnected === false) {
       cleanup();
       return;
     }
+    if (!isInspectorContainerVisible()) return;
     try { st.updateTimerFn?.(); } catch { }
   };
 
@@ -1104,6 +1154,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       snap.repliesCount,
       snap.totalTok,
       snap.freshIn,
+      snap.cacheWrite,
       snap.cacheRead,
       snap.outputTok,
       snap.events.length,
@@ -1229,10 +1280,11 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       const key = node('div', 'om-scale-key', null, ruler);
       const strip = node('div', 'om-scale', null, ruler);
       strip.setAttribute('data-track', pressure ? 'context' : 'cache');
-      for (const [label, amount, color] of rows) {
+      for (const [label, amount, color, segKey] of rows) {
         const entry = node('span', '', label + '  ', key);
         node('b', '', omCtxShort(amount), entry).style.color = color;
         const mark = node('i', '', null, strip);
+        if (segKey) mark.setAttribute('data-track-seg', segKey);
         mark.style.width = pct(amount, total) + '%';
         mark.style.background = color;
         mark.title = entry.title = label + '  ' + exact(amount) + '  /  ' + pct(amount, total).toFixed(1) + '%';
@@ -1240,10 +1292,19 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       if (pressure) node('b', 'om-line', '97%', strip);
     };
     const mint = 'var(--om-mint)', blue = 'var(--om-blue)', gold = 'var(--om-gold)';
+    const writeTone = 'var(--ag-viz-cache-write-mid, var(--om-gold, #D49B35))';
     track([[(db ? '' : '≈ ') + copy.ballast, sum(base), blue], [copy.live, sum(live), mint]], limit, true);
-    track([[tr('fsp.tok.cache',copy.cacheHit), snap.cacheRead, mint],
-      [tr('fsp.tok.fresh',copy.ioUser), snap.freshIn, blue], [copy.outputTok,snap.outputTok,gold]],
-      snap.cacheRead + snap.freshIn + snap.outputTok, false);
+    const cacheTrackRows = [
+      [tr('fsp.tok.cache', copy.cacheHit), snap.cacheRead, mint, 'cache-read']
+    ];
+    if (snap.cacheWrite > 0) {
+      cacheTrackRows.push([tr('fsp.tok.cacheWrite', copy.evWrite), snap.cacheWrite, writeTone, 'cache-write']);
+    }
+    cacheTrackRows.push(
+      [tr('fsp.tok.fresh', copy.ioUser), snap.freshIn, blue, 'fresh'],
+      [copy.outputTok, snap.outputTok, gold, 'output']
+    );
+    track(cacheTrackRows, snap.cacheRead + snap.cacheWrite + snap.freshIn + snap.outputTok, false);
     const stats = node('div', 'om-rates', null, beam);
     const delays = snap.stepPoints.map(p => p.ttftSec).filter(v => v > 0).sort((a,b) => a-b);
     const mid = Math.floor(delays.length / 2);
@@ -2022,6 +2083,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       renderAll();
     });
     cmdInp.addEventListener('keydown', (ev) => {
+      if (st.cmdComposing || ev?.isComposing || ev?.keyCode === 229) return;
       if (ev && ev.key === 'Escape' && st.cmdQuery) {
         ev.preventDefault?.();
         ev.stopPropagation?.();
@@ -2932,6 +2994,7 @@ function initContextInspectorControls() {
       renderSessionBentoSections();
     });
     searchInp.addEventListener('keydown', (ev) => {
+      if (searchComposing || ev?.isComposing || ev?.keyCode === 229) return;
       if (ev && ev.key === 'Escape' && (searchInp.value || state.inspectorSearchQuery)) {
         ev.preventDefault?.();
         ev.stopPropagation?.();
