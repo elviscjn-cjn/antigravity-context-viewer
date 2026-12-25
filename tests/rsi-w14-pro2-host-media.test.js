@@ -632,7 +632,7 @@ test('R14-04 P1: createVideoTicket closes superseded loopback servers for the sa
   await res2.arrayBuffer();
 });
 
-test('R14-04 P1: Windows directory scan falls back to opendir when cmd.exe is unavailable and scans oversized dirs in a single pass', async (t) => {
+test('R14-04 P1: Windows directory scan uses opendir without cmd.exe and scans oversized dirs in a single pass', async (t) => {
   const smallDir = makeTmpDir('ag-w14-win-fallback-');
   t.after(() => rmDirSafe(smallDir));
   const imgA = path.join(smallDir, 'a.png');
@@ -662,22 +662,13 @@ test('R14-04 P1: Windows directory scan falls back to opendir when cmd.exe is un
   }
   const targetFile = path.join(bigDir, 'frame_4004.png');
 
-  let spawnCount = 0;
-  const originalSpawn = childProcess.spawn;
-  childProcess.spawn = function patchedSpawn(...args) {
-    spawnCount += 1;
-    return originalSpawn.apply(this, args);
-  };
-  try {
-    const bigRes = await listSiblingMedia(targetFile, { maxItems: 500 });
-    assert.equal(bigRes.ok, true);
-    assert.equal(bigRes.truncated, true);
-    assert.equal(bigRes.items.length, 500);
-    assert.equal(bigRes.items[bigRes.index].name, 'frame_4004.png');
-    if (process.platform === 'win32') {
-      assert.equal(spawnCount, 1);
-    }
-  } finally {
-    childProcess.spawn = originalSpawn;
-  }
+  const opens = t.mock.method(fs.promises, 'opendir');
+  const spawns = t.mock.method(childProcess, 'spawn');
+  const bigRes = await listSiblingMedia(targetFile, { maxItems: 500 });
+  assert.equal(bigRes.ok, true);
+  assert.equal(bigRes.truncated, true);
+  assert.equal(bigRes.items.length, 500);
+  assert.equal(bigRes.items[bigRes.index].name, 'frame_4004.png');
+  assert.equal(opens.mock.callCount(), 1, 'one streaming pass over the directory');
+  assert.equal(spawns.mock.callCount(), 0, 'directory enumeration must not launch a shell');
 });

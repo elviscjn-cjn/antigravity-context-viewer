@@ -404,29 +404,20 @@ test('R23-04 P1: oversized directory (>4000 files) streams a single-pass centere
   }
   const target = path.join(bigDir, 'shot_2099.png');
 
-  let spawnCount = 0;
-  const origSpawn = childProcess.spawn;
-  childProcess.spawn = function patchedSpawn(...args) {
-    spawnCount += 1;
-    return origSpawn.apply(this, args);
-  };
-  try {
-    const res = await listSiblingMedia(target, { maxItems: 500 });
-    assert.equal(res.ok, true);
-    assert.equal(res.truncated, true);
-    assert.equal(res.items.length, 500);
-    assert.equal(res.index, 249);
-    assert.equal(res.items[0].name, 'shot_1850.png');
-    assert.equal(res.items[248].name, 'shot_2098.png');
-    assert.equal(res.items[249].name, 'shot_2099.png');
-    assert.equal(res.items[250].name, 'shot_2100.png');
-    assert.equal(res.items[499].name, 'shot_2349.png');
-    if (process.platform === 'win32') {
-      assert.equal(spawnCount, 1);
-    }
-  } finally {
-    childProcess.spawn = origSpawn;
-  }
+  const opens = t.mock.method(fs.promises, 'opendir');
+  const spawns = t.mock.method(childProcess, 'spawn');
+  const res = await listSiblingMedia(target, { maxItems: 500 });
+  assert.equal(res.ok, true);
+  assert.equal(res.truncated, true);
+  assert.equal(res.items.length, 500);
+  assert.equal(res.index, 249);
+  assert.equal(res.items[0].name, 'shot_1850.png');
+  assert.equal(res.items[248].name, 'shot_2098.png');
+  assert.equal(res.items[249].name, 'shot_2099.png');
+  assert.equal(res.items[250].name, 'shot_2100.png');
+  assert.equal(res.items[499].name, 'shot_2349.png');
+  assert.equal(opens.mock.callCount(), 1, 'one streaming pass over the directory');
+  assert.equal(spawns.mock.callCount(), 0, 'directory enumeration must not launch a shell');
 });
 
 test('R23-04 P1: Windows hidden/system target file is inserted at natural sort position without polluting normal sibling cache', {
