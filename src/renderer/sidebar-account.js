@@ -160,7 +160,7 @@ function createSidebarAccountController(deps = {}) {
   let origHiddenByUs = false;
   let observer = null;
   let observerRaf = null;
-  let cachedConvView = null;
+  const cachedConvViews = new Set();
   let resizeObserver = null;
   let resizeRaf = null;
   let observedParentEl = null;
@@ -5056,8 +5056,13 @@ ${sharedTierBadgeCss}
       renderFrame();
     };
 
+    let isSearchComposing = false;
+    const isImeComposingEvent = (e) => Boolean(
+      isSearchComposing || e?.isComposing || e?.keyCode === 229 || e?.which === 229
+    );
+
     const handleKeydown = (e) => {
-      if (!e) return;
+      if (!e || isImeComposingEvent(e)) return;
       if (e.key === 'ArrowDown') { e.preventDefault?.(); e.stopPropagation?.(); stepBy(1); }
       else if (e.key === 'ArrowUp') { e.preventDefault?.(); e.stopPropagation?.(); stepBy(-1); }
       else if (e.key === 'Home') { e.preventDefault?.(); e.stopPropagation?.(); if (items.length) stepBy(-items.length); }
@@ -5072,11 +5077,15 @@ ${sharedTierBadgeCss}
     pillEl?.addEventListener('click', (e) => { e?.stopPropagation?.(); const ci = getCenterIndex(); if (ci >= 0) confirmIndex(ci); });
 
     searchEl?.addEventListener('click', (e) => e?.stopPropagation?.());
+    searchEl?.addEventListener('compositionstart', () => { isSearchComposing = true; });
+    searchEl?.addEventListener('compositionend', () => { isSearchComposing = false; });
+    searchEl?.addEventListener('blur', () => { isSearchComposing = false; });
     searchEl?.addEventListener('input', (e) => {
       query = e.target?.value || '';
       refreshList();
     });
     searchEl?.addEventListener('keydown', (e) => {
+      if (!e || isImeComposingEvent(e)) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Escape') {
         handleKeydown(e);
       }
@@ -5290,12 +5299,17 @@ ${sharedTierBadgeCss}
           positionQuotaTooltip();
         }
       };
-      quotaRingBtn.addEventListener('pointerenter', onRingPointerMove);
-      quotaRingBtn.addEventListener('pointermove', onRingPointerMove);
-      quotaRingBtn.addEventListener('mouseenter', onRingPointerMove);
-      quotaRingBtn.addEventListener('mousemove', onRingPointerMove);
-      quotaRingBtn.addEventListener('pointerleave', () => { hideQuotaTooltip(); });
-      quotaRingBtn.addEventListener('mouseleave', () => { hideQuotaTooltip(); });
+      const hasPointerEvent = (typeof window !== 'undefined' && typeof window.PointerEvent === 'function')
+        || typeof PointerEvent === 'function';
+      if (hasPointerEvent) {
+        quotaRingBtn.addEventListener('pointerenter', onRingPointerMove);
+        quotaRingBtn.addEventListener('pointermove', onRingPointerMove);
+        quotaRingBtn.addEventListener('pointerleave', () => { hideQuotaTooltip(); });
+      } else {
+        quotaRingBtn.addEventListener('mouseenter', onRingPointerMove);
+        quotaRingBtn.addEventListener('mousemove', onRingPointerMove);
+        quotaRingBtn.addEventListener('mouseleave', () => { hideQuotaTooltip(); });
+      }
       quotaRingBtn.addEventListener('focus', () => {
         if (!quotaCardOpen && !menuOpen) showQuotaTooltip('5h');
       });
@@ -5853,6 +5867,7 @@ ${sharedTierBadgeCss}
     }
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !keydownHandler) {
       keydownHandler = (ev) => {
+        if (ev?.isComposing || ev?.keyCode === 229 || ev?.which === 229) return;
         if (quotaCardOpen && ev.key === 'Escape') {
           ev.preventDefault?.();
           ev.stopPropagation?.();
@@ -5895,23 +5910,47 @@ ${sharedTierBadgeCss}
           'assistant-message',
           'autoscroll-viewport'
         ]);
-        const refreshCachedConvView = () => {
-          if (cachedConvView && cachedConvView.isConnected) return cachedConvView;
-          cachedConvView = document.querySelector?.('[data-testid="conversation-view"]') || null;
-          return cachedConvView;
+        const pruneCachedConvViews = () => {
+          for (const view of cachedConvViews) {
+            if (!view || view.isConnected === false) cachedConvViews.delete(view);
+          }
+        };
+        const refreshCachedConvViews = () => {
+          pruneCachedConvViews();
+          if (cachedConvViews.size > 0) return cachedConvViews;
+          const allViews = document.querySelectorAll?.('[data-testid="conversation-view"]');
+          if (allViews && allViews.length > 0) {
+            for (let i = 0; i < allViews.length; i += 1) {
+              const v = allViews[i];
+              if (v && v.isConnected !== false) cachedConvViews.add(v);
+            }
+          }
+          return cachedConvViews;
         };
         const isInConversationViewFast = (node) => {
           if (!node) return false;
           const el = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
           if (!el || el.nodeType !== 1) return false;
-          if (cachedConvView && cachedConvView.isConnected) {
-            if (el === cachedConvView || cachedConvView.contains?.(el)) return true;
+          for (const view of cachedConvViews) {
+            if (!view || view.isConnected === false) {
+              cachedConvViews.delete(view);
+              continue;
+            }
+            if (el === view || view.contains?.(el)) return true;
+          }
+          if (typeof el.closest === 'function') {
+            const matchedView = el.closest('[data-testid="conversation-view"]');
+            if (matchedView) {
+              if (matchedView.isConnected !== false) cachedConvViews.add(matchedView);
+              return true;
+            }
+            return false;
           }
           let cur = el;
-          for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+          while (cur && cur.nodeType === 1) {
             const tid = cur.getAttribute?.('data-testid');
             if (tid === 'conversation-view') {
-              cachedConvView = cur;
+              if (cur.isConnected !== false) cachedConvViews.add(cur);
               return true;
             }
             if (tid === 'left-sidebar' || tid === 'settings-button' || cur === document.body) return false;
@@ -5923,7 +5962,7 @@ ${sharedTierBadgeCss}
           if (!n || n.nodeType !== 1) return false;
           const tid = n.getAttribute?.('data-testid');
           if (tid && CHAT_VIEW_TESTIDS.has(tid)) {
-            if (tid === 'conversation-view' && n.isConnected !== false) cachedConvView = n;
+            if (tid === 'conversation-view' && n.isConnected !== false) cachedConvViews.add(n);
             return true;
           }
           return false;
@@ -5960,10 +5999,11 @@ ${sharedTierBadgeCss}
             runCheck();
           }
         };
+        refreshCachedConvViews();
         observer = new MutationObserver((mutations) => {
           if (disposed) return;
           if (!mutations || mutations.length === 0) return;
-          refreshCachedConvView();
+          refreshCachedConvViews();
           if (isDocHidden()) {
             let hasNonChat = false;
             for (let i = 0; i < mutations.length; i += 1) {
@@ -6065,7 +6105,7 @@ ${sharedTierBadgeCss}
     pendingCompactSync = false;
     try { observer?.disconnect?.(); } catch { }
     observer = null;
-    cachedConvView = null;
+    cachedConvViews.clear();
     try { resizeObserver?.disconnect?.(); } catch { }
     resizeObserver = null;
     observedParentEl = null;
