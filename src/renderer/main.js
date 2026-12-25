@@ -4832,7 +4832,23 @@
   };
   const range = value => value ? `≈ ${short(value.low)}–${short(value.high)}` : '—';
   const token = value => value == null ? t('common.notProvided') : `${fmt(value)} tokens`;
+  const VALID_ACCOUNTS_SORT_MODES = new Set(['default', 'fastest_reset', 'high_quota', 'low_quota']);
   const state = {
+    pluginSettings: {
+      accountsSortMode: (() => {
+        try {
+          const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_accounts_sort_mode') : null;
+          if (saved && VALID_ACCOUNTS_SORT_MODES.has(saved)) return saved;
+        } catch { }
+        return 'default';
+      })(),
+      socialMediaResetCollapsed: (() => {
+        try {
+          return typeof localStorage !== 'undefined' && localStorage.getItem('ag_social_media_reset_collapsed') === 'true';
+        } catch { }
+        return false;
+      })()
+    },
     route: null, count: 0, latest: null, requestAt: 0, requestError: '',
     lastRequestActivityAt: 0, lastRequestActivitySig: '', lastScanActivitySig: '',
     requestBusy: false, requestNext: 0, scanBusy: false, scanNext: 0,
@@ -47382,6 +47398,18 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           const savedPerTurnQuotaStats = p.perTurnQuotaStatsEnabled ?? settingsRes.perTurnQuotaStatsEnabled;
           const savedDirectBackupQuery = p.directBackupAccountQuotaQueryEnabled ?? settingsRes.directBackupAccountQuotaQueryEnabled;
           const savedGeminiResetAnnouncement = p.geminiResetAnnouncementEnabled ?? settingsRes.geminiResetAnnouncementEnabled;
+          const savedAccountsSortMode = p.accountsSortMode ?? settingsRes.accountsSortMode;
+          if (typeof savedAccountsSortMode === 'string' && VALID_ACCOUNTS_SORT_MODES.has(savedAccountsSortMode)) {
+            if (!state.pluginSettings) state.pluginSettings = { accountsSortMode: 'default', socialMediaResetCollapsed: false };
+            state.pluginSettings.accountsSortMode = savedAccountsSortMode;
+            try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_accounts_sort_mode', savedAccountsSortMode); } catch { }
+          }
+          const savedSocialMediaResetCollapsed = p.socialMediaResetCollapsed ?? settingsRes.socialMediaResetCollapsed;
+          if (typeof savedSocialMediaResetCollapsed === 'boolean') {
+            if (!state.pluginSettings) state.pluginSettings = { accountsSortMode: 'default', socialMediaResetCollapsed: false };
+            state.pluginSettings.socialMediaResetCollapsed = savedSocialMediaResetCollapsed;
+            try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_social_media_reset_collapsed', savedSocialMediaResetCollapsed ? 'true' : 'false'); } catch { }
+          }
           if (
             typeof savedAutoQuotaEnabled === 'boolean'
             || savedAutoQuotaInterval !== undefined
@@ -53958,6 +53986,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       perTurnQuotaStatsEnabled: Boolean(perTurnQuotaStatsEnabled),
       directBackupAccountQuotaQueryEnabled: Boolean(directBackupAccountQuotaQueryEnabled),
       geminiResetAnnouncementEnabled: geminiResetAnnouncementEnabled === true,
+      accountsSortMode: state.pluginSettings?.accountsSortMode || 'default',
+      socialMediaResetCollapsed: Boolean(state.pluginSettings?.socialMediaResetCollapsed),
       accounts: enrichedAccts,
       activeAccount: enrichedActiveAcc,
       planStatus: ANTIGRAVITY_TOKEN_DATA?.planStatus || null,
@@ -54856,6 +54886,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         syncRadialOrbVisibility();
       },
+      refreshAllConcurrency: 4,
+      refreshAllThrottleMs: 80,
+      refreshSingleAccountForAll: async (acc) => {
+        if (!acc?.email) return { ok: false, error: 'missing_email' };
+        const out = await performAccountAction('refresh_quota', {
+          email: acc.email,
+          force: true,
+          manual: true,
+          allowConcurrent: true
+        });
+        if (out?.overview) {
+          accountsUiState.overview = out.overview;
+        }
+        return out || { ok: false, error: 'refresh_failed' };
+      },
       onAccountsPageAction: (actionName, payload) => {
         if (actionName === 'toggleHideEmail') {
           toggleHideAccountEmail();
@@ -54947,6 +54992,50 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             }
             syncHostSettingsUi();
           })();
+        } else if (actionName === 'saveAccountNote' && payload?.email) {
+          return (async () => {
+            const cleanNote = payload?.note ?? '';
+            const cleanTag = payload?.noteTag ?? '';
+            const out = await performAccountAction('update_note', {
+              email: payload.email,
+              note: cleanNote,
+              noteTag: cleanTag
+            });
+            if (out?.ok) {
+              if (out.overview) accountsUiState.overview = out.overview;
+              renderAccountsOverviewSection();
+              syncHostSettingsUi();
+              const hasContent = Boolean((out.note ?? cleanNote) || (out.noteTag ?? cleanTag));
+              showNativeSettingsToast(t(hasContent ? 'accountsPage.noteSavedToast' : 'accountsPage.noteClearedToast'));
+            } else {
+              showNativeSettingsToast(translateBackendText(out?.error || t('accounts.actionFail')));
+            }
+            return out || { ok: false, error: 'update_note_failed' };
+          })();
+        } else if (actionName === 'setAccountsSortMode') {
+          const rawMode = typeof payload === 'string' ? payload : (payload?.sortMode ?? payload?.mode ?? payload?.accountsSortMode ?? '');
+          const mode = String(rawMode || '').trim().toLowerCase();
+          if (!VALID_ACCOUNTS_SORT_MODES.has(mode)) return { ok: false, error: 'invalid_sort_mode' };
+          if (!state.pluginSettings) state.pluginSettings = { accountsSortMode: 'default', socialMediaResetCollapsed: false };
+          state.pluginSettings.accountsSortMode = mode;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_accounts_sort_mode', mode); } catch { }
+          syncHostSettingsUi();
+          return saveSettingsPayloadBridge({
+            accountsSortMode: mode,
+            uiPreferences: { accountsSortMode: mode }
+          });
+        } else if (actionName === 'setSocialMediaResetCollapsed') {
+          const collapsed = typeof payload === 'boolean'
+            ? payload
+            : Boolean(payload?.collapsed ?? payload?.socialMediaResetCollapsed);
+          if (!state.pluginSettings) state.pluginSettings = { accountsSortMode: 'default', socialMediaResetCollapsed: false };
+          state.pluginSettings.socialMediaResetCollapsed = collapsed;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_social_media_reset_collapsed', collapsed ? 'true' : 'false'); } catch { }
+          syncHostSettingsUi();
+          return saveSettingsPayloadBridge({
+            socialMediaResetCollapsed: collapsed,
+            uiPreferences: { socialMediaResetCollapsed: collapsed }
+          });
         } else if (actionName === 'saveAutoSwitch') {
           void (async () => {
             if (autoSwitchSaving || accountsUiState.busy) {
@@ -80362,6 +80451,43 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         return res?.result || { ok: true, cancelled: true };
       } catch (e) {
         return { ok: false, error: e.message };
+      }
+    }
+    if (action === 'refresh_quota' && extraPayload?.allowConcurrent === true) {
+      if (accountsUiState.busy) {
+        const busyMsg = t('sidebarAccount.busyBlocked');
+        return { ok: false, busy: true, error: busyMsg };
+      }
+      const { allowConcurrent: _allowConcurrent, ...wirePayload } = extraPayload;
+      let concurrentTimeoutHandle = null;
+      try {
+        const reqPromise = callBackendWithPriority({
+          ipcCall: typeof window?.contextMeterAPI?.accountsAction === 'function'
+            ? () => window.contextMeterAPI.accountsAction({ action, ...wirePayload })
+            : null,
+          liveRoute: '/accounts-action',
+          liveBody: { action, ...wirePayload }
+        });
+        const timeoutPromise = new Promise((_, reject) => {
+          concurrentTimeoutHandle = setTimeout(() => {
+            reject(new Error(t('accounts.actionFail')));
+          }, 25000);
+        });
+        const res = await Promise.race([reqPromise, timeoutPromise]);
+        accountsUiState.mutationSeq += 1;
+        const out = res?.result || {};
+        if (out.overview) {
+          accountsUiState.overview = out.overview;
+          if (!out.overview.pendingRestartTargetEmail && !out.overview.switchInProgress) {
+            clearPendingRestartReconcileTimer(true);
+          }
+        }
+        return out;
+      } catch (e) {
+        accountsUiState.mutationSeq += 1;
+        return { ok: false, error: e?.message || t('accounts.actionFail') };
+      } finally {
+        if (concurrentTimeoutHandle) clearTimeout(concurrentTimeoutHandle);
       }
     }
     if (accountsUiState.busy) {

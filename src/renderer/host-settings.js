@@ -338,6 +338,9 @@ function createHostSettingsController(deps = {}) {
   const refreshAllState = {
     running: false,
     cancelled: false,
+    spinning: false,
+    refreshDone: false,
+    startedAtMs: 0,
     seq: 0,
     done: 0,
     total: 0,
@@ -346,7 +349,10 @@ function createHostSettingsController(deps = {}) {
     currentEmail: '',
     errors: [],
     waitTimer: null,
-    waitResolve: null
+    waitResolve: null,
+    spinHoldTimer: null,
+    doneTimer: null,
+    staggerWaiters: new Set()
   };
   let switchBestInFlight = false;
   let switchBestTimer = null;
@@ -472,16 +478,30 @@ function createHostSettingsController(deps = {}) {
         gap: 6px;
         transition: background-color 160ms ease, border-color 160ms ease, transform 140ms ease, opacity 140ms ease;
       }
-      .ag-ac-refresh-progress-btn.is-running {
+      .ag-ac-refresh-progress-btn.is-running,
+      .ag-ac-refresh-progress-btn.is-spinning {
         border-color: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 48%, transparent) !important;
         background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 14%, transparent) !important;
       }
-      .ag-ac-refresh-progress-btn.is-running svg {
-        animation: ag-ac-pill-spin 0.9s linear infinite;
+      .ag-ac-refresh-progress-btn.is-running svg,
+      .ag-ac-refresh-progress-btn.is-spinning svg {
+        animation: ag-ac-pill-spin 1.1s linear infinite;
+        will-change: transform;
+      }
+      .ag-ac-refresh-progress-btn.is-refresh-done {
+        border-color: color-mix(in srgb, #10b981 52%, transparent) !important;
+        background: color-mix(in srgb, #10b981 16%, transparent) !important;
+        color: #10b981 !important;
       }
       @keyframes ag-ac-pill-spin {
         from { transform: rotate(0deg); }
         to { transform: rotate(360deg); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .ag-ac-refresh-progress-btn.is-running svg,
+        .ag-ac-refresh-progress-btn.is-spinning svg {
+          animation: none !important;
+        }
       }
       .ag-ac-cancel-pill {
         border-radius: 999px !important;
@@ -702,9 +722,60 @@ function createHostSettingsController(deps = {}) {
     });
   }
 
+  function clearRefreshAllAnimTimers() {
+    if (refreshAllState.spinHoldTimer) {
+      clearTimeout(refreshAllState.spinHoldTimer);
+      refreshAllState.spinHoldTimer = null;
+    }
+    if (refreshAllState.doneTimer) {
+      clearTimeout(refreshAllState.doneTimer);
+      refreshAllState.doneTimer = null;
+    }
+  }
+
+  function clearRefreshAllStaggerWaiters() {
+    for (const waiter of Array.from(refreshAllState.staggerWaiters)) {
+      try { clearTimeout(waiter.timer); } catch { }
+      refreshAllState.staggerWaiters.delete(waiter);
+      try { waiter.resolve(); } catch { }
+    }
+  }
+
+  function sleepWorkerStagger(ms) {
+    const delay = Math.max(0, Number(ms) || 0);
+    if (delay <= 0) return Promise.resolve();
+    return new Promise((resolve) => {
+      const waiter = { timer: null, resolve };
+      waiter.timer = setTimeout(() => {
+        refreshAllState.staggerWaiters.delete(waiter);
+        resolve();
+      }, delay);
+      refreshAllState.staggerWaiters.add(waiter);
+    });
+  }
+
+  function findAccountsRefreshAllButton(acRoot) {
+    if (!acRoot) return null;
+    const findNode = (id) => (typeof acRoot.getElementById === 'function' ? acRoot.getElementById(id) : null) || acRoot.querySelector?.(`#${id}`);
+    return findNode('ag-ac-btn-refresh-all') || findNode('ag-ac-btn-refresh') || null;
+  }
+
+  function isReducedMotionPreferred() {
+    try {
+      const hostWin = resolveHostWindow();
+      return Boolean(hostWin && typeof hostWin.matchMedia === 'function' && hostWin.matchMedia('(prefers-reduced-motion: reduce)')?.matches);
+    } catch {
+      return false;
+    }
+  }
+
   function cancelRefreshAllAccounts() {
     if (!refreshAllState.running) return false;
     refreshAllState.cancelled = true;
+    refreshAllState.spinning = false;
+    refreshAllState.refreshDone = false;
+    clearRefreshAllAnimTimers();
+    clearRefreshAllStaggerWaiters();
     if (refreshAllState.waitTimer) {
       clearTimeout(refreshAllState.waitTimer);
       refreshAllState.waitTimer = null;
@@ -725,12 +796,15 @@ function createHostSettingsController(deps = {}) {
   function syncAccountsTopPillButtons(acRoot, acData) {
     if (!acRoot) return;
     const findNode = (id) => (typeof acRoot.getElementById === 'function' ? acRoot.getElementById(id) : null) || acRoot.querySelector?.(`#${id}`);
-    const rfBtn = findNode('ag-ac-btn-refresh');
+    const rfBtn = findAccountsRefreshAllButton(acRoot);
     if (rfBtn) {
       rfBtn.classList?.add?.('ag-ac-pill-btn', 'ag-ac-refresh-progress-btn');
+      const isSpinActive = Boolean(refreshAllState.running || refreshAllState.spinning);
+      const isDoneActive = Boolean(!isSpinActive && refreshAllState.refreshDone);
       rfBtn.classList?.toggle?.('is-running', Boolean(refreshAllState.running));
-      rfBtn.classList?.toggle?.('is-spinning', Boolean(refreshAllState.running));
-      setAttrIfChanged(rfBtn, 'aria-busy', Boolean(refreshAllState.running));
+      rfBtn.classList?.toggle?.('is-spinning', isSpinActive);
+      rfBtn.classList?.toggle?.('is-refresh-done', isDoneActive);
+      setAttrIfChanged(rfBtn, 'aria-busy', isSpinActive);
       const lblSpan = rfBtn.querySelector?.('span');
       if (lblSpan) {
         lblSpan.removeAttribute?.('data-i18n');
@@ -811,7 +885,7 @@ function createHostSettingsController(deps = {}) {
   function enhanceAccountsPageToolbar(acRoot) {
     if (!acRoot || typeof document === 'undefined') return;
     const findNode = (id) => (typeof acRoot.getElementById === 'function' ? acRoot.getElementById(id) : null) || acRoot.querySelector?.(`#${id}`);
-    const rfBtn = findNode('ag-ac-btn-refresh');
+    const rfBtn = findAccountsRefreshAllButton(acRoot);
     if (rfBtn && !rfBtn.__agHsUpgraded) {
       rfBtn.__agHsUpgraded = true;
       rfBtn.setAttribute?.('data-ag-ac-action', 'refreshAll');
@@ -872,8 +946,13 @@ function createHostSettingsController(deps = {}) {
     ];
 
     const mySeq = ++refreshAllState.seq;
+    clearRefreshAllAnimTimers();
+    clearRefreshAllStaggerWaiters();
     refreshAllState.running = true;
     refreshAllState.cancelled = false;
+    refreshAllState.spinning = true;
+    refreshAllState.refreshDone = false;
+    refreshAllState.startedAtMs = Date.now();
     refreshAllState.done = 0;
     refreshAllState.total = ordered.length;
     refreshAllState.okCount = 0;
@@ -892,15 +971,37 @@ function createHostSettingsController(deps = {}) {
       && typeof onAccountsPageAction === 'function';
     const rawConcurrency = Number(refreshAllConcurrency);
     const configuredWorkerLimit = Number.isFinite(rawConcurrency) && rawConcurrency >= 1
-      ? Math.floor(rawConcurrency)
+      ? Math.min(5, Math.floor(rawConcurrency))
       : 4;
     const workerLimit = usesSerializedMainActionFallback ? 1 : configuredWorkerLimit;
     const workerCount = Math.min(ordered.length, Math.max(1, workerLimit));
+    const hasExplicitThrottleOpt = Object.prototype.hasOwnProperty.call(deps || {}, 'refreshAllThrottleMs')
+      && deps.refreshAllThrottleMs !== undefined
+      && deps.refreshAllThrottleMs !== null;
+    const rawThrottleMs = hasExplicitThrottleOpt ? Number(refreshAllThrottleMs) : NaN;
+    const isExplicitZeroThrottle = hasExplicitThrottleOpt && rawThrottleMs === 0;
+    const hasDomRuntime = typeof document !== 'undefined';
+    const staggerUnitMs = hasExplicitThrottleOpt && Number.isFinite(rawThrottleMs) && rawThrottleMs > 0
+      ? rawThrottleMs
+      : 80;
     const errorSlots = new Array(ordered.length).fill(null);
     let nextIndex = 0;
 
     try {
-      const runWorker = async () => {
+      const runWorker = async (workerIdx) => {
+        if (workerIdx > 0 && workerCount > 1) {
+          if (isExplicitZeroThrottle) {
+            const staggerDelayMs = Math.min(20, workerIdx * 5);
+            if (staggerDelayMs > 0) await sleepWorkerStagger(staggerDelayMs);
+          } else if (hasExplicitThrottleOpt || hasDomRuntime) {
+            const staggerDelayMs = workerIdx * staggerUnitMs;
+            if (staggerDelayMs > 0) await sleepWorkerStagger(staggerDelayMs);
+          } else {
+            for (let tick = 0; tick < workerIdx; tick++) {
+              await Promise.resolve();
+            }
+          }
+        }
         while (true) {
           if (disposed || refreshAllState.cancelled || refreshAllState.seq !== mySeq) break;
           const idx = nextIndex++;
@@ -983,8 +1084,9 @@ function createHostSettingsController(deps = {}) {
         }
       };
 
-      await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+      await Promise.all(Array.from({ length: workerCount }, (_, workerIdx) => runWorker(workerIdx)));
     } finally {
+      clearRefreshAllStaggerWaiters();
       const wasCancelled = Boolean(refreshAllState.cancelled);
       const summary = {
         ok: !wasCancelled && refreshAllState.failCount === 0,
@@ -998,7 +1100,41 @@ function createHostSettingsController(deps = {}) {
       };
       refreshAllState.running = false;
       refreshAllState.currentEmail = '';
-      syncAccountsTopPillButtons(acRoot, typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : snap);
+
+      const rfBtnNow = findAccountsRefreshAllButton(acRoot);
+      const finishToDoneAndReset = () => {
+        if (disposed || refreshAllState.seq !== mySeq || refreshAllState.running) return;
+        refreshAllState.spinning = false;
+        refreshAllState.refreshDone = true;
+        syncAccountsTopPillButtons(acRoot, typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : snap);
+        refreshAllState.doneTimer = setTimeout(() => {
+          refreshAllState.doneTimer = null;
+          if (disposed || refreshAllState.seq !== mySeq || refreshAllState.running) return;
+          refreshAllState.refreshDone = false;
+          syncAccountsTopPillButtons(acRoot, typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : snap);
+        }, 400);
+      };
+
+      if (wasCancelled || disposed || !rfBtnNow) {
+        clearRefreshAllAnimTimers();
+        refreshAllState.spinning = false;
+        refreshAllState.refreshDone = false;
+        syncAccountsTopPillButtons(acRoot, typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : snap);
+      } else {
+        const elapsedMs = Math.max(0, Date.now() - (refreshAllState.startedAtMs || 0));
+        const minSpinRemainMs = isReducedMotionPreferred() ? 0 : Math.max(0, 500 - elapsedMs);
+        if (minSpinRemainMs > 0) {
+          refreshAllState.spinning = true;
+          refreshAllState.refreshDone = false;
+          syncAccountsTopPillButtons(acRoot, typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : snap);
+          refreshAllState.spinHoldTimer = setTimeout(() => {
+            refreshAllState.spinHoldTimer = null;
+            finishToDoneAndReset();
+          }, minSpinRemainMs);
+        } else {
+          finishToDoneAndReset();
+        }
+      }
 
       if (wasCancelled) {
         showAccountsLocalToast(acRoot, tu('refreshAllCancelled', { done: summary.done, total: summary.total }), 'info');
@@ -7985,6 +8121,8 @@ function createHostSettingsController(deps = {}) {
     if (typeof document !== 'undefined') {
       try { document.getElementById(STYLE_ID)?.remove?.(); } catch { }
     }
+    clearRefreshAllAnimTimers();
+    clearRefreshAllStaggerWaiters();
     navGroupHeaderEl = null;
     navGroupSectionEl = null;
     navGroupListEl = null;
