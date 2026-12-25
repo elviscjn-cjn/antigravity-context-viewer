@@ -1730,7 +1730,9 @@
     let htmlProbeSeq = 0;
     let workspaceTreeMenuSeq = 0;
     let previewObserver = null;
-    let cachedConversationViewEl = null;
+    const cachedConversationViewEls = new Set();
+    let lastTreeAuxOpen = { key: '', ts: 0 };
+    const TREE_AUX_OPEN_DEDUPE_MS = 450;
     let previewSyncTimer = null;
     let previewDeferredWhileHidden = false;
     let closeListenersBound = false;
@@ -2021,8 +2023,25 @@
       return sr;
     }
 
+    function isImeComposingKeyEvent(ev) {
+      return Boolean(ev && (ev.isComposing || ev.keyCode === 229));
+    }
+
+    function openAuxTabFromTreeInteraction(rawUri, extraOpts = {}) {
+      if (typeof options.onOpenInAuxTab !== 'function' || !rawUri) return false;
+      const decoded = decodeLocalPathForCopy(rawUri, platform) || String(rawUri);
+      const key = platform === 'win32' ? decoded.toLowerCase() : decoded;
+      const now = Date.now();
+      if (lastTreeAuxOpen.key === key && now - lastTreeAuxOpen.ts < TREE_AUX_OPEN_DEDUPE_MS) {
+        return false;
+      }
+      lastTreeAuxOpen = { key, ts: now };
+      void options.onOpenInAuxTab(rawUri, extraOpts);
+      return true;
+    }
+
     function onHtmlGuardKeyDown(ev) {
-      if (ev && ev.key === 'Escape' && htmlGuardHost) {
+      if (ev && ev.key === 'Escape' && !isImeComposingKeyEvent(ev) && htmlGuardHost) {
         ev.preventDefault?.();
         ev.stopPropagation?.();
         closeHtmlGuardBanner({ restoreFocus: true });
@@ -2738,11 +2757,11 @@
       if (inp) {
         inp.addEventListener('input', () => showInlineError(''));
         inp.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
+          if (e.key === 'Enter' && !isImeComposingKeyEvent(e)) {
             e.preventDefault();
             e.stopPropagation();
             void submit();
-          } else if (e.key === 'Escape') {
+          } else if (e.key === 'Escape' && !isImeComposingKeyEvent(e)) {
             e.preventDefault();
             e.stopPropagation();
             closeModalHost({ restoreFocus: true });
@@ -2785,11 +2804,11 @@
           try { focusables[nextIdx].focus?.(); } catch { }
           return;
         }
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' && !isImeComposingKeyEvent(e)) {
           e.preventDefault?.();
           e.stopPropagation?.();
           closeModalHost({ restoreFocus: true });
-        } else if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && !inp) {
+        } else if (e.key === 'Enter' && !isImeComposingKeyEvent(e) && !inp) {
           const active = sr.activeElement || e.target;
           if (active === cancelBtn) {
             e.preventDefault?.();
@@ -3939,7 +3958,7 @@
           if (treeClickHit.rowEl && !treePolicy.isHtml) {
             const isMediaFile = TREE_MEDIA_EXT_RE.test(cleanClickPath);
             const lightboxOn = typeof options.isLightboxEnabled !== 'function' || options.isLightboxEnabled() !== false;
-            if ((isMediaFile && lightboxOn) || workspaceFileTreeSingleClickNewTab) {
+            if (isMediaFile && lightboxOn) {
               ev.preventDefault?.();
               ev.stopPropagation?.();
               try {
@@ -3947,6 +3966,17 @@
                 for (const n of Array.from(prevSel)) n.removeAttribute?.('data-ag-tree-selected');
                 treeClickHit.rowEl.setAttribute?.('data-ag-tree-selected', 'true');
               } catch { }
+              return;
+            }
+            if (!isMediaFile && workspaceFileTreeSingleClickNewTab) {
+              ev.preventDefault?.();
+              ev.stopPropagation?.();
+              try {
+                const prevSel = treeClickHit.sidebarEl?.querySelectorAll?.('[data-ag-tree-selected="true"]') || [];
+                for (const n of Array.from(prevSel)) n.removeAttribute?.('data-ag-tree-selected');
+                treeClickHit.rowEl.setAttribute?.('data-ag-tree-selected', 'true');
+              } catch { }
+              openAuxTabFromTreeInteraction(treeClickHit.rawUri, { workspaceRoot: treeClickHit.workspaceRoots?.[0] || '' });
               return;
             }
           }
@@ -4043,7 +4073,7 @@
       if (typeof options.onOpenInAuxTab === 'function') {
         ev.preventDefault?.();
         ev.stopPropagation?.();
-        void options.onOpenInAuxTab(treeHit.rawUri, { workspaceRoot: treeHit.workspaceRoots?.[0] || '' });
+        openAuxTabFromTreeInteraction(treeHit.rawUri, { workspaceRoot: treeHit.workspaceRoots?.[0] || '' });
       }
     }
 
@@ -4064,24 +4094,65 @@
       }
       syncPreviewHeaderActions();
       syncPanelRescueDock();
+      const CONVERSATION_STREAM_CONTAINER_SELECTOR = '[data-testid="conversation-view"], [data-testid="autoscroll-viewport"]';
+      const collectConnectedConversationViews = () => {
+        if (!doc) return;
+        let nodes = null;
+        if (typeof doc.querySelectorAll === 'function') {
+          try { nodes = doc.querySelectorAll(CONVERSATION_STREAM_CONTAINER_SELECTOR); } catch { nodes = null; }
+        }
+        if (nodes && nodes.length > 0) {
+          for (let i = 0; i < nodes.length; i += 1) {
+            const node = nodes[i];
+            if (node && node.isConnected !== false) cachedConversationViewEls.add(node);
+          }
+          return;
+        }
+        if (typeof doc.querySelector === 'function') {
+          try {
+            const single = doc.querySelector(CONVERSATION_STREAM_CONTAINER_SELECTOR);
+            if (single && single.isConnected !== false) cachedConversationViewEls.add(single);
+          } catch { }
+        }
+      };
+
       const isInsideConnectedConversationView = (el) => {
         if (!el) return false;
-        if (!cachedConversationViewEl || cachedConversationViewEl.isConnected === false) {
-          cachedConversationViewEl = doc?.querySelector?.('[data-testid="conversation-view"]') || null;
-        }
-        if (cachedConversationViewEl && cachedConversationViewEl.isConnected !== false) {
-          if (cachedConversationViewEl === el) return true;
-          if (typeof cachedConversationViewEl.contains === 'function' && cachedConversationViewEl.contains(el)) {
+        for (const container of cachedConversationViewEls) {
+          if (!container || container.isConnected === false) {
+            cachedConversationViewEls.delete(container);
+            continue;
+          }
+          if (container === el) return true;
+          if (typeof container.contains === 'function' && container.contains(el)) {
             return true;
           }
         }
-        const hit = el.closest?.('[data-testid="conversation-view"]') || null;
-        if (hit && hit.isConnected !== false) {
-          cachedConversationViewEl = hit;
-          return true;
+        if (typeof el.closest === 'function') {
+          const hit = el.closest(CONVERSATION_STREAM_CONTAINER_SELECTOR) || null;
+          if (hit && hit.isConnected !== false) {
+            cachedConversationViewEls.add(hit);
+            return true;
+          }
+          return false;
+        }
+        if (cachedConversationViewEls.size === 0) {
+          collectConnectedConversationViews();
+          for (const container of cachedConversationViewEls) {
+            if (!container || container.isConnected === false) {
+              cachedConversationViewEls.delete(container);
+              continue;
+            }
+            if (container === el) return true;
+            if (typeof container.contains === 'function' && container.contains(el)) {
+              return true;
+            }
+          }
         }
         return false;
       };
+
+      collectConnectedConversationViews();
 
       const isIgnoredPreviewMutationRecord = (record) => {
         const target = record?.target;
@@ -4194,7 +4265,8 @@
         try { previewObserver.disconnect(); } catch { }
         previewObserver = null;
       }
-      cachedConversationViewEl = null;
+      cachedConversationViewEls.clear();
+      lastTreeAuxOpen = { key: '', ts: 0 };
       if (typeof unsubNativeMenuAction === 'function') {
         try { unsubNativeMenuAction(); } catch { }
         unsubNativeMenuAction = null;
