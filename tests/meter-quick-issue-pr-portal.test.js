@@ -445,7 +445,7 @@ test('2. Issue URL 精准包含脱敏版本/运行模式/平台信息且严格�
     { version: 'v1.0.97', runtimeMode: 'live-http/full', platform: 'Win32' },
     { t: zhT }
   );
-  assert.ok(normalUrl.startsWith('https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/new?title=&body='));
+  assert.ok(normalUrl.startsWith('https://github.com/elvisc06/antigravity-context-viewer/issues/new?title=&body='));
   const parsed = new URL(normalUrl);
   assert.equal(parsed.searchParams.get('title'), '');
   const decodedBody = parsed.searchParams.get('body');
@@ -495,9 +495,9 @@ test('3. 设置页 PR 入口、compare 直达、#161 社区留言板与复制 AI
   assert.equal(opened.length, 4);
   assert.equal(opened[0].kind, 'issue');
   assert.ok(decodeURIComponent(opened[0].url).includes('v1.0.97 | Mode: asar/full | Platform: Linux'));
-  assert.equal(opened[1].url, 'https://github.com/elviscjn-cjn/antigravity-context-viewer/blob/main/CONTRIBUTING.md');
-  assert.equal(opened[2].url, 'https://github.com/elviscjn-cjn/antigravity-context-viewer/compare');
-  assert.equal(opened[3].url, 'https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/161');
+  assert.equal(opened[1].url, 'https://github.com/elvisc06/antigravity-context-viewer/blob/main/CONTRIBUTING.md');
+  assert.equal(opened[2].url, 'https://github.com/elvisc06/antigravity-context-viewer/compare');
+  assert.equal(opened[3].url, 'https://github.com/elvisc06/antigravity-context-viewer/issues/161');
 
   assert.equal(tree.copy.lbl.textContent, '复制 AI 提 PR 提示词');
   tree.copy.btn.click();

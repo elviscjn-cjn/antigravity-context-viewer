@@ -1,7 +1,7 @@
 (function (rootScope) {
   'use strict';
 
-  const REPO_BASE_URL = 'https://github.com/elviscjn-cjn/antigravity-context-viewer';
+  const REPO_BASE_URL = 'https://github.com/elvisc06/antigravity-context-viewer';
   const ISSUE_NEW_URL = `${REPO_BASE_URL}/issues/new`;
   const PR_CONTRIBUTING_URL = `${REPO_BASE_URL}/blob/main/CONTRIBUTING.md`;
   const PR_COMPARE_URL = `${REPO_BASE_URL}/compare`;
