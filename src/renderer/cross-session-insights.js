@@ -66,32 +66,95 @@ const _csiStats = {
   wakeFlushes: 0
 };
 
-function isCsiDocumentHidden(doc) {
+const CSI_OFFSCREEN_MINIMIZED_COORD = -30000;
+
+function resolveCsiHostWindow(targetDoc, explicitWin) {
+  if (explicitWin && typeof explicitWin === 'object') return explicitWin;
+  if (targetDoc && targetDoc.defaultView && typeof targetDoc.defaultView === 'object') {
+    return targetDoc.defaultView;
+  }
+  return typeof window !== 'undefined' ? window : null;
+}
+
+function isCsiWindowOffscreenMinimized(winRef) {
+  if (!winRef || typeof winRef !== 'object') return false;
+  const sx = Number(winRef.screenX);
+  const sy = Number(winRef.screenY);
+  if ((Number.isFinite(sx) && sx <= CSI_OFFSCREEN_MINIMIZED_COORD) || (Number.isFinite(sy) && sy <= CSI_OFFSCREEN_MINIMIZED_COORD)) {
+    return true;
+  }
+  const sl = Number(winRef.screenLeft);
+  const st = Number(winRef.screenTop);
+  if ((Number.isFinite(sl) && sl <= CSI_OFFSCREEN_MINIMIZED_COORD) || (Number.isFinite(st) && st <= CSI_OFFSCREEN_MINIMIZED_COORD)) {
+    return true;
+  }
+  return false;
+}
+
+function isCsiDocumentHidden(doc, win) {
   const targetDoc = doc || (typeof document !== 'undefined' ? document : null);
-  if (!targetDoc) return false;
+  const targetWin = resolveCsiHostWindow(targetDoc, win);
   try {
-    if (typeof targetDoc.visibilityState === 'string') {
-      return targetDoc.visibilityState === 'hidden';
+    if (targetDoc) {
+      if (targetDoc.hidden === true) return true;
+      if (typeof targetDoc.visibilityState === 'string' && targetDoc.visibilityState === 'hidden') {
+        return true;
+      }
     }
-    return Boolean(targetDoc.hidden);
+    if (isCsiWindowOffscreenMinimized(targetWin)) return true;
+    return false;
   } catch {
     return false;
   }
 }
 
-function ensureCsiVisibilityWakeListener(doc) {
-  const targetDoc = doc || (typeof document !== 'undefined' ? document : null);
-  if (!targetDoc || targetDoc.__agCsiVisWakeBound || typeof targetDoc.addEventListener !== 'function') {
-    return;
+function flushPendingCsiWakeRender(targetDoc, targetWin) {
+  if (!isCsiDocumentHidden(targetDoc, targetWin) && _csiPendingHiddenRender) {
+    _csiPendingHiddenRender = false;
+    _csiStats.wakeFlushes += 1;
+    renderCrossSessionInsightsSection();
   }
-  targetDoc.__agCsiVisWakeBound = true;
-  targetDoc.addEventListener('visibilitychange', () => {
-    if (!isCsiDocumentHidden(targetDoc) && _csiPendingHiddenRender) {
-      _csiPendingHiddenRender = false;
-      _csiStats.wakeFlushes += 1;
-      renderCrossSessionInsightsSection();
+}
+
+function ensureCsiVisibilityWakeListener(doc, win) {
+  const targetDoc = doc || (typeof document !== 'undefined' ? document : null);
+  const targetWin = resolveCsiHostWindow(targetDoc, win);
+  if (targetDoc && !targetDoc.__agCsiVisWakeBound && typeof targetDoc.addEventListener === 'function') {
+    targetDoc.__agCsiVisWakeBound = true;
+    targetDoc.addEventListener('visibilitychange', () => {
+      flushPendingCsiWakeRender(targetDoc, resolveCsiHostWindow(targetDoc, win));
+    });
+  }
+  if (targetWin && !targetWin.__agCsiFocusWakeBound && typeof targetWin.addEventListener === 'function') {
+    targetWin.__agCsiFocusWakeBound = true;
+    targetWin.addEventListener('focus', () => {
+      flushPendingCsiWakeRender(targetDoc, targetWin);
+    });
+  }
+}
+
+function aggregateCsiArchivedSessionsByDate(sessionArchives) {
+  const counts = Object.create(null);
+  if (!Array.isArray(sessionArchives) || sessionArchives.length === 0) return counts;
+  const seenIdsByDate = Object.create(null);
+  for (let i = 0; i < sessionArchives.length; i += 1) {
+    const sa = sessionArchives[i];
+    if (!sa || typeof sa !== 'object') continue;
+    const dk = typeof sa.date === 'string' ? sa.date.trim() : '';
+    if (!CSI_ISO_DATE_RE.test(dk)) continue;
+    const cid = typeof sa.cascadeId === 'string' ? sa.cascadeId.trim() : '';
+    if (cid) {
+      let seen = seenIdsByDate[dk];
+      if (!seen) {
+        seen = new Set();
+        seenIdsByDate[dk] = seen;
+      }
+      if (seen.has(cid)) continue;
+      seen.add(cid);
     }
-  });
+    counts[dk] = (counts[dk] || 0) + 1;
+  }
+  return counts;
 }
 
 function summarizeCsiRankSourceSig(list, kind, selectedDate = '') {
@@ -190,6 +253,7 @@ function buildCsiSourceSignature(explicitTokenData) {
   let archMaxUpd = 0;
   let topArchId = '';
   let topArchTok = -1;
+  let archDateHash = 2166136261 >>> 0;
   for (let i = 0; i < archives.length; i += 1) {
     const sa = archives[i];
     if (!sa) continue;
@@ -204,6 +268,11 @@ function buildCsiSourceSignature(explicitTokenData) {
     if (tok > topArchTok) {
       topArchTok = tok;
       topArchId = String(sa.cascadeId || sa.title || '');
+    }
+    const ds = `${sa.date || ''}:${sa.cascadeId || i}`;
+    for (let j = 0; j < ds.length; j += 1) {
+      archDateHash ^= ds.charCodeAt(j);
+      archDateHash = Math.imul(archDateHash, 16777619) >>> 0;
     }
   }
   const firstArch = archives[0];
@@ -223,7 +292,7 @@ function buildCsiSourceSignature(explicitTokenData) {
     `t:${toolsSig}`,
     `c:${cmdsSig}`,
     `s:${skillsSig}`,
-    `a:${archives.length},${topArchId}:${Math.max(0, topArchTok)},${archTokSum},${archCostSum.toFixed(4)},${archCallsSum},${archMaxUpd},${firstArchSig},${lastArchSig}`
+    `a:${archives.length},${topArchId}:${Math.max(0, topArchTok)},${archTokSum},${archCostSum.toFixed(4)},${archCallsSum},${archMaxUpd},${archDateHash.toString(36)},${firstArchSig},${lastArchSig}`
   ].join('|');
 }
 
@@ -348,9 +417,20 @@ function buildEffectiveCrossSessionInsights() {
     ? rawCsi.dailyInsights
     : {};
   const fallbackDailyMap = rawTokenData?.dailyMap || {};
-  const mergedDaily = { ...rawDailyInsights };
+  const sessionArchives = Array.isArray(rawCsi?.sessionArchives) ? rawCsi.sessionArchives : [];
+  const archivedCountByDate = aggregateCsiArchivedSessionsByDate(sessionArchives);
+  const mergedDaily = {};
+  for (const [dk, dr] of Object.entries(rawDailyInsights)) {
+    if (!dr || typeof dr !== 'object') continue;
+    const archivedCountForDate = archivedCountByDate[dk] || 0;
+    mergedDaily[dk] = {
+      ...dr,
+      sessions: Math.max(Number(dr.sessions) || 0, archivedCountForDate)
+    };
+  }
   for (const [dk, rec] of Object.entries(fallbackDailyMap)) {
     if (!CSI_ISO_DATE_RE.test(dk) || !rec) continue;
+    const archivedCountForDate = archivedCountByDate[dk] || 0;
     if (!mergedDaily[dk]) {
       const rawIn = Number(rec.input || 0);
       const rawCw = Math.max(0, Number(rec.cacheWrite || rec.cacheCreation || rec.cacheCreationTokens || 0) || 0);
@@ -364,17 +444,23 @@ function buildEffectiveCrossSessionInsights() {
         output: Number(rec.output || 0),
         costUSD: 0,
         calls: Number(rec.steps || 0),
-        sessions: 0,
+        sessions: Math.max(Number(rec.sessions) || 0, archivedCountForDate),
         cacheReadPct: inp > 0 ? Math.round((rawCache / inp) * 1000) / 10 : 0
+      };
+    } else if ((Number(mergedDaily[dk].sessions) || 0) < archivedCountForDate) {
+      mergedDaily[dk] = {
+        ...mergedDaily[dk],
+        sessions: archivedCountForDate
       };
     }
   }
   const normalized = {
     dailyInsights: mergedDaily,
+    archivedSessionsByDate: archivedCountByDate,
     topTools: Array.isArray(rawCsi?.topTools) ? rawCsi.topTools : [],
     topCommands: Array.isArray(rawCsi?.topCommands) ? rawCsi.topCommands : [],
     topSkills: Array.isArray(rawCsi?.topSkills) ? rawCsi.topSkills : [],
-    sessionArchives: Array.isArray(rawCsi?.sessionArchives) ? rawCsi.sessionArchives : []
+    sessionArchives
   };
   _csiMemoSourceSig = sourceSig;
   _csiMemoData = normalized;
@@ -647,12 +733,23 @@ function renderCrossSessionInsightsSection() {
     let totalCost = 0;
     let totalCalls = 0;
     let sessionsCount = 0;
+    const archivedCountByDate = data.archivedSessionsByDate || aggregateCsiArchivedSessionsByDate(data.sessionArchives);
     if (selDate && data.dailyInsights[selDate]) {
       const dr = data.dailyInsights[selDate];
+      const archivedCountForDate = archivedCountByDate[selDate] || 0;
       totalTok = Number(dr.tokens || 0);
       totalCost = Number(dr.costUSD || 0);
       totalCalls = Number(dr.calls || 0);
-      sessionsCount = Number(dr.sessions || 0);
+      sessionsCount = Math.max(Number(dr.sessions) || 0, archivedCountForDate);
+    } else if (selDate) {
+      const archivedCountForDate = archivedCountByDate[selDate] || 0;
+      sessionsCount = archivedCountForDate;
+      for (const sa of data.sessionArchives) {
+        if (!sa || sa.date !== selDate) continue;
+        totalTok += Number(sa.totalTokens || 0);
+        totalCost += Number(sa.costUSD || 0);
+        totalCalls += Number(sa.callCount || 0);
+      }
     } else {
       const vals = Object.values(data.dailyInsights);
       for (const dr of vals) {
@@ -895,6 +992,9 @@ function initCrossSessionInsightsControls() {
 if (typeof globalThis !== 'undefined' && globalThis && typeof globalThis === 'object') {
   globalThis.__AGCrossSessionInsights = {
     CSI_MOTION_CSS,
+    isCsiDocumentHidden,
+    ensureCsiVisibilityWakeListener,
+    aggregateCsiArchivedSessionsByDate,
     ensureCsiMotionStyles,
     handleHeatmapDaySelected,
     buildCsiSourceSignature,
