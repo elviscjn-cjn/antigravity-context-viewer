@@ -99,3 +99,14 @@ test('media-lightbox 连续 open 切图时使用 switchingDialog 避免触发 fa
   assert.match(LIGHTBOX_SRC, /if \(!wasOpen && currentDialog\) options\.onVisibilityChange\?\.\(true\);/);
   assert.match(LIGHTBOX_SRC, /else if \(wasOpen && !currentDialog\) options\.onVisibilityChange\?\.\(false\);/);
 });
+
+test('media-lightbox 使用不透明基底防止背后聊天文字穿透并支持点击空白处零误触退出', () => {
+  assert.match(LIGHTBOX_SRC, /--media-base-opaque:#0c1016;/);
+  assert.match(LIGHTBOX_SRC, /--media-base-opaque:#eef2f7;/);
+  assert.match(LIGHTBOX_SRC, /dialog\s*\{[\s\S]*?background-color:var\(--media-base-opaque\);[\s\S]*?background-image:linear-gradient\(var\(--media-bg\),var\(--media-bg\)\);/);
+  assert.match(LIGHTBOX_SRC, /\[data-stage\]\s*\{[\s\S]*?background-color:var\(--media-base-opaque\);[\s\S]*?radial-gradient\(/);
+  assert.match(LIGHTBOX_SRC, /const isBlankTarget = event\.target === dialog \|\| event\.target === stage;/);
+  assert.match(LIGHTBOX_SRC, /if \(isBlankTarget && !hadRateMenuOpen && !wasSuppressed && matchedDown\) \{\s*dispose\(\);\s*\}/);
+  assert.match(LIGHTBOX_SRC, /Math\.hypot\(event\.clientX - blankPointerDown\.x, event\.clientY - blankPointerDown\.y\) > 6/);
+  assert.match(LIGHTBOX_SRC, /const endDrag = \(\) => \{[\s\S]*?drag = null;\s*blankPointerDown = null;\s*suppressNextBlankClick = true;/);
+});

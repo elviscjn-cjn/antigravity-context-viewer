@@ -1,19 +1,19 @@
-# v1.1.71
+# v1.1.72
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.71_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.71_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.71_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.71.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.72_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.72_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.72_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.72.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **修复内置浏览器压盖图片预览灯箱与设置弹窗问题**. 接入宿主原生 `window.electronNative.wcvBrowser.setPortalOverlayOpen` 顶层避让机制, 通过共享引用集合统一协调图片预览灯箱与设置弹窗. 同时开启右侧内置浏览器查看图片时自动将浏览器视图降至顶层弹窗下方且保留页面状态. 在旧宿主缺少该接口时自动回退至 `setOverlayActive` 并成对释放. 插件卸载或关闭弹窗时自动恢复浏览器视图层级.
-- **修复灯箱切图闪烁并继续优化**. 在图片灯箱连续切换图片时保持顶层避让状态不断开, 消除切换瞬间的浏览器闪现现象. 其余模块继续优化.
+- **图片预览灯箱支持点击空白处退出**. 新增点击中央舞台空白区域与外围暗色遮罩退出查看的直觉交互, 内置防拖拽误关 (位移超过 6px 或从放大图片拖出到空白处松手均不关闭) 与下拉菜单优先收起保护, 倍速菜单展开时先收起菜单再点击才退出灯箱.
+- **消除半透明主题下灯箱舞台透出背后聊天文字的问题**. 为深浅色灯箱弹窗与中央媒体舞台补齐不透明主题基底色与克制的柔和径向光晕, 加深外围毛玻璃遮罩, 避免动态背景或半透明外观下背后对话文字穿透干扰看图, 并继续优化.
 
 ### 致谢
 
@@ -21,26 +21,36 @@
 
 </details>
 
-<details id="v1171-en">
+<details id="v1172-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.71_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.71_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.71_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.71.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.72_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.72_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.72_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.72.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Fix Built-In Browser Overlapping Media Lightbox and Settings Modal**. Integrated host `window.electronNative.wcvBrowser.setPortalOverlayOpen` through a shared reference-counted overlay coordinator for both the media preview lightbox and host settings modal. Visible browser views now move cleanly below top-layer dialogs while preserving live page state, fall back to paired `setOverlayActive` calls on older hosts, and release automatically on close or plugin dispose.
-- **Flicker-Free Lightbox Slide Switching & Continued Optimizations**. Kept the portal overlay state active across consecutive `open()` calls inside `media-lightbox` so switching images never flashes the browser pane back in front, alongside continued optimizations across the project.
+- **Click-Outside Dismissal for Media Preview Lightbox**. Added intuitive click-to-close on both the blank stage area and outer dialog backdrop with drag-safe guards (movement >6px or drags originating on zoomed media never dismiss) and dropdown-first closing so an open speed menu collapses before closing the viewer.
+- **Opaque Themed Stage Backing & Continued Optimizations**. Added solid dark/light base layers with a subtle radial stage gradient and deeper backdrop blur to stop underlying conversation text from bleeding through translucent or dynamic-background themes while viewing images, alongside continued optimizations.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.72 - 2026-12-26
+
+### 简体中文
+- 图片预览灯箱新增点击中央舞台空白区域与外围暗色遮罩退出查看, 具备防拖拽误关与倍速菜单优先收起保护.
+- 为深浅色灯箱弹窗与中央舞台补齐不透明主题基底色与加深毛玻璃遮罩, 消除半透明主题下背后聊天文字穿透问题, 并继续优化.
+
+### English
+- Added click-to-close on the blank stage area and outer backdrop in the media preview lightbox with drag-safe and dropdown-first dismissal guards.
+- Added opaque dark/light stage backing and deeper backdrop blur so underlying conversation text never bleeds through translucent themes, with continued optimizations.
 
 ## v1.1.71 - 2026-12-26
 

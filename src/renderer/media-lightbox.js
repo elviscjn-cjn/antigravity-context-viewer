@@ -1884,6 +1884,7 @@
     :host {
       position:fixed; inset:0; pointer-events:none; color-scheme:dark;
       --ease-out:cubic-bezier(0.23, 1, 0.32, 1);
+      --media-base-opaque:#0c1016;
       --media-bg:var(--ag-custom-panel-bg,var(--ag-host-bg,#0f1218));
       --media-fg:var(--ag-host-fg,#f1f4f8);
       --media-fg-muted:var(--ag-host-fg-secondary,color-mix(in srgb,var(--media-fg) 72%,transparent));
@@ -1900,13 +1901,14 @@
       --media-accent-text:var(--ag-host-accent-text,var(--media-accent));
       --media-glass:color-mix(in srgb,var(--media-popover) 88%,transparent);
       --media-pill-bg:color-mix(in srgb,var(--media-popover) 92%,transparent);
-      --media-backdrop:rgba(6,8,14,.74);
+      --media-backdrop:rgba(4,6,11,.82);
       --media-highlight:rgba(255,255,255,0.12);
       --media-shadow:0 24px 80px rgba(0,0,0,.55)
     }
     :host([data-theme="light"]:not([data-panel-tone="dark"])),
     :host([data-panel-tone="light"]) {
       color-scheme:light;
+      --media-base-opaque:#eef2f7;
       --media-bg:var(--ag-custom-panel-bg,var(--ag-host-bg,#eef2f7));
       --media-fg:var(--ag-host-fg,#181d25);
       --media-fg-muted:var(--ag-host-fg-secondary,color-mix(in srgb,var(--media-fg) 72%,transparent));
@@ -1922,12 +1924,13 @@
       --media-accent-text:var(--ag-host-accent-text,var(--media-accent));
       --media-glass:color-mix(in srgb,var(--media-popover) 92%,transparent);
       --media-pill-bg:color-mix(in srgb,var(--media-popover) 95%,transparent);
-      --media-backdrop:rgba(15,23,42,.36);
+      --media-backdrop:rgba(15,23,42,.44);
       --media-highlight:rgba(255,255,255,0.72);
       --media-shadow:0 24px 80px rgba(15,23,42,.24)
     }
     dialog {
-      pointer-events:auto; background:var(--media-bg); color:var(--media-fg);
+      pointer-events:auto; background-color:var(--media-base-opaque);
+      background-image:linear-gradient(var(--media-bg),var(--media-bg)); color:var(--media-fg);
       border:1px solid var(--media-border); border-radius:16px;
       width:min(96vw,1600px); max-width:96vw; height:94vh; max-height:94vh; padding:0;
       box-sizing:border-box;
@@ -1937,7 +1940,7 @@
     }
     @starting-style { dialog[open] { opacity:0; transform:scale(0.96) } }
     dialog[open] { display:flex; flex-direction:column }
-    dialog::backdrop { background:var(--media-backdrop); backdrop-filter:blur(20px) saturate(145%) }
+    dialog::backdrop { background:var(--media-backdrop); backdrop-filter:blur(22px) saturate(140%) }
     header, footer, nav, .video, .external, .ag-lb-head-nav, .ag-lb-vbar { display:flex; align-items:center; gap:6px }
     header {
       flex:0 0 auto; min-height:50px; box-sizing:border-box;
@@ -1961,7 +1964,9 @@
       background:var(--media-accent-soft-bg); color:var(--media-accent-on-soft) }
     [data-stage] {
       flex:1 1 0%; min-height:0; width:100%; height:100%; overflow:hidden;
-      display:flex; align-items:center; justify-content:center; position:relative
+      display:flex; align-items:center; justify-content:center; position:relative;
+      background-color:var(--media-base-opaque);
+      background-image:radial-gradient(circle at 50% 48%,color-mix(in srgb,var(--media-elevated) 28%,var(--media-base-opaque)) 0%,var(--media-base-opaque) 74%)
     }
     [data-stage] > img, [data-stage] > video {
       max-width:100%; max-height:100%; object-fit:contain; touch-action:none;
@@ -2343,6 +2348,8 @@
     let y = 0;
     let drag = null;
     let suppressNextVideoClick = false;
+    let blankPointerDown = null;
+    let suppressNextBlankClick = false;
     let frameDuration = 1 / 30;
     let idleTimer = null;
     let savedVolume = 1;
@@ -2591,6 +2598,8 @@
         onWindowBlur = null;
       }
       drag = null;
+      blankPointerDown = null;
+      suppressNextBlankClick = false;
       stage.style.cursor = '';
       clearUpgradeRetry();
       if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
@@ -2652,6 +2661,8 @@
       scale = 1;
       angle = x = y = 0;
       drag = null;
+      blankPointerDown = null;
+      suppressNextBlankClick = false;
       stage.style.cursor = '';
       transform();
     }
@@ -3318,10 +3329,38 @@
       }
     };
     volSlider.onchange = () => wakeChrome(true);
+    dialog.addEventListener('pointerdown', event => {
+      if (event.button !== 0) {
+        blankPointerDown = null;
+        suppressNextBlankClick = true;
+        return;
+      }
+      if (event.target === dialog || event.target === stage) {
+        blankPointerDown = { target: event.target, x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+        suppressNextBlankClick = false;
+      } else {
+        blankPointerDown = null;
+        suppressNextBlankClick = true;
+      }
+    });
+    dialog.addEventListener('pointermove', event => {
+      if (blankPointerDown && Math.hypot(event.clientX - blankPointerDown.x, event.clientY - blankPointerDown.y) > 6) {
+        blankPointerDown = null;
+        suppressNextBlankClick = true;
+      }
+      wakeChrome(true);
+    });
+    dialog.addEventListener('pointercancel', () => {
+      blankPointerDown = null;
+      suppressNextBlankClick = true;
+    });
     dialog.onclick = event => {
-      if (!rateMenu.hidden && !event.target.closest('.ag-lb-rate-wrap')) closeRateMenu();
+      const hadRateMenuOpen = !rateMenu.hidden;
+      if (hadRateMenuOpen && !event.target.closest('.ag-lb-rate-wrap')) closeRateMenu();
       const filmBtn = event.target.closest('[data-film-index]');
       if (filmBtn) {
+        blankPointerDown = null;
+        suppressNextBlankClick = false;
         const nextIdx = Number(filmBtn.dataset.filmIndex);
         if (Number.isInteger(nextIdx) && nextIdx >= 0 && nextIdx < entries.length && nextIdx !== index) {
           show(nextIdx);
@@ -3329,16 +3368,31 @@
         return;
       }
       const target = event.target.closest('[data-action]');
-      if (target) { run(target.dataset.action); return; }
+      if (target) {
+        blankPointerDown = null;
+        suppressNextBlankClick = false;
+        run(target.dataset.action);
+        return;
+      }
       if (event.target === media && media?.tagName === 'VIDEO') {
+        blankPointerDown = null;
+        suppressNextBlankClick = false;
         if (suppressNextVideoClick) {
           suppressNextVideoClick = false;
           return;
         }
         run('play');
+        return;
+      }
+      const isBlankTarget = event.target === dialog || event.target === stage;
+      const wasSuppressed = suppressNextBlankClick || suppressNextVideoClick || Boolean(drag);
+      const matchedDown = !blankPointerDown || blankPointerDown.target === event.target;
+      blankPointerDown = null;
+      suppressNextBlankClick = false;
+      if (isBlankTarget && !hadRateMenuOpen && !wasSuppressed && matchedDown) {
+        dispose();
       }
     };
-    dialog.addEventListener('pointermove', () => wakeChrome(true));
     dialog.addEventListener('focusin', () => wakeChrome(false));
     dialog.oncancel = event => { event.preventDefault(); dispose(); };
     dialog.onclose = dispose;
@@ -3424,6 +3478,8 @@
       if (!drag) return;
       const activePointerId = drag.pointerId;
       drag = null;
+      blankPointerDown = null;
+      suppressNextBlankClick = true;
       stage.style.cursor = '';
       if (media) media.style.cursor = scale > 1 ? 'grab' : '';
       if (activePointerId != null && typeof stage.releasePointerCapture === 'function') {
@@ -3455,7 +3511,11 @@
     stage.addEventListener('pointerup', endDrag);
     stage.addEventListener('pointercancel', endDrag);
     stage.addEventListener('lostpointercapture', endDrag);
-    onWindowBlur = () => endDrag();
+    onWindowBlur = () => {
+      blankPointerDown = null;
+      suppressNextBlankClick = false;
+      endDrag();
+    };
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('blur', onWindowBlur);
     }
