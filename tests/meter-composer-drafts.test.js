@@ -975,7 +975,12 @@ test('7. 安全与边界加固：拒绝原型污染及 Object.prototype 键、�
     assert.equal(Object.prototype.hasOwnProperty.call(capturedBridgeReq, 'agDir'), false);
     assert.equal(Object.prototype.hasOwnProperty.call(capturedBridgeReq, 'settingsPath'), false);
     assert.equal(Object.prototype.hasOwnProperty.call(capturedBridgeReq, 'options'), false);
-    assert.deepEqual(capturedBridgeOpts, {});
+    assert.deepEqual(capturedBridgeOpts, {
+      homeDir: bridgeProfile.homeDir,
+      agDir: path.join(bridgeProfile.homeDir, '.gemini', 'antigravity'),
+      agCliDir: path.join(bridgeProfile.homeDir, '.gemini', 'antigravity-cli'),
+      daemonDir: bridgeProfile.homeDir
+    });
 
     const prevAgDir = process.env.AG_DIR;
     const prevStateDir = process.env.AG_METER_STATE_DIR;
