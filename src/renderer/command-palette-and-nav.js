@@ -4358,76 +4358,273 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       return pickFirstValidSessionIdFromSegment(value);
     }
 
-    function hasSplitPaneRouteHint(winObj) {
-      try {
-        const pathStr = String((winObj && winObj.location && winObj.location.pathname) || '');
-        const searchStr = String((winObj && winObj.location && winObj.location.search) || '');
-        const match = pathStr.match(/\/c(?:\/([^/?#]*))?/);
-        if (!match) return false;
-        const rawSeg = match[1] ? decodeURIComponent(match[1]).trim() : '';
-        if (rawSeg.includes('+')) return true;
-        const focusedRaw = extractFocusedParamFromSearch(searchStr);
-        return isValidSingleSessionUuid(focusedRaw);
-      } catch {
-        return false;
-      }
-    }
-
-    function extractSessionIdFromPathname(winObj) {
+    function extractSplitPaneRouteInfo(winObj) {
       try {
         const loc = winObj && winObj.location;
         const pathStr = String((loc && loc.pathname) || '');
         const searchStr = String((loc && loc.search) || '');
         const match = pathStr.match(/\/c(?:\/([^/?#]*))?/);
-        if (!match) return '';
+        if (!match) return { isSplit: false, parts: [], focusedId: '', fallbackId: '' };
         const decodedSegment = match[1] ? decodeURIComponent(match[1]).trim() : '';
-        const splitParts = decodedSegment.includes('+')
+        const isSplit = decodedSegment.includes('+');
+        const parts = isSplit
           ? decodedSegment.split('+').map((part) => part.trim()).filter((part) => isValidSingleSessionId(part))
           : (isValidSingleSessionId(decodedSegment) ? [decodedSegment] : []);
         const focusedRaw = extractFocusedParamFromSearch(searchStr);
+        let focusedId = '';
         if (focusedRaw) {
-          if (isValidSingleSessionUuid(focusedRaw)) return focusedRaw;
-          if (isValidSingleSessionId(focusedRaw) && splitParts.includes(focusedRaw)) return focusedRaw;
+          if (isValidSingleSessionUuid(focusedRaw)) focusedId = focusedRaw;
+          else if (isValidSingleSessionId(focusedRaw) && parts.includes(focusedRaw)) focusedId = focusedRaw;
         }
-        return pickFirstValidSessionIdFromSegment(decodedSegment);
-      } catch { }
+        const fallbackId = pickFirstValidSessionIdFromSegment(decodedSegment);
+        return { isSplit, parts, focusedId, fallbackId };
+      } catch {
+        return { isSplit: false, parts: [], focusedId: '', fallbackId: '' };
+      }
+    }
+
+    function hasSplitPaneRouteHint(winObj) {
+      const info = extractSplitPaneRouteInfo(winObj);
+      return Boolean(info.isSplit || info.focusedId);
+    }
+
+    function extractSessionIdFromPathname(winObj) {
+      const info = extractSplitPaneRouteInfo(winObj);
+      return info.focusedId || info.fallbackId || '';
+    }
+
+    function listVisibleConversationViews() {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return [];
+      try {
+        let views = Array.from(doc.querySelectorAll('[data-testid="conversation-view"]'));
+        if (views.length === 0) {
+          views = Array.from(doc.querySelectorAll('[data-testid="chat-pane"]'));
+        }
+        return views.filter((view) => view && view.isConnected !== false && view.hidden !== true && !isInsideAuxOrSideContainer(view));
+      } catch {
+        return [];
+      }
+    }
+
+    function readExplicitSingleSessionId(el) {
+      if (!el || typeof el.getAttribute !== 'function') return '';
+      const rawCid = String(
+        el.getAttribute('data-ag-cascade-id')
+        || el.getAttribute('data-cascade-id')
+        || el.getAttribute('data-session-id')
+        || ''
+      ).trim();
+      if (!rawCid || rawCid.includes('+')) return '';
+      return isValidSingleSessionId(rawCid) ? rawCid : '';
+    }
+
+    function isNodeContainedIn(ancestor, target) {
+      if (!ancestor || !target) return false;
+      if (ancestor === target) return true;
+      if (typeof ancestor.contains === 'function') {
+        try {
+          return Boolean(ancestor.contains(target));
+        } catch { }
+      }
+      let cur = target;
+      let guard = 0;
+      while (cur && guard < 32) {
+        if (cur === ancestor) return true;
+        cur = cur.parentNode;
+        guard += 1;
+      }
+      return false;
+    }
+
+    function isNodeHiddenByAncestor(node) {
+      let cur = node;
+      let guard = 0;
+      while (cur && guard < 24 && cur !== doc.body && cur !== doc.documentElement) {
+        if (cur.hidden === true) return true;
+        cur = cur.parentNode;
+        guard += 1;
+      }
+      return false;
+    }
+
+    function isFocusedConversationView(view, allViews) {
+      if (!view || typeof view.getAttribute !== 'function') return false;
+      if (view.getAttribute('data-focused') === 'true') return true;
+      let cur = view.parentNode;
+      let depth = 0;
+      while (cur && depth < 6 && cur !== doc.body && cur !== doc.documentElement) {
+        if (typeof cur.getAttribute === 'function' && cur.getAttribute('data-focused') === 'true') {
+          let containsOther = false;
+          for (const other of allViews) {
+            if (other && other !== view && isNodeContainedIn(cur, other)) {
+              containsOther = true;
+              break;
+            }
+          }
+          if (!containsOther) return true;
+        }
+        cur = cur.parentNode;
+        depth += 1;
+      }
+      return false;
+    }
+
+    function findActiveElementConversationView(views) {
+      const activeEl = doc && doc.activeElement;
+      if (!activeEl || activeEl === doc.body || activeEl === doc.documentElement) return null;
+      if (dom.root && isNodeContainedIn(dom.root, activeEl)) return null;
+      for (const view of views) {
+        if (view && isNodeContainedIn(view, activeEl)) return view;
+      }
+      return null;
+    }
+
+    function resolveConversationViewSessionId(view, views, splitParts) {
+      const explicitId = readExplicitSingleSessionId(view);
+      if (explicitId) return explicitId;
+      if (Array.isArray(splitParts) && splitParts.length > 0 && Array.isArray(views)) {
+        const idx = views.indexOf(view);
+        if (idx >= 0 && idx < splitParts.length && isValidSingleSessionId(splitParts[idx])) {
+          return splitParts[idx];
+        }
+      }
       return '';
     }
 
-    function extractDomActiveSessionId() {
-      if (!doc || typeof doc.querySelectorAll !== 'function') return '';
-      try {
-        const views = Array.from(doc.querySelectorAll('[data-testid="conversation-view"]'));
-        let fallbackCid = '';
-        for (const view of views) {
-          if (!view || view.hidden === true || typeof view.getAttribute !== 'function') continue;
-          const rawCid = String(view.getAttribute('data-cascade-id') || view.getAttribute('data-session-id') || '').trim();
-          const cid = normalizeSingleSessionId(rawCid, navWindow);
-          if (!cid) continue;
-          if (view.getAttribute('data-focused') === 'true') return cid;
-          if (!fallbackCid) fallbackCid = cid;
+    function extractDomFocusedConversationInfo(splitParts) {
+      const views = listVisibleConversationViews();
+      for (let i = 0; i < views.length; i += 1) {
+        const view = views[i];
+        if (isFocusedConversationView(view, views)) {
+          const cid = resolveConversationViewSessionId(view, views, splitParts);
+          if (cid) return { view, cascadeId: cid };
         }
-        return fallbackCid;
-      } catch { }
+      }
+      const activeView = findActiveElementConversationView(views);
+      if (activeView) {
+        const cid = resolveConversationViewSessionId(activeView, views, splitParts);
+        if (cid) return { view: activeView, cascadeId: cid };
+      }
+      const activeEl = doc && doc.activeElement;
+      if (activeEl && activeEl !== doc.body && activeEl !== doc.documentElement) {
+        if (!(dom.root && isNodeContainedIn(dom.root, activeEl))) {
+          let cur = activeEl;
+          let guard = 0;
+          while (cur && guard < 24 && cur !== doc.body && cur !== doc.documentElement) {
+            const cid = readExplicitSingleSessionId(cur);
+            if (cid) return { view: cur, cascadeId: cid };
+            cur = cur.parentNode;
+            guard += 1;
+          }
+        }
+      }
+      if (doc && typeof doc.querySelectorAll === 'function') {
+        try {
+          const focusedNodes = Array.from(doc.querySelectorAll('[data-focused="true"]'));
+          for (const node of focusedNodes) {
+            if (!node || node.isConnected === false || node.hidden === true) continue;
+            const cid = readExplicitSingleSessionId(node);
+            if (cid) return { view: node, cascadeId: cid };
+          }
+        } catch { }
+      }
+      return null;
+    }
+
+    function extractDomActiveSessionId() {
+      const routeInfo = extractSplitPaneRouteInfo(navWindow);
+      const focusedInfo = extractDomFocusedConversationInfo(routeInfo.parts);
+      if (focusedInfo && focusedInfo.cascadeId) return focusedInfo.cascadeId;
+      const views = listVisibleConversationViews();
+      for (const view of views) {
+        const cid = resolveConversationViewSessionId(view, views, routeInfo.parts);
+        if (cid) return cid;
+      }
       return '';
     }
 
     function resolveActiveSession(opts) {
       const fastOnly = Boolean(opts && opts.fastOnly);
+      const routeInfo = extractSplitPaneRouteInfo(navWindow);
       const session = getCurrentSession();
       if (typeof session === 'string') {
-        const cascadeId = normalizeSingleSessionId(session, navWindow);
-        if (cascadeId) return { cascadeId };
+        const rawStr = session.trim();
+        if (rawStr) {
+          if (rawStr.includes('+')) {
+            const rawParts = rawStr.split('+').map((part) => part.trim()).filter((part) => isValidSingleSessionId(part));
+            if (routeInfo.focusedId && (isValidSingleSessionUuid(routeInfo.focusedId) || rawParts.includes(routeInfo.focusedId))) {
+              return { cascadeId: routeInfo.focusedId };
+            }
+            if (!fastOnly) {
+              const domFocused = extractDomFocusedConversationInfo(rawParts.length > 0 ? rawParts : routeInfo.parts);
+              if (domFocused && domFocused.cascadeId) return { cascadeId: domFocused.cascadeId };
+            }
+          }
+          const cascadeId = normalizeSingleSessionId(rawStr, navWindow);
+          if (cascadeId) return { cascadeId };
+        }
       } else if (session && typeof session === 'object') {
         const rawCascadeId = String(session.cascadeId || session.sessionId || session.id || '').trim();
-        const cascadeId = normalizeSingleSessionId(rawCascadeId, navWindow);
-        if (cascadeId) {
-          return cascadeId !== session.cascadeId ? { ...session, cascadeId } : session;
+        if (rawCascadeId) {
+          if (rawCascadeId.includes('+')) {
+            const rawParts = rawCascadeId.split('+').map((part) => part.trim()).filter((part) => isValidSingleSessionId(part));
+            if (routeInfo.focusedId && (isValidSingleSessionUuid(routeInfo.focusedId) || rawParts.includes(routeInfo.focusedId))) {
+              return { ...session, cascadeId: routeInfo.focusedId };
+            }
+            if (!fastOnly) {
+              const domFocused = extractDomFocusedConversationInfo(rawParts.length > 0 ? rawParts : routeInfo.parts);
+              if (domFocused && domFocused.cascadeId) {
+                return { ...session, cascadeId: domFocused.cascadeId };
+              }
+            }
+          }
+          const cascadeId = normalizeSingleSessionId(rawCascadeId, navWindow);
+          if (cascadeId) {
+            return cascadeId !== session.cascadeId ? { ...session, cascadeId } : session;
+          }
         }
       }
-      const pathId = extractSessionIdFromPathname(navWindow);
-      if (pathId && hasSplitPaneRouteHint(navWindow)) {
-        return (session && typeof session === 'object') ? { ...session, cascadeId: pathId } : { cascadeId: pathId };
+      if (routeInfo.focusedId) {
+        return (session && typeof session === 'object') ? { ...session, cascadeId: routeInfo.focusedId } : { cascadeId: routeInfo.focusedId };
+      }
+      if (routeInfo.isSplit) {
+        if (!fastOnly) {
+          const domFocused = extractDomFocusedConversationInfo(routeInfo.parts);
+          if (domFocused && domFocused.cascadeId) {
+            return (session && typeof session === 'object') ? { ...session, cascadeId: domFocused.cascadeId } : { cascadeId: domFocused.cascadeId };
+          }
+        } else {
+          const activeEl = doc && doc.activeElement;
+          if (activeEl && activeEl !== doc.body && activeEl !== doc.documentElement) {
+            if (!(dom.root && isNodeContainedIn(dom.root, activeEl))) {
+              let cur = activeEl;
+              let guard = 0;
+              while (cur && guard < 24 && cur !== doc.body && cur !== doc.documentElement) {
+                const cid = readExplicitSingleSessionId(cur);
+                if (cid) {
+                  return (session && typeof session === 'object') ? { ...session, cascadeId: cid } : { cascadeId: cid };
+                }
+                cur = cur.parentNode;
+                guard += 1;
+              }
+            }
+          }
+          if (
+            dom.observedConvEl
+            && dom.observedConvEl.isConnected !== false
+            && dom.observedConvEl.hidden !== true
+            && typeof dom.observedConvEl.getAttribute === 'function'
+            && dom.observedConvEl.getAttribute('data-focused') === 'true'
+          ) {
+            const focusedObservedId = readExplicitSingleSessionId(dom.observedConvEl);
+            if (focusedObservedId) {
+              return (session && typeof session === 'object') ? { ...session, cascadeId: focusedObservedId } : { cascadeId: focusedObservedId };
+            }
+          }
+        }
+        if (routeInfo.fallbackId) {
+          return (session && typeof session === 'object') ? { ...session, cascadeId: routeInfo.fallbackId } : { cascadeId: routeInfo.fallbackId };
+        }
       }
       if (dom.observedConvEl && dom.observedConvEl.isConnected !== false && dom.observedConvEl.hidden !== true && typeof dom.observedConvEl.getAttribute === 'function') {
         const rawCachedDomId = String(dom.observedConvEl.getAttribute('data-cascade-id') || dom.observedConvEl.getAttribute('data-session-id') || '').trim();
@@ -4436,8 +4633,8 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
           return (session && typeof session === 'object') ? { ...session, cascadeId: cachedDomId } : { cascadeId: cachedDomId };
         }
       }
-      if (pathId) {
-        return (session && typeof session === 'object') ? { ...session, cascadeId: pathId } : { cascadeId: pathId };
+      if (routeInfo.fallbackId) {
+        return (session && typeof session === 'object') ? { ...session, cascadeId: routeInfo.fallbackId } : { cascadeId: routeInfo.fallbackId };
       }
       if (!fastOnly) {
         const domId = extractDomActiveSessionId();
@@ -4497,35 +4694,120 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       return starEl.parentNode || null;
     }
 
-    function resolveCascadeIdForNode(starEl, msgNode) {
+    function findAncestorConversationView(node) {
+      let cur = node;
+      let guard = 0;
+      while (cur && guard < 28) {
+        if (typeof cur.getAttribute === 'function') {
+          const tid = cur.getAttribute('data-testid');
+          if (tid === 'conversation-view' || tid === 'chat-pane') return cur;
+        }
+        cur = cur.parentNode;
+        guard += 1;
+      }
+      return null;
+    }
+
+    function resolveStarDirectOwnerInfo(starEl, msgNode, views, routeInfo) {
       const explicitFlag = starEl && typeof starEl.getAttribute === 'function'
         ? starEl.getAttribute('data-ag-explicit-cascade-id') === 'true'
         : false;
       if (explicitFlag) {
         const explicitCid = String(starEl.getAttribute('data-ag-cascade-id') || '').trim();
-        if (explicitCid && explicitCid !== 'default') return explicitCid;
+        if (explicitCid && explicitCid !== 'default' && !explicitCid.includes('+')) {
+          return { cascadeId: explicitCid, view: findAncestorConversationView(msgNode || starEl) };
+        }
       }
       let cur = msgNode || (starEl && starEl.parentNode) || starEl;
       let guard = 0;
-      while (cur && guard < 24) {
+      let ancestorView = null;
+      while (cur && guard < 28) {
         if (typeof cur.getAttribute === 'function') {
-          const domCid = String(
-            cur.getAttribute('data-ag-cascade-id')
-            || cur.getAttribute('data-cascade-id')
-            || cur.getAttribute('data-session-id')
-            || ''
-          ).trim();
-          if (domCid && domCid !== 'default') return domCid;
+          const domCid = readExplicitSingleSessionId(cur);
+          if (domCid) {
+            return { cascadeId: domCid, view: ancestorView || findAncestorConversationView(cur) };
+          }
+          if (!ancestorView) {
+            const tid = cur.getAttribute('data-testid');
+            if (tid === 'conversation-view' || tid === 'chat-pane') {
+              ancestorView = cur;
+            }
+          }
         }
         cur = cur.parentNode;
         guard += 1;
       }
-      const activeCid = String(resolveActiveSession().cascadeId || '').trim();
-      if (activeCid && activeCid !== 'default') return activeCid;
+      if (ancestorView && routeInfo && Array.isArray(routeInfo.parts) && routeInfo.parts.length > 0) {
+        const slotCid = resolveConversationViewSessionId(ancestorView, views, routeInfo.parts);
+        if (slotCid) return { cascadeId: slotCid, view: ancestorView };
+      }
       const fallbackAttr = starEl && typeof starEl.getAttribute === 'function'
         ? String(starEl.getAttribute('data-ag-cascade-id') || '').trim()
         : '';
-      return fallbackAttr && fallbackAttr !== 'default' ? fallbackAttr : '';
+      if (fallbackAttr && fallbackAttr !== 'default' && !fallbackAttr.includes('+')) {
+        return { cascadeId: fallbackAttr, view: ancestorView };
+      }
+      return { cascadeId: '', view: ancestorView };
+    }
+
+    function resolveCascadeIdForNode(starEl, msgNode) {
+      const routeInfo = extractSplitPaneRouteInfo(navWindow);
+      const views = routeInfo.isSplit ? listVisibleConversationViews() : [];
+      const direct = resolveStarDirectOwnerInfo(starEl, msgNode, views, routeInfo);
+      if (direct.cascadeId) return direct.cascadeId;
+      const activeCid = String(resolveActiveSession().cascadeId || '').trim();
+      if (activeCid && activeCid !== 'default') return activeCid;
+      return '';
+    }
+
+    function resolveTargetConversationContainer(targetCascadeId, views, routeInfo) {
+      if (!Array.isArray(views) || views.length === 0) return null;
+      if (targetCascadeId) {
+        for (const view of views) {
+          if (readExplicitSingleSessionId(view) === targetCascadeId) return view;
+        }
+        if (routeInfo && Array.isArray(routeInfo.parts) && routeInfo.parts.length > 0) {
+          for (const view of views) {
+            if (resolveConversationViewSessionId(view, views, routeInfo.parts) === targetCascadeId) {
+              return view;
+            }
+          }
+        }
+      }
+      for (const view of views) {
+        if (isFocusedConversationView(view, views)) {
+          const cid = resolveConversationViewSessionId(view, views, routeInfo ? routeInfo.parts : []);
+          if (!targetCascadeId || !cid || cid === targetCascadeId) return view;
+        }
+      }
+      const activeView = findActiveElementConversationView(views);
+      if (activeView) {
+        const cid = resolveConversationViewSessionId(activeView, views, routeInfo ? routeInfo.parts : []);
+        if (!targetCascadeId || !cid || cid === targetCascadeId) return activeView;
+      }
+      return null;
+    }
+
+    function starBelongsToTargetScope(star, hostNode, targetCascadeId, targetPaneEl, views, routeInfo) {
+      if (!star || star.isConnected === false || isNodeHiddenByAncestor(star)) return false;
+      const owner = resolveStarDirectOwnerInfo(star, hostNode, views, routeInfo);
+      if (targetCascadeId && owner.cascadeId && owner.cascadeId !== targetCascadeId) {
+        return false;
+      }
+      if (targetPaneEl) {
+        if (isNodeContainedIn(targetPaneEl, star)) return true;
+        if (owner.view && owner.view !== targetPaneEl) return false;
+        if (views.length > 1 || (routeInfo && routeInfo.isSplit)) return false;
+        if (targetCascadeId && owner.cascadeId === targetCascadeId) return true;
+        return false;
+      }
+      if (views.length > 1 || (routeInfo && routeInfo.isSplit)) {
+        if (targetCascadeId) {
+          return Boolean(owner.cascadeId && owner.cascadeId === targetCascadeId);
+        }
+        return false;
+      }
+      return true;
     }
 
     function extractMessagePreviewFromNode(msgNode) {
@@ -4538,19 +4820,30 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       }
     }
 
-    function resolveFallbackCurrentPosition(messages) {
+    function resolveFallbackCurrentPosition(messages, targetCascadeId) {
       const msgList = Array.isArray(messages) ? messages : [];
-      const candidateStars = [];
+      const resolvedTargetCascadeId = String(targetCascadeId || resolveActiveSession().cascadeId || '').trim();
+      const routeInfo = extractSplitPaneRouteInfo(navWindow);
+      const views = listVisibleConversationViews();
+      const targetPaneEl = resolveTargetConversationContainer(resolvedTargetCascadeId, views, routeInfo);
+      const rawStars = [];
       if (mountedStars.size > 0) {
         for (const s of Array.from(mountedStars)) {
-          if (s && s.isConnected !== false) candidateStars.push(s);
+          if (s && s.isConnected !== false) rawStars.push(s);
         }
       } else if (doc && typeof doc.querySelectorAll === 'function') {
         try {
           for (const s of doc.querySelectorAll('.ag-msg-star')) {
-            if (s && s.isConnected !== false) candidateStars.push(s);
+            if (s && s.isConnected !== false) rawStars.push(s);
           }
         } catch { }
+      }
+      const candidateStars = [];
+      for (const star of rawStars) {
+        const hostNode = findHostMessageNodeForStar(star);
+        if (starBelongsToTargetScope(star, hostNode, resolvedTargetCascadeId, targetPaneEl, views, routeInfo)) {
+          candidateStars.push(star);
+        }
       }
       if (candidateStars.length > 0) {
         const winH = Number((navWindow && navWindow.innerHeight) || (doc && doc.documentElement && doc.documentElement.clientHeight) || 0) || 0;
@@ -4592,6 +4885,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       for (let i = msgList.length - 1; i >= 0; i -= 1) {
         const m = msgList[i];
         if (!m) continue;
+        if (resolvedTargetCascadeId && m.cascadeId && String(m.cascadeId).trim() !== resolvedTargetCascadeId) continue;
         const stepIdx = m.stepIndex != null && Number.isFinite(Number(m.stepIndex)) ? Math.trunc(Number(m.stepIndex)) : null;
         const turnIdx = m.turnIndex != null && Number.isFinite(Number(m.turnIndex)) ? Math.trunc(Number(m.turnIndex)) : null;
         if (stepIdx != null || turnIdx != null) {
@@ -4617,10 +4911,11 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       let turnIndex = bookmarkInput.turnIndex != null && bookmarkInput.turnIndex !== '' && Number.isFinite(Number(bookmarkInput.turnIndex))
         ? Math.trunc(Number(bookmarkInput.turnIndex))
         : null;
-      const messages = getCurrentSessionMessages() || [];
+      const rawMessages = getCurrentSessionMessages() || [];
+      const messages = rawMessages.filter((m) => !m || !m.cascadeId || String(m.cascadeId).trim() === cascadeId);
       let fallbackPos = null;
       if (stepIndex == null && turnIndex == null) {
-        fallbackPos = resolveFallbackCurrentPosition(messages);
+        fallbackPos = resolveFallbackCurrentPosition(messages, cascadeId);
         if (fallbackPos) {
           stepIndex = fallbackPos.stepIndex;
           turnIndex = fallbackPos.turnIndex;
