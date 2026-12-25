@@ -804,6 +804,8 @@ function createHostSettingsController(deps = {}) {
       rfBtn.classList?.toggle?.('is-running', Boolean(refreshAllState.running));
       rfBtn.classList?.toggle?.('is-spinning', isSpinActive);
       rfBtn.classList?.toggle?.('is-refresh-done', isDoneActive);
+      if (isSpinActive) setAttrIfChanged(rfBtn, 'data-ag-ac-batch-spinning', 'true');
+      else rfBtn.removeAttribute?.('data-ag-ac-batch-spinning');
       setAttrIfChanged(rfBtn, 'aria-busy', isSpinActive);
       const lblSpan = rfBtn.querySelector?.('span');
       if (lblSpan) {

@@ -6165,8 +6165,15 @@ svg[hidden] {
   border-color: color-mix(in srgb, var(--ag-ns-ok) 42%, var(--ag-ns-border-control));
 }
 .ag-ac-icon-btn.is-spinning svg,
-.ag-ns-btn.is-spinning svg {
-  animation: ag-ns-spin 540ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+.ag-ns-btn.is-spinning svg,
+#ag-ac-btn-refresh.is-running svg,
+#ag-ac-btn-refresh.is-spinning svg,
+.ag-ac-refresh-progress-btn.is-running svg,
+.ag-ac-refresh-progress-btn.is-spinning svg {
+  display: block;
+  transform-origin: 50% 50%;
+  animation: ag-ns-spin 760ms linear infinite;
+  will-change: transform;
 }
 
 .ag-ac-op-btn {
@@ -6330,6 +6337,10 @@ svg[hidden] {
   .ag-ns-btn.is-busy .ag-ns-icon,
   .ag-ac-icon-btn.is-spinning svg,
   .ag-ns-btn.is-spinning svg,
+  #ag-ac-btn-refresh.is-running svg,
+  #ag-ac-btn-refresh.is-spinning svg,
+  .ag-ac-refresh-progress-btn.is-running svg,
+  .ag-ac-refresh-progress-btn.is-spinning svg,
   .ag-social-reset-chevron-btn svg,
   .ag-gemini-reset-card.is-refreshing,
   .ag-gemini-reset-card .ag-ns-refresh-btn.is-spinning svg,
@@ -17768,7 +17779,7 @@ svg[hidden] {
     }
     localState.refreshingEmails.delete(norm);
     var topBtn = byId(root, 'ag-ac-btn-refresh');
-    if (topBtn && localState.refreshingEmails.size === 0) {
+    if (topBtn && localState.refreshingEmails.size === 0 && !topBtn.classList?.contains?.('is-running') && topBtn.getAttribute?.('data-ag-ac-batch-spinning') !== 'true') {
       topBtn.classList.remove('is-spinning');
     }
     var container = byId(root, 'ag-ac-root');
@@ -19500,8 +19511,9 @@ svg[hidden] {
     var btnToolsLbl = byId(root, 'ag-ac-btn-import-tools-lbl');
     var activeRefreshing = Boolean(activeAcc && localState.refreshingEmails.has(String(activeAcc.email || '').toLowerCase()));
     if (btnRef) {
+      var topBatchSpinning = Boolean(btnRef.classList?.contains?.('is-running') || btnRef.getAttribute?.('data-ag-ac-batch-spinning') === 'true');
       btnRef.disabled = busy || activeRefreshing;
-      btnRef.classList.toggle('is-spinning', activeRefreshing);
+      btnRef.classList.toggle('is-spinning', activeRefreshing || topBatchSpinning);
     }
     if (btnAdd) btnAdd.disabled = busy;
     if (btnImp) btnImp.disabled = busy;
