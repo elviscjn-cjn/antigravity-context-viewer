@@ -4087,7 +4087,7 @@
           return cachedChatFlowRoots;
         }
         const ttlExpired = cachedChatFlowRootsRefreshedAt === 0 || (now - cachedChatFlowRootsRefreshedAt) >= TYPING_PREDICTION_FX_CHAT_FLOW_CACHE_TTL_MS;
-        if (!force && !hasDisconnected && cachedChatFlowRoots.length > 0 && !ttlExpired) {
+        if (!force && !hasDisconnected && !ttlExpired) {
           return cachedChatFlowRoots;
         }
         cachedChatFlowRootsRefreshedAt = now;
@@ -4197,6 +4197,9 @@
         mutationObserver = new win.MutationObserver((records) => {
           const curCfg = getConfig();
           if (disposed || (!curCfg.enabled && !curCfg.predictEnabled) || !editorEl.isConnected || !records || records.length === 0) return;
+          // A split pane can be replaced within the TTL. Revalidate disconnected roots,
+          // but keep an empty result cached instead of re-querying on each message.
+          refreshChatFlowRootsCache(false);
           let hasEditorOrVoiceChange = false;
           let hasSiblingLayoutChange = false;
           for (let i = 0; i < records.length; i += 1) {
