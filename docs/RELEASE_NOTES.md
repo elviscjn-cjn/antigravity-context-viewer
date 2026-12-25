@@ -1,21 +1,21 @@
-# v1.1.48
+# v1.1.49
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.48_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.48_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.48_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.48.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.49_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.49_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.49_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.49.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **Antigravity 2.43.1 双栏空白槽位保留与 4 槽 MRU 流式容器缓存**. 在 `/c/_new+<uuid>` 等含空白新对话窗格的双栏路由中保留有序槽位下标以防止右侧会话错绑左侧输入框, 支持 `focused=_new` 真实焦点感知, 并将主 DOM 观察器升级为 4 槽位 MRU 对话容器缓存以加速右分栏 120Hz 流式输出短路.
-- **独立 Gemini Helium 配额池全链路余量对齐与模型计费槽位隔离**. 当账号存在独立 `shared_gemini_helium` 配额组时同步打通 `baseModels`、`resolveModelQuota` 与多账号快照中的 `m556`~`m559` 配额映射; 在计费索引中仅对有效整数槽位注册 `model_placeholder_m*` 以避免退役无槽位条目干扰 `cv-*` 自定义模型单价, 并补齐多协议缓存读写 Token 非负钳制.
-- **IPv6 [::1] 环回通信、社区授权状态复核与原生 Gemini 步骤翻译**. 为本地 API、CDP WebSocket 与 Swarm 侧车探针补齐 `[::1]` 环回支持并将 `GetSidecars` 纳入只读白名单; 复核 `gh` 网页登录实际认证状态与代理环境变量透传, 为外部模型步骤翻译补齐原生 Gemini `generateContent` 请求分支, 并完善 SQLite 查询参数透传与游标回收.
-- **协同面板惰性子页签重绘、配额拾色器保活与完整面板同名文件消歧**. 协同面板仅同步重绘当前激活子页签并对隐藏页签采用脏位惰性渲染; 修复配额看板唤醒系统原生拾色器时因 `blur` 提前销毁节点导致选色失效的问题, 在完整面板文件雷达中改用唯一文件路径作为选中与预览主键以区分跨目录同名文件, 并收敛草稿恢复横幅观察器至分栏局部子树, 继续优化整体流畅性与稳定性.
+- **独立面板 Antigravity 2.43.1 双栏同步、代理实时状态与 MCP 拆包定帧**. 支持独立面板解析 `/c/<left>+<right>` 双栏路由并在双空白窗格时清理旧会话快照, 动态读取自定义模型代理实时开关状态以避免关闭后重绑; 提升显式 `stateDir` 远程控制配置优先级, 并修复 MCP stdio 半截 `Content-Length` 分片定帧与 Batch 请求异常响应.
+- **Live Host IPv6 [::1] 回环闭环与大目录媒体灯箱居中邻域分页**. 为 `live-host` 调试 WebSocket、Watch 控制端口与同端口 Origin 校验补齐 `[::1]` 支持并实现已关闭本地看板实例自动重建; 当目录媒体数量超过单页上限时改为围绕当前文件对称截取前后连续邻域并兼容 Windows 隐藏属性媒体文件.
+- **AutoGuard 跨进程 hooks.json 文件锁、Windows 路径级重启隔离与自启参数转义**. 为 `changeAutoGuard` 接入跨进程 `hooks.json` 文件锁及 Node 探测短时负缓存; 在 Windows 重启客户端时严格核对 `ExecutablePath` 并排除 `ELECTRON_RUN_AS_NODE` 子进程以保护多开实例与测试客户端, 同时加固开机自启命令 `CommandLineToArgvW` 参数转义与裸 GUI 可执行文件防护.
+- **Gist 截断大包校验、外接模型下拉框 Escape 防穿透与紧凑热力图 120Hz 减负**. 为 GitHub Gist `truncated` 大备份包补齐无多余鉴权头的 `raw_url` 完整拉取校验并在导入后即时刷新采集器配置缓存; 阻断外部模型自定义下拉框按 `Escape` 向外层设置弹窗穿透并以稳定内部键保持删卡后的展开态; 过滤主对话区 120Hz 无关滚动对紧凑热力图缓存的干扰并支持跨停靠容器切换后自动重挂载支持者编号胶囊, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
@@ -23,28 +23,42 @@
 
 </details>
 
-<details id="v1148-en">
+<details id="v1149-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.48_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.48_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.48_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.48.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.49_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.49_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.49_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.49.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Antigravity 2.43.1 Split-Pane Blank-Slot Preservation & 4-Slot MRU Streaming Caches**. Preserved ordered `_new` placeholders in `/c/_new+<uuid>` split-pane routes so right-pane sessions never misbind to left-pane blank composers, exposed true `focused=_new` states, and upgraded `hostDomObserver` to a 4-slot MRU `conversation-view` cache for fast right-pane 120Hz streaming short-circuits.
-- **Dedicated Gemini Helium Pool Propagation & Pricing Slot Isolation**. Routed `m556`-`m559` `baseModels`, `resolveModelQuota`, and multi-account pool snapshots to `shared_gemini_helium` whenever a dedicated Helium quota group is present, restricted `model_placeholder_m*` indexing to valid non-negative integer slots so slotless retired entries never collide with `cv-*` custom models, and clamped multi-vendor cache token counts.
-- **IPv6 [::1] Loopback Support, Verified gh Web Auth & Native Gemini Step Translation**. Added `[::1]` loopback support across `local-api`, CDP WebSockets, and Swarm sidecar discovery while whitelisting `GetSidecars` as read-only, verified post-login `ghAuthenticated` status with proxy env forwarding, added native Gemini `generateContent` translation requests in `meter-step-translator`, and forwarded SQLite query options with safe iterator teardown.
-- **Lazy Collab Sub-Tab Rendering, Color-Picker Focus Retention & Full Panel Path Keys**. Rendered only the active Agent Collaboration sub-tab while deferring hidden tabs via dirty flags, removed premature `blur` teardown on native Quota Board color inputs, keyed Full Panel File Radar selection and previews by normalized full path to disambiguate duplicate basenames, and scoped Composer Draft layout observers to local pane containers with continued performance and stability optimizations.
+- **Sidecar Antigravity 2.43.1 Split-Pane Sync, Live Proxy Checks & MCP Partial-Frame Handling**. Extracted active session UUIDs from `/c/<left>+<right>` split-pane routes in native Sidecar panels, queried live CloudCode proxy status before rebinding, prioritized explicit `stateDir` remote-control configs, and buffered partial `Content-Length` stdio chunks with JSON-RPC batch error responses.
+- **Live Host IPv6 [::1] Loopback Parity & Centered Large-Folder Media Windows**. Extended `[::1]` loopback checks across `live-host` debugger WebSockets, Watch control ports, and same-port Origin headers with automatic closed-dashboard recovery, and centered `listSiblingMedia` slices around the active file in 500+ item directories while preserving Windows hidden-attribute targets.
+- **File-Locked AutoGuard Hook Updates, Executable-Scoped Windows Relaunches & Autostart Escaping**. Wrapped `changeAutoGuard` in cross-process `hooks.json` locks with negative Node-probe caching, scoped Windows host relaunch termination strictly to matching `ExecutablePath` processes without `ELECTRON_RUN_AS_NODE`, and enforced `CommandLineToArgvW` argument escaping plus bare-GUI guards in `autostart`.
+- **Gist Truncation Guards, External-Model Escape Containment & 120Hz Heatmap Scroll Filtering**. Fetched unauthenticated `raw_url` payloads on truncated GitHub Gists with immediate downstream collector cache invalidation, stopped open External Models dropdowns from propagating `Escape` to parent modals while assigning stable card keys, filtered unrelated 120Hz chat scrolls out of Compact Heatmap geometry caches with `ResizeObserver` unobserve cleanup, and remounted supporter badge pills across header switches with continued performance and stability optimizations.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.49 - 2026-12-25
+
+### 简体中文
+- 适配独立面板 Antigravity 2.43.1 双栏会话同步与代理实时开关状态, 修复 MCP stdio 半截分片定帧与 Batch 异常响应.
+- 为 `live-host` 补齐 IPv6 `[::1]` 回环支持与看板实例自愈, 优化超 500 张大目录媒体灯箱的居中对称滑动切片.
+- 为 `AutoGuard` 接入跨进程 `hooks.json` 文件锁, 限定 Windows 重启仅终止匹配 `ExecutablePath` 的目标宿主进程并加固开机自启转义.
+- 拦截 Gist `truncated` 残缺半包解析并联动刷新采集器缓存, 阻断外部模型下拉框 `Escape` 穿透, 过滤紧凑热力图 120Hz 无关滚动并继续优化.
+
+### English
+- Synced native Sidecar panels across Antigravity 2.43.1 split-pane routes with live proxy status checks, partial MCP `Content-Length` framing, and batch error replies.
+- Added IPv6 `[::1]` loopback support and dashboard self-healing in `live-host`, and centered large-directory sibling media slices around the active item.
+- Added cross-process `hooks.json` locking in `AutoGuard`, scoped Windows host relaunches to exact `ExecutablePath` targets, and hardened `autostart` escaping.
+- Guarded truncated GitHub Gist pulls with collector cache invalidation, contained External Models dropdown `Escape` events, filtered unrelated 120Hz scrolls in Compact Heatmaps, and delivered continued optimizations.
 
 ## v1.1.48 - 2026-12-25
 
