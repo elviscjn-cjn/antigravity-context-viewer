@@ -294,11 +294,7 @@ test('fix193b-renderer-4: composer-glow 无双倍 rAF 抖动，且与状态栏�
   });
   ctrl.start();
 
-  assert.ok(
-    docEl.getAttribute('data-ag-idle-sleep') === null
-      || docEl.getAttribute('data-ag-idle-sleep') === 'false',
-    '未启用的控制器可以省略休眠标记，启用后的初始交互态必须显式为 false'
-  );
+  assert.equal(docEl.getAttribute('data-ag-idle-sleep'), 'false', '启用后应立即标记为活跃状态');
   assert.equal(ctrl.getMetrics().idleSleeping, false);
   assert.equal(timers.size, 1, '仅应挂起单个共享 30 秒空闲计时器');
 

@@ -78,7 +78,9 @@ function createSelfSignedHostCert(hostname) {
   const name = seq(set(seq(oid([2, 5, 4, 3]), tlv(0x0c, Buffer.from(hostname, 'utf8')))));
   const now = new Date(Date.now() - 60000);
   const later = new Date(Date.now() + 7 * 86400 * 1000);
-  const sanVal = seq(tlv(0x82, Buffer.from(hostname, 'ascii')));
+  const sanVal = net.isIPv4(hostname)
+    ? seq(tlv(0x87, Buffer.from(hostname.split('.').map(Number))))
+    : seq(tlv(0x82, Buffer.from(hostname, 'ascii')));
   const sanExt = seq(oid([2, 5, 29, 17]), tlv(0x04, sanVal));
   const exts = tlv(0xa3, seq(sanExt));
   const serial = crypto.randomBytes(8);
@@ -164,8 +166,10 @@ function startLocalConnectProxy() {
 function startLocalTlsUpstream(certPair) {
   return new Promise((resolve) => {
     let requestCount = 0;
+    const serverNames = [];
     const server = https.createServer({ key: certPair.key, cert: certPair.cert }, (req, res) => {
       requestCount += 1;
+      serverNames.push(req.socket.servername);
       if (req.url === '/download.bin') {
         const body = Buffer.from('issue530-binary-payload-ok', 'utf8');
         res.writeHead(200, {
@@ -188,6 +192,7 @@ function startLocalTlsUpstream(certPair) {
       resolve({
         server,
         port: server.address().port,
+        serverNames,
         getRequestCount: () => requestCount,
         close: () => new Promise((r) => {
           if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
@@ -281,11 +286,13 @@ test('Issue #530 2: requestGithubUrl 真实本地 HTTP CONNECT 隧道自定义�
       updateProxyMode: 'custom',
       proxyUrl: `127.0.0.1:${proxy.port}`,
       noProxy: '',
-      rejectUnauthorized: false,
+      ca: certPair.cert,
+      rejectUnauthorized: true,
       proxyConfigOptions: emptyPluginCfg,
       timeout: 5000
     });
     assert.match(customBody, /v9\.9\.9/);
+    assert.equal(upstream.serverNames[0] || '', '', 'IP targets must not send SNI');
     assert.equal(proxy.connectTargets.length, 1);
     assert.equal(proxy.connectTargets[0], `127.0.0.1:${upstream.port}`);
 
