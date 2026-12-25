@@ -597,7 +597,10 @@
     let dragRafId = null;
     let pendingDragMove = null;
     let resizeRafId = null;
+    let wakeRafId = null;
     let pendingResizeWhileHidden = false;
+    let pendingThinkingSyncWhileHidden = false;
+    let pendingThinkingTarget = null;
     let snapTimer = null;
     let snapEndCleanup = null;
     let suppressNextClick = false;
@@ -640,6 +643,13 @@
           try { cancelRaf(resizeRafId); } catch { }
         }
         resizeRafId = null;
+      }
+      if (wakeRafId != null) {
+        const cancelRaf = getCancelRaf();
+        if (cancelRaf) {
+          try { cancelRaf(wakeRafId); } catch { }
+        }
+        wakeRafId = null;
       }
     }
 
@@ -1122,13 +1132,14 @@
       return false;
     }
 
-    function onVisibilityChange() {
-      if (disposed) return;
-      if (isDocHiddenOrMinimized()) {
-        cancelActiveDrag('hidden');
-        cancelPendingResizeRaf();
-        clearSnapAnimation();
-        return;
+    function flushPendingWakeWork() {
+      if (disposed || isDocHiddenOrMinimized()) return;
+      if (pendingThinkingSyncWhileHidden) {
+        const explicitTarget = pendingThinkingTarget;
+        pendingThinkingSyncWhileHidden = false;
+        pendingThinkingTarget = null;
+        if (explicitTarget !== null) applyThinkingCalmSurface(explicitTarget);
+        else syncThinkingSurfaceFromDoc();
       }
       if (pendingResizeWhileHidden) {
         pendingResizeWhileHidden = false;
@@ -1139,17 +1150,66 @@
       }
     }
 
+    function schedulePendingWakeFlush() {
+      if (disposed || isDocHiddenOrMinimized()) return;
+      if (!pendingResizeWhileHidden && !pendingThinkingSyncWhileHidden) return;
+      const runFlush = () => {
+        wakeRafId = null;
+        flushPendingWakeWork();
+      };
+      const rafFn = getRaf();
+      if (rafFn) {
+        if (wakeRafId != null) return;
+        wakeRafId = rafFn(runFlush);
+      } else {
+        runFlush();
+      }
+    }
+
+    function onVisibilityChange() {
+      if (disposed) return;
+      if (isDocHiddenOrMinimized()) {
+        cancelActiveDrag('hidden');
+        cancelPendingResizeRaf();
+        clearSnapAnimation();
+        return;
+      }
+      flushPendingWakeWork();
+    }
+
+    function onWindowFocus() {
+      if (disposed) return;
+      if (isDocHiddenOrMinimized()) {
+        cancelActiveDrag('hidden');
+        cancelPendingResizeRaf();
+        clearSnapAnimation();
+        return;
+      }
+      schedulePendingWakeFlush();
+    }
+
     function onWindowResize() {
       if (disposed || !orbEl) return;
       if (isDocHiddenOrMinimized()) {
         pendingResizeWhileHidden = true;
         return;
       }
-      if (hiddenByModal) return;
+      if (hiddenByModal) {
+        if (pendingThinkingSyncWhileHidden) schedulePendingWakeFlush();
+        return;
+      }
       pendingResizeWhileHidden = false;
       const runResizeRelayout = () => {
         resizeRafId = null;
-        if (disposed || !orbEl || hiddenByModal) return;
+        if (disposed || !orbEl || isDocHiddenOrMinimized()) return;
+        if (pendingThinkingSyncWhileHidden) {
+          const explicitTarget = pendingThinkingTarget;
+          pendingThinkingSyncWhileHidden = false;
+          pendingThinkingTarget = null;
+          if (explicitTarget !== null) applyThinkingCalmSurface(explicitTarget);
+          else syncThinkingSurfaceFromDoc();
+        }
+        if (hiddenByModal) return;
         metrics.resizeRelayouts += 1;
         syncVisibilityAndPosition({ forceRecompute: true });
       };
@@ -1192,8 +1252,13 @@
       }
     }
 
-    function applyThinkingCalmSurface(active) {
+    function applyThinkingCalmSurface(active, opts = {}) {
       const next = Boolean(active);
+      if (!opts.force && isDocHiddenOrMinimized()) {
+        pendingThinkingSyncWhileHidden = true;
+        pendingThinkingTarget = next;
+        return thinkingCalmActive;
+      }
       if (!orbEl || !orbEl.style) {
         thinkingCalmActive = next;
         return thinkingCalmActive;
@@ -1238,6 +1303,11 @@
     }
 
     function syncThinkingSurfaceFromDoc() {
+      if (isDocHiddenOrMinimized()) {
+        pendingThinkingSyncWhileHidden = true;
+        pendingThinkingTarget = null;
+        return thinkingCalmActive;
+      }
       const active = doc?.documentElement?.getAttribute?.(THINKING_ACTIVE_ATTR) === 'true';
       return applyThinkingCalmSurface(active);
     }
@@ -1289,6 +1359,7 @@
       orbEl.addEventListener('lostpointercapture', onLostPointerCapture);
       orbEl.addEventListener('click', onOrbClick);
       doc?.addEventListener?.('visibilitychange', onVisibilityChange);
+      win?.addEventListener?.('focus', onWindowFocus);
       if (listenResize) win?.addEventListener?.('resize', onWindowResize);
       const MoCtor = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (typeof MoCtor === 'function' && doc?.documentElement) {
@@ -1314,8 +1385,10 @@
       cancelPendingDragRaf();
       cancelPendingResizeRaf();
       pendingResizeWhileHidden = false;
+      pendingThinkingSyncWhileHidden = false;
+      pendingThinkingTarget = null;
       clearSnapAnimation();
-      applyThinkingCalmSurface(false);
+      applyThinkingCalmSurface(false, { force: true });
       try { thinkingAttrObserver?.disconnect?.(); } catch { }
       thinkingAttrObserver = null;
       timerLeafEl = null;
@@ -1326,6 +1399,7 @@
         orbEl.removeEventListener('click', onOrbClick);
       }
       doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
+      win?.removeEventListener?.('focus', onWindowFocus);
       if (listenResize) win?.removeEventListener?.('resize', onWindowResize);
       orbEl = null;
     }

@@ -3,9 +3,12 @@
 
   const DEFAULT_RESTORE_STEPS_MS = Object.freeze([0, 120, 400, 1200, 2200]);
   const DEFAULT_USER_INTENT_GRACE_MS = 350;
+  const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
   const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ', 'Spacebar']);
   const PASSIVE_LISTENER_OPTIONS = Object.freeze({ passive: true });
   const PASSIVE_GESTURE_EVENTS = Object.freeze(['wheel', 'touchstart', 'touchmove', 'mousedown', 'pointerdown']);
+  const PASSIVE_POINTER_GESTURE_EVENTS = Object.freeze(['wheel', 'touchstart', 'touchmove', 'pointerdown']);
+  const PASSIVE_MOUSE_GESTURE_EVENTS = Object.freeze(['wheel', 'touchstart', 'touchmove', 'mousedown']);
 
   function clampScrollValue(desiredTop, scrollHeight, clientHeight) {
     const raw = Math.max(0, Number(desiredTop) || 0);
@@ -45,11 +48,19 @@
       ? options.isPanelVisible
       : () => true;
     const docRef = options.document || (typeof document !== 'undefined' ? document : null);
+    const winRef = options.window || docRef?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const passiveGestureEvents = winRef
+      ? (typeof winRef.PointerEvent === 'function' ? PASSIVE_POINTER_GESTURE_EVENTS : PASSIVE_MOUSE_GESTURE_EVENTS)
+      : PASSIVE_GESTURE_EVENTS;
     const isPageHidden = typeof options.isPageHidden === 'function'
       ? options.isPageHidden
       : () => {
         try {
-          return Boolean(docRef && (docRef.hidden === true || docRef.visibilityState === 'hidden'));
+          if (docRef && (docRef.hidden === true || docRef.visibilityState === 'hidden')) return true;
+          if (winRef && (Number(winRef.screenX) <= MINIMIZED_SCREEN_COORD_THRESHOLD || Number(winRef.screenY) <= MINIMIZED_SCREEN_COORD_THRESHOLD)) {
+            return true;
+          }
+          return false;
         } catch {
           return false;
         }
@@ -163,7 +174,10 @@
     }
 
     function ensureVisibilityListener() {
-      if (visibilityBound || disposed || !docRef || typeof docRef.addEventListener !== 'function') return;
+      if (visibilityBound || disposed) return;
+      const canBindDoc = Boolean(docRef && typeof docRef.addEventListener === 'function');
+      const canBindWin = Boolean(winRef && typeof winRef.addEventListener === 'function');
+      if (!canBindDoc && !canBindWin) return;
       visibilityBound = true;
       const onVisibilityChange = () => {
         if (disposed) return;
@@ -179,7 +193,14 @@
           scheduleVisibleResumeFlush();
         }
       };
-      addTrackedPassiveListener(docRef, 'visibilitychange', onVisibilityChange);
+      if (canBindDoc) {
+        addTrackedPassiveListener(docRef, 'visibilitychange', onVisibilityChange);
+      }
+      if (canBindWin) {
+        addTrackedPassiveListener(winRef, 'focus', onVisibilityChange);
+        addTrackedPassiveListener(winRef, 'resize', onVisibilityChange);
+        addTrackedPassiveListener(winRef, 'blur', onVisibilityChange);
+      }
     }
 
     function recordAnchorForNode(id, node) {
@@ -244,7 +265,7 @@
           cancelRestore();
           recordAnchorForNode(id, node);
         };
-        for (const evt of PASSIVE_GESTURE_EVENTS) {
+        for (const evt of passiveGestureEvents) {
           addTrackedPassiveListener(node, evt, onUserGesture);
         }
         addTrackedPassiveListener(node, 'scroll', () => {
@@ -494,6 +515,7 @@
 
   const exportsObj = {
     DEFAULT_RESTORE_STEPS_MS,
+    MINIMIZED_SCREEN_COORD_THRESHOLD,
     clampScrollTop,
     isAtBottom,
     createQuotaScrollGuard

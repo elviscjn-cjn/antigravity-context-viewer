@@ -1,3 +1,22 @@
+const AG_MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
+
+function isUiFeedbackHiddenOrMinimized(docObj) {
+  try {
+    const d = docObj || (typeof document !== 'undefined' ? document : null);
+    if (d && (d.hidden === true || d.visibilityState === 'hidden')) return true;
+    const w = d?.defaultView || (typeof window !== 'undefined' ? window : null);
+    if (w && (Number(w.screenX) <= AG_MINIMIZED_SCREEN_COORD_THRESHOLD || Number(w.screenY) <= AG_MINIMIZED_SCREEN_COORD_THRESHOLD)) {
+      return true;
+    }
+  } catch { }
+  return false;
+}
+
+function supportsUiFeedbackPointerEvents(winObj) {
+  const w = winObj !== undefined ? winObj : (typeof window !== 'undefined' ? window : null);
+  return Boolean(w && typeof w.PointerEvent === 'function');
+}
+
 const AG_REFRESH_SPIN_SELECTOR = [
   '[data-ag-ci-action="refresh"]',
   '[data-ag-ph-action="refresh"]',
@@ -791,7 +810,7 @@ html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[
     try {
       const d = docObj || (typeof document !== 'undefined' ? document : null);
       if (!d) return false;
-      const hidden = Boolean(d.hidden === true || d.visibilityState === 'hidden');
+      const hidden = isUiFeedbackHiddenOrMinimized(d);
       const attrVal = hidden ? 'true' : 'false';
       const rootEl = d.documentElement;
       if (rootEl && typeof rootEl.getAttribute === 'function' && rootEl.getAttribute('data-ag-page-hidden') !== attrVal) {
@@ -817,6 +836,17 @@ html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[
           d.addEventListener('visibilitychange', onVis, { passive: true });
         } catch {
           d.addEventListener('visibilitychange', onVis);
+        }
+        const winObj = d.defaultView || (typeof window !== 'undefined' ? window : null);
+        if (winObj && typeof winObj.addEventListener === 'function' && !winObj.__agUiFeedbackWakeBound) {
+          winObj.__agUiFeedbackWakeBound = true;
+          for (const evtName of ['focus', 'resize', 'blur']) {
+            try {
+              winObj.addEventListener(evtName, onVis, { passive: true });
+            } catch {
+              winObj.addEventListener(evtName, onVis);
+            }
+          }
         }
       }
       return hidden;
@@ -1102,7 +1132,7 @@ html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[
     if (docObj && !docObj.__agFbToastEscBound && typeof docObj.addEventListener === 'function') {
       docObj.__agFbToastEscBound = true;
       docObj.addEventListener('keydown', (ev) => {
-        if (ev?.key !== 'Escape') return;
+        if (ev?.isComposing || ev?.keyCode === 229 || ev?.key !== 'Escape') return;
         const activeToast = typeof docObj.getElementById === 'function' ? docObj.getElementById(GLOBAL_TOAST_ID) : null;
         if (activeToast && !activeToast.hidden && !activeToast.classList?.contains?.('is-leaving')) {
           beginToastLeave(activeToast);
@@ -1345,7 +1375,8 @@ function agSpinRefreshIcon(button, pending) {
     let guard = null;
     let currentAnim = null;
     const ownerDoc = button.ownerDocument || (typeof document !== 'undefined' ? document : null);
-    const isDocHidden = () => Boolean(ownerDoc && (ownerDoc.hidden === true || ownerDoc.visibilityState === 'hidden'));
+    const ownerWin = ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const isDocHidden = () => isUiFeedbackHiddenOrMinimized(ownerDoc);
     const onVisibilityChange = () => {
       if (finished || !currentAnim) return;
       try {
@@ -1359,6 +1390,11 @@ function agSpinRefreshIcon(button, pending) {
       if (guard) clearInterval(guard);
       if (ownerDoc && typeof ownerDoc.removeEventListener === 'function') {
         try { ownerDoc.removeEventListener('visibilitychange', onVisibilityChange); } catch { }
+      }
+      if (ownerWin && typeof ownerWin.removeEventListener === 'function') {
+        for (const evtName of ['focus', 'resize', 'blur']) {
+          try { ownerWin.removeEventListener(evtName, onVisibilityChange); } catch { }
+        }
       }
       currentAnim = null;
       try { button.classList?.remove?.('is-spin-once'); } catch { }
@@ -1375,6 +1411,15 @@ function agSpinRefreshIcon(button, pending) {
         ownerDoc.addEventListener('visibilitychange', onVisibilityChange, { passive: true });
       } catch {
         ownerDoc.addEventListener('visibilitychange', onVisibilityChange);
+      }
+    }
+    if (ownerWin && typeof ownerWin.addEventListener === 'function') {
+      for (const evtName of ['focus', 'resize', 'blur']) {
+        try {
+          ownerWin.addEventListener(evtName, onVisibilityChange, { passive: true });
+        } catch {
+          ownerWin.addEventListener(evtName, onVisibilityChange);
+        }
       }
     }
     guard = setInterval(cancelCssSpins, 90);
@@ -1812,10 +1857,12 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
     queueMicrotask(() => sync());
   };
 
-  containerEl.addEventListener?.('pointerover', onOver);
-  containerEl.addEventListener?.('mouseover', onOver);
-  containerEl.addEventListener?.('pointerleave', onLeave);
-  containerEl.addEventListener?.('mouseleave', onLeave);
+  const usePointerEvents = supportsUiFeedbackPointerEvents(ownerDoc.defaultView || (typeof window !== 'undefined' ? window : null));
+  const overEventName = usePointerEvents ? 'pointerover' : 'mouseover';
+  const leaveEventName = usePointerEvents ? 'pointerleave' : 'mouseleave';
+
+  containerEl.addEventListener?.(overEventName, onOver);
+  containerEl.addEventListener?.(leaveEventName, onLeave);
   containerEl.addEventListener?.('click', onClick);
 
   let resizeObserver = null;
@@ -1823,7 +1870,7 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
   if (useActivePill && typeof ResizeObserverCtor === 'function') {
     try {
       resizeObserver = new ResizeObserverCtor((entries) => {
-        if (destroyed) return;
+        if (destroyed || isUiFeedbackHiddenOrMinimized(ownerDoc)) return;
         const entry = entries && entries[0];
         const cr = entry?.contentRect;
         const boxW = cr ? Number(cr.width) : Number(containerEl.offsetWidth || 0);
@@ -1870,10 +1917,8 @@ function attachMagneticSegmentedGlider(containerEl, btnSelector = 'button', opts
         try { resizeObserver.disconnect(); } catch { }
         resizeObserver = null;
       }
-      containerEl.removeEventListener?.('pointerover', onOver);
-      containerEl.removeEventListener?.('mouseover', onOver);
-      containerEl.removeEventListener?.('pointerleave', onLeave);
-      containerEl.removeEventListener?.('mouseleave', onLeave);
+      containerEl.removeEventListener?.(overEventName, onOver);
+      containerEl.removeEventListener?.(leaveEventName, onLeave);
       containerEl.removeEventListener?.('click', onClick);
       if (__agMagneticGliderMap) __agMagneticGliderMap.delete(containerEl);
       delete containerEl.__agMagneticGlider;
@@ -1930,8 +1975,12 @@ function installMagneticSegmentedGliderDelegate(rootOrDoc) {
       if (ctrl) queueMicrotask(() => ctrl.sync({ immediate: false }));
     } catch { }
   };
-  rootOrDoc.addEventListener('pointerover', onOverDelegate, true);
-  rootOrDoc.addEventListener('mouseover', onOverDelegate, true);
+  const ownerDoc = rootOrDoc.nodeType === 9
+    ? rootOrDoc
+    : (rootOrDoc.ownerDocument || (typeof document !== 'undefined' ? document : null));
+  const winObj = ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
+  const delegateOverEvent = supportsUiFeedbackPointerEvents(winObj) ? 'pointerover' : 'mouseover';
+  rootOrDoc.addEventListener(delegateOverEvent, onOverDelegate, true);
   rootOrDoc.addEventListener('click', onClickDelegate, true);
   return true;
 }
@@ -1952,8 +2001,10 @@ try {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
+    AG_MINIMIZED_SCREEN_COORD_THRESHOLD,
     AG_UI_FEEDBACK_STYLE_ID,
     AG_UI_FEEDBACK_CSS,
+    isUiFeedbackHiddenOrMinimized,
     ensureUiFeedbackStyles,
     syncUiFeedbackVisibilityState,
     showFeedbackToast,
