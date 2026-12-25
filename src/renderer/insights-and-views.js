@@ -3300,11 +3300,13 @@
       white-space: pre-line;
       pointer-events: none;
       opacity: 0;
-      will-change: transform, opacity;
+      will-change: auto;
       transition: opacity 110ms ease;
     }
-    #ag-ci-hover-tip.is-visible {
+    #ag-ci-hover-tip.is-visible,
+    #ag-ci-hover-tip[data-visible="true"] {
       opacity: 1;
+      will-change: transform, opacity;
     }
     #ag-ci-hover-tip[hidden],
     #ag-ci-hover-tip[aria-hidden="true"] {
@@ -14964,19 +14966,78 @@
   function buildSessionRequestDetail(documentRef, snapshot, copyText = {}) {
     const doc = documentRef;
     if (!doc || !snapshot || typeof snapshot !== 'object') return null;
-    const calls = Array.isArray(snapshot.sessionCalls) ? snapshot.sessionCalls.filter(Boolean) : [];
+    const calls = Array.isArray(snapshot.sessionCalls) ? snapshot.sessionCalls.filter((c) => c && typeof c === 'object') : [];
     if (!calls.length) return null;
+    const parseStepIndex = (val) => {
+      if (val === null || val === undefined) return null;
+      if (typeof val === 'string' && !val.trim()) return null;
+      const num = Number(val);
+      return Number.isFinite(num) ? num : null;
+    };
+    const parseCallTimestamp = (c) => {
+      const raw = c?.timestamp ?? c?.createdAt;
+      if (raw === null || raw === undefined || raw === '') return null;
+      if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+      if (raw instanceof Date) {
+        const ms = raw.getTime();
+        return Number.isFinite(ms) ? ms : null;
+      }
+      if (typeof raw === 'string') {
+        const trimmed = raw.trim();
+        if (!trimmed) return null;
+        const asNum = Number(trimmed);
+        if (Number.isFinite(asNum)) return asNum;
+        const parsed = Date.parse(trimmed);
+        return Number.isFinite(parsed) ? parsed : null;
+      }
+      return null;
+    };
+    const resolveCallTokenBreakdown = (c) => {
+      const rawIn = Math.max(0, Number(c?.inputTokens) || 0);
+      const cacheRead = Math.max(0, Number(c?.cacheReadTokens) || 0);
+      const includedFlag = c?.cacheCreationTokensIncluded;
+      const includedNum = (typeof includedFlag === 'number' && Number.isFinite(includedFlag) && includedFlag > 0) ? includedFlag : 0;
+      const rawCacheWrite = Math.max(
+        0,
+        Number(
+          c?.cacheWriteTokens
+          ?? c?.cacheCreationInputTokens
+          ?? c?.cacheCreationTokens
+          ?? c?.cache_creation_tokens
+          ?? (includedNum > 0 ? includedNum : 0)
+        ) || 0
+      );
+      const includedCacheWrite = (includedFlag === true || c?.freshInputIncludesCacheWrite === true)
+        ? rawCacheWrite
+        : (includedNum > 0 ? Math.min(rawCacheWrite, includedNum) : 0);
+      const extraCacheWrite = Math.max(0, rawCacheWrite - includedCacheWrite);
+      let promptTotal;
+      if (c?.inputIncludesCache === true) {
+        promptTotal = Math.max(rawIn, cacheRead + includedCacheWrite) + extraCacheWrite;
+      } else {
+        const freshAndWrite = includedCacheWrite > 0
+          ? (Math.max(rawIn, includedCacheWrite) + extraCacheWrite)
+          : (rawIn + rawCacheWrite);
+        promptTotal = freshAndWrite + cacheRead;
+      }
+      const out = Math.max(0, Number(c?.outputTokens) || 0);
+      return { promptTotal, cacheRead, out };
+    };
     const byStep = new Map();
     for (const item of (Array.isArray(snapshot.contextByStep) ? snapshot.contextByStep : [])) {
       if (!item) continue;
-      const idx = Number(item.stepIndex);
-      if (Number.isFinite(idx)) byStep.set(idx, item);
+      const idx = parseStepIndex(item.stepIndex);
+      if (idx !== null) byStep.set(idx, item);
     }
     const fmt = (n) => {
       try { return formatCompactCount(Number(n) || 0); } catch { return String(Number(n) || 0); }
     };
-    const totalOf = (c) => Number(c.totalTokens
-      ?? ((Number(c.inputTokens || 0) + Number(c.cacheReadTokens || 0) + Number(c.outputTokens || 0)) || 0));
+    const totalOf = (c) => {
+      const { promptTotal, out } = resolveCallTokenBreakdown(c);
+      const computed = promptTotal + out;
+      const rawTotal = Number(c?.totalTokens);
+      return (Number.isFinite(rawTotal) && rawTotal > 0 && rawTotal >= computed) ? rawTotal : computed;
+    };
     const durOf = (c) => {
       const sec = Number(c.durationSec || 0);
       if (!(sec > 0)) return '—';
@@ -14986,14 +15047,38 @@
       return rest > 0 ? `${min}m${rest}s` : `${min}m`;
     };
     const cacheOf = (c) => {
-      const denom = Number(c.inputTokens || 0) + Number(c.cacheReadTokens || 0);
-      return denom > 0 ? `${Math.round((Number(c.cacheReadTokens || 0) / denom) * 1000) / 10}%` : '—';
+      const { promptTotal, cacheRead } = resolveCallTokenBreakdown(c);
+      return promptTotal > 0 ? `${Math.min(100, Math.round((cacheRead / promptTotal) * 100))}%` : '—';
     };
 
-    const ordered = calls
-      .filter(c => Number.isFinite(Number(c.stepIndex)))
-      .sort((a, b) => Number(a.stepIndex) - Number(b.stepIndex));
-    const recent = ordered.slice(-12).reverse();
+    const orderedEntries = calls
+      .map((call, origIndex) => ({
+        call,
+        origIndex,
+        stepIndex: parseStepIndex(call.stepIndex),
+        timeMs: parseCallTimestamp(call)
+      }))
+      .sort((a, b) => {
+        const aHasStep = a.stepIndex !== null;
+        const bHasStep = b.stepIndex !== null;
+        if (aHasStep !== bHasStep) return aHasStep ? -1 : 1;
+        if (aHasStep && bHasStep && a.stepIndex !== b.stepIndex) {
+          return a.stepIndex - b.stepIndex;
+        }
+        const aHasTime = a.timeMs !== null;
+        const bHasTime = b.timeMs !== null;
+        if (aHasTime !== bHasTime) return aHasTime ? -1 : 1;
+        if (aHasTime && bHasTime && a.timeMs !== b.timeMs) {
+          return a.timeMs - b.timeMs;
+        }
+        return a.origIndex - b.origIndex;
+      })
+      .map((entry, orderedIdx) => ({
+        ...entry,
+        displaySeq: orderedIdx + 1,
+        stepLabel: entry.stepIndex !== null ? `S${entry.stepIndex}` : `#${orderedIdx + 1}`
+      }));
+    const recent = orderedEntries.slice(-12).reverse();
     if (!recent.length) return null;
 
     const box = doc.createElement('div');
@@ -15012,7 +15097,7 @@
     detailHost.setAttribute('data-om-ci-session-req-detail', 'true');
     let selectedCallKey = null;
 
-    const getCallKey = (call, idx) => `${call?.stepIndex ?? ''}:${call?.requestId ?? call?.id ?? idx}`;
+    const getCallKey = (entry, idx) => `${entry.stepIndex ?? ''}:${entry.call?.requestId ?? entry.call?.id ?? entry.origIndex}:${idx}`;
 
     const collapseDetail = () => {
       selectedCallKey = null;
@@ -15024,18 +15109,18 @@
       detailHost.hidden = true;
     };
 
-    const renderDetail = (call) => {
+    const renderDetail = (entry) => {
+      const call = entry.call;
       detailHost.hidden = false;
       if (typeof detailHost.replaceChildren === 'function') detailHost.replaceChildren();
       else detailHost.textContent = '';
-      const idx = Number(call?.stepIndex);
-      const seg = byStep.get(idx);
+      const seg = entry.stepIndex !== null ? byStep.get(entry.stepIndex) : null;
       const groups = seg && Array.isArray(seg.groups) ? seg.groups.filter(g => Number(g.tokens) > 0) : [];
       const used = seg?.usedTokens ?? call?.contextWindowTokens ?? null;
       const max = seg?.maxTokens ?? null;
       const head = doc.createElement('div');
       head.className = 'ag-ci-sess-ctx-sub';
-      head.textContent = `S${Number.isFinite(idx) ? idx : '—'} · ${fmt(used)}${max ? ` / ${fmt(max)}` : ''}`;
+      head.textContent = `${entry.stepLabel} · ${fmt(used)}${max ? ` / ${fmt(max)}` : ''}`;
       detailHost.appendChild(head);
       if (!groups.length) {
         const note = doc.createElement('div');
@@ -15086,15 +15171,16 @@
     };
 
     for (let callIdx = 0; callIdx < recent.length; callIdx++) {
-      const call = recent[callIdx];
-      const callKey = getCallKey(call, callIdx);
+      const entry = recent[callIdx];
+      const call = entry.call;
+      const callKey = getCallKey(entry, callIdx);
       const row = doc.createElement('button');
       row.type = 'button';
       row.className = 'ag-ci-sess-req-item';
-      row.setAttribute('data-om-ci-session-req-step', String(call.stepIndex ?? ''));
+      row.setAttribute('data-om-ci-session-req-step', entry.stepIndex !== null ? String(entry.stepIndex) : '');
       row.setAttribute('aria-pressed', 'false');
       const left = doc.createElement('span');
-      left.textContent = `S${call.stepIndex ?? '—'} · ${String(call.modelLabel || call.model || '—')}`;
+      left.textContent = `${entry.stepLabel} · ${String(call.modelLabel || call.model || '—')}`;
       const right = doc.createElement('span');
       right.textContent = `${fmt(totalOf(call))} · ${durOf(call)} · ${cacheOf(call)}`;
       row.appendChild(left);
@@ -15108,15 +15194,15 @@
         for (const item of list.children) {
           if (item && item.setAttribute) item.setAttribute('aria-pressed', item === row ? 'true' : 'false');
         }
-        renderDetail(call);
+        renderDetail(entry);
       });
       list.appendChild(row);
     }
     box.appendChild(list);
     box.appendChild(detailHost);
 
-    const initial = recent.find((c) => {
-      const seg = byStep.get(Number(c.stepIndex));
+    const initial = recent.find((entry) => {
+      const seg = entry.stepIndex !== null ? byStep.get(entry.stepIndex) : null;
       return seg && Array.isArray(seg.groups) && seg.groups.length > 0;
     }) || recent[0];
     const initialIdx = recent.indexOf(initial);
