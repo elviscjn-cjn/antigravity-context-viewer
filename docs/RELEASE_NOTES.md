@@ -1,54 +1,64 @@
-# v1.1.55
+# v1.1.56
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.55_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.55_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.55_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.55.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.56_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.56_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.56_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.56.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **自定义预测端点独立输出 Token 上限与推理强度配置 (#556)**. 在自定义 OpenAI 兼容端点下新增可折叠的高级预测参数, 支持分别调整下一句预测与实时补全的输出 Token 上限 (1–4096, 默认保持 96 与 64) 及可选推理强度 `reasoning_effort`, 并在输出触顶截断且无可见正文时给出本地化提示且不触发主账号回退或空缓存写入.
-- **CDP 双栈 IPv4/IPv6 回环探测与运行时热汉化修复**. 为 `local-api` 的 CDP 列表探测、守护服务发现与鉴权引导补齐 `127.0.0.1` 与 `::1` 双栈回退, 重置 WebSocket 交错分片残留缓冲并为超时定时器补齐 `unref`; 在 `live-i18n` 中支持汉化关闭态单独切换品牌标题时自动初始化元数据对象, 同时放行本机 `wss` 回环并校验探测缓存签名.
-- **Antigravity 2.43.1 独立 Helium 账本池归集与写缓存摘要闭环**. 在 `meter-quota-ledger` 与 `meter-collector` 中识别账号独立的 `shared_gemini_helium` 配额池并将 Helium 调用归入对应 5h/7d 窗口, 同步按比例缩放 `cacheSavingsUsd`; 统一时间轴回退会话摘要的写缓存多别名提取与防双计守卫, 并确保 `standaloneMemoryPath` 遵守隔离目录参数.
-- **打字特效、输入框辉光与上下文洞察的 120Hz 双栏流式减负**. 将 `typing-prediction-fx` 与 `composer-glow` 的消息流过滤升级为多栏集合缓存与 48 层祖先识别, 避免 `2.43.1` 右分栏深层代码块流式吐字触发光标几何重排或地标重查; 在 `insights-and-views` 顶栏观察器中采用多栏 `Set` 缓存并在左侧栏入口稳定挂载后自动挂起 `body` 子树观察器.
-- **独立全屏页预测器按键防拦截与 2.43.1 双 _new 草稿栏消歧**. 将个人主页、上下文汇总、社区讨论等独立全屏页面纳入 `typing-predictor` 遮挡层检测与 Windows 最小化休眠, 杜绝浏览全屏页时后台触发预测或拦截 `Tab`/`Escape` 抢夺焦点; 在 `/c/_new+_new` 双新建分栏下按焦点面板与横幅绑定编辑器消歧草稿目标, 并为配置备份同步 UI 补齐 IPv6 `[::1]` 请求基址兼容, 继续优化整体流畅性与稳定性.
+- **Antigravity 2.43.1 Helium 自动起跑徽章闭环与多池起跑防饿死**. 在核心自动起跑配额池枚举中纳入 `shared_gemini_helium` 以支持配额看板展示 Helium 自动起跑徽章, 在多池评估循环遇到首池超时时回退复用快照并完整透传 `clientModelConfigs` 以避免后续池误入冷却, 同时在按账号查询状态时保留对应账号的 `lastAttempt` 记录.
+- **上下文解锁外部配置自愈与存储回收站崩溃残留防护**. 在二进制已匹配目标状态的幂等解锁分支中同步执行外部 CLI 配置校验与修复并保留 128k 变体上限; 在存储回收站还原时拦截未完成提交的 `staging` 残留事务并为压缩块解压补齐 `maxOutputLength` 上限.
+- **项目记忆尾部自定义 Markdown 无损保留与编辑输入法保护**. 允许项目记忆文件尾部存在用户自定义 Markdown 段落并在增删改查后原样保留, 编辑笔记时同步重算内容哈希并校验敏感凭据, 同时为记忆弹窗补齐输入法组合态 `Escape` 防误退守卫.
+- **右键中枢、动态背景与调色盘 2.43.1 双栏及 120Hz 流式减负**. 将右键菜单预览观察器与调色盘观察器升级为多栏集合缓存, 修复工作区文件树开启单击新标签时普通文件的打开联动与 `openPath` 失败系统回退; 支持动态背景跟随 `2.43.1` 活跃焦点或思考分栏并在长会话中跳过消息列表内部样式计算; 修复社区流 `401` 匿名降级身份残留与图片上传默认分支透传, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
-- 感谢 @NewToT 提交 PR #556 贡献社区修复与改进.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1155-en">
+<details id="v1156-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.55_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.55_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.55_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.55.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.56_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.56_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.56_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.56.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Custom Prediction Endpoint Token Limits & Reasoning-Effort Controls (#556)**. Added collapsible advanced generation controls for OpenAI-compatible custom prediction endpoints with separate next-message and inline completion token limits (1–4096, defaulting to 96 and 64), optional `reasoning_effort` overrides, cache invalidation on parameter changes, and localized diagnostics when length-truncated completions return empty text without falling back to the host account.
-- **Dual-Stack IPv4/IPv6 CDP Discovery & Brand-Only Hot-I18n Recovery**. Added `127.0.0.1` / `::1` fallback probing, WebSocket fragment buffer resets, and `unref()` request timers in `local-api`, and initialized runtime metadata during `brandOnly` updates with `wss:` loopback support and config-signature cache validation in `live-i18n`.
-- **Antigravity 2.43.1 Dedicated Helium Ledger Routing & Timeline Cache-Write Closure**. Routed Helium and `m556`-`m559` ledger records into `shared_gemini_helium` windows when dedicated Helium pools are present, scaled `cacheSavingsUsd` proportionally on direct cost overrides, unified timeline fallback cache-write alias extraction, and scoped `standaloneMemoryPath` to custom sandbox directories.
-- **120Hz Dual-Pane Streaming Relief Across Typing FX, Composer Glow & Insights**. Expanded chat-stream ancestor filtering to 48 levels across multi-pane `conversation-view` sets in `typing-prediction-fx` and `composer-glow`, eliminated dual-pane cache thrashing in `insights-and-views` topbar observers, and suspended `body` subtree observers once sidebar entries are stably mounted.
-- **Standalone-Page Predictor Key Containment & Dual-`_new` Split-Pane Draft Disambiguation**. Recognized all standalone full-page views and Windows minimized coordinates in `typing-predictor` so `Tab` and `Escape` are never intercepted outside active chat views, disambiguated left vs. right editors on `/c/_new+_new` split routes in `composer-drafts`, and added IPv6 `[::1]` base URL resolution in `config-backup-sync-ui` with continued performance and stability optimizations.
+- **Antigravity 2.43.1 Helium Auto-Start Badges & Multi-Pool Anti-Starvation**. Included `shared_gemini_helium` in `QUOTA_AUTOSTART_POOLS` so Quota Board rows render Helium auto-start badges, preserved `clientModelConfigs` and unexpired snapshots across subsequent pools when an earlier pool times out, and filtered `audit` history per account scope to retain `lastAttempt`.
+- **Idempotent Context-Unlock Config Healing & Vault Staging Guards**. Synced external CLI context configs during idempotent unlock returns while preserving 128k host `origLimit` values, and blocked unfinalized `staging` transactions in `restoreReclaimedStorage` with bounded `gunzipAsync` `maxOutputLength` caps.
+- **Lossless Project-Memory Trailing Markdown & IME Escape Protection**. Preserved user-authored trailing Markdown sections across Project Memory reads and mutations without triggering false conflict locks, recomputed note IDs with credential checks on edits, and added IME `229` `Escape` guards in memory dialogs.
+- **2.43.1 Split-Pane & 120Hz Relief Across Context Menus, Dynamic Background & Color Picker**. Upgraded multi-pane conversation caches in `context-menu-hub` and `colors` with `blur` drag release, wired single-click aux-tab opening for regular workspace files with OS fallback on `openPath` errors, tracked focused/thinking `2.43.1` split panes in `dynamic-bg` while skipping message-list `getComputedStyle` walks, and cleared stale auth fields on HTTP 401 community fallbacks with explicit `defaultBranch` image uploads and continued performance and stability optimizations.
 
 ### Credits
 
-- Thanks to @NewToT for PR #556.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.56 - 2026-12-25
+
+### 简体中文
+- 在自动起跑池枚举中纳入 `shared_gemini_helium` 以渲染看板徽章, 修复多池评估首池超时饿死次池及丢失 `clientModelConfigs` 的问题.
+- 为上下文解锁幂等返回补齐外部 CLI 配置自愈与 128k 上限保留, 在存储还原中拦截 `staging` 残留事务并限制解压字节上限.
+- 支持项目记忆文件无损保留尾部自定义 Markdown 段落并重算编辑哈希, 补齐记忆弹窗输入法 `Escape` 守卫.
+- 升级右键菜单与调色盘的多栏流式缓存、单击普通文件新标签联动、动态背景 `2.43.1` 焦点分栏跟随与长会话消息跳过及社区图片默认分支透传并继续优化.
+
+### English
+- Added `shared_gemini_helium` to auto-start quota pools and prevented earlier pool timeouts from starving subsequent pools or dropping `clientModelConfigs`.
+- Synced external CLI configs on idempotent context unlocks and blocked `staging` vault restores with `maxOutputLength` decompression caps.
+- Preserved trailing custom Markdown in Project Memory files, recomputed edited note hashes, and guarded IME `Escape` keystrokes.
+- Upgraded multi-pane caches in Context Menu Hub and Color Picker, focused `2.43.1` split-pane tracking and zero message-walk reflows in Dynamic Background, and explicit branch/cache handling in community uploads with continued optimizations.
 
 ## v1.1.55 - 2026-12-25
 

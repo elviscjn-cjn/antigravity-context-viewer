@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.55 (2026-12-25)</b> · 新增自定义预测端点的独立输出 Token 上限与推理强度设置 (#556)、支持 CDP 列表双栈 IPv4/IPv6 回退探测与品牌标题热更新恢复、将 Antigravity 2.43.1 独立 Helium 账单归入对应配额窗口、消除双栏深层代码块 120Hz 流式输出对打字特效与输入框辉光的重排干扰、阻断浏览独立全屏页时输入预测器对 <code>Tab</code>/<code>Escape</code> 的误拦截、消歧双 <code>_new</code> 新建分栏草稿定位并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.56 (2026-12-25)</b> · 补齐 Antigravity 2.43.1 Helium 配额自动起跑徽章与多池防饿死评估、支持上下文解锁幂等自愈外部配置并拦截未提交回收站还原、支持项目记忆无损保留尾部自定义 Markdown 段落、优化右键中枢与动态背景及调色盘在 2.43.1 双栏 120Hz 会话下的性能并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>
