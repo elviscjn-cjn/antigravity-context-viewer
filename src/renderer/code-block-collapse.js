@@ -10,7 +10,11 @@
   const CODE_COLLAPSE_USER_ATTR = 'data-ag-code-user-state';
   const CODE_COLLAPSE_LINES_ATTR = 'data-ag-code-lines';
   const CODE_COLLAPSE_IGNORE_ATTR = 'data-ag-code-collapse-ignore';
+  const CODE_COLLAPSE_COPIED_ATTR = 'data-ag-cc-copied';
+  const CODE_COLLAPSE_COPY_ERROR_ATTR = 'data-ag-cc-copy-error';
   const CODE_COLLAPSE_STORAGE_KEY = 'ag_code_collapse_prefs_v1';
+  const COPY_FEEDBACK_HOLD_MS = 1500;
+  const SVG_NS = 'http://www.w3.org/2000/svg';
 
   const DEFAULT_THRESHOLD_LINES = 12;
   const DEFAULT_PREVIEW_LINES = 6;
@@ -161,8 +165,319 @@
       copyFailed: 'Copy failed',
       collapsedSummary: 'Collapsed · {total} lines ({hidden} hidden)',
       expandedSummary: '{total} lines'
+    }),
+    ar: Object.freeze({
+      expand: 'توسيع الكود',
+      collapse: 'طي الكود',
+      copy: 'نسخ',
+      copied: 'تم النسخ',
+      copyFailed: 'فشل النسخ',
+      collapsedSummary: 'مطوي \u00b7 {total} سطر ({hidden} مخفي)',
+      expandedSummary: '{total} سطر'
+    }),
+    bn: Object.freeze({
+      expand: 'প্রসারিত করুন',
+      collapse: 'সংকুচিত করুন',
+      copy: 'কপি করুন',
+      copied: 'কপি করা হয়েছে',
+      copyFailed: 'কপি ব্যর্থ হয়েছে',
+      collapsedSummary: 'সংকুচিত \u00b7 {total} লাইন ({hidden}টি লুকানো)',
+      expandedSummary: '{total} লাইন'
+    }),
+    cs: Object.freeze({
+      expand: 'Rozbalit',
+      collapse: 'Sbalit',
+      copy: 'Kopírovat',
+      copied: 'Zkopírováno',
+      copyFailed: 'Kopírování selhalo',
+      collapsedSummary: 'Sbaleno \u00b7 {total} řádků ({hidden} skryto)',
+      expandedSummary: '{total} řádků'
+    }),
+    de: Object.freeze({
+      expand: 'Erweitern',
+      collapse: 'Einklappen',
+      copy: 'Kopieren',
+      copied: 'Kopiert',
+      copyFailed: 'Kopieren fehlgeschlagen',
+      collapsedSummary: 'Eingeklappt \u00b7 {total} Zeilen ({hidden} ausgeblendet)',
+      expandedSummary: '{total} Zeilen'
+    }),
+    es: Object.freeze({
+      expand: 'Expandir',
+      collapse: 'Contraer',
+      copy: 'Copiar',
+      copied: 'Copiado',
+      copyFailed: 'Error al copiar',
+      collapsedSummary: 'Contraído \u00b7 {total} líneas ({hidden} ocultas)',
+      expandedSummary: '{total} líneas'
+    }),
+    'es-419': Object.freeze({
+      expand: 'Expandir',
+      collapse: 'Contraer',
+      copy: 'Copiar',
+      copied: 'Copiado',
+      copyFailed: 'Error al copiar',
+      collapsedSummary: 'Contraído \u00b7 {total} líneas ({hidden} ocultas)',
+      expandedSummary: '{total} líneas'
+    }),
+    fi: Object.freeze({
+      expand: 'Laajenna',
+      collapse: 'Tiivistä',
+      copy: 'Kopioi',
+      copied: 'Kopioitu',
+      copyFailed: 'Kopiointi epäonnistui',
+      collapsedSummary: 'Tiivistetty \u00b7 {total} riviä ({hidden} piilotettu)',
+      expandedSummary: '{total} riviä'
+    }),
+    fil: Object.freeze({
+      expand: 'I-expand',
+      collapse: 'Tiklupin',
+      copy: 'Kopyahin',
+      copied: 'Nakopya',
+      copyFailed: 'Nabigo ang pagkopya',
+      collapsedSummary: 'Nakatiklop \u00b7 {total} linya ({hidden} nakatago)',
+      expandedSummary: '{total} linya'
+    }),
+    fr: Object.freeze({
+      expand: 'Déplier',
+      collapse: 'Replier',
+      copy: 'Copier',
+      copied: 'Copié',
+      copyFailed: 'Échec de la copie',
+      collapsedSummary: 'Replié \u00b7 {total} lignes ({hidden} masquées)',
+      expandedSummary: '{total} lignes'
+    }),
+    hi: Object.freeze({
+      expand: 'कोड फैलाएँ',
+      collapse: 'कोड समेटें',
+      copy: 'कॉपी करें',
+      copied: 'कॉपी किया गया',
+      copyFailed: 'कॉपी विफल',
+      collapsedSummary: 'समेटा गया \u00b7 {total} पंक्तियाँ ({hidden} छिपी)',
+      expandedSummary: '{total} पंक्तियाँ'
+    }),
+    id: Object.freeze({
+      expand: 'Bentangkan',
+      collapse: 'Ciutkan',
+      copy: 'Salin',
+      copied: 'Disalin',
+      copyFailed: 'Gagal menyalin',
+      collapsedSummary: 'Diciutkan \u00b7 {total} baris ({hidden} disembunyikan)',
+      expandedSummary: '{total} baris'
+    }),
+    it: Object.freeze({
+      expand: 'Espandi',
+      collapse: 'Comprimi',
+      copy: 'Copia',
+      copied: 'Copiato',
+      copyFailed: 'Copia non riuscita',
+      collapsedSummary: 'Compresso \u00b7 {total} righe ({hidden} nascoste)',
+      expandedSummary: '{total} righe'
+    }),
+    ja: Object.freeze({
+      expand: '展開',
+      collapse: '折りたたむ',
+      copy: 'コピー',
+      copied: 'コピー済み',
+      copyFailed: 'コピー失敗',
+      collapsedSummary: '折りたたみ中・全 {total} 行（{hidden} 行非表示）',
+      expandedSummary: '全 {total} 行'
+    }),
+    kk: Object.freeze({
+      expand: 'Жаю',
+      collapse: 'Жию',
+      copy: 'Көшіру',
+      copied: 'Көшірілді',
+      copyFailed: 'Көшіру сәтсіз аяқталды',
+      collapsedSummary: 'Жиылған \u00b7 {total} жол ({hidden} жасырылған)',
+      expandedSummary: '{total} жол'
+    }),
+    ko: Object.freeze({
+      expand: '펼치기',
+      collapse: '접기',
+      copy: '복사',
+      copied: '복사됨',
+      copyFailed: '복사 실패',
+      collapsedSummary: '접힘 \u00b7 총 {total}줄 ({hidden}줄 숨김)',
+      expandedSummary: '총 {total}줄'
+    }),
+    ms: Object.freeze({
+      expand: 'Kembangkan',
+      collapse: 'Runtuhkan',
+      copy: 'Salin',
+      copied: 'Disalin',
+      copyFailed: 'Salin gagal',
+      collapsedSummary: 'Diruntuhkan \u00b7 {total} baris ({hidden} disembunyikan)',
+      expandedSummary: '{total} baris'
+    }),
+    'nb-NO': Object.freeze({
+      expand: 'Utvid',
+      collapse: 'Fold sammen',
+      copy: 'Kopier',
+      copied: 'Kopiert',
+      copyFailed: 'Kopiering mislyktes',
+      collapsedSummary: 'Foldet sammen \u00b7 {total} linjer ({hidden} skjult)',
+      expandedSummary: '{total} linjer'
+    }),
+    nl: Object.freeze({
+      expand: 'Uitvouwen',
+      collapse: 'Samenvouwen',
+      copy: 'Kopiëren',
+      copied: 'Gekopieerd',
+      copyFailed: 'Kopiëren mislukt',
+      collapsedSummary: 'Samengevouwen \u00b7 {total} regels ({hidden} verborgen)',
+      expandedSummary: '{total} regels'
+    }),
+    pl: Object.freeze({
+      expand: 'Rozwiń',
+      collapse: 'Zwiń',
+      copy: 'Kopiuj',
+      copied: 'Skopiowano',
+      copyFailed: 'Błąd kopiowania',
+      collapsedSummary: 'Zwinięto \u00b7 {total} wierszy ({hidden} ukrytych)',
+      expandedSummary: '{total} wierszy'
+    }),
+    'pt-BR': Object.freeze({
+      expand: 'Expandir',
+      collapse: 'Recolher',
+      copy: 'Copiar',
+      copied: 'Copiado',
+      copyFailed: 'Falha ao copiar',
+      collapsedSummary: 'Recolhido \u00b7 {total} linhas ({hidden} ocultas)',
+      expandedSummary: '{total} linhas'
+    }),
+    ro: Object.freeze({
+      expand: 'Extinde',
+      collapse: 'Restrânge',
+      copy: 'Copiază',
+      copied: 'Copiat',
+      copyFailed: 'Copiere eșuată',
+      collapsedSummary: 'Restrâns \u00b7 {total} linii ({hidden} ascunse)',
+      expandedSummary: '{total} linii'
+    }),
+    ru: Object.freeze({
+      expand: 'Развернуть',
+      collapse: 'Свернуть',
+      copy: 'Копировать',
+      copied: 'Скопировано',
+      copyFailed: 'Ошибка копирования',
+      collapsedSummary: 'Свёрнуто \u00b7 {total} строк ({hidden} скрыто)',
+      expandedSummary: '{total} строк'
+    }),
+    si: Object.freeze({
+      expand: 'දිගහරින්න',
+      collapse: 'හකුළන්න',
+      copy: 'පිටපත් කරන්න',
+      copied: 'පිටපත් කරන ලදි',
+      copyFailed: 'පිටපත් කිරීම අසමත් විය',
+      collapsedSummary: 'හකුළා ඇත \u00b7 පේළි {total} ({hidden} සඟවා ඇත)',
+      expandedSummary: 'පේළි {total}'
+    }),
+    sv: Object.freeze({
+      expand: 'Utöka',
+      collapse: 'Fäll ihop',
+      copy: 'Kopiera',
+      copied: 'Kopierat',
+      copyFailed: 'Kopiering misslyckades',
+      collapsedSummary: 'Ihopfälld \u00b7 {total} rader ({hidden} dolda)',
+      expandedSummary: '{total} rader'
+    }),
+    th: Object.freeze({
+      expand: 'ขยายโค้ด',
+      collapse: 'ยุบโค้ด',
+      copy: 'คัดลอก',
+      copied: 'คัดลอกแล้ว',
+      copyFailed: 'คัดลอกไม่สำเร็จ',
+      collapsedSummary: 'ยุบอยู่ \u00b7 {total} บรรทัด (ซ่อน {hidden} บรรทัด)',
+      expandedSummary: '{total} บรรทัด'
+    }),
+    tr: Object.freeze({
+      expand: 'Genişlet',
+      collapse: 'Daralt',
+      copy: 'Kopyala',
+      copied: 'Kopyalandı',
+      copyFailed: 'Kopyalama başarısız',
+      collapsedSummary: 'Daraltıldı \u00b7 {total} satır ({hidden} gizli)',
+      expandedSummary: '{total} satır'
+    }),
+    uk: Object.freeze({
+      expand: 'Розгорнути',
+      collapse: 'Згорнути',
+      copy: 'Копіювати',
+      copied: 'Скопійовано',
+      copyFailed: 'Помилка копіювання',
+      collapsedSummary: 'Згорнуто \u00b7 {total} рядків ({hidden} приховано)',
+      expandedSummary: '{total} рядків'
+    }),
+    uz: Object.freeze({
+      expand: 'Yoyish',
+      collapse: 'Yig\u2018ish',
+      copy: 'Nusxalash',
+      copied: 'Nusxalandi',
+      copyFailed: 'Nusxalash muvaffaqiyatsiz',
+      collapsedSummary: 'Yig\u2018ilgan \u00b7 {total} qator ({hidden} yashirin)',
+      expandedSummary: '{total} qator'
+    }),
+    vi: Object.freeze({
+      expand: 'Mở rộng',
+      collapse: 'Thu gọn',
+      copy: 'Sao chép',
+      copied: 'Đã sao chép',
+      copyFailed: 'Sao chép thất bại',
+      collapsedSummary: 'Đã thu gọn \u00b7 {total} dòng (ẩn {hidden} dòng)',
+      expandedSummary: '{total} dòng'
     })
   });
+
+  const COLLAPSE_LANG_BASE_MAP = Object.freeze({
+    zh: 'zh-CN',
+    tw: 'zh-TW',
+    en: 'en',
+    ar: 'ar',
+    bn: 'bn',
+    cs: 'cs',
+    cz: 'cs',
+    de: 'de',
+    es: 'es',
+    fi: 'fi',
+    fil: 'fil',
+    tl: 'fil',
+    fr: 'fr',
+    hi: 'hi',
+    id: 'id',
+    in: 'id',
+    it: 'it',
+    ja: 'ja',
+    kk: 'kk',
+    ko: 'ko',
+    ms: 'ms',
+    nb: 'nb-NO',
+    no: 'nb-NO',
+    nn: 'nb-NO',
+    nl: 'nl',
+    pl: 'pl',
+    pt: 'pt-BR',
+    ro: 'ro',
+    ru: 'ru',
+    si: 'si',
+    sv: 'sv',
+    th: 'th',
+    tr: 'tr',
+    uk: 'uk',
+    uz: 'uz',
+    vi: 'vi'
+  });
+
+  function normalizeCollapseLang(lang) {
+    const trimmed = String(lang || '').trim();
+    if (!trimmed) return 'zh-CN';
+    if (Object.prototype.hasOwnProperty.call(CODE_COLLAPSE_I18N, trimmed)) return trimmed;
+    const lower = trimmed.toLowerCase().replace(/_/g, '-');
+    if (/^zh-(?:tw|hk|mo|hant)(?:-|$)/.test(lower)) return 'zh-TW';
+    if (/^es-(?:419|ar|bo|br|bz|cl|co|cr|cu|do|ec|gt|hn|jp|mx|ni|pa|pe|pr|py|sv|us|uy|ve)(?:-|$)/.test(lower)) return 'es-419';
+    const base = lower.split('-')[0];
+    return COLLAPSE_LANG_BASE_MAP[base] || 'en';
+  }
 
   function formatTemplate(tpl, vars) {
     let out = String(tpl || '');
@@ -180,7 +495,7 @@
   }
 
   function resolveFallbackDict(lang) {
-    const norm = String(lang || 'zh-CN').trim();
+    const norm = normalizeCollapseLang(lang);
     if (typeof __AG_LOCALIZE_DICT__ === 'function') {
       return __AG_LOCALIZE_DICT__(norm, CODE_COLLAPSE_I18N, 'codeCollapse');
     }
@@ -814,6 +1129,35 @@
         color: inherit;
         user-select: none;
         box-sizing: border-box;
+        --ag-cc-copy-fg: #D2D2D7;
+        --ag-cc-copy-ok-bg: #2E342B;
+        --ag-cc-copy-ok-fg: #7FB766;
+        --ag-cc-copy-err-bg: rgba(217, 138, 130, 0.12);
+        --ag-cc-copy-err-fg: #D98A82;
+        --ag-cc-copy-focus-ring: rgba(127, 183, 102, 0.55);
+      }
+      html[data-theme="light"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      html[data-agy-theme="light"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      html[data-color-scheme="light"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      html[data-ag-page-theme="light"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      html.light [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      html.theme-light [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      html.light-theme [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      body[data-theme="light"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      body[data-agy-theme="light"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      body[data-color-scheme="light"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      body[data-ag-page-theme="light"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      body.light [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      body.theme-light [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      body.light-theme [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      body.vscode-light [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      [${CODE_COLLAPSE_BAR_ATTR}="true"][data-ag-theme="light"] {
+        --ag-cc-copy-fg: #4E5561;
+        --ag-cc-copy-ok-bg: rgba(63, 125, 56, 0.13);
+        --ag-cc-copy-ok-fg: #3B7A36;
+        --ag-cc-copy-err-bg: rgba(180, 67, 57, 0.10);
+        --ag-cc-copy-err-fg: #B44339;
+        --ag-cc-copy-focus-ring: rgba(59, 122, 54, 0.45);
       }
       [${CODE_COLLAPSE_BAR_ATTR}="true"][dir="rtl"] {
         direction: rtl;
@@ -845,6 +1189,7 @@
         color: inherit;
         font-size: 11.5px;
         font-weight: 400;
+        white-space: nowrap;
         cursor: pointer;
         transform: translateZ(0) scale(1);
         will-change: transform;
@@ -859,10 +1204,130 @@
         transform: translateZ(0) scale(0.96);
         opacity: 0.9;
       }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-copy-btn {
+        justify-content: flex-end;
+        min-width: var(--ag-cc-copy-slot-w, auto);
+        height: 24px;
+        padding: 0;
+        margin: 0;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        box-shadow: none;
+        outline: none;
+        color: var(--ag-cc-copy-fg);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1;
+        flex-shrink: 0;
+        white-space: nowrap;
+        transform: none;
+        will-change: auto;
+        transition: none;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-copy-btn:hover,
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-copy-btn:active,
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-copy-btn:focus,
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-copy-btn:focus-visible {
+        background: transparent;
+        border: none;
+        border-color: transparent;
+        box-shadow: none;
+        outline: none;
+        transform: none;
+        opacity: 1;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] .ag-cc-copy-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 5px;
+        height: 24px;
+        padding: 0 8px;
+        border-radius: 6px;
+        border: none;
+        background-color: transparent;
+        box-shadow: none;
+        color: var(--ag-cc-copy-fg);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1;
+        white-space: nowrap;
+        box-sizing: border-box;
+        transition: background-color 200ms ease, color 200ms ease, opacity 200ms ease;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-copy-btn:focus-visible .ag-cc-copy-pill {
+        outline: 1.5px solid var(--ag-cc-copy-focus-ring);
+        outline-offset: 1px;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-copy-btn[${CODE_COLLAPSE_COPIED_ATTR}="true"] .ag-cc-copy-pill {
+        background-color: var(--ag-cc-copy-ok-bg);
+        color: var(--ag-cc-copy-ok-fg);
+        border: none;
+        box-shadow: none;
+        transition: background-color 160ms ease-out, color 160ms ease-out, opacity 160ms ease-out;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-copy-btn[${CODE_COLLAPSE_COPIED_ATTR}="true"][data-ag-cc-fade="in"] .ag-cc-copy-label {
+        animation: ag-cc-copy-fade-in 160ms ease-out 1;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-copy-btn[${CODE_COLLAPSE_COPY_ERROR_ATTR}="true"] .ag-cc-copy-pill {
+        background-color: var(--ag-cc-copy-err-bg);
+        color: var(--ag-cc-copy-err-fg);
+        border: none;
+        box-shadow: none;
+        transition: background-color 160ms ease-out, color 160ms ease-out, opacity 160ms ease-out;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] .ag-cc-copy-icon {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 13px;
+        height: 13px;
+        flex-shrink: 0;
+        pointer-events: none;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] .ag-cc-copy-icon .ag-cc-svg {
+        position: absolute;
+        inset: 0;
+        width: 13px;
+        height: 13px;
+        display: block;
+        transition: opacity 160ms ease-out;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] .ag-cc-copy-icon .ag-cc-svg-copy {
+        opacity: 1;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] .ag-cc-copy-icon .ag-cc-svg-check {
+        opacity: 0;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-copy-btn[${CODE_COLLAPSE_COPIED_ATTR}="true"] .ag-cc-copy-icon .ag-cc-svg-copy {
+        opacity: 0;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-copy-btn[${CODE_COLLAPSE_COPIED_ATTR}="true"] .ag-cc-copy-icon .ag-cc-svg-check {
+        opacity: 1;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] .ag-cc-copy-label {
+        display: inline-block;
+        white-space: nowrap;
+        line-height: 1;
+      }
+      @keyframes ag-cc-copy-fade-in {
+        0% { opacity: 0.42; }
+        100% { opacity: 1; }
+      }
       @media (prefers-reduced-motion: reduce) {
-        [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn {
+        [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn,
+        [${CODE_COLLAPSE_BAR_ATTR}="true"] .ag-cc-copy-pill,
+        [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-copy-btn[${CODE_COLLAPSE_COPIED_ATTR}="true"] .ag-cc-copy-pill,
+        [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-copy-btn[${CODE_COLLAPSE_COPY_ERROR_ATTR}="true"] .ag-cc-copy-pill,
+        [${CODE_COLLAPSE_BAR_ATTR}="true"] .ag-cc-copy-icon .ag-cc-svg {
           transition: none !important;
+          animation: none !important;
           will-change: auto;
+        }
+        [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-copy-btn[${CODE_COLLAPSE_COPIED_ATTR}="true"][data-ag-cc-fade="in"] .ag-cc-copy-label {
+          animation: none !important;
         }
         [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn:active {
           transform: none !important;
@@ -981,6 +1446,9 @@
   }
 
   function copyTextToClipboard(text, win, doc) {
+    if (typeof text !== 'string' || text.length === 0) {
+      return Promise.resolve(false);
+    }
     try {
       if (win && win.navigator && win.navigator.clipboard && typeof win.navigator.clipboard.writeText === 'function') {
         return Promise.resolve(win.navigator.clipboard.writeText(text)).then(() => true).catch(() => false);
@@ -1002,6 +1470,50 @@
       }
     } catch { }
     return Promise.resolve(false);
+  }
+
+  function isReducedMotionPreferred(winObj) {
+    try {
+      if (winObj && typeof winObj.matchMedia === 'function') {
+        return Boolean(winObj.matchMedia('(prefers-reduced-motion: reduce)')?.matches);
+      }
+    } catch { }
+    return false;
+  }
+
+  function createSvgNode(doc, tag, attrs) {
+    const el = (doc && typeof doc.createElementNS === 'function')
+      ? doc.createElementNS(SVG_NS, tag)
+      : doc.createElement(tag);
+    if (attrs && el && typeof el.setAttribute === 'function') {
+      for (const [k, v] of Object.entries(attrs)) {
+        el.setAttribute(k, String(v));
+      }
+    }
+    return el;
+  }
+
+  function estimateTextPixelWidthFallback(str) {
+    const s = String(str || '');
+    let px = 0;
+    for (const ch of s) {
+      const code = ch.codePointAt(0) || 0;
+      if (
+        (code >= 0x2E80 && code <= 0x9FFF)
+        || (code >= 0xAC00 && code <= 0xD7AF)
+        || (code >= 0xF900 && code <= 0xFAFF)
+        || (code >= 0xFF01 && code <= 0xFF60)
+      ) {
+        px += 12.2;
+      } else if ('ilIjtfr1.,:;!|\'"` '.includes(ch)) {
+        px += 3.9;
+      } else if ('MW@#%&QGO0'.includes(ch) || (code >= 0x0410 && code <= 0x042F)) {
+        px += 8.2;
+      } else {
+        px += 6.7;
+      }
+    }
+    return px;
   }
 
   function normalizeRoutePathname(loc) {
@@ -1095,7 +1607,11 @@
     const barMap = new Map();
     const copyFeedbackTimers = new Map();
     const copyActionSeqMap = new WeakMap();
+    const copyBtnPartsMap = new WeakMap();
     const preFingerprintMap = new WeakMap();
+    const copySlotWidthCache = new Map();
+    let measureCanvasCtx = undefined;
+    let cachedUiFontFamily = '';
     const dirtyPres = new Set();
     const pendingAddedNodes = new Set();
     const pendingCharTargets = new Set();
@@ -1103,6 +1619,183 @@
     const pendingPreQueuedSet = new Set();
     let copyActionSeq = 0;
     let needsFullScan = false;
+
+    function getCopyMeasureCtx() {
+      if (measureCanvasCtx !== undefined) return measureCanvasCtx;
+      measureCanvasCtx = null;
+      try {
+        if (doc && typeof doc.createElement === 'function') {
+          const cv = doc.createElement('canvas');
+          if (cv && typeof cv.getContext === 'function') {
+            measureCanvasCtx = cv.getContext('2d') || null;
+          }
+        }
+      } catch {
+        measureCanvasCtx = null;
+      }
+      return measureCanvasCtx;
+    }
+
+    function resolveUiFontFamily() {
+      if (cachedUiFontFamily) return cachedUiFontFamily;
+      try {
+        if (win && typeof win.getComputedStyle === 'function') {
+          const refEl = (doc && doc.body) || (doc && doc.documentElement) || null;
+          if (refEl) {
+            const fam = String(win.getComputedStyle(refEl)?.fontFamily || '').trim();
+            if (fam) {
+              cachedUiFontFamily = fam;
+              return cachedUiFontFamily;
+            }
+          }
+        }
+      } catch { }
+      cachedUiFontFamily = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      return cachedUiFontFamily;
+    }
+
+    function measureLabelWidthPx(text) {
+      const ctx = getCopyMeasureCtx();
+      if (ctx && typeof ctx.measureText === 'function') {
+        try {
+          ctx.font = `500 12px ${resolveUiFontFamily()}`;
+          const m = ctx.measureText(String(text || ''));
+          const w = Number(m && m.width);
+          if (Number.isFinite(w) && w > 0) return w;
+        } catch { }
+      }
+      return estimateTextPixelWidthFallback(text);
+    }
+
+    function resolveCopySlotMinWidthPx() {
+      const copyLabel = translateKey('copy');
+      const copiedLabel = translateKey('copied');
+      const cacheKey = `${currentLang}::${copyLabel}::${copiedLabel}`;
+      const hit = copySlotWidthCache.get(cacheKey);
+      if (hit) return hit;
+      const pillFixedOverhead = 16 + 13 + 5;
+      const maxTextW = Math.max(measureLabelWidthPx(copyLabel), measureLabelWidthPx(copiedLabel));
+      const slotPx = Math.max(48, Math.ceil(pillFixedOverhead + maxTextW + 2));
+      if (copySlotWidthCache.size > 96) copySlotWidthCache.clear();
+      copySlotWidthCache.set(cacheKey, slotPx);
+      return slotPx;
+    }
+
+    function applyCopySlotWidth(copyBtn) {
+      if (!copyBtn || !copyBtn.style) return;
+      const slotPx = `${resolveCopySlotMinWidthPx()}px`;
+      copyBtn.style.minWidth = slotPx;
+      if (typeof copyBtn.style.setProperty === 'function') {
+        copyBtn.style.setProperty('--ag-cc-copy-slot-w', slotPx);
+      }
+    }
+
+    function ensureCopyButtonParts(copyBtn) {
+      let parts = copyBtnPartsMap.get(copyBtn);
+      if (!parts) {
+        const pillEl = doc.createElement('span');
+        pillEl.className = 'ag-cc-copy-pill';
+
+        const iconWrapEl = doc.createElement('span');
+        iconWrapEl.className = 'ag-cc-copy-icon';
+        iconWrapEl.setAttribute('aria-hidden', 'true');
+
+        const copySvg = createSvgNode(doc, 'svg', {
+          class: 'ag-cc-svg ag-cc-svg-copy',
+          viewBox: '0 0 16 16',
+          width: '13',
+          height: '13',
+          fill: 'none',
+          'aria-hidden': 'true',
+          focusable: 'false'
+        });
+        copySvg.appendChild(createSvgNode(doc, 'rect', {
+          x: '5.25',
+          y: '2.25',
+          width: '8.25',
+          height: '9.75',
+          rx: '1.5',
+          fill: 'none',
+          stroke: 'currentColor',
+          'stroke-width': '1.35'
+        }));
+        copySvg.appendChild(createSvgNode(doc, 'path', {
+          d: 'M3.25 5.25V12.4C3.25 13.28 3.97 14 4.85 14H10.75',
+          fill: 'none',
+          stroke: 'currentColor',
+          'stroke-width': '1.35',
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round'
+        }));
+
+        const checkSvg = createSvgNode(doc, 'svg', {
+          class: 'ag-cc-svg ag-cc-svg-check',
+          viewBox: '0 0 16 16',
+          width: '13',
+          height: '13',
+          fill: 'none',
+          'aria-hidden': 'true',
+          focusable: 'false'
+        });
+        checkSvg.appendChild(createSvgNode(doc, 'path', {
+          d: 'M3.1 8.4L6.45 11.75L13.1 4.75',
+          fill: 'none',
+          stroke: 'currentColor',
+          'stroke-width': '1.65',
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round'
+        }));
+
+        iconWrapEl.appendChild(copySvg);
+        iconWrapEl.appendChild(checkSvg);
+
+        const labelEl = doc.createElement('span');
+        labelEl.className = 'ag-cc-copy-label';
+
+        pillEl.appendChild(iconWrapEl);
+        pillEl.appendChild(labelEl);
+
+        const ownTextDesc = Object.getOwnPropertyDescriptor(copyBtn, 'textContent');
+        const isPlainValueTextMock = Boolean(ownTextDesc && Object.prototype.hasOwnProperty.call(ownTextDesc, 'value'));
+
+        parts = { pillEl, iconWrapEl, copySvg, checkSvg, labelEl, isPlainValueTextMock };
+        copyBtnPartsMap.set(copyBtn, parts);
+      }
+      if (parts.pillEl.parentNode !== copyBtn) {
+        if (!parts.isPlainValueTextMock) {
+          copyBtn.textContent = '';
+        }
+        copyBtn.appendChild(parts.pillEl);
+      }
+      return parts;
+    }
+
+    function setCopyButtonVisual(copyBtn, visualState, labelText, opts = {}) {
+      if (!copyBtn) return;
+      const parts = ensureCopyButtonParts(copyBtn);
+      const nextText = String(labelText ?? '');
+      parts.labelEl.textContent = nextText;
+      if (parts.isPlainValueTextMock) {
+        copyBtn.textContent = nextText;
+      }
+      copyBtn.setAttribute('aria-label', nextText);
+      if (visualState === 'copied') {
+        copyBtn.removeAttribute(CODE_COLLAPSE_COPY_ERROR_ATTR);
+        copyBtn.setAttribute(CODE_COLLAPSE_COPIED_ATTR, 'true');
+        if (opts.animateFade) {
+          copyBtn.setAttribute('data-ag-cc-fade', 'in');
+        }
+      } else if (visualState === 'error') {
+        copyBtn.removeAttribute(CODE_COLLAPSE_COPIED_ATTR);
+        copyBtn.removeAttribute('data-ag-cc-fade');
+        copyBtn.setAttribute(CODE_COLLAPSE_COPY_ERROR_ATTR, 'true');
+      } else {
+        copyBtn.removeAttribute(CODE_COLLAPSE_COPIED_ATTR);
+        copyBtn.removeAttribute(CODE_COLLAPSE_COPY_ERROR_ATTR);
+        copyBtn.removeAttribute('data-ag-cc-fade');
+      }
+      applyCopySlotWidth(copyBtn);
+    }
 
     function isCopyTargetConnected(copyBtn, barEl, preEl) {
       if (!copyBtn || !barEl || !preEl) return false;
@@ -1349,8 +2042,14 @@
         toggleBtn.textContent = isCollapsed ? translateKey('expand') : translateKey('collapse');
         toggleBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
       }
-      if (copyBtn && copyBtn.getAttribute('data-ag-cc-copied') !== 'true') {
-        copyBtn.textContent = translateKey('copy');
+      if (copyBtn) {
+        if (copyBtn.getAttribute(CODE_COLLAPSE_COPIED_ATTR) === 'true') {
+          setCopyButtonVisual(copyBtn, 'copied', translateKey('copied'), { animateFade: false });
+        } else if (copyBtn.getAttribute(CODE_COLLAPSE_COPY_ERROR_ATTR) === 'true') {
+          setCopyButtonVisual(copyBtn, 'error', translateKey('copyFailed'), { animateFade: false });
+        } else {
+          setCopyButtonVisual(copyBtn, 'idle', translateKey('copy'), { animateFade: false });
+        }
       }
     }
 
@@ -1441,23 +2140,40 @@
 
           const copyBtn = doc.createElement('button');
           copyBtn.type = 'button';
-          copyBtn.className = 'ag-cc-btn';
+          copyBtn.className = 'ag-cc-btn ag-cc-copy-btn';
           copyBtn.setAttribute('data-ag-cc-action', 'copy');
+          ensureCopyButtonParts(copyBtn);
           copyBtn.addEventListener('click', (ev) => {
             if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
             clearCopyFeedbackTimer(preEl);
             const reqSeq = ++copyActionSeq;
             copyActionSeqMap.set(preEl, reqSeq);
             const text = extractCodeText(preEl);
-            const customCopy = typeof deps.copyText === 'function'
-              ? Promise.resolve(deps.copyText(text))
-              : copyTextToClipboard(text, win, doc);
-            customCopy.then((ok) => {
+            const hasContent = typeof text === 'string' && text.length > 0;
+            let customCopy;
+            if (!hasContent) {
+              customCopy = Promise.resolve(false);
+            } else if (typeof deps.copyText === 'function') {
+              try {
+                customCopy = Promise.resolve(deps.copyText(text));
+              } catch {
+                customCopy = Promise.resolve(false);
+              }
+            } else {
+              customCopy = copyTextToClipboard(text, win, doc);
+            }
+            const handleCopyOutcome = (rawOk) => {
+              const ok = Boolean(rawOk);
               if (copyActionSeqMap.get(preEl) !== reqSeq) return;
               if (barMap.get(preEl) !== bar || !isCopyTargetConnected(copyBtn, bar, preEl)) return;
               clearCopyFeedbackTimer(preEl);
-              copyBtn.setAttribute('data-ag-cc-copied', 'true');
-              copyBtn.textContent = ok ? translateKey('copied') : translateKey('copyFailed');
+              if (ok) {
+                const wasAlreadyCopied = copyBtn.getAttribute(CODE_COLLAPSE_COPIED_ATTR) === 'true';
+                const canAnimate = !wasAlreadyCopied && !isPageHidden() && !isReducedMotionPreferred(win);
+                setCopyButtonVisual(copyBtn, 'copied', translateKey('copied'), { animateFade: canAnimate });
+              } else {
+                setCopyButtonVisual(copyBtn, 'error', translateKey('copyFailed'), { animateFade: false });
+              }
               const timerId = setTimeout(() => {
                 const cur = copyFeedbackTimers.get(preEl);
                 if (cur && cur.timerId === timerId) {
@@ -1465,12 +2181,12 @@
                 }
                 if (copyActionSeqMap.get(preEl) !== reqSeq) return;
                 if (barMap.get(preEl) !== bar || !isCopyTargetConnected(copyBtn, bar, preEl)) return;
-                copyBtn.removeAttribute('data-ag-cc-copied');
-                copyBtn.textContent = translateKey('copy');
-              }, 1500);
+                setCopyButtonVisual(copyBtn, 'idle', translateKey('copy'), { animateFade: false });
+              }, COPY_FEEDBACK_HOLD_MS);
               timerId?.unref?.();
               copyFeedbackTimers.set(preEl, { timerId, copyBtn, seq: reqSeq });
-            });
+            };
+            customCopy.then(handleCopyOutcome, () => handleCopyOutcome(false));
           });
 
           actions.appendChild(toggleBtn);
@@ -2392,10 +3108,15 @@
     CODE_COLLAPSE_STATE_ATTR,
     CODE_COLLAPSE_TARGET_ATTR,
     CODE_COLLAPSE_USER_ATTR,
+    CODE_COLLAPSE_COPIED_ATTR,
+    CODE_COLLAPSE_COPY_ERROR_ATTR,
     CODE_COLLAPSE_STORAGE_KEY,
+    CODE_COLLAPSE_I18N,
+    COPY_FEEDBACK_HOLD_MS,
     DEFAULT_THRESHOLD_LINES,
     DEFAULT_PREVIEW_LINES,
     MAX_BAR_MAP_ENTRIES,
+    normalizeCollapseLang,
     normalizePrefs,
     readStoredPrefs,
     writeStoredPrefs,

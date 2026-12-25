@@ -497,7 +497,8 @@ const TEST_FILES = [
   'tests/meter-w39-accounts-note-concurrency-and-bridge.test.js',
   'tests/meter-w39-accounts-sort-note-social-reset-smooth.test.js',
   'tests/meter-w39-global-smooth-refresh-motion-audit.test.js',
-  'tests/meter-w39-lounge-compact-storage-smooth-refresh.test.js'
+  'tests/meter-w39-lounge-compact-storage-smooth-refresh.test.js',
+  'tests/meter-w40-code-collapse-copy-anim-32lang.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

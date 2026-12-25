@@ -1,19 +1,19 @@
-# v1.1.73
+# v1.1.74
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.73_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.73_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.73_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.73.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.74_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.74_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.74_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.74.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **恢复账号额度刷新按钮连续转圈动画**. 在 `accountsPageShadow` 作用域样式内补齐 `#ag-ac-btn-refresh` 与 `.ag-ac-refresh-progress-btn` 旋转规则, 并将单账号与顶部刷新图标动画统一恢复为连续匀速的 `760ms linear infinite`, 保留系统 `prefers-reduced-motion` 静音保护.
-- **修复批量刷新期间转圈状态被提前清除的问题**. 同步 `data-ag-ac-batch-spinning` 标记, 避免页面重绘或单行刷新收尾时因当前活跃账号未处于刷新列表而提前移除顶部批量刷新按钮的旋转动画, 并继续优化.
+- **折叠代码块复制按钮平滑反馈动效**. 常态采用透明无边框的双页复制线框图标与文案展示, 点击复制成功后保持右锚点固定并自然向左平滑淡入圆角暗橄榄绿胶囊 (`#2E342B`) 与柔和鼠尾草绿纯折线对勾 (`#7FB766`), 保持约 `1.5s` 后以 `200ms` 平滑淡出恢复常态, 全程不挤跳邻近的展开或收起按钮.
+- **深浅色主题自适应、诚实状态保护与 32 语种完整覆盖**. 浅色主题按同色相自适应低饱和柔和鼠尾草绿色调, 严格遵循 `prefers-reduced-motion` 无动画即时切换并在剪贴板未写入或失败时拒绝伪造成功态; 同步对齐全部 32 种界面语言及实时切换刷新, 并继续优化.
 
 ### 致谢
 
@@ -21,26 +21,36 @@
 
 </details>
 
-<details id="v1173-en">
+<details id="v1174-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.73_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.73_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.73_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.73.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.74_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.74_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.74_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.74.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Restore Continuous Spin Animation on Account Quota Refresh Buttons**. Added scoped shadow-DOM keyframes and rotation rules for `#ag-ac-btn-refresh` and `.ag-ac-refresh-progress-btn`, returning both row and top refresh icons to smooth continuous `760ms linear infinite` spinning while preserving `prefers-reduced-motion` handling.
-- **Prevent Early Spin Clear During Batch Refresh**. Added `data-ag-ac-batch-spinning` coordination so re-renders and individual row completions never strip `.is-spinning` from the top batch refresh button while batch work is still active, alongside continued optimizations.
+- **Smooth Copy Feedback Animation on Collapsed Code Blocks**. Renders a clean borderless dual-page copy icon in idle state and smoothly fades into a right-anchored rounded dark-olive badge (`#2E342B`) with a muted sage polyline checkmark (`#7FB766`) upon successful clipboard write, holding for `1.5s` before a `200ms` fade-out without shifting neighboring expand/collapse buttons.
+- **Adaptive Light Theme, Honest Clipboard Handling & 32-Language Parity**. Adapts to a low-saturation sage palette in light themes, honors `prefers-reduced-motion` instant transitions, never forges a copied state when clipboard writes fail, and delivers full parity with live language switching across all 32 supported UI languages alongside continued optimizations.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.74 - 2026-12-26
+
+### 简体中文
+- 为折叠代码块操作栏「复制」按钮新增右锚点固定、自然向左延展的圆角暗橄榄绿胶囊 (`#2E342B`) 与柔和鼠尾草绿纯折线对勾 (`#7FB766`) 平滑淡入淡出反馈动效, 全程零位移不挤跳邻近展开按钮.
+- 补齐浅色主题同色相低饱和绿色调自适应、`prefers-reduced-motion` 即时切换、剪贴板失败不伪造成功态保护以及全部 32 种界面语言实时切换对齐, 并继续优化.
+
+### English
+- Added a right-anchored, leftward-extending rounded dark-olive (`#2E342B`) copy confirmation animation with a muted sage polyline checkmark (`#7FB766`) and smooth fade-in/fade-out on collapsed code block bars without shifting adjacent expand buttons.
+- Added adaptive low-saturation sage colors for light themes, `prefers-reduced-motion` instant switching, honest failure feedback without forged success states, and live switching parity across all 32 UI languages, with continued optimizations.
 
 ## v1.1.73 - 2026-12-26
 

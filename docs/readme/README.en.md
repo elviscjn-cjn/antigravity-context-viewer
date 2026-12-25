@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.73 (2026-12-26)</b> · Restores continuous 760ms linear spin animation inside the Accounts &amp; Quota shadow DOM for both row and top batch refresh buttons and prevents re-renders from clearing batch spin state early · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.74 (2026-12-26)</b> · Adds a right-anchored smooth dark-olive &amp; sage checkmark copy feedback animation on collapsed code blocks with zero neighbor layout shift, adaptive light-theme tones, reduced-motion support, and full 32-language parity · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elvisc06/antigravity-context-viewer/releases">Releases</a></b></p>
