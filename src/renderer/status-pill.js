@@ -646,9 +646,7 @@ const AGStatusPill = (function () {
         background-color 240ms ease,
         border-color 240ms ease,
         color 200ms ease,
-        box-shadow 180ms ease,
-        backdrop-filter 280ms ease,
-        -webkit-backdrop-filter 280ms ease;
+        box-shadow 180ms ease;
     }
     :host([data-dynbg-thinking="true"]) .ag-status-pill-shell,
     :host-context(html.ag-dynbg-active.ag-dynbg-thinking) .ag-status-pill-shell {
@@ -743,23 +741,48 @@ const AGStatusPill = (function () {
     .ag-status-pill-host[data-animated="true"].ag-status-pill-is-morphing .ag-status-pill-label {
       animation: ag-status-pill-label-in 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
+    .ag-status-pill-host[data-animated="true"][data-morph-phase="b"].ag-status-pill-is-morphing .ag-status-pill-label {
+      animation-name: ag-status-pill-label-in-b;
+    }
     .ag-status-pill-host[data-animated="true"].ag-status-pill-is-morphing .ag-status-pill-svg {
       animation: ag-status-pill-icon-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    }
+    .ag-status-pill-host[data-animated="true"][data-morph-phase="b"].ag-status-pill-is-morphing .ag-status-pill-svg {
+      animation-name: ag-status-pill-icon-pop-b;
     }
     .ag-status-pill-host[data-animated="true"][data-status="blocked"].ag-status-pill-is-morphing .ag-status-pill-svg {
       animation: ag-status-pill-blocked-shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
     }
+    .ag-status-pill-host[data-animated="true"][data-status="blocked"][data-morph-phase="b"].ag-status-pill-is-morphing .ag-status-pill-svg {
+      animation-name: ag-status-pill-blocked-shake-b;
+    }
     ${SHARED_STATUS_ANIMATION_CSS}
     @keyframes ag-status-pill-label-in {
-      0% { opacity: 0; transform: translateY(4px); filter: blur(2px); }
-      100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+      0% { opacity: 0; transform: translate3d(0, 4px, 0); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    @keyframes ag-status-pill-label-in-b {
+      0% { opacity: 0; transform: translate3d(0, 4px, 0); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0); }
     }
     @keyframes ag-status-pill-icon-pop {
       0% { transform: scale(0.76) rotate(-8deg); }
       60% { transform: scale(1.08) rotate(3deg); }
       100% { transform: scale(1) rotate(0deg); }
     }
+    @keyframes ag-status-pill-icon-pop-b {
+      0% { transform: scale(0.76) rotate(-8deg); }
+      60% { transform: scale(1.08) rotate(3deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
     @keyframes ag-status-pill-blocked-shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-2px); }
+      40% { transform: translateX(2px); }
+      60% { transform: translateX(-1.5px); }
+      80% { transform: translateX(1px); }
+    }
+    @keyframes ag-status-pill-blocked-shake-b {
       0%, 100% { transform: translateX(0); }
       20% { transform: translateX(-2px); }
       40% { transform: translateX(2px); }
@@ -925,21 +948,40 @@ const AGStatusPill = (function () {
     }
   `;
 
-  function animatePillWidth(button, previousWidth, isAnimated) {
-    if (!button) return;
+  function animatePillWidth(button, previousWidth, isAnimated, hooks = {}) {
+    if (!button) return { targetWidth: 0, animating: false, anim: null, frame: null };
     if (!isAnimated || !previousWidth || previousWidth <= 0 || typeof button.getBoundingClientRect !== 'function') {
-      button.style.width = '';
-      return;
+      if (button.style.width) button.style.width = '';
+      return { targetWidth: 0, animating: false, anim: null, frame: null };
     }
-    button.style.width = 'auto';
+    if (button.style.width) button.style.width = '';
     const targetWidth = Math.ceil(button.getBoundingClientRect().width);
     if (!targetWidth || Math.abs(targetWidth - previousWidth) < 1) {
-      button.style.width = '';
-      return;
+      return { targetWidth, animating: false, anim: null, frame: null };
+    }
+    if (typeof button.animate === 'function') {
+      try {
+        const anim = button.animate(
+          [{ width: `${previousWidth}px` }, { width: `${targetWidth}px` }],
+          { duration: 420, easing: 'cubic-bezier(0.34, 1.48, 0.64, 1)' }
+        );
+        if (anim) {
+          return { targetWidth, animating: true, anim, frame: null };
+        }
+      } catch { }
     }
     button.style.width = `${previousWidth}px`;
-    void button.offsetWidth;
+    const scheduleNext = typeof hooks.scheduleFrame === 'function' ? hooks.scheduleFrame : null;
+    if (scheduleNext) {
+      const frame = scheduleNext(() => {
+        if (typeof hooks.isDisposed === 'function' && hooks.isDisposed()) return;
+        button.style.width = `${targetWidth}px`;
+        if (typeof hooks.onFrameApplied === 'function') hooks.onFrameApplied(targetWidth);
+      });
+      return { targetWidth, animating: true, anim: null, frame };
+    }
     button.style.width = `${targetWidth}px`;
+    return { targetWidth, animating: true, anim: null, frame: null };
   }
 
   function createSessionStatusPillController(opts = {}) {
@@ -963,6 +1005,11 @@ const AGStatusPill = (function () {
     let disposed = false;
     let morphTimer = null;
     let widthTimer = null;
+    let widthCommitFrame = null;
+    let activeWidthAnim = null;
+    let measuredShellWidth = 0;
+    let measuredShellWidthValid = false;
+    let morphPhase = 'a';
     let feedbackTimer = null;
     let blurCheckTimer = null;
     let thinkingIdleTimer = null;
@@ -1212,6 +1259,25 @@ const AGStatusPill = (function () {
       return true;
     }
 
+    function clearActiveWidthTransition({ resetInline = true } = {}) {
+      if (widthCommitFrame) {
+        cancelFrame(widthCommitFrame);
+        widthCommitFrame = null;
+      }
+      if (widthTimer) {
+        cancelTimeout(widthTimer);
+        widthTimer = null;
+      }
+      if (activeWidthAnim) {
+        const anim = activeWidthAnim;
+        activeWidthAnim = null;
+        try { anim.cancel?.(); } catch { }
+      }
+      if (resetInline && shellEl.style.width) {
+        shellEl.style.width = '';
+      }
+    }
+
     function updateThinkingTimerText(nextText) {
       if (disposed) return false;
       if (isDocumentHidden()) {
@@ -1224,6 +1290,7 @@ const AGStatusPill = (function () {
         return false;
       }
       lastLabelText = textStr;
+      measuredShellWidthValid = false;
       if (labelSpan.textContent !== textStr) {
         labelSpan.textContent = textStr;
         labelWriteCount += 1;
@@ -1257,18 +1324,32 @@ const AGStatusPill = (function () {
       }
       appliedCount += 1;
       const statusChanged = clean !== currentStatus;
-      const prevW = statusChanged && animated && !currentCollapsed && typeof shellEl.getBoundingClientRect === 'function'
-        ? Math.ceil(shellEl.getBoundingClientRect().width)
+      const needsWidthTransition = statusChanged && animated && !currentCollapsed && typeof shellEl.getBoundingClientRect === 'function';
+      const prevW = needsWidthTransition
+        ? (measuredShellWidthValid && measuredShellWidth > 0 && !activeWidthAnim && !widthCommitFrame
+          ? measuredShellWidth
+          : Math.ceil(shellEl.getBoundingClientRect().width))
         : 0;
 
       currentStatus = clean;
       lastVisualSig = visualSig;
+      const labelChanged = lastLabelText !== nextLabel || labelSpan.textContent !== nextLabel;
+      const collapsedStr = currentCollapsed ? 'true' : 'false';
+      const collapsedChanged = rootBox.getAttribute('data-collapsed') !== collapsedStr;
+      if (labelChanged || collapsedChanged || statusChanged) {
+        measuredShellWidthValid = false;
+      }
+
+      if (statusChanged) {
+        clearActiveWidthTransition({ resetInline: true });
+        if (morphTimer) { cancelTimeout(morphTimer); morphTimer = null; }
+      }
+
       if (hostEl.dataset) hostEl.dataset.agStatusPillSig = visualSig;
       else hostEl.setAttribute('data-ag-status-pill-sig', visualSig);
       if (rootBox.getAttribute('data-status') !== clean) rootBox.setAttribute('data-status', clean);
       if (rootBox.getAttribute('data-theme') !== currentTheme) rootBox.setAttribute('data-theme', currentTheme);
-      const collapsedStr = currentCollapsed ? 'true' : 'false';
-      if (rootBox.getAttribute('data-collapsed') !== collapsedStr) rootBox.setAttribute('data-collapsed', collapsedStr);
+      if (collapsedChanged) rootBox.setAttribute('data-collapsed', collapsedStr);
       if (rootBox.getAttribute('data-tier-color') !== effectiveTierColor) {
         rootBox.setAttribute('data-tier-color', effectiveTierColor);
       }
@@ -1287,30 +1368,59 @@ const AGStatusPill = (function () {
       if (btn.getAttribute('aria-label') !== nextAria) btn.setAttribute('aria-label', nextAria);
       if (caretBtn.title !== copy.menuTriggerTitle) caretBtn.title = copy.menuTriggerTitle;
       if (caretBtn.getAttribute('aria-label') !== copy.menuTriggerTitle) caretBtn.setAttribute('aria-label', copy.menuTriggerTitle);
-      if (lastLabelText !== nextLabel || labelSpan.textContent !== nextLabel) {
+      if (labelChanged) {
         lastLabelText = nextLabel;
         labelSpan.textContent = nextLabel;
         labelWriteCount += 1;
       }
 
       if (statusChanged) {
-        animatePillWidth(shellEl, prevW, animated);
-        if (morphTimer) { cancelTimeout(morphTimer); morphTimer = null; }
-        if (widthTimer) { cancelTimeout(widthTimer); widthTimer = null; }
         if (animated) {
-          rootBox.classList.remove('ag-status-pill-is-morphing');
-          void rootBox.offsetWidth;
-          rootBox.classList.add('ag-status-pill-is-morphing');
+          morphPhase = morphPhase === 'a' ? 'b' : 'a';
+          rootBox.setAttribute('data-morph-phase', morphPhase);
+          if (!rootBox.classList.contains('ag-status-pill-is-morphing')) {
+            rootBox.classList.add('ag-status-pill-is-morphing');
+          }
           morphTimer = scheduleTimeout(() => {
             rootBox.classList.remove('ag-status-pill-is-morphing');
             morphTimer = null;
           }, 460);
+        } else {
+          rootBox.classList.remove('ag-status-pill-is-morphing');
+        }
+        const widthRes = animatePillWidth(shellEl, prevW, animated && !currentCollapsed, {
+          scheduleFrame,
+          isDisposed: () => disposed,
+          onFrameApplied: () => {
+            widthCommitFrame = null;
+          }
+        });
+        if (widthRes.targetWidth > 0) {
+          measuredShellWidth = widthRes.targetWidth;
+        }
+        if (widthRes.anim) {
+          activeWidthAnim = widthRes.anim;
+          const finishAnim = () => {
+            if (activeWidthAnim === widthRes.anim) {
+              activeWidthAnim = null;
+              measuredShellWidthValid = !currentCollapsed && measuredShellWidth > 0;
+            }
+          };
+          if (typeof widthRes.anim.finished?.then === 'function') {
+            widthRes.anim.finished.then(finishAnim, finishAnim);
+          } else {
+            widthRes.anim.onfinish = finishAnim;
+            widthRes.anim.oncancel = finishAnim;
+          }
+        } else if (widthRes.animating) {
+          widthCommitFrame = widthRes.frame;
           widthTimer = scheduleTimeout(() => {
             shellEl.style.width = '';
             widthTimer = null;
+            measuredShellWidthValid = !currentCollapsed && measuredShellWidth > 0;
           }, 480);
-        } else {
-          rootBox.classList.remove('ag-status-pill-is-morphing');
+        } else if (widthRes.targetWidth > 0 && !currentCollapsed) {
+          measuredShellWidthValid = true;
         }
       }
       if (menuOpen) {
@@ -1765,7 +1875,10 @@ const AGStatusPill = (function () {
       }
     });
     shellEl.addEventListener('transitionend', (ev) => {
-      if (ev.target === shellEl && ev.propertyName === 'width') shellEl.style.width = '';
+      if (ev.target === shellEl && ev.propertyName === 'width') {
+        shellEl.style.width = '';
+        measuredShellWidthValid = !currentCollapsed && measuredShellWidth > 0;
+      }
     });
 
     function sync(patch = {}) {
@@ -1867,13 +1980,11 @@ const AGStatusPill = (function () {
             morphTimer = null;
             rootBox.classList.remove('ag-status-pill-is-morphing');
           }
-          if (widthTimer) {
-            cancelTimeout(widthTimer);
-            widthTimer = null;
-            shellEl.style.width = '';
-          }
+          clearActiveWidthTransition({ resetInline: true });
+          measuredShellWidthValid = false;
           return;
         }
+        measuredShellWidthValid = false;
         if (deferredHiddenPatch && !disposed) {
           const patchToFlush = deferredHiddenPatch;
           deferredHiddenPatch = null;
@@ -2053,7 +2164,9 @@ const AGStatusPill = (function () {
       try { win.removeEventListener?.('blur', onPillBlurCheck); } catch { }
       closeMenu({ restoreFocus: false });
       if (morphTimer) cancelTimeout(morphTimer);
-      if (widthTimer) cancelTimeout(widthTimer);
+      clearActiveWidthTransition({ resetInline: true });
+      measuredShellWidth = 0;
+      measuredShellWidthValid = false;
       if (blurCheckTimer) { cancelTimeout(blurCheckTimer); blurCheckTimer = null; }
       try { menuHost?.remove?.(); } catch { }
       try { hostEl.remove?.(); } catch { }

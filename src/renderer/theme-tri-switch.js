@@ -734,7 +734,7 @@
       .wrap { zoom: ${ZOOM}; position: relative; display: inline-flex; user-select: none; touch-action: none; background: transparent; }
       .track { position: relative; width: ${TRACK_W}px; height: ${TRACK_H}px; border-radius: 59px; background: var(--track-bg);
         box-shadow: var(--track-shadow-in), var(--track-shadow-out); border: 1px solid var(--track-border); cursor: pointer; outline: none; box-sizing: border-box;
-        transition: background-color 150ms ease, border-color 150ms ease, backdrop-filter 150ms ease, -webkit-backdrop-filter 150ms ease, box-shadow 150ms ease; }
+        transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease; }
       .track::after {
         content: "";
         position: absolute;
@@ -785,6 +785,44 @@
         background: linear-gradient(145deg, rgba(255, 255, 255, 0.74) 0%, rgba(244, 247, 252, 0.64) 100%) !important;
         backdrop-filter: blur(12px) saturate(1.28);
         -webkit-backdrop-filter: blur(12px) saturate(1.28);
+      }
+      :host([data-thinking-active="true"]) .track,
+      :host([data-ag-thinking-active="true"]) .track,
+      :host([data-dynbg-thinking="true"][data-thinking-active="true"]) .track,
+      :host-context(html[data-ag-thinking-active="true"]) .track {
+        background: rgba(24, 26, 34, 0.92) !important;
+        border-color: rgba(255, 255, 255, 0.16) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.34), inset 0 -1px 4px rgba(255, 255, 255, 0.10), 0 6px 18px rgba(0, 0, 0, 0.22) !important;
+      }
+      :host([data-effective="light"][data-thinking-active="true"]) .track,
+      :host([data-effective="light"][data-ag-thinking-active="true"]) .track,
+      :host([data-effective="light"][data-dynbg-thinking="true"][data-thinking-active="true"]) .track,
+      :host-context(html[data-ag-thinking-active="true"].ag-dynbg-light) .track,
+      :host-context(html[data-ag-thinking-active="true"]):host([data-effective="light"]) .track {
+        background: rgba(246, 248, 252, 0.95) !important;
+        border-color: rgba(15, 23, 42, 0.14) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        box-shadow: inset 0 2px 8px rgba(15, 23, 42, 0.08), inset 0 -1px 4px rgba(255, 255, 255, 0.85), 0 6px 16px rgba(15, 23, 42, 0.09) !important;
+      }
+      :host([data-thinking-active="true"]) .body,
+      :host([data-ag-thinking-active="true"]) .body,
+      :host([data-dynbg-thinking="true"][data-thinking-active="true"]) .body,
+      :host-context(html[data-ag-thinking-active="true"]) .body {
+        background: linear-gradient(145deg, rgba(46, 50, 66, 0.96) 0%, rgba(30, 33, 44, 0.94) 100%) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      :host([data-effective="light"][data-thinking-active="true"]) .body,
+      :host([data-effective="light"][data-ag-thinking-active="true"]) .body,
+      :host([data-effective="light"][data-dynbg-thinking="true"][data-thinking-active="true"]) .body,
+      :host-context(html[data-ag-thinking-active="true"].ag-dynbg-light) .body,
+      :host-context(html[data-ag-thinking-active="true"]):host([data-effective="light"]) .body {
+        background: linear-gradient(145deg, rgba(255, 255, 255, 0.98) 0%, rgba(240, 244, 250, 0.95) 100%) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
       }
       .track:focus-visible, .track:has(:focus-visible) { box-shadow: var(--track-shadow-in), var(--track-shadow-out), 0 0 0 10px var(--accent-hex); }
       .stop-hints { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; padding: 0 9px; pointer-events: none; z-index: 1; }
@@ -993,6 +1031,13 @@
         if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         return true;
       };
+      const shrinkCanvasBuffer = () => {
+        if (canvas.width === 1 && canvas.height === 1 && lastCanvasDpr === 0) return false;
+        canvas.width = 1;
+        canvas.height = 1;
+        lastCanvasDpr = 0;
+        return true;
+      };
       setupCanvas();
 
       const s = { progress: 0.5, mode: 'auto', animating: false, syncing: false, from: 0.5, to: 0.5, startAt: 0, dragging: false, hasDragged: false, dragX: 0, dragP: 0,
@@ -1009,6 +1054,29 @@
         return false;
       };
       const isHiddenOrSuspended = () => Boolean(s.suspended || isWinHiddenNow());
+      let canvasPaintSeq = 0;
+      const renderParticlesIfVisible = (p, ts, dotRgb) => {
+        if (!ctx || isHiddenOrSuspended()) return false;
+        setupCanvas();
+        renderParticles(ctx, p, ts, dotRgb);
+        canvasPaintSeq += 1;
+        return true;
+      };
+      const syncThinkingActiveAttr = () => {
+        if (s.disposed) return false;
+        let active = false;
+        try {
+          active = doc.documentElement?.getAttribute?.('data-ag-thinking-active') === 'true';
+        } catch { }
+        if (active) {
+          if (hostEl.getAttribute?.('data-thinking-active') !== 'true') {
+            hostEl.setAttribute?.('data-thinking-active', 'true');
+          }
+        } else if (hostEl.hasAttribute?.('data-thinking-active')) {
+          hostEl.removeAttribute?.('data-thinking-active');
+        }
+        return active;
+      };
       const setSwitchingState = (active) => {
         if (active) {
           wrap.classList?.add?.('is-switching');
@@ -1071,7 +1139,7 @@
           if (hostEl.getAttribute('data-effective') !== eff) hostEl.setAttribute('data-effective', eff);
           s.paletteBucket = -1;
           const pal = applySwitchAtProgress(s.progress, { force: true });
-          if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
+          renderParticlesIfVisible(s.progress, now(), pal.dot);
         } catch { }
       };
       const schedulePaletteRefresh = (delayMs = 140, overrideEffective = null) => {
@@ -1346,9 +1414,9 @@
           if (s.dragging && s.hasDragged) { try { opts.onDragProgress?.(s.progress, s.mode); } catch { } }
           const isTerminal = !s.animating && !s.dragging;
           const pal = applySwitchAtProgress(s.progress, { force: isTerminal });
-          if (ctx && (isTerminal || !s.lastCanvasTs || (ts - s.lastCanvasTs) >= 15)) {
+          if (ctx && !isHiddenOrSuspended() && (isTerminal || !s.lastCanvasTs || (ts - s.lastCanvasTs) >= 15)) {
             s.lastCanvasTs = ts;
-            renderParticles(ctx, s.progress, ts, pal.dot);
+            renderParticlesIfVisible(s.progress, ts, pal.dot);
           }
         }
         if (finishedTransition && s.pendingSyncMode) {
@@ -1377,11 +1445,13 @@
         }
         try { win.cancelAnimationFrame?.(s.rafId); } catch { }
         s.rafId = 0;
+        shrinkCanvasBuffer();
       };
       const resume = () => {
         if (!s.suspended) return;
         s.suspended = false;
         hostEl.removeAttribute('data-suspended');
+        syncThinkingActiveAttr();
         const pausedMs = Math.max(0, now() - s.suspendedAt);
         if (s.animating) {
           s.startAt += pausedMs;
@@ -1389,10 +1459,12 @@
         }
         s.lastFrameTs = 0;
         if (isWinHiddenNow()) {
+          shrinkCanvasBuffer();
           s.pendingSchemeRefresh = true;
           return;
         }
         setupCanvas();
+        const paintSeqBeforeResume = canvasPaintSeq;
         if (!s.animating && !s.dragging && s.pendingSyncMode) {
           flushPendingSync();
         }
@@ -1403,7 +1475,9 @@
           refreshHostPalette(true);
         }
         const pal = applySwitchAtProgress(s.progress);
-        if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
+        if (canvasPaintSeq === paintSeqBeforeResume) {
+          renderParticlesIfVisible(s.progress, now(), pal.dot);
+        }
         kick();
       };
 
@@ -1447,7 +1521,7 @@
           s.progress = STOPS[mode];
           s.paletteBucket = -1;
           const pal = applySwitchAtProgress(s.progress, { force: true });
-          if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
+          renderParticlesIfVisible(s.progress, now(), pal.dot);
           runSceneTransition(mode);
           return;
         }
@@ -1461,7 +1535,7 @@
           s.progress = s.to;
           s.paletteBucket = -1;
           const pal = applySwitchAtProgress(s.progress, { force: true });
-          if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
+          renderParticlesIfVisible(s.progress, now(), pal.dot);
           runSceneTransition(mode);
           return;
         }
@@ -1556,7 +1630,7 @@
           s.progress = STOPS[mode];
           s.paletteBucket = -1;
           const pal = applySwitchAtProgress(s.progress, { force: true });
-          if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
+          renderParticlesIfVisible(s.progress, now(), pal.dot);
           flushPendingSync();
           return;
         }
@@ -1687,12 +1761,18 @@
       const initial = opts.getMode?.() || 'auto';
       reflectStatic(initial);
       syncReducedMotionAttr();
+      syncThinkingActiveAttr();
       s.progress = STOPS[initial] ?? 0.5;
       try { s.stops = computeCurrentStops().stops; } catch { }
       const bootPal = applySwitchAtProgress(s.progress, { force: true });
-      if (ctx) renderParticles(ctx, s.progress, now(), bootPal.dot);
+      if (isHiddenOrSuspended()) {
+        shrinkCanvasBuffer();
+      } else {
+        renderParticlesIfVisible(s.progress, now(), bootPal.dot);
+      }
 
       const THEME_OBSERVE_ATTRS = ['class', 'style', 'data-theme', 'data-agy-theme', 'data-color-scheme', 'data-mode'];
+      const DOC_ROOT_OBSERVE_ATTRS = [...THEME_OBSERVE_ATTRS, 'data-ag-thinking-active'];
       const stripInternalHostClasses = (cls) => String(cls || '')
         .split(/\s+/)
         .filter(c => c && !c.startsWith('ag-dynbg-') && c !== 'ag-page-hidden' && c !== 'agp-b-dragging' && c !== 'ag-mp-native-probing')
@@ -1749,7 +1829,9 @@
           const readHostObsSig = () => `${readNodeThemeSig(doc.documentElement)}||${readNodeThemeSig(doc.body)}`;
           let lastHostObsSig = readHostObsSig();
           s.hostObserver = new win.MutationObserver((records) => {
-            if (s.disposed || isWinHiddenNow()) return;
+            if (s.disposed) return;
+            syncThinkingActiveAttr();
+            if (isWinHiddenNow()) return;
             if (Array.isArray(records) && records.length > 0) {
               const nextSig = readHostObsSig();
               if (nextSig === lastHostObsSig) return;
@@ -1758,7 +1840,7 @@
             scheduleObserverPaletteRefresh();
           });
           if (doc.body) s.hostObserver.observe(doc.body, { attributes: true, attributeFilter: THEME_OBSERVE_ATTRS });
-          if (doc.documentElement) s.hostObserver.observe(doc.documentElement, { attributes: true, attributeFilter: THEME_OBSERVE_ATTRS });
+          if (doc.documentElement) s.hostObserver.observe(doc.documentElement, { attributes: true, attributeFilter: DOC_ROOT_OBSERVE_ATTRS });
         }
         const mediaCleanups = [];
         if (typeof win.matchMedia === 'function') {
@@ -1784,7 +1866,7 @@
               s.progress = s.to;
               setSwitchingState(false);
               const pal = applySwitchAtProgress(s.progress, { force: true });
-              if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
+              renderParticlesIfVisible(s.progress, now(), pal.dot);
               flushPendingSync();
               return;
             }
@@ -1800,7 +1882,7 @@
           }
           let dprMql = null;
           const syncCanvasForDpr = () => {
-            if (s.disposed) return;
+            if (s.disposed || isHiddenOrSuspended()) return;
             if (setupCanvas() && ctx) {
               const pal = paletteAt(s.stops, s.progress);
               renderParticles(ctx, s.progress, now(), pal.dot);
@@ -1853,13 +1935,22 @@
               if (s.paletteRafId) { try { win.cancelAnimationFrame?.(s.paletteRafId); } catch { } s.paletteRafId = 0; }
               if (s.paletteTimer) { try { win.clearTimeout?.(s.paletteTimer); } catch { } s.paletteTimer = 0; }
               clearCssGlideState();
-            } else if (!s.suspended && s.pendingSchemeRefresh) {
-              s.pendingSchemeRefresh = false;
-              setupCanvas();
-              if (s.mode === 'auto') {
-                runSchemePaletteSync();
-              } else {
-                refreshHostPalette(true);
+              shrinkCanvasBuffer();
+            } else if (!s.suspended) {
+              syncThinkingActiveAttr();
+              const canvasRestored = setupCanvas();
+              const paintSeqBeforeWake = canvasPaintSeq;
+              if (s.pendingSchemeRefresh) {
+                s.pendingSchemeRefresh = false;
+                if (s.mode === 'auto') {
+                  runSchemePaletteSync();
+                } else {
+                  refreshHostPalette(true);
+                }
+              }
+              if (canvasRestored && canvasPaintSeq === paintSeqBeforeWake) {
+                const pal = paletteAt(s.stops, s.progress);
+                renderParticlesIfVisible(s.progress, now(), pal.dot);
               }
             }
           } catch { }
@@ -1937,7 +2028,9 @@
         s.syncing = false;
         hostEl.removeAttribute?.('data-syncing');
         hostEl.removeAttribute?.('data-sync-target');
+        hostEl.removeAttribute?.('data-thinking-active');
         track.removeAttribute?.('aria-busy');
+        shrinkCanvasBuffer();
         s.animating = false;
         s.dragging = false;
         setSwitchingState(false);
