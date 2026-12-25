@@ -1917,6 +1917,7 @@
     let unsubscribeQuickPin = null;
     let fallbackObserver = null;
     const cachedConvViews = new Set();
+    let cachedConvViewsScanAt = 0;
     let cachedSidebarEl = null;
     let cachedSidebarScanAt = 0;
     let observerSuspendedForHidden = false;
@@ -3524,27 +3525,51 @@
           'pdf-viewport',
           'page-container'
         ]);
-        function pruneDisconnectedConvViews() {
+        const pruneDisconnectedConvViews = () => {
+          let pruned = false;
           for (const view of cachedConvViews) {
-            if (view.isConnected === false) cachedConvViews.delete(view);
-          }
-        }
-
-        function seedConversationViews() {
-          if (!doc) return;
-          try {
-            if (typeof doc.querySelectorAll === 'function') {
-              const list = doc.querySelectorAll('[data-testid="conversation-view"]') || [];
-              for (const view of list) {
-                if (view && view.isConnected !== false) cachedConvViews.add(view);
-              }
-            } else if (typeof doc.querySelector === 'function') {
-              const one = doc.querySelector('[data-testid="conversation-view"]');
-              if (one && one.isConnected !== false) cachedConvViews.add(one);
+            if (!view || view.isConnected === false) {
+              cachedConvViews.delete(view);
+              pruned = true;
             }
-          } catch { }
-        }
-
+          }
+          return pruned;
+        };
+        const absorbConvViewsFromMutations = (mutations) => {
+          if (!mutations) return;
+          for (let i = 0; i < mutations.length; i += 1) {
+            const added = mutations[i]?.addedNodes;
+            if (!added) continue;
+            for (let j = 0; j < added.length; j += 1) {
+              const n = added[j];
+              if (n && n.nodeType === 1 && n.isConnected !== false && n.getAttribute?.('data-testid') === 'conversation-view') {
+                cachedConvViews.add(n);
+                cachedConvViewsScanAt = Date.now();
+              }
+            }
+          }
+        };
+        const refreshCachedConvViews = (force = false, mutations = null) => {
+          pruneDisconnectedConvViews();
+          if (mutations) absorbConvViewsFromMutations(mutations);
+          const now = Date.now();
+          const shouldScan = force || (cachedConvViews.size === 0 && (cachedConvViewsScanAt === 0 || (now - cachedConvViewsScanAt) >= 400));
+          if (shouldScan && doc) {
+            cachedConvViewsScanAt = now;
+            try {
+              if (typeof doc.querySelectorAll === 'function') {
+                const list = doc.querySelectorAll('[data-testid="conversation-view"]') || [];
+                for (const view of list) {
+                  if (view && view.isConnected !== false) cachedConvViews.add(view);
+                }
+              } else if (typeof doc.querySelector === 'function') {
+                const one = doc.querySelector('[data-testid="conversation-view"]');
+                if (one && one.isConnected !== false) cachedConvViews.add(one);
+              }
+            } catch { }
+          }
+          return cachedConvViews;
+        };
         const isIgnoredNonSidebarTargetFast = (node) => {
           if (!node) return false;
           const el = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
@@ -3621,11 +3646,9 @@
           return null;
         };
 
-        // Seed once. Mutation targets and their ancestors register replacement views.
-        seedConversationViews();
         fallbackObserver = new MO((mutations) => {
           if (disposed || !started || !mutations || mutations.length === 0) return;
-          pruneDisconnectedConvViews();
+          refreshCachedConvViews(false, mutations);
           refreshCachedSidebarEl();
           if (isPageHiddenNow()) {
             let hasNonChat = false;
@@ -3991,6 +4014,7 @@
         fallbackObserver = null;
       }
       cachedConvViews.clear();
+      cachedConvViewsScanAt = 0;
       cachedSidebarEl = null;
       cachedSidebarScanAt = 0;
       lastFilterBroadcastActive = false;

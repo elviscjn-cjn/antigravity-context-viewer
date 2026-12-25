@@ -456,7 +456,63 @@ const AGStatusPill = (function () {
   const THINKING_ACTIVE_ATTR = 'data-ag-thinking-active';
   const THINKING_IDLE_TIMEOUT_MS = 12000;
   const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
+  const CHAT_STREAM_NOISE_TESTIDS = new Set([
+    'conversation-view',
+    'agent-response',
+    'user-message',
+    'message-list',
+    'chat-messages',
+    'cascade-system-message-toolbar',
+    'tool-call',
+    'thinking-block',
+    'thought-block',
+    'code-block',
+    'conversation-messages'
+  ]);
+  const CHAT_STREAM_NOISE_SELECTOR = '[data-testid="conversation-view"], [data-testid="agent-response"], [data-testid="user-message"], [data-testid="message-list"], [data-testid="chat-messages"], [data-testid="cascade-system-message-toolbar"], [data-testid="tool-call"], [data-testid="thinking-block"], [data-testid="thought-block"], [data-testid="code-block"], [data-testid="conversation-messages"], .markdown-body, .prose';
+  const activeMenuEntriesByDoc = new WeakMap();
   let statusPillThinkingSourceSeq = 0;
+
+  function normalizeScopeSuffix(raw) {
+    const cleaned = String(raw ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    if (!cleaned || cleaned === 'primary' || cleaned === 'default' || cleaned === 'main') {
+      return '';
+    }
+    return cleaned;
+  }
+
+  function registerDocMenuEntry(doc, entry) {
+    if (!doc || typeof doc !== 'object' || !entry) return;
+    let set = activeMenuEntriesByDoc.get(doc);
+    if (!set) {
+      set = new Set();
+      activeMenuEntriesByDoc.set(doc, set);
+    }
+    set.add(entry);
+  }
+
+  function unregisterDocMenuEntry(doc, entry) {
+    if (!doc || typeof doc !== 'object' || !entry) return;
+    const set = activeMenuEntriesByDoc.get(doc);
+    if (!set) return;
+    set.delete(entry);
+    if (set.size === 0) activeMenuEntriesByDoc.delete(doc);
+  }
+
+  function closeSiblingMenusInDoc(doc, selfEntry) {
+    if (!doc || typeof doc !== 'object') return;
+    const set = activeMenuEntriesByDoc.get(doc);
+    if (!set || set.size <= 1) return;
+    for (const entry of Array.from(set)) {
+      if (entry !== selfEntry && entry.isOpen()) {
+        try { entry.closeMenu({ restoreFocus: false }); } catch { }
+      }
+    }
+  }
 
   function syncDocThinkingActiveSource(doc, sourceKey, active) {
     try {
@@ -889,6 +945,10 @@ const AGStatusPill = (function () {
   function createSessionStatusPillController(opts = {}) {
     const doc = opts.document || document;
     const win = opts.window || window;
+    const scopeSuffix = normalizeScopeSuffix(opts.scopeId ?? opts.instanceId ?? opts.paneId ?? opts.scope);
+    const scopeKey = scopeSuffix || 'primary';
+    const hostElementId = scopeSuffix ? `ag-session-status-pill-host-${scopeSuffix}` : 'ag-session-status-pill-host';
+    const menuHostElementId = scopeSuffix ? `ag-status-pill-menu-host-${scopeSuffix}` : 'ag-status-pill-menu-host';
 
     let currentSessionId = '';
     let currentStatus = 'draft';
@@ -915,23 +975,37 @@ const AGStatusPill = (function () {
     let flushCount = 0;
     let labelWriteCount = 0;
     let timerSkippedCount = 0;
+    let observerSkippedCount = 0;
     let lastLabelText = '';
 
-    function isDocumentHidden() {
+    function isWindowMinimizedByCoords() {
       try {
-        if (typeof doc.visibilityState === 'string') {
-          return doc.visibilityState === 'hidden';
-        }
-        return Boolean(doc.hidden);
+        const sx = Number(win?.screenX);
+        const sy = Number(win?.screenY);
+        return (Number.isFinite(sx) && sx <= MINIMIZED_SCREEN_COORD_THRESHOLD)
+          || (Number.isFinite(sy) && sy <= MINIMIZED_SCREEN_COORD_THRESHOLD);
       } catch {
         return false;
       }
     }
 
+    function isDocumentHidden() {
+      try {
+        if (typeof doc.visibilityState === 'string' && doc.visibilityState === 'hidden') {
+          return true;
+        }
+        if (Boolean(doc.hidden)) {
+          return true;
+        }
+      } catch { }
+      return isWindowMinimizedByCoords();
+    }
+
     const hostEl = doc.createElement('div');
-    hostEl.id = 'ag-session-status-pill-host';
+    hostEl.id = hostElementId;
     hostEl.setAttribute('data-ag-ws-owned', 'true');
     hostEl.setAttribute('data-ag-status-pill', 'true');
+    hostEl.setAttribute('data-ag-status-pill-scope', scopeKey);
     const sr = hostEl.attachShadow ? hostEl.attachShadow({ mode: 'open' }) : hostEl;
     const st = doc.createElement('style');
     st.textContent = PILL_CSS;
@@ -1139,7 +1213,11 @@ const AGStatusPill = (function () {
     }
 
     function updateThinkingTimerText(nextText) {
-      if (disposed || isDocumentHidden()) return false;
+      if (disposed) return false;
+      if (isDocumentHidden()) {
+        timerSkippedCount += 1;
+        return false;
+      }
       const textStr = String(nextText ?? '');
       if (textStr === lastLabelText) {
         timerSkippedCount += 1;
@@ -1157,8 +1235,9 @@ const AGStatusPill = (function () {
       const clean = normalizeStatus(nextStatus, { allowNone: true });
       const copy = getPillUiCopy(currentLangKey);
       const nextLabel = precomputedLabel || formatPillDisplayLabel(clean, currentLangKey, currentPercent, currentCustomLabel);
+      const hiddenNow = isDocumentHidden();
       const motionAllowed = typeof precomputedMotionAllowed === 'boolean' ? precomputedMotionAllowed : !isReducedMotion();
-      const animated = animate && motionAllowed;
+      const animated = animate && motionAllowed && !hiddenNow;
       const effectiveTierColor = resolveStatusTierColor(clean, currentTheme, currentTierColor);
       const visualSig = precomputedSig || buildStatusPillSignature({
         sessionId: currentSessionId,
@@ -1178,7 +1257,7 @@ const AGStatusPill = (function () {
       }
       appliedCount += 1;
       const statusChanged = clean !== currentStatus;
-      const prevW = statusChanged && animate && !currentCollapsed && typeof shellEl.getBoundingClientRect === 'function'
+      const prevW = statusChanged && animated && !currentCollapsed && typeof shellEl.getBoundingClientRect === 'function'
         ? Math.ceil(shellEl.getBoundingClientRect().width)
         : 0;
 
@@ -1488,8 +1567,15 @@ const AGStatusPill = (function () {
       focusMenuItem(activeStatusItem || items[0]);
     }
 
+    const selfMenuEntry = {
+      isOpen: () => menuOpen,
+      closeMenu: (closeOpts) => closeMenu(closeOpts)
+    };
+    registerDocMenuEntry(doc, selfMenuEntry);
+
     function openMenu(openOpts = {}) {
       if (disposed || menuOpen) return;
+      closeSiblingMenusInDoc(doc, selfMenuEntry);
       menuOpen = true;
       menuOpenedAtMs = Date.now();
       menuReturnFocusEl = openOpts?.triggerEl || caretBtn;
@@ -1497,8 +1583,9 @@ const AGStatusPill = (function () {
       caretBtn.setAttribute('aria-expanded', 'true');
       if (!menuHost || !menuHost.isConnected) {
         menuHost = doc.createElement('div');
-        menuHost.id = 'ag-status-pill-menu-host';
+        menuHost.id = menuHostElementId;
         menuHost.setAttribute('data-ag-ws-owned', 'true');
+        menuHost.setAttribute('data-ag-status-pill-scope', scopeKey);
         menuHost.hidden = true;
         if (menuHost.style) {
           menuHost.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none;overflow:visible;pointer-events:none;z-index:2147483640;';
@@ -1759,14 +1846,35 @@ const AGStatusPill = (function () {
 
     const syncPillPageHidden = () => {
       try {
-        const docHidden = isDocumentHidden();
-        const hiddenNow = docHidden
-          || (Number(win.screenX) <= MINIMIZED_SCREEN_COORD_THRESHOLD || Number(win.screenY) <= MINIMIZED_SCREEN_COORD_THRESHOLD);
+        const hiddenNow = isDocumentHidden();
         const nextVal = hiddenNow ? 'true' : 'false';
         if (rootBox.getAttribute?.('data-page-hidden') !== nextVal) {
           rootBox.setAttribute('data-page-hidden', nextVal);
         }
-        if (!docHidden && deferredHiddenPatch && !disposed) {
+        if (hiddenNow) {
+          if (syncRafId) {
+            cancelFrame(syncRafId);
+            syncRafId = 0;
+          }
+          if (pendingSyncPatch) {
+            deferredHiddenPatch = deferredHiddenPatch
+              ? { ...deferredHiddenPatch, ...pendingSyncPatch }
+              : { ...pendingSyncPatch };
+            pendingSyncPatch = null;
+          }
+          if (morphTimer) {
+            cancelTimeout(morphTimer);
+            morphTimer = null;
+            rootBox.classList.remove('ag-status-pill-is-morphing');
+          }
+          if (widthTimer) {
+            cancelTimeout(widthTimer);
+            widthTimer = null;
+            shellEl.style.width = '';
+          }
+          return;
+        }
+        if (deferredHiddenPatch && !disposed) {
           const patchToFlush = deferredHiddenPatch;
           deferredHiddenPatch = null;
           flushCount += 1;
@@ -1826,6 +1934,8 @@ const AGStatusPill = (function () {
         mountObserver = null;
       }
       if (!container || typeof onReconcile !== 'function' || typeof win?.MutationObserver !== 'function') return null;
+      let chatStreamTargetCache = new WeakMap();
+      let cachedHostParent = hostEl.parentNode;
       const isOwnedNode = (node) => Boolean(
         node && node.nodeType === 1 && (
           node === hostEl
@@ -1834,6 +1944,46 @@ const AGStatusPill = (function () {
           || node.dataset?.agStatusPill === 'true'
         )
       );
+      const isChatStreamNoiseTarget = (rawTarget) => {
+        if (!rawTarget) return false;
+        const target = rawTarget.nodeType === 1 ? rawTarget : rawTarget.parentElement;
+        if (!target || target.nodeType !== 1) return false;
+        if (hostEl.parentNode !== cachedHostParent) {
+          cachedHostParent = hostEl.parentNode;
+          chatStreamTargetCache = new WeakMap();
+        }
+        const cached = chatStreamTargetCache.get(target);
+        if (cached !== undefined) return cached;
+        let isNoise = false;
+        if (target !== container && target !== hostEl && target !== hostEl.parentElement && !target.contains?.(hostEl)) {
+          const testId = target.getAttribute?.('data-testid');
+          if (testId && CHAT_STREAM_NOISE_TESTIDS.has(testId)) {
+            isNoise = true;
+          } else if (typeof target.closest === 'function') {
+            const streamRoot = target.closest(CHAT_STREAM_NOISE_SELECTOR);
+            if (streamRoot && streamRoot !== container && !streamRoot.contains?.(hostEl)) {
+              isNoise = true;
+            }
+          } else {
+            let cur = target.parentElement;
+            let depth = 0;
+            while (cur && cur !== container && depth < 8) {
+              if (cur === hostEl || cur.contains?.(hostEl)) break;
+              const curTestId = cur.getAttribute?.('data-testid');
+              if ((curTestId && CHAT_STREAM_NOISE_TESTIDS.has(curTestId))
+                || cur.classList?.contains?.('markdown-body')
+                || cur.classList?.contains?.('prose')) {
+                isNoise = true;
+                break;
+              }
+              cur = cur.parentElement;
+              depth += 1;
+            }
+          }
+        }
+        chatStreamTargetCache.set(target, isNoise);
+        return isNoise;
+      };
       mountObserver = new win.MutationObserver((records) => {
         if (disposed || !Array.isArray(records) || records.length === 0) return;
         let needsCheck = !hostEl.isConnected;
@@ -1841,6 +1991,10 @@ const AGStatusPill = (function () {
           for (let i = 0; i < records.length; i++) {
             const rec = records[i];
             if (rec.type !== 'childList') continue;
+            if (isChatStreamNoiseTarget(rec.target)) {
+              observerSkippedCount += 1;
+              continue;
+            }
             const removed = rec.removedNodes || [];
             for (let j = 0; j < removed.length; j++) {
               const rn = removed[j];
@@ -1865,6 +2019,8 @@ const AGStatusPill = (function () {
         mountObsRafId = scheduleFrame(() => {
           mountObsRafId = 0;
           if (!disposed) {
+            chatStreamTargetCache = new WeakMap();
+            cachedHostParent = hostEl.parentNode;
             try { onReconcile(hostEl); } catch { }
           }
         });
@@ -1879,6 +2035,7 @@ const AGStatusPill = (function () {
 
     function destroy() {
       disposed = true;
+      unregisterDocMenuEntry(doc, selfMenuEntry);
       archiveOpSeq += 1;
       archivingSessionId = '';
       setThinkingActive(false);
@@ -1924,6 +2081,7 @@ const AGStatusPill = (function () {
       updateThinkingTimerText,
       getState: () => ({
         sessionId: currentSessionId,
+        scopeId: scopeKey,
         status: currentStatus,
         autoEnabled: currentAutoEnabled,
         collapsed: currentCollapsed,
@@ -1944,6 +2102,7 @@ const AGStatusPill = (function () {
         flushCount,
         labelWriteCount,
         timerSkippedCount,
+        observerSkippedCount,
         thinkingActive,
         hasDeferredPatch: Boolean(deferredHiddenPatch),
         lastSignature: lastVisualSig

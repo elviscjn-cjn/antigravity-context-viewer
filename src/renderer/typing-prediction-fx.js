@@ -4023,10 +4023,11 @@
     let cachedChatFlowRootsRefreshedAt = 0;
     let lastForcedChatFlowRefreshAt = 0;
     if (win && typeof win.MutationObserver === 'function' && hostParent) {
-      const TFX_CHAT_FLOW_ROOT_SELECTOR = '[data-testid="conversation-view"], [data-testid="autoscroll-viewport"]';
+      const TFX_CHAT_FLOW_ROOT_SELECTOR = '[data-testid="conversation-view"], [data-testid="autoscroll-viewport"], [data-testid="message-list"]';
       const TFX_CHAT_FLOW_ROOT_TESTIDS = new Set([
         'conversation-view',
-        'autoscroll-viewport'
+        'autoscroll-viewport',
+        'message-list'
       ]);
       const TFX_CHAT_FLOW_TESTIDS = new Set([
         'conversation-view',
@@ -4048,6 +4049,19 @@
         || hostParent === doc?.documentElement
         || hostParentTid === 'conversation-view'
       );
+      const doesNodeContainEditorFast = (container) => {
+        if (!container || !editorEl) return false;
+        if (container === editorEl) return true;
+        let p = editorEl.parentElement || editorEl.parentNode;
+        let guard = 0;
+        while (p && guard < 64) {
+          if (p === container) return true;
+          if (p === hostParent) return hostParent === container;
+          p = p.parentElement || p.parentNode;
+          guard += 1;
+        }
+        return Boolean(container.contains?.(editorEl));
+      };
       const isChatFlowClassContainerFast = (node) => {
         if (!node || node.nodeType !== 1) return false;
         const cl = node.classList;
@@ -4065,7 +4079,7 @@
       const registerChatFlowRoot = (node) => {
         if (!node || node.nodeType !== 1 || node.isConnected === false) return;
         if (node === hostParent || node === editorEl) return;
-        if (node.contains?.(editorEl)) return;
+        if (doesNodeContainEditorFast(node)) return;
         if (!cachedChatFlowRootSet.has(node)) {
           cachedChatFlowRootSet.add(node);
           cachedChatFlowRoots.push(node);
@@ -4087,7 +4101,7 @@
           return cachedChatFlowRoots;
         }
         const ttlExpired = cachedChatFlowRootsRefreshedAt === 0 || (now - cachedChatFlowRootsRefreshedAt) >= TYPING_PREDICTION_FX_CHAT_FLOW_CACHE_TTL_MS;
-        if (!force && !hasDisconnected && !ttlExpired) {
+        if (!force && !hasDisconnected && cachedChatFlowRootsRefreshedAt > 0 && !ttlExpired) {
           return cachedChatFlowRoots;
         }
         cachedChatFlowRootsRefreshedAt = now;
@@ -4097,7 +4111,7 @@
         const addRoot = (node) => {
           if (!node || node.nodeType !== 1 || node.isConnected === false) return;
           if (node === hostParent || node === editorEl) return;
-          if (node.contains?.(editorEl)) return;
+          if (doesNodeContainEditorFast(node)) return;
           if (!nextSet.has(node)) {
             nextSet.add(node);
             nextList.push(node);
@@ -4114,6 +4128,7 @@
           } else if (typeof doc?.querySelector === 'function') {
             addRoot(doc.querySelector('[data-testid="conversation-view"]'));
             addRoot(doc.querySelector('[data-testid="autoscroll-viewport"]'));
+            addRoot(doc.querySelector('[data-testid="message-list"]'));
           }
         } catch { }
         cachedChatFlowRoots = nextList;
@@ -4123,9 +4138,9 @@
       const isOwnTypingFxNodeFast = (node) => {
         if (!node) return false;
         if (node === layerEl || node === canvasEl || node === ghostOverlayEl || node === ghostTextEl || node === ghostTabEl) return true;
-        if (layerEl.contains?.(node)) return true;
-        let cur = node.nodeType === 1 ? node : node.parentElement;
-        for (let step = 0; step < 6 && cur && cur.nodeType === 1; step += 1) {
+        let cur = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
+        for (let step = 0; step < 8 && cur && cur.nodeType === 1; step += 1) {
+          if (cur === layerEl) return true;
           if (cur === hostParent || cur === editorEl) return false;
           if (cur.getAttribute?.('data-ag-typing-fx')) return true;
           cur = cur.parentElement;
@@ -4134,7 +4149,7 @@
       };
       const isChatMessageNodeFast = (node) => {
         if (!node || node.nodeType !== 1) return false;
-        if (node === editorEl || node.contains?.(editorEl)) return false;
+        if (node === editorEl || doesNodeContainEditorFast(node)) return false;
         const tid = node.getAttribute?.('data-testid');
         if (tid && TFX_CHAT_FLOW_TESTIDS.has(tid)) {
           if (TFX_CHAT_FLOW_ROOT_TESTIDS.has(tid)) registerChatFlowRoot(node);
@@ -4147,7 +4162,8 @@
         if (!tgt) return false;
         const el = tgt.nodeType === 1 ? tgt : (tgt.parentElement || tgt.parentNode);
         if (!el || el.nodeType !== 1) return false;
-        if (el === editorEl || editorEl.contains?.(el) || el === hostParent) return false;
+        if (el === editorEl || el === hostParent || doesNodeContainEditorFast(el)) return false;
+        if (cachedChatFlowRootSet.has(el)) return true;
         for (let i = 0; i < cachedChatFlowRoots.length; i += 1) {
           const root = cachedChatFlowRoots[i];
           if (root && root.isConnected !== false && root !== hostParent && root.contains?.(el)) {
@@ -4155,11 +4171,11 @@
           }
         }
         const directTid = el.getAttribute?.('data-testid');
-        if (directTid && TFX_CHAT_FLOW_TESTIDS.has(directTid) && !el.contains?.(editorEl)) {
+        if (directTid && TFX_CHAT_FLOW_TESTIDS.has(directTid)) {
           if (TFX_CHAT_FLOW_ROOT_TESTIDS.has(directTid)) registerChatFlowRoot(el);
           return true;
         }
-        if (isChatFlowClassContainerFast(el) && !el.contains?.(editorEl)) {
+        if (isChatFlowClassContainerFast(el)) {
           return true;
         }
         let cur = el.parentElement;
@@ -4169,12 +4185,13 @@
             hitBoundary = true;
             break;
           }
+          if (cachedChatFlowRootSet.has(cur)) return true;
           const tid = cur.getAttribute?.('data-testid');
-          if (tid && TFX_CHAT_FLOW_TESTIDS.has(tid) && !cur.contains?.(editorEl)) {
+          if (tid && TFX_CHAT_FLOW_TESTIDS.has(tid) && !doesNodeContainEditorFast(cur)) {
             if (TFX_CHAT_FLOW_ROOT_TESTIDS.has(tid)) registerChatFlowRoot(cur);
             return true;
           }
-          if (isChatFlowClassContainerFast(cur) && !cur.contains?.(editorEl)) {
+          if (isChatFlowClassContainerFast(cur) && !doesNodeContainEditorFast(cur)) {
             return true;
           }
           cur = cur.parentElement;
@@ -4192,25 +4209,37 @@
       };
 
       try {
-        // Avoid rescanning the message list on every mutation when there are no cached roots.
+        // Seed every mounted pane once. Subsequent bursts use the cached roots and the deep-target fallback.
         refreshChatFlowRootsCache(false);
         mutationObserver = new win.MutationObserver((records) => {
           const curCfg = getConfig();
           if (disposed || (!curCfg.enabled && !curCfg.predictEnabled) || !editorEl.isConnected || !records || records.length === 0) return;
-          // A split pane can be replaced within the TTL. Revalidate disconnected roots,
-          // but keep an empty result cached instead of re-querying on each message.
-          refreshChatFlowRootsCache(false);
+          if (doc?.hidden === true || doc?.visibilityState === 'hidden' || isWindowOffscreenMinimized(win)) return;
           let hasEditorOrVoiceChange = false;
           let hasSiblingLayoutChange = false;
+          // Replacing a split pane can detach a root before the refresh interval expires.
+          for (let i = cachedChatFlowRoots.length - 1; i >= 0; i -= 1) {
+            if (cachedChatFlowRoots[i].isConnected === false) {
+              cachedChatFlowRootSet.delete(cachedChatFlowRoots[i]);
+              cachedChatFlowRoots.splice(i, 1);
+            }
+          }
+          let lastSkippedChatTarget = null;
           for (let i = 0; i < records.length; i += 1) {
             const rec = records[i];
             const tgt = rec?.target;
-            if (!tgt || isOwnTypingFxNodeFast(tgt)) continue;
+            if (!tgt) continue;
+            if (tgt === lastSkippedChatTarget) {
+              metrics.chatFlowSkippedMutations += 1;
+              continue;
+            }
+            if (isOwnTypingFxNodeFast(tgt)) continue;
             if (tgt === editorEl || editorEl.contains?.(tgt)) {
               hasEditorOrVoiceChange = true;
               continue;
             }
             if (isChatMessageTargetOutsideEditorFast(tgt)) {
+              lastSkippedChatTarget = tgt;
               metrics.chatFlowSkippedMutations += 1;
               continue;
             }
@@ -4242,7 +4271,6 @@
             break;
           }
           if (!hasEditorOrVoiceChange && !hasSiblingLayoutChange) return;
-          // The standalone-page check may query the document. Skip it for pure message traffic.
           if (isHostPaused()) return;
           if (hasEditorOrVoiceChange && dropStaleFollowup()) {
             instantHideGhostOverlay();

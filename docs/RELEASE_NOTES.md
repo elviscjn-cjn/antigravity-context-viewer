@@ -1,52 +1,64 @@
-# v1.1.62
+# v1.1.63
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.62_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.62_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.62_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.62.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.63_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.63_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.63_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.63.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **在线更新抗代理限流与 TLS 断连四重回退加固 (#560)**. 针对共用代理出口触发 `api.github.com` 403 限流且代理隧道在 `github.com` TLS 握手前断连的场景, 为 `requestGithubUrl` 补齐握手前瞬态断连重试与 `auto` 模式自动直连回退, 新增 `raw.githubusercontent.com` 独立 CDN 清单回退通道与本机已授权社区 GitHub 凭证只读复用, 并支持在已知目标版本号时直接拉取官方 `checksums.txt` 与对应资产包完成 SHA-256 校验升级.
-- **多中转站同名外部模型自动区分、内联档位同步与 2.43.1 双栏菜单全挂载**. 当多个启用中转站/服务商配置了同名模型时, 自动附加服务商区分标识并在原生模型下拉菜单与设置页子代理路由中清晰展示, 确保各中转站同名行的内联思考强度胶囊严格绑定各自独立 `slot` 零串台; 同步回写已保存内联档位状态, 跳过 120Hz 消息流字符变更并支持 `Antigravity 2.43.1` 双栏双触发器与双菜单页脚挂载.
-- **Claude 流式工具调用去重、启动器原子落盘与外部 Node SQLite 回退**. 为 `custom-generation` 补齐空 `turn.parts` 守卫并对 Claude 流式 `tool_use` 与末尾消息快照按 `id` 去重; 将外部模型参考单价改为 `placeholder` 展示避免保存单项时固化未改项; 将快捷方式记录与启动配置升级为原子替换并在重启代理降级时持久化 `bypassed` 状态, 为 `readExternalToolsIndex` 增加外部系统 Node SQLite 回退.
-- **套餐用量筛选汇总闭合、Recent-N 侧栏快照缓存恢复与最小化休眠加固**. 切换套餐用量芯片隐藏序列时同步重算卡片顶部合计并补齐 `max` 档位与 `TEAM_PREMIUM` / `ENTERPRISE` (5x) 及 `PLUS` 识别; 修复开启状态筛选与 Recent-N 滑窗截断时侧栏快照短路失效的问题并对齐 `2.43.1` `__TSR_ROUTER__`; 在测速擂台与社区广场中补齐 Windows 离屏最小化静默与 `[::1]` 本地媒体白名单, 继续优化整体流畅性与稳定性.
+- **账本导出与请求明细表 IDE 三端来源筛选及缓存口径统一**. 为 `meter-ledger-export` 与 `requests-table` 补齐 `ide` 来源识别与过滤, 并在导出、费用重算、上下文检视器回退汇总及右栏会话水位中统一扣减 `inputIncludesCache` 与 `cacheCreationTokensIncluded` 已含缓存部分, 消除重复累加与缓存命中率偏差.
+- **IDE 桥接沙箱目录全链路隔离与本地媒体预览升级**. 为 `createIdeBridge` 全部路由与后台配额定时器透传隔离 `stateDir / homeDir` 并阻断外部请求载荷覆盖锁定状态目录; 支持 `vscode-webview` 与 IPv6 `[::1]` 本地视频流票据签发拉流, 并改用 Node 原生异步目录流加 `lstat` 重解析点校验替代 Windows `cmd.exe` 枚举以支持超长路径.
+- **跨设备云端加密备份新机凭据恢复与总墙钟超时保护**. 支持新机首次带有效口令 `pull` 远端加密凭据包时直接恢复账号与外部模型凭据, 为非凭据包导入补齐 `settings` 深层敏感字段与鉴权 URL 递归本地回填, 并为云同步 HTTP 请求增加硬性总墙钟截止超时防止自动同步锁挂起.
+- **工作步骤翻译器 TreeWalker 整子树剪枝、2.43.1 分屏对齐与最小化静默**. 将浏览器 `TreeWalker` 升级为元素与文本联合 `FILTER_REJECT` 整棵代码块子树 O(1) 剪枝, 修复 `Antigravity 2.43.1` `/c/_new+<uuid>` 单侧欢迎页分屏槽位映射与状态胶囊多栏作用域隔离, 并在翻译器、状态胶囊与上下文检视器中统一补齐 Windows 离屏最小化休眠与焦点唤醒, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
-- 感谢 @jackgojo931-cyber 反馈并提供在线更新代理限流与回退异常截图 (#560).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1162-en">
+<details id="v1163-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.62_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.62_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.62_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.62.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.63_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.63_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.63_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.63.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Resilient In-App Update Fallbacks Under Shared-Proxy Rate Limits & TLS Drops (#560)**. Added pre-response TLS disconnect retry and `auto`-mode direct fallback in `requestGithubUrl`, introduced a fourth `raw.githubusercontent.com` CDN manifest fallback and optional read-only reuse of authorized local community GitHub tokens, and allowed `applyUpdateAsync` to proceed via deterministic official asset URLs with strict `checksums.txt` SHA-256 verification whenever the target release version is already known.
-- **Multi-Provider Duplicate Model Disambiguation, Effort Sync & 2.43.1 Dual-Menu Mounting**. Automatically disambiguated identical model names across multiple enabled external providers with clean provider labels and isolated `slot` bindings so inline effort capsules never cross-target another provider; synced saved inline effort states, fast-skipped 120Hz message-stream mutations, and mounted provider footers across all active `Antigravity 2.43.1` split-pane menus.
-- **Claude Streaming Tool-Call Deduplication, Atomic Launcher Persistence & SQLite Fallbacks**. Guarded missing `turn.parts` arrays and deduplicated Claude SSE `tool_use` blocks against final message snapshots by `id`; moved built-in external model reference rates to placeholders; wrote launcher records and `bypassed` proxy fallback states atomically, and added external system Node SQLite fallback for `readExternalToolsIndex`.
-- **Usage Billing Filter Totals, Recent-N Sidebar Snapshot Caching & Minimized Sleep Guards**. Updated card totals live when toggling Usage Billing legend chips while recognizing `max` effort and `TEAM_PREMIUM` / `ENTERPRISE` (5x) plus `PLUS` tiers; restored O(1) snapshot short-circuiting under Recent-N status filtering and aligned `2.43.1` `__TSR_ROUTER__` lookups; suspended minimized speed-arena and community loops while allowing `http://[::1]` media previews, with continued performance and stability optimizations.
+- **IDE Source Filtering & Cached-Input Accounting Consistency**. Preserved `ide` source attribution and filtering across `meter-ledger-export` and `requests-table`, and normalized `inputIncludesCache` / `cacheCreationTokensIncluded` deductions across exports, cost calculations, Context Inspector fallbacks, and right-pane session watermarks.
+- **Strict IDE Bridge Sandbox Isolation & Local Media Streaming Hardening**. Propagated isolated `stateDir / homeDir` contexts across all `createIdeBridge` routes and background timers while rejecting payload state-dir overrides; added `vscode-webview` and IPv6 `[::1]` video ticket support and replaced Windows `cmd.exe` directory enumeration with native async `fs` + `lstat` reparse guards supporting long paths.
+- **Fresh-Device Encrypted Cloud Pull Credential Recovery & Hard HTTP Timeouts**. Allowed fresh-device `pull` with a valid passphrase to restore credentials from encrypted credential bundles, recursively preserved deep local sensitive settings and authenticated URLs on non-credential imports, and enforced hard wall-clock HTTP deadlines to prevent sync-lock stalls.
+- **O(1) TreeWalker Subtree Pruning, 2.43.1 Split-Pane Mapping & Minimized Sleep**. Upgraded `work-steps-translator` `TreeWalker` with `FILTER_REJECT` O(1) subtree pruning on code blocks, aligned `2.43.1` `/c/_new+<uuid>` split-pane view mapping and scoped status-pill hosts, and unified Windows minimized sleep/focus wakeups across translator, status-pill, and Context Inspector modules with continued performance and stability optimizations.
 
 ### Credits
 
-- Thanks to @jackgojo931-cyber for reporting Issue #560.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.63 - 2026-12-25
+
+### 简体中文
+- 为 `meter-ledger-export` 与 `requests-table` 补齐 `ide` 三端来源识别与筛选, 并在导出、计费、上下文检视器与右栏会话水位中统一扣减 `inputIncludesCache` 及已含缓存写入.
+- 为 `createIdeBridge` 全路由与后台定时器透传隔离 `stateDir / homeDir` 防越权覆盖, 支持 `vscode-webview` 与 IPv6 `[::1]` 视频流票据并改用 Node 原生目录流支持 Windows 超长路径.
+- 支持新机带口令 `pull` 加密凭据云备份直接恢复凭据, 递归保留 `settings` 深层本地敏感键并为云同步 HTTP 请求增加总墙钟超时保护.
+- 将工作步骤翻译 `TreeWalker` 升级为 `FILTER_REJECT` 整代码块子树 O(1) 剪枝, 修复 `2.43.1` `/c/_new+<uuid>` 分屏槽位映射并统一多模块最小化静默以继续优化.
+
+### English
+- Added `ide` source attribution and filtering to `meter-ledger-export` and `requests-table`, and unified `inputIncludesCache` / `cacheCreationTokensIncluded` deductions across exports, billing, Context Inspector, and right-pane watermarks.
+- Enforced `stateDir / homeDir` isolation across all `createIdeBridge` routes and timers, added `vscode-webview` and IPv6 `[::1]` video ticket streaming, and replaced Windows `cmd.exe` scanning with native long-path `fs` + `lstat` guards.
+- Restored encrypted credentials on fresh-device cloud `pull` with a valid passphrase, recursively preserved deep local secrets on non-credential imports, and added hard wall-clock HTTP timeouts.
+- Upgraded `work-steps-translator` `TreeWalker` with `FILTER_REJECT` O(1) subtree pruning, aligned `2.43.1` `/c/_new+<uuid>` split-pane view mapping, and unified minimized sleep guards with continued optimizations.
 
 ## v1.1.62 - 2026-12-25
 

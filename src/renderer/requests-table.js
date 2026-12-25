@@ -198,6 +198,7 @@
       ?? rec?.cache_creation_input_tokens
       ?? rec?.cache_creation_tokens
       ?? rec?.cacheWriteTokens
+      ?? rec?.cacheWriteInputTokens
       ?? rec?.cacheCreationTokens
       ?? rec?.cacheWrite
       ?? null;
@@ -205,6 +206,66 @@
     return {
       hasCacheWrite: num !== null,
       cacheWrite: num !== null ? Math.max(0, num) : 0
+    };
+  }
+
+  function normalizeSourceFilter(rawSource) {
+    const s = String(rawSource || 'all').trim().toLowerCase();
+    if (s === 'desktop' || s === 'cli' || s === 'ide') return s;
+    return 'all';
+  }
+
+  function resolveRecordSource(rec) {
+    const s = String(rec?.source || '').trim().toLowerCase();
+    if (s === 'cli') return 'cli';
+    if (s === 'ide') return 'ide';
+    return 'desktop';
+  }
+
+  function resolveIncludedCacheWriteTokens(rec, cacheWrite) {
+    if (!(cacheWrite > 0) || !rec || typeof rec !== 'object') return 0;
+    if (rec.cacheCreationTokensIncluded === true || rec.freshInputIncludesCacheWrite === true) {
+      return cacheWrite;
+    }
+    const includedNum = rtFiniteNumOrNull(rec.cacheCreationTokensIncluded);
+    if (includedNum !== null && includedNum > 0) {
+      return Math.min(cacheWrite, includedNum);
+    }
+    return 0;
+  }
+
+  function resolveNormalizedRequestTokens(rec) {
+    const rawInput = Math.max(0, rtFiniteNumOrNull(rec?.inputTokens ?? rec?.input_tokens ?? rec?.input) ?? 0);
+    const cacheRead = Math.max(0, rtFiniteNumOrNull(rec?.cacheReadTokens ?? rec?.cache_read_tokens ?? rec?.cacheTokens ?? rec?.cached) ?? 0);
+    const { hasCacheWrite, cacheWrite } = rtExtractCacheWrite(rec);
+    const outputTokens = Math.max(0, rtFiniteNumOrNull(rec?.outputTokens ?? rec?.output_tokens ?? rec?.output) ?? 0);
+    const thinkingTokens = Math.max(0, rtFiniteNumOrNull(rec?.thinkingTokens ?? rec?.thinking_tokens) ?? 0);
+    const explicitUncached = rtFiniteNumOrNull(rec?.uncachedInputTokens);
+    const includedCacheWrite = resolveIncludedCacheWriteTokens(rec, cacheWrite);
+
+    let netUncachedInput;
+    if (explicitUncached !== null && explicitUncached >= 0) {
+      netUncachedInput = explicitUncached;
+    } else if (rec?.inputIncludesCache === true) {
+      netUncachedInput = Math.max(0, rawInput - cacheRead - includedCacheWrite);
+    } else if (includedCacheWrite > 0) {
+      netUncachedInput = Math.max(0, rawInput - includedCacheWrite);
+    } else {
+      netUncachedInput = rawInput;
+    }
+
+    const totalInput = netUncachedInput + cacheWrite + cacheRead;
+    const totalTokens = totalInput + outputTokens;
+
+    return {
+      netUncachedInput,
+      cacheRead,
+      cacheWrite,
+      hasCacheWrite,
+      outputTokens,
+      thinkingTokens,
+      totalInput,
+      totalTokens
     };
   }
 
@@ -287,11 +348,15 @@
   }
 
   function computeRecordCostDetail(rec, options = {}) {
-    const inp = Math.max(0, rtFiniteNumOrNull(rec?.inputTokens ?? rec?.input_tokens) ?? 0);
-    const cacheRead = Math.max(0, rtFiniteNumOrNull(rec?.cacheReadTokens ?? rec?.cache_read_tokens ?? rec?.cacheTokens) ?? 0);
-    const { hasCacheWrite, cacheWrite } = rtExtractCacheWrite(rec);
-    const outp = Math.max(0, rtFiniteNumOrNull(rec?.outputTokens ?? rec?.output_tokens) ?? 0);
-    const thinking = Math.max(0, rtFiniteNumOrNull(rec?.thinkingTokens ?? rec?.thinking_tokens) ?? 0);
+    const {
+      netUncachedInput: inp,
+      cacheRead,
+      cacheWrite,
+      hasCacheWrite,
+      outputTokens: outp,
+      thinkingTokens: thinking,
+      totalTokens
+    } = resolveNormalizedRequestTokens(rec);
 
     const calcFn = typeof options.calculateCost === 'function' ? options.calculateCost : null;
     let calc = null;
@@ -300,13 +365,17 @@
         calc = calcFn({
           ...rec,
           inputTokens: inp,
+          uncachedInputTokens: inp,
           cacheCreationInputTokens: cacheWrite,
           cacheWriteTokens: cacheWrite,
           cacheReadTokens: cacheRead,
           cacheTokens: cacheRead,
           outputTokens: outp,
           thinkingTokens: thinking,
-          totalTokens: inp + cacheWrite + cacheRead + outp
+          totalTokens,
+          inputIncludesCache: false,
+          cacheCreationTokensIncluded: false,
+          freshInputIncludesCacheWrite: false
         });
       } catch {
         calc = null;
@@ -395,17 +464,11 @@
   }
 
   function resolveCacheHitInfo(rec) {
-    const inp = Math.max(0, rtFiniteNumOrNull(rec?.inputTokens ?? rec?.input_tokens) ?? 0);
-    const { cacheWrite } = rtExtractCacheWrite(rec);
-    const cacheRead = Math.max(0, rtFiniteNumOrNull(rec?.cacheReadTokens ?? rec?.cache_read_tokens ?? rec?.cacheTokens) ?? 0);
-    const totalIn = inp + cacheWrite + cacheRead;
+    const { cacheRead, totalInput: totalIn } = resolveNormalizedRequestTokens(rec);
     if (totalIn <= 0) {
       return { known: false, pct: null, text: '—', tone: 'none', isZero: false };
     }
-    const prePct = rtFiniteNumOrNull(rec?.cacheReadPct);
-    const rawPct = prePct !== null
-      ? Math.max(0, Math.min(100, prePct))
-      : (cacheRead / totalIn) * 100;
+    const rawPct = Math.max(0, Math.min(100, (cacheRead / totalIn) * 100));
     const rounded = Math.round(rawPct);
     const isZero = rawPct <= 0.0001;
     let tone = 'red';
@@ -470,7 +533,7 @@
 
   function getRecordKey(rec, idx = 0) {
     if (!rec) return `row_${idx}`;
-    return String(rec.callId || `${rec.source || 'desktop'}:${rec.cascadeId || ''}:${rec.stepIndex ?? ''}:${rec.timestamp || idx}`);
+    return String(rec.callId || `${resolveRecordSource(rec)}:${rec.cascadeId || ''}:${rec.stepIndex ?? ''}:${rec.timestamp || idx}`);
   }
 
   const REQUESTS_TABLE_CSS = `
@@ -889,6 +952,10 @@
       background: var(--ag-viz-fresh-tint, rgba(91, 141, 239, 0.12));
       color: var(--rt-accent);
     }
+    .rt-tag-ide {
+      background: color-mix(in srgb, var(--rt-green) 14%, transparent);
+      color: var(--rt-green);
+    }
     .rt-session-link {
       display: inline-block;
       max-width: 100%;
@@ -1120,7 +1187,7 @@
     const state = {
       statusFilter: options.initialStatusFilter || 'all',
       sortBy: options.initialSortBy || 'time_desc',
-      sourceFilter: options.source || 'all',
+      sourceFilter: normalizeSourceFilter(options.source),
       accountScope: options.accountScope || 'all',
       expandedCallId: null,
       loadedCount: PAGE_STEP,
@@ -1563,8 +1630,8 @@
           parts[i + 1] = '-';
           continue;
         }
-        const cw = r.cacheCreationInputTokens ?? r.cache_creation_input_tokens ?? r.cacheWriteTokens ?? r.cacheWrite ?? '';
-        parts[i + 1] = `${getRecordKey(r, i)}|${r.timestamp ?? r.tsMs ?? r.timestampMs ?? ''}|${r.status || ''}|${r.outcomeStatus || ''}|${r.inputTokens ?? r.input_tokens ?? ''}|${r.cacheReadTokens ?? r.cache_read_tokens ?? r.cacheTokens ?? ''}|${cw}|${r.outputTokens ?? r.output_tokens ?? ''}|${r.durationSec ?? ''}|${r.ttftSec ?? ''}|${r.costUSD ?? ''}|${r.isPriced ? 1 : 0}|${r.error || ''}|${r.modelKey || r.model || ''}|${r.sessionTitle || ''}|${r.accountScopeKey || ''}`;
+        const cw = r.cacheCreationInputTokens ?? r.cache_creation_input_tokens ?? r.cache_creation_tokens ?? r.cacheWriteTokens ?? r.cacheWriteInputTokens ?? r.cacheCreationTokens ?? r.cacheWrite ?? '';
+        parts[i + 1] = `${getRecordKey(r, i)}|${resolveRecordSource(r)}|${r.timestamp ?? r.tsMs ?? r.timestampMs ?? ''}|${r.status || ''}|${r.outcomeStatus || ''}|${r.inputTokens ?? r.input_tokens ?? ''}|${r.uncachedInputTokens ?? ''}|${r.inputIncludesCache ? 1 : 0}|${r.cacheCreationTokensIncluded ?? ''}|${r.freshInputIncludesCacheWrite ? 1 : 0}|${r.cacheReadTokens ?? r.cache_read_tokens ?? r.cacheTokens ?? ''}|${cw}|${r.outputTokens ?? r.output_tokens ?? ''}|${r.thinkingTokens ?? r.thinking_tokens ?? ''}|${r.durationSec ?? ''}|${r.ttftSec ?? ''}|${r.costUSD ?? ''}|${r.isPriced ? 1 : 0}|${r.error || ''}|${r.modelKey || r.model || ''}|${r.sessionTitle || ''}|${r.accountScopeKey || ''}`;
       }
       return parts.join('\x1e');
     }
@@ -1575,16 +1642,15 @@
         return filterSortCache.result;
       }
       perfStats.sortCount += 1;
-      const srcFilter = state.sourceFilter || 'all';
+      const srcFilter = normalizeSourceFilter(state.sourceFilter);
       const acctScope = state.accountScope || 'all';
       const stFilter = state.statusFilter || 'all';
 
       const acctScopeNorm = String(acctScope || '').trim().toLowerCase();
       const scoped = records.filter((rec) => {
         if (!rec || typeof rec !== 'object') return false;
-        const rSrc = String(rec.source || '').trim().toLowerCase() === 'cli' ? 'cli' : 'desktop';
-        if (srcFilter === 'desktop' && rSrc !== 'desktop') return false;
-        if (srcFilter === 'cli' && rSrc !== 'cli') return false;
+        const rSrc = resolveRecordSource(rec);
+        if (srcFilter !== 'all' && rSrc !== srcFilter) return false;
         const recScopeNorm = String(rec.accountScopeKey || '').trim().toLowerCase();
         if (acctScopeNorm === 'unattributed') {
           if (recScopeNorm) return false;
@@ -1609,6 +1675,10 @@
       };
 
       const sortOpts = {
+        resolveTotalTokens: (r) => {
+          const c = getCachedCost(r);
+          return c.inp + c.cacheWrite + c.cacheRead + c.outp;
+        },
         resolveCost: (r) => getCachedCost(r).costUSD ?? 0,
         resolveSpeed: (r) => {
           const sp = resolveSpeedPair(r, { ...options, lang: state.lang });
@@ -1630,9 +1700,35 @@
         totalSaved += c.savedUSD || 0;
       }
 
-      const sorted = (sortMod && typeof sortMod.sortRequestRecords === 'function')
-        ? sortMod.sortRequestRecords(statusFiltered, state.sortBy, sortOpts)
-        : statusFiltered.slice();
+      let sorted;
+      if (state.sortBy === 'cache_hit_asc') {
+        const hitCache = new Map();
+        const getHitPct = (r) => {
+          if (!hitCache.has(r)) hitCache.set(r, resolveCacheHitInfo(r).pct);
+          return hitCache.get(r);
+        };
+        const isInFlight = (r) => Boolean(r?.isInFlight || r?.status === 'streaming' || r?.status === 'queued' || r?.status === 'pending');
+        const getTs = (r) => {
+          const t = rtResolveTimestampMs(r);
+          return Number.isFinite(t) ? t : 0;
+        };
+        sorted = statusFiltered.slice().sort((a, b) => {
+          const fa = isInFlight(a) ? 1 : 0;
+          const fb = isInFlight(b) ? 1 : 0;
+          if (fa !== fb) return fb - fa;
+          const ca = getHitPct(a);
+          const cb = getHitPct(b);
+          const va = ca !== null && Number.isFinite(ca);
+          const vb = cb !== null && Number.isFinite(cb);
+          if (va !== vb) return va ? -1 : 1;
+          if (va && vb && Math.abs(ca - cb) > 1e-6) return ca - cb;
+          return getTs(b) - getTs(a);
+        });
+      } else {
+        sorted = (sortMod && typeof sortMod.sortRequestRecords === 'function')
+          ? sortMod.sortRequestRecords(statusFiltered, state.sortBy, sortOpts)
+          : statusFiltered.slice();
+      }
 
       const summaryStats = {
         count: sorted.length,
@@ -1787,7 +1883,9 @@
       secBase.appendChild(idRow);
 
       addKv(secBase, rtT('reqTable.fullTime'), timeInfo.isProvisional ? `≈${timeInfo.fullText}` : timeInfo.fullText, timeInfo.tooltip);
-      addKv(secBase, rtT('reqTable.source'), String(rec?.source || '').trim().toLowerCase() === 'cli' ? 'CLI' : rtT('reqTable.sourceDesktop'));
+      const recSource = resolveRecordSource(rec);
+      const recSourceLabel = recSource === 'cli' ? 'CLI' : (recSource === 'ide' ? 'IDE' : rtT('reqTable.sourceDesktop'));
+      addKv(secBase, rtT('reqTable.source'), recSourceLabel);
       addKv(secBase, rtT('reqTable.colAccount'), acctInfo.masked, acctInfo.email || acctInfo.masked);
       addKv(secBase, rtT('reqTable.colSession'), getSessionTitle(rec), getSessionTitle(rec));
       grid.appendChild(secBase);
@@ -1964,11 +2062,12 @@
       const timeTxt = doc.createElement('span');
       timeTxt.textContent = timeInfo.text;
       timeWrap.appendChild(timeTxt);
-      if (String(rec?.source || '').trim().toLowerCase() === 'cli') {
-        const cliTag = doc.createElement('span');
-        cliTag.className = 'rt-tag rt-tag-cli';
-        cliTag.textContent = 'CLI';
-        timeWrap.appendChild(cliTag);
+      const recSource = resolveRecordSource(rec);
+      if (recSource === 'cli' || recSource === 'ide') {
+        const srcTag = doc.createElement('span');
+        srcTag.className = `rt-tag rt-tag-${recSource}`;
+        srcTag.textContent = recSource === 'cli' ? 'CLI' : 'IDE';
+        timeWrap.appendChild(srcTag);
       }
       tdTime.appendChild(timeWrap);
       tr.appendChild(tdTime);
@@ -2161,7 +2260,7 @@
         todayYmd,
         Number.isFinite(ts) ? ts : 0,
         isProv ? 1 : 0,
-        rec?.source || '',
+        resolveRecordSource(rec),
         rec?.cascadeId || '',
         getSessionTitle(rec),
         rec?.modelKey || rec?.modelExactId || rec?.model || '',
@@ -2629,7 +2728,7 @@
           res = await options.onExport({
             format: fmt,
             status: state.statusFilter || 'all',
-            source: state.sourceFilter || 'all',
+            source: normalizeSourceFilter(state.sourceFilter),
             accountScopeKey: state.accountScope || 'all',
             sortBy: state.sortBy || 'time_desc'
           });
@@ -2882,7 +2981,7 @@
       update(next = {}) {
         if (state.disposed) return;
         if (Array.isArray(next.records)) latestRecords = next.records.slice();
-        if (next.source !== undefined) state.sourceFilter = String(next.source || 'all');
+        if (next.source !== undefined) state.sourceFilter = normalizeSourceFilter(next.source);
         if (next.accountScope !== undefined) state.accountScope = String(next.accountScope || 'all');
         if (next.theme) {
           state.theme = next.theme;
@@ -2902,9 +3001,12 @@
       setScope({ source, accountScope } = {}) {
         if (state.disposed) return;
         let changed = false;
-        if (source !== undefined && String(source || 'all') !== state.sourceFilter) {
-          state.sourceFilter = String(source || 'all');
-          changed = true;
+        if (source !== undefined) {
+          const nextSource = normalizeSourceFilter(source);
+          if (nextSource !== state.sourceFilter) {
+            state.sourceFilter = nextSource;
+            changed = true;
+          }
         }
         if (accountScope !== undefined && String(accountScope || 'all') !== state.accountScope) {
           state.accountScope = String(accountScope || 'all');
@@ -2979,6 +3081,9 @@
     REQUESTS_TABLE_CSS,
     computeResponsiveHiddenCols,
     maskAccountEmail,
+    normalizeSourceFilter,
+    resolveRecordSource,
+    resolveNormalizedRequestTokens,
     formatTableTime,
     resolveModelDisplay,
     computeRecordCostDetail,

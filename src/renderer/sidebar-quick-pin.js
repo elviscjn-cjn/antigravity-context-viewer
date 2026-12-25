@@ -655,6 +655,7 @@
     let disposed = false;
     let observer = null;
     const cachedConvViews = new Set();
+    let cachedConvViewsScanAt = 0;
     let cachedSidebarEl = null;
     let cachedSidebarScanAt = 0;
     let scanTimer = null;
@@ -1071,24 +1072,51 @@
     ]);
 
     function pruneDisconnectedConvViews() {
+      let pruned = false;
       for (const view of cachedConvViews) {
-        if (view.isConnected === false) cachedConvViews.delete(view);
+        if (!view || view.isConnected === false) {
+          cachedConvViews.delete(view);
+          pruned = true;
+        }
+      }
+      return pruned;
+    }
+
+    function absorbConvViewsFromMutations(mutations) {
+      if (!mutations) return;
+      for (let i = 0; i < mutations.length; i += 1) {
+        const added = mutations[i]?.addedNodes;
+        if (!added) continue;
+        for (let j = 0; j < added.length; j += 1) {
+          const n = added[j];
+          if (n && n.nodeType === 1 && n.isConnected !== false && n.getAttribute?.('data-testid') === 'conversation-view') {
+            cachedConvViews.add(n);
+            cachedConvViewsScanAt = Date.now();
+          }
+        }
       }
     }
 
-    function seedConversationViews() {
-      if (!doc) return;
-      try {
-        if (typeof doc.querySelectorAll === 'function') {
-          const list = doc.querySelectorAll('[data-testid="conversation-view"]') || [];
-          for (const view of list) {
-            if (view && view.isConnected !== false) cachedConvViews.add(view);
+    function refreshCachedConvViews(force = false, mutations = null) {
+      pruneDisconnectedConvViews();
+      if (mutations) absorbConvViewsFromMutations(mutations);
+      const now = Date.now();
+      const shouldScan = force || (cachedConvViews.size === 0 && (cachedConvViewsScanAt === 0 || (now - cachedConvViewsScanAt) >= 400));
+      if (shouldScan && doc) {
+        cachedConvViewsScanAt = now;
+        try {
+          if (typeof doc.querySelectorAll === 'function') {
+            const list = doc.querySelectorAll('[data-testid="conversation-view"]') || [];
+            for (const view of list) {
+              if (view && view.isConnected !== false) cachedConvViews.add(view);
+            }
+          } else if (typeof doc.querySelector === 'function') {
+            const one = doc.querySelector('[data-testid="conversation-view"]');
+            if (one && one.isConnected !== false) cachedConvViews.add(one);
           }
-        } else if (typeof doc.querySelector === 'function') {
-          const one = doc.querySelector('[data-testid="conversation-view"]');
-          if (one && one.isConnected !== false) cachedConvViews.add(one);
-        }
-      } catch { }
+        } catch { }
+      }
+      return cachedConvViews;
     }
 
     function refreshCachedSidebarEl(force = false) {
@@ -1336,11 +1364,9 @@
 
       const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (MO && doc.body) {
-        // Seed once. Mutation targets and their ancestors register replacement views.
-        seedConversationViews();
         observer = new MO((mutations) => {
           if (disposed || !mutations || mutations.length === 0) return;
-          pruneDisconnectedConvViews();
+          refreshCachedConvViews(false, mutations);
           refreshCachedSidebarEl();
           if (isPageHidden()) {
             let hasNonChat = false;
@@ -1415,6 +1441,7 @@
       try { observer?.disconnect?.(); } catch { }
       observer = null;
       cachedConvViews.clear();
+      cachedConvViewsScanAt = 0;
       cachedSidebarEl = null;
       cachedSidebarScanAt = 0;
       if (doc && typeof doc.querySelectorAll === 'function') {

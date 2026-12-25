@@ -760,11 +760,48 @@ function omCtxComputeTurnCacheHitRate(rec) {
   }
   const r = rec && typeof rec === 'object' ? rec : null;
   if (!r) return { hasData: false, hitPct: null, totalInputTokens: null };
-  const freshIn = omCtxToFiniteNonNeg(r.inputTokens ?? r.freshInputTokens ?? r.input) ?? 0;
   const cacheWrite = omCtxToFiniteNonNeg(
-    r.cacheWriteTokens ?? r.cacheCreationInputTokens ?? r.cacheCreationTokens ?? r.cacheWrite
+    r.cacheWriteTokens
+    ?? r.cacheCreationInputTokens
+    ?? r.cacheCreationTokens
+    ?? r.cacheWriteInputTokens
+    ?? r.cache_creation_input_tokens
+    ?? r.cache_creation_tokens
+    ?? r.cache_write_tokens
+    ?? r.cacheWrite
+    ?? (typeof r.cacheCreationTokensIncluded === 'number' ? r.cacheCreationTokensIncluded : null)
   ) ?? 0;
-  const cacheRead = omCtxToFiniteNonNeg(r.cacheReadTokens ?? r.cacheTokens ?? r.cached) ?? 0;
+  const cacheRead = omCtxToFiniteNonNeg(
+    r.cacheReadTokens
+    ?? r.cacheReadInputTokens
+    ?? r.cache_read_input_tokens
+    ?? r.cache_read_tokens
+    ?? r.cachedContentTokenCount
+    ?? r.cachedTokens
+    ?? r.cacheTokens
+    ?? r.cached
+  ) ?? 0;
+  const explicitUncached = omCtxToFiniteNonNeg(r.uncachedInputTokens);
+  let freshIn;
+  if (explicitUncached !== null) {
+    freshIn = explicitUncached;
+  } else {
+    const rawIn = omCtxToFiniteNonNeg(r.inputTokens ?? r.freshInputTokens ?? r.input) ?? 0;
+    if (r.inputIncludesCache === true) {
+      const deductCw = r.cacheCreationTokensIncluded === false ? 0 : cacheWrite;
+      freshIn = Math.max(0, rawIn - cacheRead - deductCw);
+    } else if (r.cacheCreationTokensIncluded === true || r.freshInputIncludesCacheWrite === true) {
+      freshIn = Math.max(0, rawIn - cacheWrite);
+    } else if (
+      typeof r.cacheCreationTokensIncluded === 'number'
+      && Number.isFinite(r.cacheCreationTokensIncluded)
+      && r.cacheCreationTokensIncluded > 0
+    ) {
+      freshIn = Math.max(0, rawIn - Math.min(cacheWrite, r.cacheCreationTokensIncluded));
+    } else {
+      freshIn = rawIn;
+    }
+  }
   const totalInput = freshIn + cacheWrite + cacheRead;
   if (!(totalInput > 0)) {
     return { hasData: false, hitPct: null, totalInputTokens: 0 };
@@ -935,7 +972,10 @@ function omCtxBuildSnapshot(data, opts = {}) {
       ?? obj?.cacheCreationInputTokens
       ?? obj?.cache_creation_input_tokens
       ?? obj?.cache_creation_tokens
+      ?? obj?.cacheWriteInputTokens
+      ?? obj?.cache_write_tokens
       ?? obj?.cacheWrite
+      ?? (typeof obj?.cacheCreationTokensIncluded === 'number' ? obj.cacheCreationTokensIncluded : null)
       ?? null;
     const n = ciFiniteNumOrNull(raw);
     return n !== null ? Math.max(0, n) : 0;
@@ -944,18 +984,110 @@ function omCtxBuildSnapshot(data, opts = {}) {
     const n = ciFiniteNumOrNull(v);
     return n !== null && n >= 0 ? n : 0;
   };
+  const ciExtractCacheRead = (obj) => {
+    const raw = obj?.cacheReadTokens
+      ?? obj?.cacheReadInputTokens
+      ?? obj?.cache_read_input_tokens
+      ?? obj?.cache_read_tokens
+      ?? obj?.cachedContentTokenCount
+      ?? obj?.cachedTokens
+      ?? obj?.cacheTokens
+      ?? null;
+    return ciFiniteNonNeg(raw);
+  };
+  const ciResolveNetFreshInput = (rawInput, rec, cw, cr) => {
+    const explicitUncached = ciFiniteNumOrNull(rec?.uncachedInputTokens);
+    if (explicitUncached !== null && explicitUncached >= 0) {
+      return explicitUncached;
+    }
+    const baseInput = ciFiniteNonNeg(rawInput);
+    if (rec?.inputIncludesCache === true) {
+      const deductCw = rec?.cacheCreationTokensIncluded === false ? 0 : cw;
+      return Math.max(0, baseInput - cr - deductCw);
+    }
+    if (rec?.cacheCreationTokensIncluded === true || rec?.freshInputIncludesCacheWrite === true) {
+      return Math.max(0, baseInput - cw);
+    }
+    if (
+      typeof rec?.cacheCreationTokensIncluded === 'number'
+      && Number.isFinite(rec.cacheCreationTokensIncluded)
+      && rec.cacheCreationTokensIncluded > 0
+    ) {
+      return Math.max(0, baseInput - Math.min(cw, rec.cacheCreationTokensIncluded));
+    }
+    return baseInput;
+  };
+  const ciResolveCallTokens = (c) => {
+    const cw = ciExtractCacheWrite(c);
+    const cr = ciExtractCacheRead(c);
+    const netFreshInput = ciResolveNetFreshInput(c?.freshInputTokens ?? c?.inputTokens, c, cw, cr);
+    const computedInput = netFreshInput + cw + cr;
+    const explicitTotalInput = ciFiniteNumOrNull(c?.totalInputTokens);
+    const actualTokens = explicitTotalInput !== null && explicitTotalInput >= 0
+      ? explicitTotalInput
+      : (computedInput || ciFiniteNonNeg(c?.totalTokens));
+    return {
+      netFreshInput,
+      cacheWrite: cw,
+      cacheRead: cr,
+      actualTokens,
+      outputTokens: ciFiniteNonNeg(c?.outputTokens)
+    };
+  };
   const usedTokensSafe = ciFiniteNonNeg(usedTokens);
   const budgetTokensSafe = ciFiniteNonNeg(budgetTokens);
+  const callTokenParts = new Array(allCalls.length);
+  let fallbackFreshIn = 0;
+  let fallbackCacheWrite = 0;
+  let fallbackCacheRead = 0;
+  let fallbackOutputTok = 0;
+  for (let i = 0; i < allCalls.length; i++) {
+    const parts = ciResolveCallTokens(allCalls[i]);
+    callTokenParts[i] = parts;
+    fallbackFreshIn += parts.netFreshInput;
+    fallbackCacheWrite += parts.cacheWrite;
+    fallbackCacheRead += parts.cacheRead;
+    fallbackOutputTok += parts.outputTokens;
+  }
   const totals = tl?.sessionTokenTotals || src.sessionTokenTotals || {};
-  const totalsCwRaw = totals.cacheWriteTokens ?? totals.cacheCreationTokens ?? totals.cacheCreationInputTokens ?? null;
-  const cacheWrite = ciFiniteNumOrNull(totalsCwRaw) !== null
-    ? Math.max(0, Number(totalsCwRaw))
-    : allCalls.reduce((s, c) => s + ciExtractCacheWrite(c), 0);
+  const totalsCwRaw = totals.cacheWriteTokens
+    ?? totals.cacheCreationTokens
+    ?? totals.cacheCreationInputTokens
+    ?? totals.cacheWriteInputTokens
+    ?? totals.cache_creation_input_tokens
+    ?? totals.cache_creation_tokens
+    ?? totals.cacheWrite
+    ?? (typeof totals.cacheCreationTokensIncluded === 'number' ? totals.cacheCreationTokensIncluded : null)
+    ?? null;
+  const totalsCwNum = ciFiniteNumOrNull(totalsCwRaw);
+  const cacheWrite = totalsCwNum !== null && totalsCwNum >= 0
+    ? totalsCwNum
+    : fallbackCacheWrite;
   const toolsPerStep = new Map();
   for (const n of traceNodes) if (n?.category === 'tool') toolsPerStep.set(n.stepIndex,(toolsPerStep.get(n.stepIndex)||0)+1);
-  const freshIn = ciFiniteNonNeg(totals.freshInputTokens ?? totals.inputTokens ?? allCalls.reduce((s, c) => s + ciFiniteNonNeg(c.inputTokens), 0));
-  const cacheRead = ciFiniteNonNeg(totals.cacheReadTokens ?? allCalls.reduce((s, c) => s + ciFiniteNonNeg(c.cacheReadTokens), 0));
-  const outputTok = ciFiniteNonNeg(totals.outputTokens ?? allCalls.reduce((s, c) => s + ciFiniteNonNeg(c.outputTokens), 0));
+  const totalsCrNum = ciFiniteNumOrNull(totals.cacheReadTokens);
+  const cacheRead = totalsCrNum !== null && totalsCrNum >= 0
+    ? totalsCrNum
+    : fallbackCacheRead;
+  const totalsFreshNum = ciFiniteNumOrNull(totals.freshInputTokens);
+  const totalsUncachedNum = ciFiniteNumOrNull(totals.uncachedInputTokens);
+  const totalsInputNum = ciFiniteNumOrNull(totals.inputTokens);
+  let freshIn;
+  if (totalsFreshNum !== null && totalsFreshNum >= 0) {
+    freshIn = (totals.freshInputIncludesCacheWrite === true || totals.cacheCreationTokensIncluded === true)
+      ? Math.max(0, totalsFreshNum - cacheWrite)
+      : totalsFreshNum;
+  } else if (totalsUncachedNum !== null && totalsUncachedNum >= 0) {
+    freshIn = totalsUncachedNum;
+  } else if (totalsInputNum !== null && totalsInputNum >= 0) {
+    freshIn = ciResolveNetFreshInput(totalsInputNum, totals, cacheWrite, cacheRead);
+  } else {
+    freshIn = fallbackFreshIn;
+  }
+  const totalsOutNum = ciFiniteNumOrNull(totals.outputTokens);
+  const outputTok = totalsOutNum !== null && totalsOutNum >= 0
+    ? totalsOutNum
+    : fallbackOutputTok;
   const totalTok = Math.max(ciFiniteNonNeg(totals.totalTokens), freshIn + cacheWrite + cacheRead + outputTok, ciFiniteNonNeg(estimatedSum));
   const totalInputWithCache = freshIn + cacheWrite + cacheRead;
   const latestHitNum = ciFiniteNumOrNull(latest?.cacheHitPct);
@@ -993,15 +1125,13 @@ function omCtxBuildSnapshot(data, opts = {}) {
     }
   }
   const stepPoints = allCalls.map((c, idx) => {
-    const prevCall = idx > 0 ? allCalls[idx - 1] : null;
-    const prevCw = prevCall ? ciExtractCacheWrite(prevCall) : 0;
-    const prevActual = prevCall
-      ? ciFiniteNonNeg(prevCall.totalInputTokens ?? (ciFiniteNonNeg(prevCall.inputTokens) + prevCw + ciFiniteNonNeg(prevCall.cacheReadTokens)))
-      : 0;
-    const curCw = ciExtractCacheWrite(c);
-    const curIn = ciFiniteNonNeg(c.inputTokens);
-    const curCr = ciFiniteNonNeg(c.cacheReadTokens);
-    const curActual = ciFiniteNonNeg(c.totalInputTokens ?? ((curIn + curCw + curCr) || ciFiniteNonNeg(c.totalTokens)));
+    const prevParts = idx > 0 ? callTokenParts[idx - 1] : null;
+    const prevActual = prevParts ? prevParts.actualTokens : 0;
+    const curParts = callTokenParts[idx];
+    const curCw = curParts.cacheWrite;
+    const curIn = curParts.netFreshInput;
+    const curCr = curParts.cacheRead;
+    const curActual = curParts.actualTokens;
     const stepCacheStat = omCtxComputeTurnCacheHitRate({
       inputTokens: curIn,
       cacheWriteTokens: curCw,
@@ -1019,7 +1149,7 @@ function omCtxBuildSnapshot(data, opts = {}) {
       stepIndex: rawStep != null && rawStep >= 0 ? Math.round(rawStep) : idx + 1,
       actualTokens: curActual,
       deltaTokens: curActual - prevActual,
-      outputTokens: ciFiniteNonNeg(c.outputTokens),
+      outputTokens: curParts.outputTokens,
       cacheHitPct: stepCacheStat.hitPct,
       timestamp: c.timestamp || c.endedAtMs || c.startedAtMs || null,
       userSummary: String(c._turnPreview || turnPreviewByIndex.get(c._turnNum) || ''),
@@ -1083,6 +1213,25 @@ function omCtxBuildSnapshot(data, opts = {}) {
   };
 }
 
+const OM_CTX_MINIMIZED_SCREEN_COORD = -30000;
+
+function omCtxIsWindowHidden(docRef, winRef) {
+  try {
+    if (docRef && (docRef.hidden === true || docRef.visibilityState === 'hidden')) return true;
+    const view = winRef || docRef?.defaultView || (typeof window !== 'undefined' ? window : null);
+    if (view) {
+      for (const prop of ['screenX', 'screenY', 'screenLeft', 'screenTop']) {
+        const raw = view[prop];
+        if (raw !== undefined && raw !== null && raw !== '') {
+          const num = Number(raw);
+          if (Number.isFinite(num) && num <= OM_CTX_MINIMIZED_SCREEN_COORD) return true;
+        }
+      }
+    }
+  } catch { }
+  return false;
+}
+
 function renderContextInspectorInto(containerEl, data, opts = {}) {
   if (!containerEl) return null;
   const doc = containerEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
@@ -1095,7 +1244,8 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
 
   omCtxEnsureStyles(containerEl);
 
-  const win = doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+  const win = opts.window || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+  const isHostHidden = () => omCtxIsWindowHidden(doc, win);
 
   const st = {
     lang: omCtxResolveLang(opts.lang),
@@ -1127,13 +1277,24 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
   scrollRoot.className = 'om-ctx-scroll';
   scrollRoot.setAttribute('data-om-session-view-body', 'context');
   scrollRoot.setAttribute('data-om-view-scroll', 'context');
-  if (doc.visibilityState === 'hidden') scrollRoot.setAttribute('data-om-motion-paused', 'true');
+  if (isHostHidden()) scrollRoot.setAttribute('data-om-motion-paused', 'true');
   containerEl.replaceChildren(scrollRoot);
 
   const stopCacheTimer = () => {
     if (st.timer) {
       clearInterval(st.timer);
       st.timer = null;
+    }
+  };
+
+  const pauseForHiddenHost = () => {
+    if (scrollRoot.getAttribute('data-om-motion-paused') !== 'true') {
+      scrollRoot.setAttribute('data-om-motion-paused', 'true');
+    }
+    stopCacheTimer();
+    if (st.pointerRafId != null) {
+      win?.cancelAnimationFrame?.(st.pointerRafId);
+      st.pointerRafId = null;
     }
   };
 
@@ -1158,7 +1319,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
   };
 
   const isInspectorContainerVisible = () => {
-    if (doc.visibilityState === 'hidden') return false;
+    if (isHostHidden()) return false;
     const visited = new Set();
     const walkChain = (startEl) => {
       let cur = startEl;
@@ -1191,39 +1352,42 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       cleanup();
       return;
     }
+    if (isHostHidden()) {
+      pauseForHiddenHost();
+      return;
+    }
     if (!isInspectorContainerVisible()) return;
     try { st.updateTimerFn?.(); } catch { }
   };
 
   const startCacheTimer = () => {
     stopCacheTimer();
-    if (st.disposed || !st.active || doc.visibilityState === 'hidden' || scrollRoot.isConnected === false) return;
-    if (doc.defaultView && typeof st.updateTimerFn === 'function') {
+    if (st.disposed || !st.active || isHostHidden() || scrollRoot.isConnected === false) return;
+    if ((doc.defaultView || opts.window) && typeof st.updateTimerFn === 'function') {
       st.timer = setInterval(tickCacheTimer, 1000);
     }
   };
 
   const onVisibilityChange = () => {
     if (st.disposed) return;
-    if (doc.visibilityState === 'hidden') {
-      scrollRoot.setAttribute('data-om-motion-paused', 'true');
-      stopCacheTimer();
-      if (st.pointerRafId != null) {
-        win?.cancelAnimationFrame?.(st.pointerRafId);
-        st.pointerRafId = null;
-      }
-    } else {
-      scrollRoot.removeAttribute('data-om-motion-paused');
-      if (st.pendingRenderOnVisible && st.active) {
-        st.pendingRenderOnVisible = false;
-        renderAll();
-      } else if (st.active) {
-        try { st.updateTimerFn?.(); } catch { }
-        startCacheTimer();
-      }
+    if (isHostHidden()) {
+      pauseForHiddenHost();
+      return;
+    }
+    const wasPaused = scrollRoot.getAttribute('data-om-motion-paused') === 'true';
+    if (wasPaused) scrollRoot.removeAttribute('data-om-motion-paused');
+    if (st.pendingRenderOnVisible && st.active) {
+      st.pendingRenderOnVisible = false;
+      renderAll();
+    } else if (st.active && (wasPaused || !st.timer)) {
+      try { st.updateTimerFn?.(); } catch { }
+      startCacheTimer();
     }
   };
   try { doc.addEventListener?.('visibilitychange', onVisibilityChange); } catch { }
+  try { win?.addEventListener?.('focus', onVisibilityChange); } catch { }
+  try { win?.addEventListener?.('blur', onVisibilityChange); } catch { }
+  try { win?.addEventListener?.('resize', onVisibilityChange); } catch { }
 
   function captureFocusSnapshot() {
     if (st._pendingFocusSeg) {
@@ -2408,12 +2572,34 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     if (st.active === Boolean(active)) return;
     if (!active) stopCacheTimer();
     st.active = Boolean(active);
-    if (st.active && !st.disposed) renderAll();
+    if (st.active && !st.disposed) {
+      if (isHostHidden()) {
+        pauseForHiddenHost();
+        st.pendingRenderOnVisible = true;
+        return;
+      }
+      if (scrollRoot.getAttribute('data-om-motion-paused') === 'true') {
+        scrollRoot.removeAttribute('data-om-motion-paused');
+      }
+      st.pendingRenderOnVisible = false;
+      renderAll();
+    }
   }
 
   function setLang(nextLang) {
     st.lang = omCtxResolveLang(nextLang);
-    if (!st.disposed) renderAll();
+    if (!st.disposed) {
+      if (isHostHidden()) {
+        pauseForHiddenHost();
+        st.pendingRenderOnVisible = true;
+        return;
+      }
+      if (scrollRoot.getAttribute('data-om-motion-paused') === 'true') {
+        scrollRoot.removeAttribute('data-om-motion-paused');
+      }
+      st.pendingRenderOnVisible = false;
+      renderAll();
+    }
   }
 
   function update(nextData, nextOpts = {}) {
@@ -2436,10 +2622,15 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       if (typeof nextOpts.active === 'boolean') st.active = nextOpts.active;
     }
     if (!st.active) return;
-    if (doc.visibilityState === 'hidden' && nextOpts?.force !== true) {
+    if (isHostHidden() && nextOpts?.force !== true) {
+      pauseForHiddenHost();
       st.pendingRenderOnVisible = true;
       return;
     }
+    if (!isHostHidden() && scrollRoot.getAttribute('data-om-motion-paused') === 'true') {
+      scrollRoot.removeAttribute('data-om-motion-paused');
+    }
+    st.pendingRenderOnVisible = false;
     const nextSnap = omCtxBuildSnapshot(st.data, st.opts);
     const nextSig = buildUpdateSignature(nextSnap);
     if (prevActive && nextOpts?.force !== true && st._lastUpdateSig === nextSig) {
@@ -2456,6 +2647,9 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       st.pointerRafId = null;
     }
     try { doc.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
+    try { win?.removeEventListener?.('focus', onVisibilityChange); } catch { }
+    try { win?.removeEventListener?.('blur', onVisibilityChange); } catch { }
+    try { win?.removeEventListener?.('resize', onVisibilityChange); } catch { }
     st.disposed = true;
     st.active = false;
     if (containerEl.__omCtxCtrl === handle) {
@@ -2494,6 +2688,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       cmdFilter: st.cmdFilter,
       expandedCats: Array.from(st.expandedCats),
       renderCount: st._renderCount || 0,
+      pendingRenderOnVisible: Boolean(st.pendingRenderOnVisible),
       motionPaused: scrollRoot.getAttribute('data-om-motion-paused') === 'true',
       timerActive: Boolean(st.timer)
     })

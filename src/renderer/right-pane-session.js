@@ -381,8 +381,6 @@
       )
     );
 
-    const inp = toFiniteNonNegNumber(raw.inputTokens);
-    const cacheRead = toFiniteNonNegNumber(raw.cacheReadTokens ?? raw.cacheTokens);
     const pickFiniteNonNeg = (...vals) => {
       for (const v of vals) {
         if (typeof v === 'boolean') continue;
@@ -391,6 +389,13 @@
       }
       return null;
     };
+    const inp = toFiniteNonNegNumber(raw.inputTokens);
+    const explicitUncached = pickFiniteNonNeg(
+      raw.uncachedInputTokens,
+      raw.uncachedInput,
+      raw.uncached_input_tokens
+    );
+    const cacheRead = toFiniteNonNegNumber(raw.cacheReadTokens ?? raw.cacheTokens);
     const cacheWriteDirect = pickFiniteNonNeg(
       raw.cacheWriteTokens,
       raw.cacheCreationInputTokens,
@@ -408,8 +413,16 @@
       : (cacheWriteAlreadyIncluded
         ? 0
         : Math.max(0, cacheWrite - (includedCacheWriteNum !== null ? includedCacheWriteNum : 0)));
-    const hasTokenParts = inp !== null || cacheRead !== null || cacheWrite !== null;
-    const tokenSum = (inp || 0) + (cacheRead || 0) + netCacheWrite;
+    const hasTokenParts = inp !== null || explicitUncached !== null || cacheRead !== null || cacheWrite !== null;
+    let tokenSum = 0;
+    if (explicitUncached !== null) {
+      const extraCacheWrite = raw.freshInputIncludesCacheWrite === false ? netCacheWrite : 0;
+      tokenSum = explicitUncached + (cacheRead || 0) + extraCacheWrite;
+    } else if (raw.inputIncludesCache === true && inp !== null) {
+      tokenSum = Math.max(inp, cacheRead || 0) + netCacheWrite;
+    } else {
+      tokenSum = (inp || 0) + (cacheRead || 0) + netCacheWrite;
+    }
     const ctxDirect = toFiniteNonNegNumber(raw.contextWindowTokens ?? raw.actualTokens);
     const estDirect = toFiniteNonNegNumber(raw.estimatedContextTokens ?? raw.estimateTokens ?? raw.postCompactEstimate ?? raw.estimate);
 
@@ -464,7 +477,7 @@
       modelDisplay,
       usedTokens,
       basis,
-      inputTokens: inp,
+      inputTokens: inp ?? explicitUncached,
       cacheReadTokens: cacheRead,
       cacheWriteTokens: cacheWrite,
       cacheReadBasis,
@@ -885,8 +898,15 @@
         const slotIdx = slots.findIndex((sid) => areSessionIdsEqual(sid, normExp));
         if (slotIdx >= 0) {
           const orderedViews = orderViewsByVisualSlot(candidateViews);
-          if (slotIdx < orderedViews.length) {
-            const slotView = orderedViews[slotIdx];
+          const isPlaceholderSlot = (sid) => String(sid || '').trim().toLowerCase() === '_new';
+          const hasPlaceholderSlot = slots.some(isPlaceholderSlot);
+          const activeSlots = hasPlaceholderSlot ? slots.filter((sid) => !isPlaceholderSlot(sid)) : slots;
+          let targetIdx = slotIdx;
+          if (hasPlaceholderSlot && orderedViews.length === activeSlots.length) {
+            targetIdx = activeSlots.findIndex((sid) => areSessionIdsEqual(sid, normExp));
+          }
+          if (targetIdx >= 0 && targetIdx < orderedViews.length) {
+            const slotView = orderedViews[targetIdx];
             const slotIds = extractViewSessionIds(slotView);
             const hasConflict = slotIds.length > 0 && !slotIds.some((cid) => areSessionIdsEqual(cid, normExp));
             if (!hasConflict) return slotView;
@@ -1003,6 +1023,31 @@
   let activeFlashEl = null;
   let activeFlashTimer = null;
 
+  function isFlashNodeDisconnected(node) {
+    if (!node) return true;
+    if (typeof node.isConnected === 'boolean') return !node.isConnected;
+    const ownerDoc = node.ownerDocument;
+    if (ownerDoc && (ownerDoc.body || ownerDoc.documentElement)) {
+      let cur = node;
+      let depth = 0;
+      while (cur && depth < 128) {
+        if (cur === ownerDoc.body || cur === ownerDoc.documentElement) return false;
+        cur = cur.parentElement || cur.parentNode || null;
+        depth += 1;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function pruneDisconnectedFlashEl() {
+    if (activeFlashEl && isFlashNodeDisconnected(activeFlashEl)) {
+      clearNativeMessageHighlight();
+      return true;
+    }
+    return false;
+  }
+
   function ensureNativeHighlightStyle(doc) {
     if (!doc || !doc.head || typeof doc.getElementById !== 'function') return;
     if (doc.getElementById('ag-rp-native-flash-style')) return;
@@ -1028,7 +1073,10 @@
   }
 
   function applyNativeMessageHighlight(doc, el, stepIndex, durationMs = 2600) {
-    if (!el) return;
+    if (!el || isFlashNodeDisconnected(el)) {
+      pruneDisconnectedFlashEl();
+      return;
+    }
     ensureNativeHighlightStyle(doc);
     if (activeFlashTimer) {
       clearTimeout(activeFlashTimer);
@@ -1039,6 +1087,7 @@
         activeFlashEl.classList?.remove?.('ag-rp-native-msg-flash');
         activeFlashEl.removeAttribute?.('data-ag-rp-flash-step');
       } catch { }
+      activeFlashEl = null;
     }
     activeFlashEl = el;
     try {
@@ -1077,7 +1126,13 @@
     }
   }
 
+  function getActiveNativeFlashElement() {
+    pruneDisconnectedFlashEl();
+    return activeFlashEl;
+  }
+
   async function locateAndJumpToNativeMessage(record, opts = {}) {
+    pruneDisconnectedFlashEl();
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
     const activeSessionId = normalizeSessionId(opts.activeSessionId);
     const link = assessMessageLinkability(record, activeSessionId);
@@ -1303,6 +1358,7 @@
     const showRecentTurns = opts.showRecentTurns !== false;
     const sig = buildRenderSignature(detail, lang, showRecentTurns);
     if (!opts.force && container.getAttribute?.('data-ag-rp-sig') === sig) {
+      pruneDisconnectedFlashEl();
       return { rendered: false, skipped: true, signature: sig };
     }
     container.setAttribute?.('data-ag-rp-sig', sig);
@@ -1416,6 +1472,9 @@
     if (refs.lastSessionId !== null && refs.lastSessionId !== nextNormSessionId) {
       refs.jumpSeq += 1;
       if (refs.feedbackBox) refs.feedbackBox.hidden = true;
+      clearNativeMessageHighlight();
+    } else {
+      pruneDisconnectedFlashEl();
     }
     refs.lastSessionId = nextNormSessionId;
 
@@ -2067,11 +2126,14 @@
         if (!enabled) {
           clearTimers();
           removeInjectedButtons();
+          pruneDisconnectedFlashEl();
         } else {
+          pruneDisconnectedFlashEl();
           mountEntryIntoPanel();
         }
       },
       syncNow() {
+        pruneDisconnectedFlashEl();
         if (!enabled || disposed) return false;
         const mounted = mountEntryIntoPanel();
         if (mounted) clearTimers();
@@ -2087,6 +2149,7 @@
           doc.removeEventListener('click', onDocClick, true);
         }
         removeInjectedButtons();
+        clearNativeMessageHighlight();
       }
     };
   }
@@ -2103,6 +2166,7 @@
     findNativeMessageElementForStep,
     locateAndJumpToNativeMessage,
     clearNativeMessageHighlight,
+    getActiveNativeFlashElement,
     renderRightPaneSessionCard,
     createNativeContextPopoverBridge,
     formatCompactTokens,

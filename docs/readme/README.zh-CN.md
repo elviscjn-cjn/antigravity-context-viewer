@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.62 (2026-12-25)</b> · 修复共用代理出口 IP 触发 GitHub 403 限流且网页回退 TLS 断连导致的在线更新失败 (#560)、支持多中转站同名外部模型自动显示服务商区分标识并消除思考档位串台、支持 2.43.1 双栏模型菜单挂载与 120Hz 消息流快跳、去重 Claude 流式工具调用并恢复 Recent-N 侧栏快照缓存以继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.63 (2026-12-25)</b> · 补齐账本导出与请求明细表 IDE 三端来源筛选并消除已含缓存输入双重计费、加固 IDE 桥接沙箱目录隔离与 vscode-webview/IPv6 本地视频流及原生超长路径扫描、支持新机首次带口令拉取加密云备份直接恢复凭据并加硬超时防死锁、为工作步骤翻译 TreeWalker 增加整子树 O(1) 剪枝及多模块最小化静默以继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>
