@@ -52,22 +52,35 @@ export function resolveRemoteSettingsStateDir(env = process.env, options = {}) {
   }
 }
 
-function extractRemoteFlagsFromSettingsObj(raw) {
+function extractExplicitRemoteFlagsFromSettingsObj(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { remoteControlMcpEnabled: false, remoteControlAllowSwitch: false };
+    return {
+      hasMcpEnabled: false,
+      remoteControlMcpEnabled: false,
+      hasAllowSwitch: false,
+      remoteControlAllowSwitch: false
+    };
   }
   const uiPrefs = (raw.uiPreferences && typeof raw.uiPreferences === 'object' && !Array.isArray(raw.uiPreferences))
     ? raw.uiPreferences
     : {};
-  const mcpEnabled = typeof raw.remoteControlMcpEnabled === 'boolean'
+  const hasTopMcp = typeof raw.remoteControlMcpEnabled === 'boolean';
+  const hasUiMcp = typeof uiPrefs.remoteControlMcpEnabled === 'boolean';
+  const hasMcpEnabled = hasTopMcp || hasUiMcp;
+  const remoteControlMcpEnabled = hasTopMcp
     ? raw.remoteControlMcpEnabled
-    : uiPrefs.remoteControlMcpEnabled === true;
-  const allowSwitch = typeof raw.remoteControlAllowSwitch === 'boolean'
+    : (hasUiMcp ? uiPrefs.remoteControlMcpEnabled : false);
+  const hasTopSwitch = typeof raw.remoteControlAllowSwitch === 'boolean';
+  const hasUiSwitch = typeof uiPrefs.remoteControlAllowSwitch === 'boolean';
+  const hasAllowSwitch = hasTopSwitch || hasUiSwitch;
+  const remoteControlAllowSwitch = hasTopSwitch
     ? raw.remoteControlAllowSwitch
-    : uiPrefs.remoteControlAllowSwitch === true;
+    : (hasUiSwitch ? uiPrefs.remoteControlAllowSwitch : false);
   return {
-    remoteControlMcpEnabled: mcpEnabled === true,
-    remoteControlAllowSwitch: allowSwitch === true
+    hasMcpEnabled,
+    remoteControlMcpEnabled,
+    hasAllowSwitch,
+    remoteControlAllowSwitch
   };
 }
 
@@ -105,6 +118,21 @@ function resolveRemoteSettingsHomeDir(env = process.env, options = {}) {
   return '';
 }
 
+function isCustomEnvHomeOverride(env = process.env, options = {}) {
+  const optHome = typeof options?.homeDir === 'string' ? options.homeDir.trim() : '';
+  if (optHome) return false;
+  if (env === process.env) return false;
+  const envHome = (typeof env?.USERPROFILE === 'string' && env.USERPROFILE.trim())
+    || (typeof env?.HOME === 'string' && env.HOME.trim())
+    || '';
+  if (!envHome) return false;
+  try {
+    return resolve(envHome).toLowerCase() !== resolve(homedir()).toLowerCase();
+  } catch {
+    return true;
+  }
+}
+
 export function resolveRemoteSettingsCandidatePaths(env = process.env, options = {}) {
   const candidates = [];
   const seen = new Set();
@@ -116,24 +144,51 @@ export function resolveRemoteSettingsCandidatePaths(env = process.env, options =
     seen.add(normKey);
     candidates.push({ filePath: cleaned, source });
   };
+  const pushStateDirCandidates = (dirPath) => {
+    const cleaned = typeof dirPath === 'string' ? dirPath.trim() : '';
+    if (!cleaned) return;
+    pushCandidate(join(cleaned, 'custom_plan_v1.json'), 'custom_plan_v1.json');
+    pushCandidate(join(cleaned, 'settings.json'), 'settings.json');
+  };
 
   const optAgDir = typeof options?.agDir === 'string' ? options.agDir.trim() : '';
   const envAgDir = typeof env?.AG_DIR === 'string' ? env.AG_DIR.trim() : '';
+  const optStateDir = typeof options?.stateDir === 'string' ? options.stateDir.trim() : '';
+  const envStateDir = typeof env?.AG_METER_STATE_DIR === 'string' ? env.AG_METER_STATE_DIR.trim() : '';
+  const hasExplicitAgDir = Boolean(optAgDir || envAgDir);
+  const resolvedHome = hasExplicitAgDir ? '' : resolveRemoteSettingsHomeDir(env, options);
+  const homePlanPath = resolvedHome ? join(resolvedHome, '.gemini', 'antigravity', 'custom_plan_v1.json') : '';
+
   if (optAgDir) {
     pushCandidate(normalizeCustomPlanTarget(optAgDir), 'custom_plan_v1.json');
   } else if (envAgDir) {
     pushCandidate(normalizeCustomPlanTarget(envAgDir), 'custom_plan_v1.json');
-  } else {
-    const resolvedHome = resolveRemoteSettingsHomeDir(env, options);
-    if (resolvedHome) {
-      pushCandidate(join(resolvedHome, '.gemini', 'antigravity', 'custom_plan_v1.json'), 'custom_plan_v1.json');
+  }
+
+  if (optStateDir) {
+    pushStateDirCandidates(optStateDir);
+    if (homePlanPath) pushCandidate(homePlanPath, 'custom_plan_v1.json');
+    return candidates;
+  }
+
+  if (envStateDir) {
+    if (isCustomEnvHomeOverride(env, options)) {
+      if (homePlanPath) pushCandidate(homePlanPath, 'custom_plan_v1.json');
+      pushStateDirCandidates(envStateDir);
+    } else {
+      pushStateDirCandidates(envStateDir);
+      if (homePlanPath) pushCandidate(homePlanPath, 'custom_plan_v1.json');
     }
+    return candidates;
+  }
+
+  if (homePlanPath) {
+    pushCandidate(homePlanPath, 'custom_plan_v1.json');
   }
 
   const stateDir = resolveRemoteSettingsStateDir(env, options);
   if (stateDir) {
-    pushCandidate(join(stateDir, 'custom_plan_v1.json'), 'custom_plan_v1.json');
-    pushCandidate(join(stateDir, 'settings.json'), 'settings.json');
+    pushStateDirCandidates(stateDir);
   }
   return candidates;
 }
@@ -151,8 +206,8 @@ export function readRemoteControlSettingsFlags(env = process.env, options = {}) 
     : REMOTE_SETTINGS_CACHE_TTL_MS;
   const cached = remoteControlSettingsCache.get(cacheKey);
 
-  let selected = null;
-  let selectedStat = null;
+  const existingEntries = [];
+  const sigParts = [];
   for (const candidate of candidates) {
     let st = null;
     try {
@@ -161,14 +216,16 @@ export function readRemoteControlSettingsFlags(env = process.env, options = {}) 
       st = null;
     }
     if (st && st.isFile()) {
-      selected = candidate;
-      selectedStat = st;
-      break;
+      existingEntries.push({ candidate, stat: st });
+      sigParts.push(`1:${st.mtimeMs}:${st.size}`);
+    } else {
+      sigParts.push('0:-1:-1');
     }
   }
+  const fileStatesSig = sigParts.join('|');
 
-  if (!selected || !selectedStat) {
-    if (cached && cached.exists === false && ttlMs > 0 && (nowMs - cached.checkedAtMs) < ttlMs) {
+  if (existingEntries.length === 0) {
+    if (cached && cached.exists === false && cached.fileStatesSig === fileStatesSig && ttlMs > 0 && (nowMs - cached.checkedAtMs) < ttlMs) {
       return cached.value;
     }
     const emptyVal = { remoteControlMcpEnabled: false, remoteControlAllowSwitch: false, source: 'missing' };
@@ -177,10 +234,8 @@ export function readRemoteControlSettingsFlags(env = process.env, options = {}) 
       if (oldestKey !== undefined) remoteControlSettingsCache.delete(oldestKey);
     }
     remoteControlSettingsCache.set(cacheKey, {
-      filePath: candidates[0].filePath,
+      fileStatesSig,
       exists: false,
-      mtimeMs: -1,
-      size: -1,
       checkedAtMs: nowMs,
       value: emptyVal
     });
@@ -190,35 +245,50 @@ export function readRemoteControlSettingsFlags(env = process.env, options = {}) 
   if (
     cached
     && cached.exists === true
-    && cached.filePath === selected.filePath
-    && cached.mtimeMs === selectedStat.mtimeMs
-    && cached.size === selectedStat.size
+    && cached.fileStatesSig === fileStatesSig
     && ttlMs > 0
     && (nowMs - cached.checkedAtMs) < ttlMs
   ) {
     return cached.value;
   }
 
-  let parsedFlags = { remoteControlMcpEnabled: false, remoteControlAllowSwitch: false };
-  try {
-    const text = readFileSync(selected.filePath, 'utf8').replace(/^\uFEFF/, '').trim();
-    if (text) {
-      parsedFlags = extractRemoteFlagsFromSettingsObj(JSON.parse(text));
-    }
-  } catch {
-    parsedFlags = { remoteControlMcpEnabled: false, remoteControlAllowSwitch: false };
+  let resolvedMcp = false;
+  let resolvedSwitch = false;
+  let remoteControlMcpEnabled = false;
+  let remoteControlAllowSwitch = false;
+  let matchedSource = '';
+
+  for (const { candidate } of existingEntries) {
+    try {
+      const text = readFileSync(candidate.filePath, 'utf8').replace(/^\uFEFF/, '').trim();
+      if (!text) continue;
+      const flags = extractExplicitRemoteFlagsFromSettingsObj(JSON.parse(text));
+      if (!resolvedMcp && flags.hasMcpEnabled) {
+        remoteControlMcpEnabled = flags.remoteControlMcpEnabled;
+        resolvedMcp = true;
+        if (!matchedSource) matchedSource = candidate.source;
+      }
+      if (!resolvedSwitch && flags.hasAllowSwitch) {
+        remoteControlAllowSwitch = flags.remoteControlAllowSwitch;
+        resolvedSwitch = true;
+        if (!matchedSource) matchedSource = candidate.source;
+      }
+      if (resolvedMcp && resolvedSwitch) break;
+    } catch { }
   }
 
-  const nextVal = { ...parsedFlags, source: selected.source };
+  const nextVal = {
+    remoteControlMcpEnabled,
+    remoteControlAllowSwitch,
+    source: matchedSource || existingEntries[0].candidate.source
+  };
   if (remoteControlSettingsCache.size >= MAX_REMOTE_SETTINGS_CACHE_ENTRIES) {
     const oldestKey = remoteControlSettingsCache.keys().next().value;
     if (oldestKey !== undefined) remoteControlSettingsCache.delete(oldestKey);
   }
   remoteControlSettingsCache.set(cacheKey, {
-    filePath: selected.filePath,
+    fileStatesSig,
     exists: true,
-    mtimeMs: selectedStat.mtimeMs,
-    size: selectedStat.size,
     checkedAtMs: nowMs,
     value: nextVal
   });
@@ -664,6 +734,38 @@ export function createMcpEntryTransport(options = {}) {
       buffer = Buffer.alloc(0);
     }
   };
+  const buildInternalErrorResponse = (msg, err) => {
+    const errMessage = `Internal error: ${scrubEntryErrorToken(err?.message || err)}`;
+    if (Array.isArray(msg)) {
+      const out = [];
+      for (const item of msg) {
+        if (item && typeof item === 'object' && !Array.isArray(item) && item.id !== undefined && item.id !== null) {
+          out.push({
+            jsonrpc: '2.0',
+            id: item.id,
+            error: { code: -32603, message: errMessage }
+          });
+        }
+      }
+      return out.length > 0 ? out : null;
+    }
+    if (msg && typeof msg === 'object' && msg.id !== undefined && msg.id !== null) {
+      return {
+        jsonrpc: '2.0',
+        id: msg.id,
+        error: { code: -32603, message: errMessage }
+      };
+    }
+    return null;
+  };
+  const isPartialContentHeaderPrefix = (text) => {
+    if (!text || /[:\r\n]/.test(text)) return false;
+    const lower = text.toLowerCase();
+    if (lower.startsWith('content-')) return true;
+    const trimmedRight = lower.replace(/[ \t]+$/, '');
+    if (trimmedRight === 'content-length' || trimmedRight === 'content-type') return true;
+    return 'content-length'.startsWith(lower) || 'content-type'.startsWith(lower);
+  };
   const processRawJson = (rawText, mode) => {
     const line = String(rawText || '').replace(/^\uFEFF/, '').trim();
     if (!line) return;
@@ -680,7 +782,12 @@ export function createMcpEntryTransport(options = {}) {
     }
     const remoteEnabled = resolveCurrentRemoteEnabled();
     if (!remoteEnabled && pendingTasks.size === 0) {
-      writeMsg(handleMcpJsonRpcMessage(msg, { enableRemoteControl: false }), mode);
+      try {
+        writeMsg(handleMcpJsonRpcMessage(msg, { enableRemoteControl: false }), mode);
+      } catch (err) {
+        const errResp = buildInternalErrorResponse(msg, err);
+        if (errResp) writeMsg(errResp, mode);
+      }
       return;
     }
     const writeOp = remoteEnabled ? isWritePayload(msg) : false;
@@ -698,12 +805,9 @@ export function createMcpEntryTransport(options = {}) {
           : handleMcpJsonRpcMessage(msg, { enableRemoteControl: false });
         if (!closed && resp) writeMsg(resp, mode);
       } catch (err) {
-        if (!closed && msg && typeof msg === 'object' && msg.id !== undefined && msg.id !== null) {
-          writeMsg({
-            jsonrpc: '2.0',
-            id: msg.id,
-            error: { code: -32603, message: `Internal error: ${scrubEntryErrorToken(err?.message || err)}` }
-          }, mode);
+        if (!closed) {
+          const errResp = buildInternalErrorResponse(msg, err);
+          if (errResp) writeMsg(errResp, mode);
         }
       }
     };
@@ -801,6 +905,15 @@ export function createMcpEntryTransport(options = {}) {
         continue;
       }
 
+      const hasHeaderDelim = buffer.indexOf(0x3a) !== -1 || buffer.indexOf(0x0d) !== -1 || buffer.indexOf(0x0a) !== -1;
+      if (!hasHeaderDelim && isPartialContentHeaderPrefix(headSlice)) {
+        if (buffer.length > maxBufferBytes) {
+          buffer = Buffer.alloc(0);
+          writeMsg({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Payload exceeds maximum frame size' } }, 'content-length');
+        }
+        break;
+      }
+
       const nlIdx = buffer.indexOf(0x0a);
       if (nlIdx === -1) {
         if (buffer.length > maxFrameBytes) {
@@ -849,7 +962,7 @@ export function createMcpEntryTransport(options = {}) {
     }
     const rem = buffer.toString('utf8').replace(/^\uFEFF/, '').trim();
     buffer = Buffer.alloc(0);
-    if (rem && !/^(Content-Length|Content-Type)\s*:/i.test(rem)) {
+    if (rem && !/^(Content-Length|Content-Type)\s*:/i.test(rem) && !isPartialContentHeaderPrefix(rem)) {
       processRawJson(rem, detectedFraming);
     }
   };

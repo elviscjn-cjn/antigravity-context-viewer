@@ -205,9 +205,68 @@ export function extractConversationIdFromTargetUrl(rawUrl) {
       if (CONVERSATION_UUID_RE.test(trimmedSeg)) {
         return trimmedSeg;
       }
+      if (!focused || focused.toLowerCase() === '_new') {
+        const slots = trimmedSeg.split('+');
+        for (const rawSlot of slots) {
+          const slot = rawSlot.trim();
+          if (CONVERSATION_UUID_RE.test(slot)) {
+            return slot;
+          }
+        }
+      }
     }
   } catch { }
   return '';
+}
+
+export function isBlankConversationTargetUrl(rawUrl) {
+  const text = String(rawUrl || '').trim();
+  if (!text) return false;
+  try {
+    const parsed = new URL(text, 'http://127.0.0.1');
+    const focused = String(parsed.searchParams.get('focused') || '').trim();
+    if (CONVERSATION_UUID_RE.test(focused)) {
+      return false;
+    }
+    const segMatch = parsed.pathname.match(/(?:^|\/)(?:c|cascade|chat)\/([^/?#]+)/i);
+    if (!segMatch || !segMatch[1]) return false;
+    let decodedSeg = segMatch[1];
+    try {
+      decodedSeg = decodeURIComponent(segMatch[1]);
+    } catch { }
+    const slots = decodedSeg.split('+').map((slot) => slot.trim()).filter(Boolean);
+    if (slots.length === 0) return false;
+    return slots.every((slot) => slot.toLowerCase() === '_new');
+  } catch {
+    return false;
+  }
+}
+
+const STANDALONE_FORBIDDEN_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function stripForbiddenStandaloneJsonKeys(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripForbiddenStandaloneJsonKeys(item));
+  }
+  if (!value || typeof value !== 'object') {
+    return value;
+  }
+  const clean = {};
+  for (const key of Object.keys(value)) {
+    if (STANDALONE_FORBIDDEN_JSON_KEYS.has(key)) continue;
+    clean[key] = stripForbiddenStandaloneJsonKeys(value[key]);
+  }
+  return clean;
+}
+
+export function parseSafeStandaloneJsonBody(rawBody) {
+  const text = String(rawBody || '').trim();
+  if (!text) return {};
+  const parsed = JSON.parse(text);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Invalid JSON object payload');
+  }
+  return stripForbiddenStandaloneJsonKeys(parsed);
 }
 
 function sanitizeResetText(rawText, maxLen = 280) {
@@ -1414,6 +1473,25 @@ export async function bootNativeSidecarRuntime(options = {}) {
     options.onShutdownReady(shutdown);
   }
 
+  const readLiveCustomModelsEnabled = () => {
+    if (options.modelSettingsFile || (!isTestMode && !options.cloudCodeProxy)) {
+      try {
+        const latestCfg = models.readConfig(options.modelSettingsFile);
+        const liveEnabled = Boolean(models.createModels(latestCfg).enabled);
+        modelsEnabled = liveEnabled;
+        return liveEnabled;
+      } catch { }
+    }
+    try {
+      const status = cloudCodeProxy.getStatus?.();
+      if (status && typeof status.customModelsEnabled === 'boolean') {
+        modelsEnabled = status.customModelsEnabled;
+        return status.customModelsEnabled;
+      }
+    } catch { }
+    return false;
+  };
+
   try {
     if (isBootCancelled()) return await abortBootAndCleanup();
 
@@ -1467,7 +1545,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
             if (isBootCancelled()) return true;
             try {
               const latest = getPluginSettings(options.stateDir ? { stateDir: effectiveStateDir } : undefined);
-              return !modelsEnabled && latest?.cloudCodeContextProxyEnabled !== true;
+              return !readLiveCustomModelsEnabled() && latest?.cloudCodeContextProxyEnabled !== true;
             } catch {
               return false;
             }
@@ -1491,12 +1569,10 @@ export async function bootNativeSidecarRuntime(options = {}) {
   }
 
   const shouldKeepCloudCodeProxyBound = () => {
-    if (modelsEnabled) return true;
     try {
-      return Boolean(cloudCodeProxy.getStatus?.()?.enabled);
-    } catch {
-      return false;
-    }
+      if (cloudCodeProxy.getStatus?.()?.enabled === true) return true;
+    } catch { }
+    return readLiveCustomModelsEnabled();
   };
 
   const ensureCloudCodeProxyBoundIfActive = () => {
@@ -1544,12 +1620,22 @@ export async function bootNativeSidecarRuntime(options = {}) {
 
       if (pages.length > 0) {
         embeddedHost.setWindowCount(pages.length);
+        let matchedConvId = '';
+        let sawBlankConvRoute = false;
         for (const p of pages) {
           const extractedConvId = extractConversationIdFromTargetUrl(p?.url);
           if (extractedConvId) {
-            runtimeState.lastConversationId = extractedConvId;
+            matchedConvId = extractedConvId;
             break;
           }
+          if (isBlankConversationTargetUrl(p?.url)) {
+            sawBlankConvRoute = true;
+          }
+        }
+        if (matchedConvId) {
+          runtimeState.lastConversationId = matchedConvId;
+        } else if (sawBlankConvRoute) {
+          runtimeState.lastConversationId = '';
         }
         for (const o of ownedOrigins) {
           embeddedHost.registerOrigin(o);
@@ -2491,9 +2577,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
         req.on('end', async () => {
           if (oversized || res.headersSent) return;
           try {
-            let payload = {};
             const rawBody = Buffer.concat(chunks).toString('utf8').trim();
-            if (rawBody) Object.assign(payload, JSON.parse(rawBody));
+            const payload = parseSafeStandaloneJsonBody(rawBody);
             if (
               !isDirectUploadRoute
               && bodyBytes > STANDALONE_MAX_BODY_BYTES
