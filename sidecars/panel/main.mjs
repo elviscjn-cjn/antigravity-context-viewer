@@ -53,6 +53,7 @@ const {
 } = require(resolvePluginModule('launcher-config.js'));
 const { DEFAULT_CONTEXT_OVERRIDE_SPEC, getSharedCloudCodeProxy } = require(resolvePluginModule('cloudcode-proxy.js'));
 const { cleanupStaleAccountTempFiles } = require(resolvePluginModule('meter-accounts.js'));
+const { requestWithProxyTunnel } = require(resolvePluginModule('meter-proxy.js'));
 
 const LEASE_FILENAME = '.sidecar-lease.json';
 const POLL_INTERVAL_MS = 2500;
@@ -180,17 +181,22 @@ export const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
 
 const CONVERSATION_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GEMINI_RESET_STATUS_CACHE_TTL_MS = 5 * 60 * 1000;
+export const GEMINI_RESET_STATUS_NEGATIVE_CACHE_TTL_MS = 30 * 1000;
 const GEMINI_RESET_ANNOUNCEMENT_URL = 'https://discuss.ai.google.dev/t/antigravity-quota-reset-updates/latest.json';
 let geminiResetFallbackCache = {
   value: null,
-  expiresAtMs: 0
+  expiresAtMs: 0,
+  negative: false
 };
+let geminiResetFallbackInFlight = null;
 
 export function clearGeminiResetStatusFallbackCache() {
   geminiResetFallbackCache = {
     value: null,
-    expiresAtMs: 0
+    expiresAtMs: 0,
+    negative: false
   };
+  geminiResetFallbackInFlight = null;
 }
 
 export function extractConversationIdFromTargetUrl(rawUrl) {
@@ -349,6 +355,9 @@ export async function fetchGeminiResetStatusFallback(options = {}) {
   const ttlMs = Number.isFinite(Number(options.cacheTtlMs))
     ? Math.max(0, Number(options.cacheTtlMs))
     : GEMINI_RESET_STATUS_CACHE_TTL_MS;
+  const negativeTtlMs = options.negativeCacheTtlMs !== undefined
+    ? Math.max(0, Number(options.negativeCacheTtlMs) || 0)
+    : (ttlMs > 0 ? Math.min(ttlMs, GEMINI_RESET_STATUS_NEGATIVE_CACHE_TTL_MS) : 0);
   const isTestEnv = Boolean(
     options.testMode === true
     || process.env.AG_METER_TEST_MODE === '1'
@@ -356,14 +365,17 @@ export async function fetchGeminiResetStatusFallback(options = {}) {
     || process.env.NODE_TEST_CONTEXT
   );
 
-  if (!force && ttlMs > 0 && geminiResetFallbackCache.value && nowMs < geminiResetFallbackCache.expiresAtMs) {
+  if (!force && (ttlMs > 0 || negativeTtlMs > 0) && geminiResetFallbackCache.value && nowMs < geminiResetFallbackCache.expiresAtMs) {
     return {
       ...geminiResetFallbackCache.value,
       cached: true
     };
   }
 
-  if (isTestEnv && typeof options.fetchImpl !== 'function') {
+  const hasCustomFetch = typeof options.fetchImpl === 'function';
+  const hasCustomProxyRequest = typeof options.proxyRequestImpl === 'function';
+
+  if (isTestEnv && !hasCustomFetch && !hasCustomProxyRequest && options.allowProxyTunnelInTest !== true) {
     const offlinePayload = sanitizeGeminiResetAnnouncementPayload(
       { status: 'unknown', active: false, announcements: [], summary: '' },
       { source: 'test_mode_offline', cached: false, fetchedAt: nowMs }
@@ -371,58 +383,130 @@ export async function fetchGeminiResetStatusFallback(options = {}) {
     if (ttlMs > 0) {
       geminiResetFallbackCache = {
         value: offlinePayload,
-        expiresAtMs: nowMs + ttlMs
+        expiresAtMs: nowMs + ttlMs,
+        negative: false
       };
     }
     return offlinePayload;
   }
 
-  const fetchFn = typeof options.fetchImpl === 'function' ? options.fetchImpl : globalThis.fetch;
-  if (typeof fetchFn !== 'function') {
-    return sanitizeGeminiResetAnnouncementPayload(
-      { status: 'unavailable', active: false, announcements: [], summary: '' },
-      { source: 'sidecar_fallback_unavailable', cached: false, fetchedAt: nowMs }
-    );
+  if (!force && geminiResetFallbackInFlight) {
+    const sharedRes = await geminiResetFallbackInFlight;
+    return { ...sharedRes, cached: true };
   }
 
-  const controller = new AbortController();
-  const timeoutMs = Math.max(500, Number(options.timeoutMs) || 6000);
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  timer.unref?.();
-  try {
-    const targetUrl = sanitizeResetHttpUrl(options.url || GEMINI_RESET_ANNOUNCEMENT_URL) || GEMINI_RESET_ANNOUNCEMENT_URL;
-    const response = await fetchFn(targetUrl, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      signal: controller.signal
-    });
-    if (!response || !response.ok) {
-      return sanitizeGeminiResetAnnouncementPayload(
-        { status: 'unavailable', active: false, announcements: [], summary: '' },
-        { source: 'sidecar_fallback_http_error', cached: false, fetchedAt: nowMs }
-      );
-    }
-    const rawText = String(await response.text()).slice(0, 262144);
-    const parsed = rawText ? JSON.parse(rawText) : {};
-    const sanitized = sanitizeGeminiResetAnnouncementPayload(parsed, {
-      source: 'sidecar_fallback',
-      cached: false,
-      fetchedAt: nowMs
-    });
-    if (ttlMs > 0) {
+  const cacheNegativeResult = (source, fetchedAtMs) => {
+    const failedPayload = sanitizeGeminiResetAnnouncementPayload(
+      { status: 'unavailable', active: false, announcements: [], summary: '' },
+      { source, cached: false, fetchedAt: fetchedAtMs }
+    );
+    if (negativeTtlMs > 0) {
       geminiResetFallbackCache = {
-        value: sanitized,
-        expiresAtMs: nowMs + ttlMs
+        value: failedPayload,
+        expiresAtMs: fetchedAtMs + negativeTtlMs,
+        negative: true
       };
     }
-    return sanitized;
-  } catch {
-    return sanitizeGeminiResetAnnouncementPayload(
-      { status: 'unavailable', active: false, announcements: [], summary: '' },
-      { source: 'sidecar_fallback_error', cached: false, fetchedAt: nowMs }
-    );
+    return failedPayload;
+  };
+
+  const executeFetch = async () => {
+    const attemptAtMs = Number(nowFn());
+    const proxyRequestFn = hasCustomProxyRequest
+      ? options.proxyRequestImpl
+      : (!hasCustomFetch && typeof requestWithProxyTunnel === 'function' ? requestWithProxyTunnel : null);
+    const fetchFn = hasCustomFetch ? options.fetchImpl : globalThis.fetch;
+
+    if (typeof proxyRequestFn !== 'function' && typeof fetchFn !== 'function') {
+      return cacheNegativeResult('sidecar_fallback_unavailable', attemptAtMs);
+    }
+
+    const controller = new AbortController();
+    const timeoutMs = Math.max(500, Number(options.timeoutMs) || 6000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    timer.unref?.();
+    try {
+      const targetUrl = sanitizeResetHttpUrl(options.url || GEMINI_RESET_ANNOUNCEMENT_URL) || GEMINI_RESET_ANNOUNCEMENT_URL;
+      let parsed = null;
+      if (typeof proxyRequestFn === 'function') {
+        const proxyConfigEnv = options.stateDir
+          ? { ...(options.env || process.env), AG_METER_STATE_DIR: String(options.stateDir) }
+          : (options.env || undefined);
+        const defaultProxyConfigOptions = (options.stateDir || options.homeDir || proxyConfigEnv)
+          ? {
+              ...(proxyConfigEnv ? { env: proxyConfigEnv } : {}),
+              ...(options.homeDir ? { homeDir: options.homeDir } : {})
+            }
+          : undefined;
+        const mergedProxyOptions = {
+          ...(defaultProxyConfigOptions ? { proxyConfigOptions: defaultProxyConfigOptions } : {}),
+          ...(options.homeDir ? { homeDir: options.homeDir } : {}),
+          ...(proxyConfigEnv ? { env: proxyConfigEnv } : {}),
+          ...(options.proxyOptions && typeof options.proxyOptions === 'object' ? options.proxyOptions : {})
+        };
+        const tunnelRes = await proxyRequestFn(targetUrl, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          timeoutMs,
+          maxBytes: 262144,
+          stage: 'sidecar-gemini-reset-fallback',
+          signal: controller.signal,
+          ...mergedProxyOptions
+        });
+        const statusCode = Number(tunnelRes?.status ?? tunnelRes?.statusCode ?? 0);
+        if (!tunnelRes || statusCode < 200 || statusCode >= 300) {
+          return cacheNegativeResult('sidecar_fallback_http_error', attemptAtMs);
+        }
+        if (tunnelRes.json && typeof tunnelRes.json === 'object') {
+          parsed = tunnelRes.json;
+        } else {
+          const rawText = String(tunnelRes.text ?? '').slice(0, 262144);
+          parsed = rawText ? JSON.parse(rawText) : {};
+        }
+      } else {
+        const response = await fetchFn(targetUrl, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          signal: controller.signal
+        });
+        if (!response || !response.ok) {
+          return cacheNegativeResult('sidecar_fallback_http_error', attemptAtMs);
+        }
+        const rawText = String(await response.text()).slice(0, 262144);
+        parsed = rawText ? JSON.parse(rawText) : {};
+      }
+      const sanitized = sanitizeGeminiResetAnnouncementPayload(parsed, {
+        source: 'sidecar_fallback',
+        cached: false,
+        fetchedAt: attemptAtMs
+      });
+      if (ttlMs > 0) {
+        geminiResetFallbackCache = {
+          value: sanitized,
+          expiresAtMs: attemptAtMs + ttlMs,
+          negative: false
+        };
+      }
+      return sanitized;
+    } catch {
+      return cacheNegativeResult('sidecar_fallback_error', attemptAtMs);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  if (force) {
+    return await executeFetch();
+  }
+
+  const task = executeFetch();
+  geminiResetFallbackInFlight = task;
+  try {
+    return await task;
   } finally {
-    clearTimeout(timer);
+    if (geminiResetFallbackInFlight === task) {
+      geminiResetFallbackInFlight = null;
+    }
   }
 }
 
@@ -1145,6 +1229,15 @@ export async function bootNativeSidecarRuntime(options = {}) {
   const inspectLauncherFn = typeof options.inspectLauncherStatusFn === 'function'
     ? options.inspectLauncherStatusFn
     : inspectLauncherStatus;
+  const configureDesktopLaunchEntriesFn = typeof options._configureDesktopLaunchEntries === 'function'
+    ? options._configureDesktopLaunchEntries
+    : configureDesktopLaunchEntries;
+  const relaunchDesktopHostFn = typeof options._relaunchDesktopHost === 'function'
+    ? options._relaunchDesktopHost
+    : relaunchDesktopHost;
+  const resolveEffectiveProxyLaunchSpecFn = typeof options._resolveEffectiveProxyLaunchSpec === 'function'
+    ? options._resolveEffectiveProxyLaunchSpec
+    : resolveEffectiveProxyLaunchSpec;
   const i18nReverifyIntervalMs = Number.isFinite(Number(options.i18nReverifyIntervalMs))
     ? Math.max(0, Number(options.i18nReverifyIntervalMs))
     : POLL_IDLE_INTERVAL_MS;
@@ -1253,16 +1346,27 @@ export async function bootNativeSidecarRuntime(options = {}) {
     cloudCodeProxy: cloudCodeProxy.getStatus()
   });
 
+  const buildScopedRuntimeDirOptions = () => ({
+    stateDir: effectiveStateDir,
+    ...(options.homeDir ? { homeDir: options.homeDir } : {})
+  });
+
   const syncLauncherConfig = async ({ cdpEnabled, cdpMode, proxySpec } = {}) => {
     const resolvedCdpMode = (cdpMode === 'preserve' || cdpMode === 'enable' || cdpMode === 'disable')
       ? cdpMode
       : (cdpEnabled !== undefined ? (cdpEnabled ? 'enable' : 'disable') : (runtimeState.mountMode !== 'sidecar-only' ? 'enable' : 'disable'));
     const useCdp = resolvedCdpMode === 'enable' || (resolvedCdpMode === 'preserve' && runtimeState.mountMode !== 'sidecar-only');
-    const effProxy = proxySpec || resolveEffectiveProxyLaunchSpec();
-    const res = configureDesktopLaunchEntries({
+    const scopedDirOpts = buildScopedRuntimeDirOptions();
+    const effProxy = proxySpec || resolveEffectiveProxyLaunchSpecFn({
+      ...scopedDirOpts,
+      ...(options.launcherOptions || {})
+    });
+    const res = configureDesktopLaunchEntriesFn({
+      ...scopedDirOpts,
       cdpMode: resolvedCdpMode,
       ...(resolvedCdpMode === 'preserve' ? {} : { cdpEnabled: resolvedCdpMode === 'enable' }),
       proxySpec: effProxy,
+      probeScriptPath: resolvePluginModule('launch-proxy-probe.js'),
       ...(options.launcherOptions || {})
     });
     runtimeState.launcherConfigured = Boolean(res?.ok && (useCdp ? (res.configured?.length > 0 || res.skipped) : true));
@@ -1288,7 +1392,10 @@ export async function bootNativeSidecarRuntime(options = {}) {
     try { embeddedHost?.cdpBridgeMgr?.closeAll?.(); } catch { }
     if (!isTestMode || typeof options._tryHotDispose === 'function') {
       try {
-        await tryHotDisposeFn({ appDataDir: options.appDataDir });
+        await tryHotDisposeFn({
+          ...buildScopedRuntimeDirOptions(),
+          ...(options.appDataDir !== undefined ? { appDataDir: options.appDataDir } : {})
+        });
       } catch { }
     }
   };
@@ -1354,11 +1461,18 @@ export async function bootNativeSidecarRuntime(options = {}) {
 
   const triggerRelaunchHost = async (opts = {}) => {
     const useCdp = opts.cdpEnabled !== undefined ? Boolean(opts.cdpEnabled) : runtimeState.mountMode !== 'sidecar-only';
-    const proxySpec = resolveEffectiveProxyLaunchSpec();
+    const scopedDirOpts = buildScopedRuntimeDirOptions();
+    const proxySpec = resolveEffectiveProxyLaunchSpecFn({
+      ...scopedDirOpts,
+      ...(options.launcherOptions || {})
+    });
     await syncLauncherConfig({ cdpEnabled: useCdp, proxySpec });
-    return relaunchDesktopHost({
+    return relaunchDesktopHostFn({
+      ...scopedDirOpts,
+      ...(options.appDataDir !== undefined ? { appDataDir: options.appDataDir } : {}),
       cdpEnabled: useCdp,
       proxySpec,
+      probeScriptPath: resolvePluginModule('launch-proxy-probe.js'),
       ...(options.launcherOptions || {})
     });
   };
@@ -1867,13 +1981,18 @@ export async function bootNativeSidecarRuntime(options = {}) {
     };
     const direct = clean(explicitId) || clean(process.env.ANTIGRAVITY_CONVERSATION_ID) || clean(runtimeState.lastConversationId);
     if (direct) return direct;
-    if (isTestMode) return '';
+    if (isTestMode && options.enableConversationProbeForTest !== true) return '';
     const now = Date.now();
     if (now - lastResolvedConvProbeAt < POLL_IDLE_INTERVAL_MS) return '';
     lastResolvedConvProbeAt = now;
     try {
-      const { connect } = require(join(PLUGIN_ROOT, 'local-api.js'));
-      const api = await connect({ useSidecarEnv: true });
+      const { connect } = require(resolvePluginModule('local-api.js'));
+      const api = await connect({
+        useSidecarEnv: true,
+        ...(options.localApiConnectOptions && typeof options.localApiConnectOptions === 'object'
+          ? options.localApiConnectOptions
+          : {})
+      });
       const res = await api.rpc('GetAllCascadeTrajectories', {});
       const map = res?.trajectorySummaries && typeof res.trajectorySummaries === 'object' ? res.trajectorySummaries : {};
       let bestId = '';
@@ -1986,7 +2105,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
         if (!hasExplicitDelegate && delegated && delegated.errorCode === 'TEST_MODE_OFFLINE') {
           return await fetchGeminiResetStatusFallback({
             force: isForceRead,
-            testMode: isTestMode
+            testMode: isTestMode,
+            ...buildScopedRuntimeDirOptions()
           });
         }
         return sanitizeGeminiResetAnnouncementPayload(delegated, {
@@ -1998,7 +2118,9 @@ export async function bootNativeSidecarRuntime(options = {}) {
       return await fetchGeminiResetStatusFallback({
         force: isForceRead,
         testMode: isTestMode,
-        ...(hasCustomSidecarFetch ? { fetchImpl: options.geminiResetFetchImpl } : {})
+        ...buildScopedRuntimeDirOptions(),
+        ...(hasCustomSidecarFetch ? { fetchImpl: options.geminiResetFetchImpl } : {}),
+        ...(typeof options.geminiResetProxyRequestImpl === 'function' ? { proxyRequestImpl: options.geminiResetProxyRequestImpl } : {})
       });
     };
     if (isForceRead) {
@@ -2586,18 +2708,21 @@ export async function bootNativeSidecarRuntime(options = {}) {
 
     const shouldWriteLease = !isTestMode || (options.enableLeaseForTest === true && Boolean(options.stateDir));
 
-    if (!isTestMode) {
-      try { cleanupStaleAccountTempFiles(effectiveStateDir); } catch { }
+    if (!isTestMode || (options.enableLauncherUpgradeForTest === true && Boolean(options.stateDir))) {
+      if (!isTestMode) {
+        try { cleanupStaleAccountTempFiles(effectiveStateDir); } catch { }
+      }
       try {
+        const activePlatform = options.platform || process.platform;
         const launcherDir = join(effectiveStateDir, 'launchers');
         let needsLauncherUpgrade = false;
-        if (process.platform === 'win32') {
+        if (activePlatform === 'win32') {
           const winCfgPath = join(launcherDir, 'launch-config.json');
           if (existsSync(winCfgPath)) {
             const parsed = JSON.parse(readFileSync(winCfgPath, 'utf8'));
             if (Number(parsed?.version || 0) < 3) needsLauncherUpgrade = true;
           }
-        } else if (process.platform === 'darwin') {
+        } else if (activePlatform === 'darwin') {
           const macCfgPath = join(launcherDir, 'mac-launch-config.json');
           if (existsSync(macCfgPath)) {
             const parsed = JSON.parse(readFileSync(macCfgPath, 'utf8'));
@@ -2610,13 +2735,14 @@ export async function bootNativeSidecarRuntime(options = {}) {
           }
         }
         if (needsLauncherUpgrade) {
-          const proxySpec = resolveEffectiveProxyLaunchSpec({ stateDir: effectiveStateDir });
-          configureDesktopLaunchEntries({
-            platform: process.platform,
-            stateDir: effectiveStateDir,
+          const scopedDirOpts = buildScopedRuntimeDirOptions();
+          const proxySpec = resolveEffectiveProxyLaunchSpecFn(scopedDirOpts);
+          configureDesktopLaunchEntriesFn({
+            platform: activePlatform,
+            ...scopedDirOpts,
             cdpMode: 'preserve',
             proxySpec,
-            probeScriptPath: join(PLUGIN_ROOT, 'launch-proxy-probe.js')
+            probeScriptPath: resolvePluginModule('launch-proxy-probe.js')
           });
         }
       } catch { }

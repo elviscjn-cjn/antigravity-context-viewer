@@ -1,52 +1,66 @@
-# v1.1.64
+# v1.1.65
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.64_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.64_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.64_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.64.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.65_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.65_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.65_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.65.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **上下文占用阈值与空闲时长双条件自动压缩 (#161)**. 支持同时按「上下文占用比例 >= X% (50–99%)」与「会话空闲等待时长 >= Y 分钟 (0–180 分钟, 默认 5 分钟避开热缓存期, 0 为立即触发)」双条件在桌面端自动触发官方 `/compact`; 默认关闭, 内置零抢夺输入焦点守卫、生成态跳过、单会话 10 分钟冷却与回落解锁防循环压缩及进度提示.
-- **预算告警双周期投递、解锁 Worker 环境隔离与缓存写入口径收敛**. 为 Webhook 费用预算去重键纳入 `daily / monthly` 周期维度, 在代理隧道模式下将 DNS 预检升级为失败拦截并遮罩自建 Bark 短密钥; 为上下文解锁常驻 Worker 补齐状态目录环境变量快照同步与清理; 在 SQLite 账本合并与 Profile 热力图中统一收敛缓存写入别名与已含缓存扣除.
-- **未开设置弹窗 120Hz 消息流快跳、双后端 CDP 403 抢答修复与 2.43.1 非焦点分栏分享**. 修复未打开设置弹窗时流式输出每帧误调度全文档查询的热路径开销, 消除双后端共挂同一页面时的 CDP 绑定 `403 Forbidden` 跨实例抢答与重绑竞争 (#561), 过滤代码块高亮叶子节点突变与聊天区滚动重测, 支持 `Antigravity 2.43.1` 非焦点第二分栏虚拟滚动挂载分享按钮, 并补齐 Windows 最小化恢复同尺寸窗口时的 `focus` 唤醒刷新, 继续优化整体流畅性与稳定性.
+- **长对话回到顶部圆钮与悬浮面板深浅色对比度修复 (#562)**. 同步顶栏会话药丸与宿主的完整深浅色主题信号 (`data-panel-tone` / `color-scheme` / `body` 主题类及系统媒体查询反向锁定), 显式锁定回到顶部圆钮的浅色白底深色箭头与深色实底亮白箭头高对比配色, 并修复命令面板在系统浅色 + 宿主深色交叉场景下的反向锁定.
+- **本地 LS CSRF 轮换自愈、Sidecar 路径兼容与代理通配解析**. 为 `callQuotaAutoStart` 补齐本地 Language Server CSRF 轮换单次刷新重试并避免误触发 6 小时账号冷却, 支持 `localhost` `127.0.0.1 / ::1` CDP 双栈回退; 修复 Sidecar 源码布局模块解析与状态目录透传, 并支持 Windows 右通配符 `NO_PROXY` (如 `192.168.*`) 与 macOS 缩写 CIDR (如 `169.254/16`).
+- **原生插件还原守护协同与多账号 CLI / WSL2 批量会话发现**. 在还原旧版补丁 ASAR 前显式等待停止对应 `host-guard` 守护进程, 并为批量会话引擎补齐 `JETSKI_APP_DATA_DIR`、多账号隔离 `antigravity-cli/profiles/*` 及受控 WSL2 会话目录发现.
+- **文件树单击正常 HTML 放行、2.43.1 双栏隔离与动态背景读写分离**. 修复工作区文件树单击非风险 HTML 文件未重放原生打开的问题, 隔离 `Antigravity 2.43.1` 左右双栏 `+` 菜单实例与批量管理联合视口动作坞定位并支持 macOS `Cmd` 扫选; 将动态背景表面标记改造为读写分离两阶段管线并为预测幽灵字挂载 `ResizeObserver` 与最小化节流, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
-- 感谢 @a212075116 在社区留言板提出占用比例与空闲等待时长双条件自动压缩上下文的建议 (#161).
-- 感谢 @liujunchao-nju 提交 PR #561 贡献社区修复与改进.
+- 感谢 @jackgojo931-cyber 反馈长对话回到顶部圆钮在浅色主题下的箭头对比度问题 (#562).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1164-en">
+<details id="v1165-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.64_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.64_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.64_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.64.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.65_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.65_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.65_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.65.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Dual-Condition Context Auto-Compaction (#161)**. Added optional desktop auto-compaction triggered only when both context usage (`>= X%`, 50–99%) and session idle duration (`>= Y minutes`, 0–180 min, default 5 min to preserve warm prompt caches; 0 for immediate) are satisfied, with strict zero-focus-stealing input guards, active-generation skips, per-session 10-minute anti-loop cooldowns, and progress notifications.
-- **Per-Period Budget Webhooks, Worker Env Isolation & Cache-Write Reconciliation**. Scoped webhook budget deduplication by `daily / monthly` period with fail-closed proxy DNS SSRF checks and custom Bark short-key masking; synchronized isolated state env vars in the persistent context-unlock worker; and unified cache-write alias merging and Profile heatmap cached-input accounting.
-- **120Hz Closed-Settings Fast-Skip, Dual-Backend CDP 403 Race Fix & 2.43.1 Split-Pane Share**. Eliminated per-frame document scans during 120Hz chat streaming when Settings is closed, prevented cross-instance CDP binding `403 Forbidden` races and rebind ping-pong when peer backends share a page (#561), skipped syntax-highlight leaf mutations and non-composer scroll reflows, mounted share buttons on unfocused `2.43.1` virtualized split panes, and wired Windows minimized `focus` wakeups with continued performance and stability optimizations.
+- **High-Contrast Scroll-to-Top Button & Cross-Theme Guardrails (#562)**. Aligned scroll-to-top button theming with the full host/pill light-dark tone matrix and explicit high-contrast foreground/SVG colors, while adding dark-theme inverse guards to command-palette `prefers-color-scheme: light` rules.
+- **Local LS CSRF Rotation Recovery, Sidecar Module Resolution & NO_PROXY Wildcards**. Added CSRF refresh retry in `callQuotaAutoStart` without triggering 6-hour account blocks, added dual-stack `127.0.0.1 / ::1` CDP WebSocket fallback, unified Sidecar `resolvePluginModule` lookups and state-dir propagation, and supported Windows right-wildcard `NO_PROXY` rules plus macOS shorthand CIDRs.
+- **Coordinated Host-Guard Stop on ASAR Restore & Multi-Profile CLI / WSL2 Batch Discovery**. Stopped active target `host-guard` daemons before restoring legacy patched ASARs, and expanded batch session discovery across `JETSKI_APP_DATA_DIR`, `antigravity-cli/profiles/*`, and validated WSL2 directories.
+- **Safe HTML File-Tree Clicks, 2.43.1 Split-Pane Isolation & Two-Phase Dynamic-BG Pipeline**. Restored single-click opening for safe small HTML files, scoped `2.43.1` split-pane `+` menus and batch action docks with macOS `Cmd` sweep support, separated DOM reads/writes in `dynamic-bg`, and added `ResizeObserver` tracking and minimized guards to next-prompt ghost text with continued optimizations.
 
 ### Credits
 
-- Thanks to @a212075116 for suggesting dual-condition idle auto-compaction in #161.
-- Thanks to @liujunchao-nju for PR #561.
+- Thanks to @jackgojo931-cyber for reporting Issue #562.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.65 - 2026-12-25
+
+### 简体中文
+- 修复长对话回到顶部圆钮在浅色及系统/宿主深浅交叉主题下显示为黑底黑箭头的对比度问题, 并补齐命令面板 `prefers-color-scheme: light` 的深色反向锁定 (#562).
+- 修复本地 LS CSRF 轮换在 `callQuotaAutoStart` 中误触发 6 小时账号封禁并支持 `127.0.0.1 / ::1` CDP 双栈回退, 统一 Sidecar `resolvePluginModule` 解析并支持 Windows 右通配符 `NO_PROXY` 与 macOS 缩写 CIDR.
+- 在还原旧版补丁 ASAR 前显式停止对应 `host-guard` 守护进程, 并为批量会话管理补齐多账号 CLI `profiles/*` 与 WSL2 目录发现.
+- 修复工作区文件树单击正常 HTML 未放行的问题, 隔离 `2.43.1` 双栏 `+` 菜单实例与双栏批量动作坞定位, 重构动态背景读写分离管线并为预测幽灵字挂载 `ResizeObserver` 以继续优化.
+
+### English
+- Fixed black-on-black scroll-to-top arrow contrast across host/OS light-dark theme combinations and added dark-theme inverse guards to command-palette `prefers-color-scheme: light` rules (#562).
+- Prevented local LS CSRF rotations from triggering 6-hour account blocks with `127.0.0.1 / ::1` CDP fallback, unified Sidecar `resolvePluginModule` lookups, and supported Windows right-wildcard `NO_PROXY` rules and macOS shorthand CIDRs.
+- Stopped target `host-guard` daemons before restoring legacy ASARs, and expanded batch session discovery across isolated CLI `profiles/*` and WSL2 directories.
+- Restored single-click safe HTML opening in the workspace tree, isolated `2.43.1` split-pane `+` menus and batch docks, refactored dynamic-background DOM marking into a two-phase pipeline, and added `ResizeObserver` tracking to next-prompt ghost text with continued optimizations.
 
 ## v1.1.64 - 2026-12-25
 

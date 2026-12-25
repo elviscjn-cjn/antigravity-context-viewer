@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.64 (2026-12-25)</b> · 新增占用比例与空闲等待时长双条件自动压缩上下文功能 (零抢焦点与防循环冷却, #161)、分离日/月费用预算 Webhook 告警去重并加固代理隧道 DNS 校验、补齐解锁 Worker 状态环境变量隔离与 SQLite/Profile 热力图缓存写入口径对齐、消除未打开设置弹窗时的 120Hz 消息流扫描以继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.65 (2026-12-25)</b> · 修复长对话回到顶部箭头在浅色与跨系统深浅组合下显示为黑底黑箭头的对比度问题 (#562)、修复本地 LS CSRF 轮换误触发 6 小时账号冷却并支持 IPv6 ::1 CDP 双栈回退、完善原生插件还原前守护停机与多账号 CLI/WSL2 批量会话发现、恢复文件树单击正常 HTML 预览与 2.43.1 双栏菜单及批量动作坞定位以继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

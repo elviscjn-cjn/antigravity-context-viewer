@@ -3200,7 +3200,8 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
   transform: scale(0.95);
 }
 @media (prefers-color-scheme: light) {
-  #ag-cmdk-nav-root {
+  :root:not(.dark):not(.dark-theme):not([data-theme="dark"]):not([data-panel-tone="dark"]):not([data-agy-theme*="dark" i]):not([style*="color-scheme: dark" i]):not([style*="color-scheme:dark" i]):not([data-om-session-tabs-tone="dark"]) body:not(.dark):not(.dark-theme):not([data-theme="dark"]):not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]),
+  :root:not(.dark):not(.dark-theme):not([data-theme="dark"]):not([data-panel-tone="dark"]):not([data-agy-theme*="dark" i]):not([style*="color-scheme: dark" i]):not([style*="color-scheme:dark" i]):not([data-om-session-tabs-tone="dark"]) > #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]) {
     --ag-cp-bg: rgba(250, 251, 253, 0.9);
     --ag-cp-panel: rgba(255, 255, 255, 0.86);
     --ag-cp-border: rgba(15, 23, 42, 0.12);
@@ -3211,13 +3212,20 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
     --ag-cp-mark: rgba(79, 140, 255, 0.2);
     --ag-cp-shadow: 0 20px 48px rgba(15, 23, 42, 0.18);
   }
-  #ag-cmdk-nav-root .ag-cp-overlay {
+  :root:not(.dark):not(.dark-theme):not([data-theme="dark"]):not([data-panel-tone="dark"]):not([data-agy-theme*="dark" i]):not([style*="color-scheme: dark" i]):not([style*="color-scheme:dark" i]):not([data-om-session-tabs-tone="dark"]) body:not(.dark):not(.dark-theme):not([data-theme="dark"]):not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]) .ag-cp-overlay,
+  :root:not(.dark):not(.dark-theme):not([data-theme="dark"]):not([data-panel-tone="dark"]):not([data-agy-theme*="dark" i]):not([style*="color-scheme: dark" i]):not([style*="color-scheme:dark" i]):not([data-om-session-tabs-tone="dark"]) > #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]) .ag-cp-overlay {
     background: rgba(226, 232, 240, 0.5);
   }
 }
-#ag-cmdk-nav-root.light-theme,
-.light-theme #ag-cmdk-nav-root,
-[data-theme="light"] #ag-cmdk-nav-root {
+#ag-cmdk-nav-root.light-theme:not(.dark-theme):not([data-ag-cp-theme="dark"]),
+#ag-cmdk-nav-root[data-ag-cp-theme="light"]:not(.dark-theme),
+.light-theme:not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]),
+.light:not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]),
+[data-theme="light"]:not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]),
+[data-panel-tone="light"] #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]),
+[data-agy-theme*="light" i]:not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]),
+:root[style*="color-scheme: light" i]:not(.dark):not(.dark-theme):not([data-theme="dark"]):not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]),
+:root[style*="color-scheme:light" i]:not(.dark):not(.dark-theme):not([data-theme="dark"]):not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]) {
   --ag-cp-bg: rgba(250, 251, 253, 0.9);
   --ag-cp-panel: rgba(255, 255, 255, 0.86);
   --ag-cp-border: rgba(15, 23, 42, 0.12);
@@ -3227,6 +3235,17 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
   --ag-cp-hover: rgba(15, 23, 42, 0.06);
   --ag-cp-mark: rgba(79, 140, 255, 0.2);
   --ag-cp-shadow: 0 20px 48px rgba(15, 23, 42, 0.18);
+}
+#ag-cmdk-nav-root.light-theme:not(.dark-theme):not([data-ag-cp-theme="dark"]) .ag-cp-overlay,
+#ag-cmdk-nav-root[data-ag-cp-theme="light"]:not(.dark-theme) .ag-cp-overlay,
+.light-theme:not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]) .ag-cp-overlay,
+.light:not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]) .ag-cp-overlay,
+[data-theme="light"]:not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]) .ag-cp-overlay,
+[data-panel-tone="light"] #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]) .ag-cp-overlay,
+[data-agy-theme*="light" i]:not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]) .ag-cp-overlay,
+:root[style*="color-scheme: light" i]:not(.dark):not(.dark-theme):not([data-theme="dark"]):not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]) .ag-cp-overlay,
+:root[style*="color-scheme:light" i]:not(.dark):not(.dark-theme):not([data-theme="dark"]):not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]) .ag-cp-overlay {
+  background: rgba(226, 232, 240, 0.5);
 }
 #ag-cmdk-nav-root .ag-art-section-title {
   padding: 8px 14px 4px;
@@ -9209,6 +9228,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       openCodeBlockWithEditor,
       openCodeBlockInEditor,
       renderAll,
+      syncTheme: applyRootTheme,
       refreshLang,
       syncNavCapsuleGeometry,
       setNavCapsuleVisible,
