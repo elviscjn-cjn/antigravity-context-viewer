@@ -460,28 +460,86 @@ function createSidebarAccountController(deps = {}) {
     }
   }
 
+  function normalizeQuotaIdentity(val) {
+    return typeof val === 'string' ? val.trim().toLowerCase() : '';
+  }
+
   function resolveDualWindowQuota(acc, quotaView) {
+    const hasQuotaView = Boolean(quotaView && typeof quotaView === 'object');
+    const flaggedMismatch = Boolean(hasQuotaView && quotaView.accountIdentityMismatch === true);
+    const flaggedStaleDiscarded = Boolean(hasQuotaView && quotaView.staleDiscarded === true);
+    const flaggedUnverified = Boolean(hasQuotaView && quotaView.identityVerified === false);
+
+    const accScope = normalizeQuotaIdentity(acc?.accountScopeKey);
+    const accEmail = normalizeQuotaIdentity(acc?.email);
+    const qvScope = normalizeQuotaIdentity(quotaView?.accountScopeKey);
+    const qvEmail = normalizeQuotaIdentity(quotaView?.email);
+
+    const scopeMismatch = Boolean(qvScope && accScope && qvScope !== accScope);
+    const emailMismatch = Boolean(qvEmail && accEmail && qvEmail !== accEmail);
+    const scopeMatch = Boolean(qvScope && accScope && qvScope === accScope);
+    const emailMatch = Boolean(qvEmail && accEmail && qvEmail === accEmail);
+    const hasQvIdentity = Boolean(qvScope || qvEmail);
+
+    const isMismatch = Boolean(flaggedMismatch || scopeMismatch || emailMismatch);
+    const identityMatched = Boolean(!isMismatch && (scopeMatch || emailMatch));
+    const rejectedLive = Boolean(!hasQuotaView || isMismatch || flaggedStaleDiscarded || flaggedUnverified);
+
+    const livePools = Array.isArray(quotaView?.pools) ? quotaView.pools.filter(Boolean) : [];
+    const accPools = Array.isArray(acc?.quotaSnapshot?.pools) ? acc.quotaSnapshot.pools.filter(Boolean) : [];
+
+    let quotaSource = 'none';
+    let pools = [];
+    let isStale = false;
+    let canUseLiveView = false;
+
+    if (acc) {
+      if (!rejectedLive && identityMatched && livePools.length > 0) {
+        quotaSource = 'live';
+        pools = livePools;
+        canUseLiveView = true;
+        isStale = Boolean(quotaView.syncState === 'stale' || quotaView.isStale === true);
+      } else if (accPools.length > 0) {
+        quotaSource = 'snapshot';
+        pools = accPools;
+        isStale = true;
+      } else if (!rejectedLive && !hasQvIdentity && livePools.length > 0) {
+        quotaSource = 'unverified';
+        pools = livePools;
+        canUseLiveView = true;
+        isStale = true;
+      } else {
+        quotaSource = 'none';
+        pools = [];
+        isStale = Boolean(isMismatch || flaggedStaleDiscarded || flaggedUnverified);
+      }
+    }
+
     const empty = {
       hasAny: false,
       pct5h: null,
       pctWeekly: null,
       poolKey: '',
       poolTitle: '',
-      currentModelLabel: String(quotaView?.currentModel?.productLabel || ''),
-      currentModelPoolKey: String(quotaView?.currentModel?.poolKey || ''),
+      currentModelLabel: canUseLiveView ? String(quotaView?.currentModel?.productLabel || '') : '',
+      currentModelPoolKey: canUseLiveView ? String(quotaView?.currentModel?.poolKey || '') : '',
       isFallbackPool: false,
       reset5h: '',
       resetWeekly: '',
       reset5hTime: '',
       resetWeeklyTime: '',
-      fetchedAtMs: Number(quotaView?.fetchedAtMs || acc?.lastQuotaUpdatedAtMs || 0) || null,
-      credits: null
+      fetchedAtMs: Number(
+        (canUseLiveView ? quotaView?.fetchedAtMs : null)
+        || acc?.quotaSnapshot?.fetchedAtMs
+        || acc?.lastQuotaUpdatedAtMs
+        || 0
+      ) || null,
+      credits: null,
+      quotaSource,
+      isStale,
+      isMismatch: Boolean(acc && isMismatch)
     };
-    if (!acc) return empty;
-    const livePools = Array.isArray(quotaView?.pools) ? quotaView.pools.filter(Boolean) : [];
-    const accPools = Array.isArray(acc?.quotaSnapshot?.pools) ? acc.quotaSnapshot.pools.filter(Boolean) : [];
-    const pools = livePools.length > 0 ? livePools : accPools;
-    if (pools.length === 0) return empty;
+    if (!acc || pools.length === 0) return empty;
 
     const isPermittedPool = (p) => Boolean(p && !p.noPermission && p.status !== 'no_permission');
     const match5h = (b) => {
@@ -521,7 +579,7 @@ function createSidebarAccountController(deps = {}) {
       };
     };
 
-    const curPoolKey = String(quotaView?.currentModel?.poolKey || '').trim();
+    const curPoolKey = canUseLiveView ? String(quotaView?.currentModel?.poolKey || '').trim() : '';
     const matchedCurPool = curPoolKey
       ? (pools.find((p) => String(p?.poolKey || '').trim() === curPoolKey) || null)
       : null;
@@ -552,6 +610,7 @@ function createSidebarAccountController(deps = {}) {
     }
 
     const resolvedPoolKey = String(pool?.poolKey || '').trim();
+    // Snapshot freshness is separate from substituting the current model's pool.
     const isFallbackPool = Boolean(curPoolKey && resolvedPoolKey && resolvedPoolKey !== curPoolKey);
     const resolvedInfo = inspectPoolBuckets(pool);
     if (!pool || !resolvedInfo.permitted) {
@@ -566,7 +625,9 @@ function createSidebarAccountController(deps = {}) {
     const { b5h, bWeekly, pct5h, pctWeekly, hasAny } = resolvedInfo;
 
     let credits = null;
-    const rawCredits = quotaView?.credits || acc?.quotaSnapshot?.credits || null;
+    const rawCredits = canUseLiveView
+      ? (quotaView?.credits || acc?.quotaSnapshot?.credits || null)
+      : (acc?.quotaSnapshot?.credits || null);
     if (rawCredits && typeof rawCredits === 'object' && rawCredits.isEstimate !== true) {
       const rawAvail = rawCredits.remaining ?? rawCredits.available;
       if (rawAvail !== null && rawAvail !== undefined && typeof rawAvail !== 'boolean' && rawAvail !== '') {
@@ -586,15 +647,23 @@ function createSidebarAccountController(deps = {}) {
       pctWeekly,
       poolKey: resolvedPoolKey,
       poolTitle: String(pool.title || pool.poolName || ''),
-      currentModelLabel: String(quotaView?.currentModel?.productLabel || ''),
-      currentModelPoolKey: curPoolKey,
+      currentModelLabel: canUseLiveView ? String(quotaView?.currentModel?.productLabel || '') : '',
+      currentModelPoolKey: String(curPoolKey || ''),
       isFallbackPool,
       reset5h: String(b5h?.countdownText || b5h?.resetTimeText || ''),
       resetWeekly: String(bWeekly?.countdownText || bWeekly?.resetTimeText || ''),
       reset5hTime: String(b5h?.resetTimeText || ''),
       resetWeeklyTime: String(bWeekly?.resetTimeText || ''),
-      fetchedAtMs: Number(quotaView?.fetchedAtMs || acc?.lastQuotaUpdatedAtMs || 0) || null,
-      credits
+      fetchedAtMs: Number(
+        (canUseLiveView ? quotaView?.fetchedAtMs : null)
+        || acc?.quotaSnapshot?.fetchedAtMs
+        || acc?.lastQuotaUpdatedAtMs
+        || 0
+      ) || null,
+      credits,
+      quotaSource,
+      isStale,
+      isMismatch
     };
   }
 
@@ -611,7 +680,10 @@ function createSidebarAccountController(deps = {}) {
       sourcePrefix: '额度来源：',
       fallbackPoolPrefix: '当前显示额度池：',
       resetPrefix: '重置 ',
-      leftTpl: '剩余 {n}%'
+      leftTpl: '剩余 {n}%',
+      mismatchBadge: '账号不匹配',
+      cachedBadge: '缓存快照',
+      staleBadge: '已过期'
     }),
     'zh-TW': Object.freeze({
       ringAria: '模型額度',
@@ -625,7 +697,10 @@ function createSidebarAccountController(deps = {}) {
       sourcePrefix: '額度來源：',
       fallbackPoolPrefix: '目前顯示額度池：',
       resetPrefix: '重置 ',
-      leftTpl: '剩餘 {n}%'
+      leftTpl: '剩餘 {n}%',
+      mismatchBadge: '帳號不符',
+      cachedBadge: '快取快照',
+      staleBadge: '已過期'
     }),
     en: Object.freeze({
       ringAria: 'Model quota',
@@ -639,7 +714,10 @@ function createSidebarAccountController(deps = {}) {
       sourcePrefix: 'Usage source: ',
       fallbackPoolPrefix: 'Showing pool: ',
       resetPrefix: 'Resets ',
-      leftTpl: '{n}% left'
+      leftTpl: '{n}% left',
+      mismatchBadge: 'Account mismatch',
+      cachedBadge: 'Cached',
+      staleBadge: 'Stale'
     })
   });
 
@@ -1838,7 +1916,16 @@ ${sharedTierBadgeCss}
   flex-direction: column;
   gap: 2px;
 }
+.sa-quota-card-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
 .sa-quota-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 11.5px;
   font-weight: 400;
   color: var(--sa-text-muted);
@@ -1847,6 +1934,29 @@ ${sharedTierBadgeCss}
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.sa-quota-card-status {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.25;
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+  color: var(--sa-text-muted);
+  background: color-mix(in srgb, var(--sa-text-muted) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sa-text-muted) 26%, transparent);
+}
+.sa-quota-card-status[data-tone="warn"] {
+  color: var(--sa-warn);
+  background: color-mix(in srgb, var(--sa-warn) 14%, transparent);
+  border-color: color-mix(in srgb, var(--sa-warn) 34%, transparent);
+}
+.sa-quota-card-status[data-tone="danger"] {
+  color: var(--sa-danger);
+  background: color-mix(in srgb, var(--sa-danger) 14%, transparent);
+  border-color: color-mix(in srgb, var(--sa-danger) 42%, transparent);
+}
+.sa-quota-card-status[hidden] { display: none !important; }
 .sa-quota-card-sub {
   font-size: 10.5px;
   color: var(--sa-text-muted);
@@ -2061,6 +2171,20 @@ ${sharedTierBadgeCss}
   padding: 1px 7px;
   border-radius: 999px;
   font-variant-numeric: tabular-nums;
+}
+.sa-pop-count.is-partial-history {
+  border-color: color-mix(in srgb, var(--sa-warn) 55%, var(--sa-border));
+  color: var(--sa-text);
+}
+.sa-pop-partial-warn {
+  margin: 0 10px 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--sa-warn) 45%, var(--sa-border));
+  background: color-mix(in srgb, var(--sa-warn) 12%, var(--sa-surface));
+  color: var(--sa-text);
+  font-size: 10.5px;
+  line-height: 1.35;
 }
 
 /* 列表独立滑动高亮胶囊：约束在可滚动列表容器内，避免遮挡顶部标题或底部操作区 */
@@ -2941,7 +3065,10 @@ ${sharedTierBadgeCss}
 <div id="ag-sa-quota-tooltip" class="sa-quota-tip" role="tooltip" hidden></div>
 <div id="ag-sa-quota-card" class="sa-quota-card" role="dialog" aria-label="模型额度详情" hidden>
   <div class="sa-quota-card-head">
-    <div id="ag-sa-quota-card-title" class="sa-quota-card-title">--</div>
+    <div class="sa-quota-card-head-row">
+      <div id="ag-sa-quota-card-title" class="sa-quota-card-title">--</div>
+      <span id="ag-sa-quota-card-status" class="sa-quota-card-status" hidden></span>
+    </div>
     <div id="ag-sa-quota-card-sub" class="sa-quota-card-sub" hidden></div>
   </div>
   <div class="sa-quota-card-sep" aria-hidden="true"></div>
@@ -2986,6 +3113,7 @@ ${sharedTierBadgeCss}
       <span id="ag-sa-pop-count" class="sa-pop-count">0</span>
     </span>
   </div>
+  <div id="ag-sa-pop-partial-warn" class="sa-pop-partial-warn" data-partial-history="false" role="status" hidden></div>
   <div id="ag-sa-surface" class="sa-menu-surface">
     <div id="ag-sa-top-actions" class="sa-top-actions" style="padding:4px 6px 2px;">
       <button id="ag-sa-act-profile" class="sa-action" type="button" role="menuitem" data-om-profile-entry="sidebar-menu">
@@ -3553,9 +3681,14 @@ ${sharedTierBadgeCss}
       isFallbackPool: false,
       reset5h: '',
       resetWeekly: '',
-      credits: null
+      credits: null,
+      quotaSource: 'none',
+      isStale: false,
+      isMismatch: false
     };
+    const cardEl = getQuotaEl('ag-sa-quota-card');
     const titleEl = getQuotaEl('ag-sa-quota-card-title');
+    const statusEl = getQuotaEl('ag-sa-quota-card-status');
     const subEl = getQuotaEl('ag-sa-quota-card-sub');
     const lbl5h = getQuotaEl('ag-sa-quota-lbl-5h');
     const reset5h = getQuotaEl('ag-sa-quota-reset-5h');
@@ -3569,10 +3702,48 @@ ${sharedTierBadgeCss}
     const manageLbl = getQuotaEl('ag-sa-quota-manage-lbl');
 
     const planTitle = lastPlanInfo?.fullText || lastPlanInfo?.text || s.unknown;
+    if (cardEl) {
+      setAttrIfChanged(cardEl, 'data-quota-source', String(dq.quotaSource || 'none'));
+      setAttrIfChanged(cardEl, 'data-stale', dq.isStale ? 'true' : 'false');
+      setAttrIfChanged(cardEl, 'data-mismatch', dq.isMismatch ? 'true' : 'false');
+    }
     if (titleEl) {
       const nextTitle = `${s.sourcePrefix}${planTitle}`;
       setTextIfChanged(titleEl, nextTitle);
       setTitleIfChanged(titleEl, nextTitle);
+    }
+    if (statusEl) {
+      let badgeText = '';
+      let badgeTone = '';
+      let badgeStatus = '';
+      if (dq.isMismatch) {
+        badgeText = s.mismatchBadge;
+        badgeTone = 'danger';
+        badgeStatus = 'mismatch';
+      } else if (dq.isStale || (dq.quotaSource && dq.quotaSource !== 'live' && dq.quotaSource !== 'none')) {
+        if (dq.quotaSource === 'snapshot') {
+          badgeText = s.cachedBadge;
+          badgeTone = 'warn';
+          badgeStatus = 'cached';
+        } else {
+          badgeText = s.staleBadge;
+          badgeTone = 'warn';
+          badgeStatus = 'stale';
+        }
+      }
+      if (badgeText) {
+        setTextIfChanged(statusEl, badgeText);
+        setTitleIfChanged(statusEl, badgeText);
+        setAttrIfChanged(statusEl, 'data-tone', badgeTone);
+        setAttrIfChanged(statusEl, 'data-status', badgeStatus);
+        if (statusEl.hidden) statusEl.hidden = false;
+      } else {
+        setTextIfChanged(statusEl, '');
+        setTitleIfChanged(statusEl, '');
+        removeAttrIfPresent(statusEl, 'data-tone');
+        removeAttrIfPresent(statusEl, 'data-status');
+        if (!statusEl.hidden) statusEl.hidden = true;
+      }
     }
     if (subEl) {
       if (dq.isFallbackPool && dq.poolTitle) {
@@ -4002,7 +4173,7 @@ ${sharedTierBadgeCss}
       hasFeedbackAction: Boolean(lastActionFeedbackAction),
       lang: t('sidebarAccount.quickSwitch'),
       uiLang: lastLang,
-      activeUsageUsd: activeUsage ? [Number(activeUsage.rolling7dApiCostUsd || 0).toFixed(2), Number(activeUsage.totalApiCostUsd || 0).toFixed(2)] : null,
+      activeUsageUsd: activeUsage ? [Number(activeUsage.rolling7dApiCostUsd || 0).toFixed(2), Number(activeUsage.totalApiCostUsd || 0).toFixed(2), Boolean(activeUsage.partialHistory), String(activeUsage.coldArchiveError || '')] : null,
       planBadge: [planInfo.text, planInfo.visualTier, planInfo.specKey, Boolean(planInfo.isPaid), matPrefs.platinumPreset, matPrefs.goldPreset],
       dualQuota: [
         dualQuota.hasAny,
@@ -4013,7 +4184,10 @@ ${sharedTierBadgeCss}
         dualQuota.isFallbackPool,
         dualQuota.reset5h,
         dualQuota.resetWeekly,
-        dualQuota.credits ? `${dualQuota.credits.remaining}:${dualQuota.credits.unit}` : ''
+        dualQuota.credits ? `${dualQuota.credits.remaining}:${dualQuota.credits.unit}` : '',
+        dualQuota.quotaSource || 'none',
+        Boolean(dualQuota.isStale),
+        Boolean(dualQuota.isMismatch)
       ],
       active: activeAcc ? [activeAcc.accountId || activeAcc.email, activeAcc.name, activeAcc.email, activeAcc.maskedEmail, activeAcc.planLabel || activeAcc.tierName, activeAcc.profilePictureUrl ? activeAcc.profilePictureUrl.slice(0, 48) : '', activeAcc.suspended, activeAcc.authInvalid] : null,
       list: accounts.map((a) => [a.accountId || a.email, a.isActive, Boolean(a.pendingRestartTarget), a.name, a.email, a.maskedEmail, a.planLabel || a.tierName, a.profilePictureUrl ? a.profilePictureUrl.slice(0, 48) : '', a.suspended, a.authInvalid, a.lastQuotaUpdatedAtMs, resolveCompactQuotaHint(a).text])
@@ -4222,6 +4396,15 @@ ${sharedTierBadgeCss}
     const actAdd = getPopEl('ag-sa-act-add');
     if (actAdd && actAdd.disabled !== busy) actAdd.disabled = busy;
     const popApiValEl = getPopEl('ag-sa-pop-api-val');
+    const popPartialWarnEl = getPopEl('ag-sa-pop-partial-warn');
+    const activePartialHistory = Boolean(activeAcc && activeUsage?.partialHistory);
+    const activeColdErr = activePartialHistory ? String(activeUsage?.coldArchiveError || '') : '';
+    const popPartialWarnText = activePartialHistory
+      ? t('accountsPage.partialHistoryWarning', { file: 'pricing_ledger_v1.cold-archive.sqlite' })
+      : '';
+    const popPartialWarnTip = (activePartialHistory && activeColdErr)
+      ? t('accountsPage.partialHistoryTooltip', { file: 'pricing_ledger_v1.cold-archive.sqlite', error: activeColdErr })
+      : popPartialWarnText;
     if (popApiValEl) {
       const d7 = Number(activeUsage?.rolling7dApiCostUsd || 0);
       const tot = Number(activeUsage?.totalApiCostUsd || 0);
@@ -4229,13 +4412,24 @@ ${sharedTierBadgeCss}
       const saveUsd = Number(activeUsage?.cacheSavingsUsd || 0);
       if (activeAcc && (d7 > 0 || tot > 0)) {
         const fmtUsd = (v) => (v >= 100 ? `$${Math.round(v)}` : `$${v.toFixed(1).replace(/\.0$/, '')}`);
-        popApiValEl.textContent = `7D ≈${fmtUsd(d7)} · ${fmtUsd(tot)}`;
-        popApiValEl.title = `Cycle ≈${fmtUsd(cyc)} · 7D ≈${fmtUsd(d7)} · Total ≈${fmtUsd(tot)}${saveUsd > 0.01 ? ` · Cache saved ≈${fmtUsd(saveUsd)}` : ''}`;
+        const partialBadgeTxt = activePartialHistory ? ` · ${t('accountsPage.partialHistoryBadge')}` : '';
+        popApiValEl.textContent = `7D ≈${fmtUsd(d7)} · ${fmtUsd(tot)}${partialBadgeTxt}`;
+        popApiValEl.title = `Cycle ≈${fmtUsd(cyc)} · 7D ≈${fmtUsd(d7)} · Total ≈${fmtUsd(tot)}${saveUsd > 0.01 ? ` · Cache saved ≈${fmtUsd(saveUsd)}` : ''}${popPartialWarnTip ? ` · ${popPartialWarnTip}` : ''}`;
+        popApiValEl.classList?.toggle?.('is-partial-history', activePartialHistory);
+        popApiValEl.setAttribute?.('data-partial-history', activePartialHistory ? 'true' : 'false');
         popApiValEl.hidden = false;
       } else {
         popApiValEl.title = '';
+        popApiValEl.classList?.toggle?.('is-partial-history', false);
+        popApiValEl.setAttribute?.('data-partial-history', 'false');
         popApiValEl.hidden = true;
       }
+    }
+    if (popPartialWarnEl) {
+      popPartialWarnEl.hidden = !activePartialHistory;
+      popPartialWarnEl.textContent = popPartialWarnText;
+      popPartialWarnEl.title = popPartialWarnTip;
+      popPartialWarnEl.setAttribute?.('data-partial-history', activePartialHistory ? 'true' : 'false');
     }
 
     const listEl = getPopEl('ag-sa-list');

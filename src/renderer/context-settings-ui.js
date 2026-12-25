@@ -5887,6 +5887,34 @@ svg[hidden] {
 .ag-ac-api-value-line.is-zero {
   color: var(--ag-ns-text-muted);
 }
+.ag-ac-partial-history-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, #f59e0b 45%, var(--ag-ns-border-card));
+  background: color-mix(in srgb, #f59e0b 12%, var(--ag-ns-bg-inset));
+  color: var(--ag-ns-text-primary);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.ag-ac-partial-history-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #f59e0b 50%, var(--ag-ns-border-card));
+  background: color-mix(in srgb, #f59e0b 14%, var(--ag-ns-bg-inset));
+  color: var(--ag-ns-text-primary);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  vertical-align: middle;
+}
 .ag-ns-group[hidden],
 .ag-ns-hub[hidden],
 #ag-ns-header-hub[hidden] {
@@ -12288,6 +12316,9 @@ svg[hidden] {
         onToggleTheme: function () {
           if (typeof cbs.onAction === 'function') cbs.onAction('starBadgeToggleTheme', null);
         },
+        onToggleHeaderPrompt: function () {
+          if (typeof cbs.onAction === 'function') cbs.onAction('starBadgeToggleHeaderPrompt', null);
+        },
         onOpenRepo: function () {
           if (typeof cbs.onAction === 'function') cbs.onAction('starBadgeOpenRepo', null);
         },
@@ -14214,6 +14245,7 @@ svg[hidden] {
         </div>
         <div id="ag-ac-hero-email" class="ag-ac-hero-email">--</div>
         <div id="ag-ac-hero-api-value" class="ag-ac-hero-api-value" hidden></div>
+        <div id="ag-ac-hero-partial-history-warn" class="ag-ac-partial-history-banner" data-partial-history="false" role="status" hidden></div>
       </div>
     </div>
     <div id="ag-ac-hero-plan-pill" class="ag-ac-plan-pill">—</div>
@@ -14451,10 +14483,29 @@ svg[hidden] {
                 <option value="feishu" data-i18n="ns.webhook.provider.feishu">飞书机器人</option>
                 <option value="wecom" data-i18n="ns.webhook.provider.wecom">企业微信机器人</option>
                 <option value="discord" data-i18n="ns.webhook.provider.discord">Discord Webhook</option>
+                <option value="slack" data-i18n="ns.webhook.provider.slack">Slack Webhook</option>
               </select>
               <input id="ag-ns-inp-webhookUrl" class="ag-ns-input" style="flex:1;min-width:220px;" type="url" autocomplete="off" spellcheck="false" data-i18n-placeholder="ns.webhook.urlPlaceholder" placeholder="https://..." />
             </div>
             <input id="ag-ns-inp-webhookChatId" class="ag-ns-input" style="margin-top:6px;max-width:280px;" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="ns.webhook.chatIdPlaceholder" placeholder="Telegram Chat ID" hidden />
+          </div>
+
+          <div id="ag-ac-row-webhookCostBudget" class="ag-ns-row ag-ns-row-stack">
+            <div style="display:flex;gap:10px;flex-wrap:wrap;width:100%;align-items:flex-end;">
+              <label style="display:flex;flex-direction:column;gap:4px;min-width:128px;flex:1;">
+                <span class="ag-ns-row-desc" data-i18n="ns.webhook.dailyCapLabel">每日上限 (USD)</span>
+                <input id="ag-ns-inp-wh-dailyCap" class="ag-ns-input" type="number" min="0" step="any" inputmode="decimal" autocomplete="off" placeholder="0" />
+              </label>
+              <label style="display:flex;flex-direction:column;gap:4px;min-width:128px;flex:1;">
+                <span class="ag-ns-row-desc" data-i18n="ns.webhook.monthlyCapLabel">每月上限 (USD)</span>
+                <input id="ag-ns-inp-wh-monthlyCap" class="ag-ns-input" type="number" min="0" step="any" inputmode="decimal" autocomplete="off" placeholder="0" />
+              </label>
+              <label style="display:flex;flex-direction:column;gap:4px;min-width:112px;width:124px;">
+                <span class="ag-ns-row-desc" data-i18n="ns.webhook.warningPctLabel">预警阈值 (%)</span>
+                <input id="ag-ns-inp-wh-warningPct" class="ag-ns-input" type="number" min="1" max="99" step="1" inputmode="numeric" autocomplete="off" value="80" />
+              </label>
+            </div>
+            <div class="ag-ns-row-desc" style="margin-top:4px;" data-i18n="ns.webhook.costBudgetHint">填 0 或留空表示不启用对应周期费用告警，仅发送通知不拦截请求</div>
           </div>
 
           <div id="ag-ac-row-webhookActions" class="ag-ns-row ag-ns-row-stack">
@@ -14471,6 +14522,14 @@ svg[hidden] {
                 <label id="ag-ns-lbl-wh-low" class="ag-ns-cand-chip is-checked">
                   <input type="checkbox" id="ag-ns-chk-wh-low" checked />
                   <span data-i18n="ns.webhook.evQuotaLow">低额度预警</span>
+                </label>
+                <label id="ag-ns-lbl-wh-cost-warn" class="ag-ns-cand-chip is-checked">
+                  <input type="checkbox" id="ag-ns-chk-wh-cost-warn" checked />
+                  <span data-i18n="ns.webhook.evCostWarning">费用预警</span>
+                </label>
+                <label id="ag-ns-lbl-wh-cost-exceeded" class="ag-ns-cand-chip is-checked">
+                  <input type="checkbox" id="ag-ns-chk-wh-cost-exceeded" checked />
+                  <span data-i18n="ns.webhook.evCostExceeded">费用超限</span>
                 </label>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
@@ -17142,6 +17201,11 @@ svg[hidden] {
     var whChkOk = byId(root, 'ag-ns-chk-wh-success');
     var whChkFail = byId(root, 'ag-ns-chk-wh-failed');
     var whChkLow = byId(root, 'ag-ns-chk-wh-low');
+    var whChkCostWarn = byId(root, 'ag-ns-chk-wh-cost-warn');
+    var whChkCostExceeded = byId(root, 'ag-ns-chk-wh-cost-exceeded');
+    var whDailyCap = byId(root, 'ag-ns-inp-wh-dailyCap');
+    var whMonthlyCap = byId(root, 'ag-ns-inp-wh-monthlyCap');
+    var whWarnPct = byId(root, 'ag-ns-inp-wh-warningPct');
     var whSaveBtn = byId(root, 'ag-ns-btn-save-webhook');
     var whTestBtn = byId(root, 'ag-ns-btn-test-webhook');
     var whPillLive = byId(root, 'ag-ac-webhook-pill');
@@ -17168,6 +17232,9 @@ svg[hidden] {
     }
 
     var readWebhookFormPayload = function () {
+      var rawDaily = whDailyCap ? String(whDailyCap.value ?? '').trim() : '';
+      var rawMonthly = whMonthlyCap ? String(whMonthlyCap.value ?? '').trim() : '';
+      var rawWarnPct = whWarnPct ? String(whWarnPct.value ?? '').trim() : '';
       return {
         enabled: whSw ? whSw.getAttribute('aria-checked') === 'true' : false,
         provider: whProv ? String(whProv.value || 'generic') : 'generic',
@@ -17176,7 +17243,14 @@ svg[hidden] {
         events: {
           switchSucceeded: whChkOk ? Boolean(whChkOk.checked) : true,
           switchFailed: whChkFail ? Boolean(whChkFail.checked) : true,
-          quotaLow: whChkLow ? Boolean(whChkLow.checked) : true
+          quotaLow: whChkLow ? Boolean(whChkLow.checked) : true,
+          costBudgetWarning: whChkCostWarn ? Boolean(whChkCostWarn.checked) : true,
+          costBudgetExceeded: whChkCostExceeded ? Boolean(whChkCostExceeded.checked) : true
+        },
+        costBudget: {
+          dailyCapUSD: rawDaily === '' ? 0 : Number(rawDaily),
+          monthlyCapUSD: rawMonthly === '' ? 0 : Number(rawMonthly),
+          warningPct: rawWarnPct === '' ? 80 : Number(rawWarnPct)
         }
       };
     };
@@ -17248,10 +17322,15 @@ svg[hidden] {
     if (whProv) whProv.addEventListener('change', markWebhookFormDirty);
     if (whUrl) whUrl.addEventListener('input', markWebhookFormDirty);
     if (whChat) whChat.addEventListener('input', markWebhookFormDirty);
+    if (whDailyCap) whDailyCap.addEventListener('input', markWebhookFormDirty);
+    if (whMonthlyCap) whMonthlyCap.addEventListener('input', markWebhookFormDirty);
+    if (whWarnPct) whWarnPct.addEventListener('input', markWebhookFormDirty);
     var whCheckPairs = [
       [whChkOk, byId(root, 'ag-ns-lbl-wh-success')],
       [whChkFail, byId(root, 'ag-ns-lbl-wh-failed')],
-      [whChkLow, byId(root, 'ag-ns-lbl-wh-low')]
+      [whChkLow, byId(root, 'ag-ns-lbl-wh-low')],
+      [whChkCostWarn, byId(root, 'ag-ns-lbl-wh-cost-warn')],
+      [whChkCostExceeded, byId(root, 'ag-ns-lbl-wh-cost-exceeded')]
     ];
     for (var wci = 0; wci < whCheckPairs.length; wci++) {
       (function (pair) {
@@ -17469,6 +17548,7 @@ svg[hidden] {
     var heroName = byId(root, 'ag-ac-hero-name');
     var heroEmail = byId(root, 'ag-ac-hero-email');
     var heroApiValEl = byId(root, 'ag-ac-hero-api-value');
+    var heroPartialWarnEl = byId(root, 'ag-ac-hero-partial-history-warn');
     var heroActiveTag = byId(root, 'ag-ac-hero-active-tag');
     var heroStatusTag = byId(root, 'ag-ac-hero-status-tag');
     var heroPlan = byId(root, 'ag-ac-hero-plan-pill');
@@ -17479,6 +17559,14 @@ svg[hidden] {
     var heroUsageObj = resolveUsageEntryForAccount(activeAcc, data.accountUsageByScope);
     var hero7dUsd = Number(heroUsageObj?.rolling7dApiCostUsd || 0);
     var heroTotUsd = Number(heroUsageObj?.totalApiCostUsd || 0);
+    var heroPartialHistory = Boolean(heroUsageObj?.partialHistory);
+    var heroColdArchiveErr = heroPartialHistory ? String(heroUsageObj?.coldArchiveError || '') : '';
+    var heroPartialWarnText = (activeAcc && heroPartialHistory)
+      ? nsT('accountsPage.partialHistoryWarning', { file: 'pricing_ledger_v1.cold-archive.sqlite' }, 'Archived history (pricing_ledger_v1.cold-archive.sqlite) could not be read; totals reflect hot-ledger data only')
+      : '';
+    var heroPartialWarnTip = (activeAcc && heroPartialHistory && heroColdArchiveErr)
+      ? nsT('accountsPage.partialHistoryTooltip', { file: 'pricing_ledger_v1.cold-archive.sqlite', error: heroColdArchiveErr }, 'Archived history (pricing_ledger_v1.cold-archive.sqlite) could not be read and is omitted: ' + heroColdArchiveErr)
+      : heroPartialWarnText;
     var heroApiText = activeAcc
       ? ((heroTotUsd > 0 || hero7dUsd > 0)
         ? (nsT('accountsPage.heroApiValue', { d7: formatExactApiUsd(hero7dUsd), total: formatExactApiUsd(heroTotUsd) }, '7D API Value ~' + formatExactApiUsd(hero7dUsd) + ' · Total ~' + formatExactApiUsd(heroTotUsd)))
@@ -17489,6 +17577,9 @@ svg[hidden] {
       activeAcc?.name || '',
       heroEmailText,
       heroApiText,
+      heroPartialHistory,
+      heroColdArchiveErr,
+      heroPartialWarnText,
       activeAcc?.profilePictureUrl ? String(activeAcc.profilePictureUrl).slice(0, 64) : '',
       Boolean(activeAcc?.suspended),
       Boolean(activeAcc?.authInvalid),
@@ -17515,6 +17606,13 @@ svg[hidden] {
       if (heroApiValEl) {
         heroApiValEl.hidden = !heroApiText;
         heroApiValEl.textContent = heroApiText;
+        heroApiValEl.setAttribute?.('data-partial-history', heroPartialHistory ? 'true' : 'false');
+      }
+      if (heroPartialWarnEl) {
+        heroPartialWarnEl.hidden = !heroPartialWarnText;
+        heroPartialWarnEl.textContent = heroPartialWarnText;
+        heroPartialWarnEl.title = heroPartialWarnTip;
+        heroPartialWarnEl.setAttribute?.('data-partial-history', heroPartialHistory ? 'true' : 'false');
       }
       if (heroActiveTag) {
         heroActiveTag.hidden = !activeAcc;
@@ -17751,7 +17849,7 @@ svg[hidden] {
           acc.lastQuotaUpdatedAtMs || 0,
           acc.lastQuotaError || '',
           (vmMeta.verified ? 'v:' : 'u:') + vmMeta.families.join(','),
-          uItem ? (uItem.rolling7dApiCostUsd + ':' + uItem.totalApiCostUsd) : '',
+          uItem ? (uItem.rolling7dApiCostUsd + ':' + uItem.totalApiCostUsd + ':' + (uItem.partialHistory ? '1' : '0') + ':' + (uItem.coldArchiveError || '')) : '',
           bars.map(function (b) { return b.barKey + ':' + (b.assumedReset ? 'reset' : (b.hasVal ? b.pct : 'u')) + ':' + b.countdownText + ':' + (b.tokenEst ? (b.tokenEst.text + '|' + b.tokenEst.tag) : '') + ':' + (b.pacingWarnText || ''); }).join('|')
         ];
       })
@@ -17990,6 +18088,18 @@ svg[hidden] {
             apiLine.textContent = hasApiVal
               ? nsT('accountsPage.rowApiValue', { d7: formatExactApiUsd(acc7dUsd), total: formatExactApiUsd(accTotUsd) }, 'API Value 7D ~' + formatExactApiUsd(acc7dUsd) + ' · Total ~' + formatExactApiUsd(accTotUsd))
               : nsT('accountsPage.apiValueZero', null, 'API Value $0.00');
+            if (accUsageObj?.partialHistory) {
+              var accColdErr = String(accUsageObj.coldArchiveError || '');
+              var partialBadge = doc.createElement('span');
+              partialBadge.className = 'ag-ac-partial-history-badge';
+              partialBadge.setAttribute('data-partial-history', 'true');
+              partialBadge.textContent = nsT('accountsPage.partialHistoryBadge', null, 'Partial history');
+              partialBadge.title = accColdErr
+                ? nsT('accountsPage.partialHistoryTooltip', { file: 'pricing_ledger_v1.cold-archive.sqlite', error: accColdErr }, 'Archived history (pricing_ledger_v1.cold-archive.sqlite) could not be read and is omitted: ' + accColdErr)
+                : nsT('accountsPage.partialHistoryWarning', { file: 'pricing_ledger_v1.cold-archive.sqlite' }, 'Archived history (pricing_ledger_v1.cold-archive.sqlite) could not be read; totals reflect hot-ledger data only');
+              apiLine.setAttribute('data-partial-history', 'true');
+              apiLine.appendChild(partialBadge);
+            }
             idInfo.appendChild(apiLine);
 
             idCell.appendChild(idInfo);
@@ -18616,6 +18726,25 @@ svg[hidden] {
       syncWhChk('ag-ns-chk-wh-success', 'ag-ns-lbl-wh-success', evs.switchSucceeded);
       syncWhChk('ag-ns-chk-wh-failed', 'ag-ns-lbl-wh-failed', evs.switchFailed);
       syncWhChk('ag-ns-chk-wh-low', 'ag-ns-lbl-wh-low', evs.quotaLow);
+      syncWhChk('ag-ns-chk-wh-cost-warn', 'ag-ns-lbl-wh-cost-warn', evs.costBudgetWarning);
+      syncWhChk('ag-ns-chk-wh-cost-exceeded', 'ag-ns-lbl-wh-cost-exceeded', evs.costBudgetExceeded);
+      var cbCfg = (whCfg.costBudget && typeof whCfg.costBudget === 'object') ? whCfg.costBudget : {};
+      var rWhDaily = byId(root, 'ag-ns-inp-wh-dailyCap');
+      if (rWhDaily) {
+        var nextDaily = Number(cbCfg.dailyCapUSD) > 0 ? String(cbCfg.dailyCapUSD) : '';
+        if (rWhDaily.value !== nextDaily) rWhDaily.value = nextDaily;
+      }
+      var rWhMonthly = byId(root, 'ag-ns-inp-wh-monthlyCap');
+      if (rWhMonthly) {
+        var nextMonthly = Number(cbCfg.monthlyCapUSD) > 0 ? String(cbCfg.monthlyCapUSD) : '';
+        if (rWhMonthly.value !== nextMonthly) rWhMonthly.value = nextMonthly;
+      }
+      var rWhWarnPct = byId(root, 'ag-ns-inp-wh-warningPct');
+      if (rWhWarnPct) {
+        var warnNum = Number(cbCfg.warningPct);
+        var nextWarn = (Number.isFinite(warnNum) && warnNum >= 1 && warnNum <= 99) ? String(Math.round(warnNum)) : '80';
+        if (rWhWarnPct.value !== nextWarn) rWhWarnPct.value = nextWarn;
+      }
     }
     var rWhTestBtn = byId(root, 'ag-ns-btn-test-webhook');
     var rWhSaveBtn = byId(root, 'ag-ns-btn-save-webhook');
@@ -19931,6 +20060,14 @@ svg[hidden] {
       keywords: ['gold', 'founder', 'star', 'badge', 'nameplate', '黑金', '流光金', '铭牌', '限定外观', '主题']
     });
     add({
+      id: 'appearance.starHeaderPrompt',
+      label: tx('starBadge.card.showHeaderPromptTitle', '顶栏显示 GitHub 点赞提示'),
+      description: tx('starBadge.card.showHeaderPromptDesc', ''),
+      subpage: 'appearance',
+      targetId: 'ag-star-row-header-prompt',
+      keywords: ['star', 'github', 'badge', 'prompt', 'header', 'hide', 'dismiss', '顶栏', '点赞', '星标', '提示', '隐藏', '胶囊']
+    });
+    add({
       id: 'appearance.cliIconColorMode',
       label: extra.cliColorTitle,
       description: extra.cliColorDesc,
@@ -21149,15 +21286,20 @@ svg[hidden] {
       targetId: 'ag-ac-webhook-details',
       expandTarget: 'ac-rules-details',
       keywords: [
-        'webhook', 'bark', 'telegram', 'feishu', 'lark', 'wecom', 'discord',
-        'notify', 'notification', 'push',
+        'webhook', 'bark', 'telegram', 'feishu', 'lark', 'wecom', 'discord', 'slack',
+        'notify', 'notification', 'push', 'budget', 'spend', 'cost', 'cap', 'usd',
         tx('ns.webhook.enableTitle', ''),
         tx('ns.webhook.testBtn', ''),
         tx('ns.webhook.evSuccess', ''),
         tx('ns.webhook.evFailed', ''),
         tx('ns.webhook.evQuotaLow', ''),
+        tx('ns.webhook.evCostWarning', ''),
+        tx('ns.webhook.evCostExceeded', ''),
+        tx('ns.webhook.dailyCapLabel', ''),
+        tx('ns.webhook.monthlyCapLabel', ''),
         tx('ns.webhook.provider.feishu', ''),
-        tx('ns.webhook.provider.wecom', '')
+        tx('ns.webhook.provider.wecom', ''),
+        tx('ns.webhook.provider.slack', '')
       ]
     });
     add({

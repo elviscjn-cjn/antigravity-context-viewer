@@ -386,8 +386,8 @@ function omCtxEnsureStyles(containerEl) {
       flex-direction: column;
       gap: 12px;
     }
-    .om-ctx-scroll{--om-mint:var(--ag-viz-cache-mid, #3E9E8F);--om-blue:var(--ag-viz-fresh-mid, #5F8DE8);--om-gold:var(--ag-viz-tool-mid, #B9832F);font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
-    .om-ctx-scroll[data-theme=light]:not([data-panel-tone=dark]),.om-ctx-scroll[data-panel-tone=light]{--om-mint:var(--ag-viz-cache-strong, #23766C);--om-blue:var(--ag-viz-fresh-strong, #3B6FD8);--om-gold:var(--ag-viz-tool-strong, #946014);--om-bg:var(--ag-custom-panel-bg,var(--ag-host-bg,var(--ag-host-theme-bg,var(--ag-host-chat-bg,var(--background,#F2F2F4)))));--om-text:var(--ag-host-fg,var(--foreground,#111827));--om-muted:var(--ag-host-fg-muted,#4B5563);--om-card:var(--ag-panel-card,var(--ag-host-card,var(--ag-host-surface,var(--card,#FCFCFD))));--om-surface:var(--ag-panel-surface,var(--ag-host-surface,var(--ag-host-card,rgba(15,23,42,0.045))))}
+    .om-ctx-scroll{--om-mint:var(--ag-viz-cache-mid, #3E9E8F);--om-cache-write:var(--ag-viz-cache-write-mid, #C9973F);--om-blue:var(--ag-viz-fresh-mid, #5F8DE8);--om-gold:var(--ag-viz-tool-mid, #B9832F);font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
+    .om-ctx-scroll[data-theme=light]:not([data-panel-tone=dark]),.om-ctx-scroll[data-panel-tone=light]{--om-mint:var(--ag-viz-cache-strong, #23766C);--om-cache-write:var(--ag-viz-cache-write-strong, #9A6B16);--om-blue:var(--ag-viz-fresh-strong, #3B6FD8);--om-gold:var(--ag-viz-tool-strong, #946014);--om-bg:var(--ag-custom-panel-bg,var(--ag-host-bg,var(--ag-host-theme-bg,var(--ag-host-chat-bg,var(--background,#F2F2F4)))));--om-text:var(--ag-host-fg,var(--foreground,#111827));--om-muted:var(--ag-host-fg-muted,#4B5563);--om-card:var(--ag-panel-card,var(--ag-host-card,var(--ag-host-surface,var(--card,#FCFCFD))));--om-surface:var(--ag-panel-surface,var(--ag-host-surface,var(--ag-host-card,rgba(15,23,42,0.045))))}
     @media (prefers-reduced-motion: reduce){.om-ctx-scroll *{transition:none !important;animation:none !important}}
     .om-ctx-scroll *{box-sizing:border-box;min-width:0}
     .om-ctx-scroll>*{flex:none}
@@ -627,6 +627,181 @@ function omCtxNormalizeCategoryKey(rawKey) {
   return 'assistant';
 }
 
+function omCtxResolveMetricsSpec() {
+  try {
+    if (typeof globalThis !== 'undefined' && globalThis.__AGMetricsSpec) {
+      return globalThis.__AGMetricsSpec;
+    }
+  } catch { }
+  try {
+    if (typeof window !== 'undefined' && window.__AGMetricsSpec) {
+      return window.__AGMetricsSpec;
+    }
+  } catch { }
+  return null;
+}
+
+function omCtxToFiniteNonNeg(v) {
+  if (v === null || v === undefined || v === '' || typeof v === 'boolean') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function omCtxToPositive(v) {
+  const n = omCtxToFiniteNonNeg(v);
+  return n !== null && n > 0 ? n : null;
+}
+
+function omCtxResolveContextTokens(input = {}) {
+  const spec = omCtxResolveMetricsSpec();
+  if (spec && typeof spec.resolveSessionContextTokens === 'function') {
+    return spec.resolveSessionContextTokens(input);
+  }
+  const src = input && typeof input === 'object' ? input : {};
+  const latest = src.latest && typeof src.latest === 'object' ? src.latest : null;
+  const dbContext = src.dbContext && typeof src.dbContext === 'object' ? src.dbContext : null;
+  const dbContextView = src.dbContextView && typeof src.dbContextView === 'object' ? src.dbContextView : null;
+  const rpDetail = src.rpDetail && typeof src.rpDetail === 'object' ? src.rpDetail : null;
+  const hostUsage = src.hostContextWindowUsage && typeof src.hostContextWindowUsage === 'object' ? src.hostContextWindowUsage : null;
+  const tokenUsage = src.tokenUsage && typeof src.tokenUsage === 'object' ? src.tokenUsage : null;
+  const breakdown = src.breakdown && typeof src.breakdown === 'object' ? src.breakdown : null;
+
+  const postCompactEst = omCtxToFiniteNonNeg(latest?.postCompactEstimate);
+  const isPostCompact = Boolean(
+    src.isPostCompactEstimate === true
+    || rpDetail?.isPostCompactEstimate === true
+    || (latest?.compacted === true && postCompactEst !== null)
+  );
+
+  const rawDbUsed = omCtxToFiniteNonNeg(dbContextView?.used ?? dbContext?.usedTokens ?? dbContext?.used);
+  const rawDbGroups = Array.isArray(dbContextView?.groups)
+    ? dbContextView.groups
+    : (Array.isArray(dbContext?.groups) ? dbContext.groups : []);
+  const dbGroupSum = rawDbGroups.length
+    ? rawDbGroups.reduce((s, g) => s + (omCtxToFiniteNonNeg(g?.tokens) ?? 0), 0)
+    : null;
+  const dbReportedTotal = rawDbUsed ?? dbGroupSum;
+  const rawDbMax = omCtxToPositive(dbContextView?.max ?? dbContext?.maxTokens ?? dbContext?.max);
+
+  let usedTokens = null;
+  let usedSource = 'unavailable';
+
+  if (isPostCompact && postCompactEst !== null) {
+    usedTokens = postCompactEst;
+    usedSource = 'post_compact_estimate';
+  } else if (isPostCompact && omCtxToFiniteNonNeg(rpDetail?.usedTokens) !== null) {
+    usedTokens = omCtxToFiniteNonNeg(rpDetail.usedTokens);
+    usedSource = 'post_compact_estimate';
+  } else if (omCtxToFiniteNonNeg(latest?.actual) !== null) {
+    usedTokens = omCtxToFiniteNonNeg(latest.actual);
+    usedSource = 'reported';
+  } else if (omCtxToFiniteNonNeg(rpDetail?.usedTokens) !== null) {
+    usedTokens = omCtxToFiniteNonNeg(rpDetail.usedTokens);
+    usedSource = rpDetail.usedSource || 'reported';
+  } else if (rawDbUsed !== null) {
+    usedTokens = rawDbUsed;
+    usedSource = 'db';
+  } else if (omCtxToFiniteNonNeg(hostUsage?.used) !== null) {
+    usedTokens = omCtxToFiniteNonNeg(hostUsage.used);
+    usedSource = 'host';
+  } else if (postCompactEst !== null) {
+    usedTokens = postCompactEst;
+    usedSource = 'post_compact_estimate';
+  } else if (omCtxToFiniteNonNeg(latest?.estimate) !== null) {
+    usedTokens = omCtxToFiniteNonNeg(latest.estimate);
+    usedSource = 'estimated';
+  } else if (omCtxToFiniteNonNeg(tokenUsage?.used) !== null) {
+    usedTokens = omCtxToFiniteNonNeg(tokenUsage.used);
+    usedSource = 'reported';
+  } else if (omCtxToFiniteNonNeg(src.contextUsed) !== null) {
+    usedTokens = omCtxToFiniteNonNeg(src.contextUsed);
+    usedSource = 'fallback';
+  } else if (omCtxToFiniteNonNeg(breakdown?.actualTotal) !== null) {
+    usedTokens = omCtxToFiniteNonNeg(breakdown.actualTotal);
+    usedSource = 'breakdown';
+  } else if (omCtxToFiniteNonNeg(src.estimatedSum) !== null) {
+    usedTokens = omCtxToFiniteNonNeg(src.estimatedSum);
+    usedSource = 'estimated';
+  }
+
+  const dbContextIsStalePreCompact = Boolean(
+    isPostCompact
+    && usedTokens !== null
+    && dbReportedTotal !== null
+    && dbReportedTotal > Math.max(usedTokens * 1.2, usedTokens + 15000)
+  );
+
+  const limitTokens = omCtxToPositive(
+    latest?.budget
+    ?? latest?.serviceLimit
+    ?? rpDetail?.limitTokens
+    ?? (dbContextIsStalePreCompact ? null : rawDbMax)
+    ?? hostUsage?.limit
+    ?? tokenUsage?.limit
+    ?? src.contextBudget
+    ?? src.windowTokens
+    ?? rawDbMax
+  );
+
+  return {
+    usedTokens,
+    budgetTokens: limitTokens,
+    limitTokens,
+    usedSource,
+    isPostCompact,
+    dbContextIsStalePreCompact
+  };
+}
+
+function omCtxComputeTurnCacheHitRate(rec) {
+  const spec = omCtxResolveMetricsSpec();
+  if (spec && typeof spec.computeTurnCacheHitRate === 'function') {
+    return spec.computeTurnCacheHitRate(rec);
+  }
+  const r = rec && typeof rec === 'object' ? rec : null;
+  if (!r) return { hasData: false, hitPct: null, totalInputTokens: null };
+  const freshIn = omCtxToFiniteNonNeg(r.inputTokens ?? r.freshInputTokens ?? r.input) ?? 0;
+  const cacheWrite = omCtxToFiniteNonNeg(
+    r.cacheWriteTokens ?? r.cacheCreationInputTokens ?? r.cacheCreationTokens ?? r.cacheWrite
+  ) ?? 0;
+  const cacheRead = omCtxToFiniteNonNeg(r.cacheReadTokens ?? r.cacheTokens ?? r.cached) ?? 0;
+  const totalInput = freshIn + cacheWrite + cacheRead;
+  if (!(totalInput > 0)) {
+    return { hasData: false, hitPct: null, totalInputTokens: 0 };
+  }
+  const ratio = Math.max(0, Math.min(1, cacheRead / totalInput));
+  return {
+    hasData: true,
+    hitPct: Math.round(ratio * 1000) / 10,
+    totalInputTokens: totalInput
+  };
+}
+
+function omCtxAggregateTurnSeries(stepPoints, events = []) {
+  const list = Array.isArray(stepPoints) ? stepPoints : [];
+  const evList = Array.isArray(events) ? events : [];
+  const byTurn = new Map();
+  for (const p of list) {
+    const prev = byTurn.get(p.turnIndex);
+    const entry = { ...p };
+    for (const key of ['durationSec', 'outputTokens', 'inputTokens', 'cacheWriteTokens', 'cacheReadTokens', 'tools', 'deltaTokens']) {
+      entry[key] = (prev?.[key] || 0) + (p[key] || 0);
+    }
+    entry.streamSec = (prev?.streamSec || 0) + (p.tps > 0 ? p.outputTokens / p.tps : 0);
+    entry.measuredOut = (prev?.measuredOut || 0) + (p.tps > 0 ? p.outputTokens : 0);
+    entry.tps = entry.streamSec ? entry.measuredOut / entry.streamSec : null;
+    entry.cacheHitPct = omCtxComputeTurnCacheHitRate({
+      inputTokens: entry.inputTokens,
+      cacheWriteTokens: entry.cacheWriteTokens,
+      cacheReadTokens: entry.cacheReadTokens
+    }).hitPct;
+    entry.compacted = p.compacted || prev?.compacted || evList.some(e => e.type === 'compact' && e.stepIndex === p.stepIndex);
+    entry.cacheBreakReason ||= prev?.cacheBreakReason;
+    byTurn.set(p.turnIndex, entry);
+  }
+  return Array.from(byTurn.values());
+}
+
 function omCtxResolveBreakdownModule() {
   try {
     if (typeof resolveCtxBreakdownModule === 'function') return resolveCtxBreakdownModule();
@@ -662,8 +837,12 @@ function omCtxBuildSnapshot(data, opts = {}) {
   const latest = src.latest || tl?.latest || null;
   const turns = Array.isArray(tl?.turns) ? tl.turns : [];
   const allCalls = turns.length
-    ? turns.flatMap((tr, tIdx) => (Array.isArray(tr?.calls) ? tr.calls.map(c => ({ ...c, _turnNum: tr.turnIndex || tIdx + 1, _turnPreview: tr.preview || '' })) : []))
-    : (Array.isArray(src.calls) ? src.calls : []);
+    ? turns.flatMap((tr, tIdx) => (Array.isArray(tr?.calls)
+      ? tr.calls
+        .filter(c => c && c.agentRole !== 'subagent')
+        .map(c => ({ ...c, _turnNum: tr.turnIndex || tIdx + 1, _turnPreview: tr.preview || '' }))
+      : []))
+    : (Array.isArray(src.calls) ? src.calls.filter(c => c && c.agentRole !== 'subagent') : []);
   const events = Array.isArray(tl?.contextChangeEvents) ? tl.contextChangeEvents : (Array.isArray(src.contextChangeEvents) ? src.contextChangeEvents : []);
   const files = Array.isArray(tl?.fileActivities) ? tl.fileActivities : (Array.isArray(src.fileActivities) ? src.fileActivities : []);
   const fileSummary = tl?.fileActivitySummary || src.fileActivitySummary || {
@@ -702,12 +881,17 @@ function omCtxBuildSnapshot(data, opts = {}) {
   const categories = OM_CTX_CAT_META.map(m => catBuckets[m.key]);
   const estimatedSum = categories.reduce((s, c) => s + c.tokens, 0);
 
-  const usedTokens = Number(
-    latest?.actual ?? latest?.postCompactEstimate ?? src.contextUsed ?? breakdown?.actualTotal ?? estimatedSum ?? 0
-  );
-  const budgetTokens = Number(
-    latest?.budget ?? latest?.serviceLimit ?? src.contextBudget ?? 0
-  );
+  const ctxTokens = omCtxResolveContextTokens({
+    latest,
+    dbContext: src.dbContext || tl?.contextFromDb || tl?.dbContext || null,
+    dbContextView,
+    breakdown,
+    contextUsed: src.contextUsed,
+    contextBudget: src.contextBudget,
+    estimatedSum
+  });
+  const usedTokens = ctxTokens.usedTokens ?? 0;
+  const budgetTokens = ctxTokens.budgetTokens ?? 0;
 
   const evCounts = { inject: 0, write: 0, compact: 0, refresh: 0 };
   for (const ev of events) {
@@ -818,7 +1002,11 @@ function omCtxBuildSnapshot(data, opts = {}) {
     const curIn = ciFiniteNonNeg(c.inputTokens);
     const curCr = ciFiniteNonNeg(c.cacheReadTokens);
     const curActual = ciFiniteNonNeg(c.totalInputTokens ?? ((curIn + curCw + curCr) || ciFiniteNonNeg(c.totalTokens)));
-    const stepCacheDenom = curIn + curCw + curCr;
+    const stepCacheStat = omCtxComputeTurnCacheHitRate({
+      inputTokens: curIn,
+      cacheWriteTokens: curCw,
+      cacheReadTokens: curCr
+    });
     const stepDurSec = c.durationSec != null ? ciFiniteNonNeg(c.durationSec) : ciFiniteNonNeg(c.durationMs) / 1000;
     const stepTtftSec = c.ttftSec != null ? ciFiniteNonNeg(c.ttftSec) : ciFiniteNonNeg(c.ttftMs) / 1000;
     const stepTps = ciFiniteNonNeg(c.streamingTps ?? c.tps);
@@ -832,7 +1020,7 @@ function omCtxBuildSnapshot(data, opts = {}) {
       actualTokens: curActual,
       deltaTokens: curActual - prevActual,
       outputTokens: ciFiniteNonNeg(c.outputTokens),
-      cacheHitPct: stepCacheDenom > 0 ? Math.round((curCr / stepCacheDenom) * 1000) / 10 : null,
+      cacheHitPct: stepCacheStat.hitPct,
       timestamp: c.timestamp || c.endedAtMs || c.startedAtMs || null,
       userSummary: String(c._turnPreview || turnPreviewByIndex.get(c._turnNum) || ''),
       replySummary: String(c.responsePreview || c.summary || c.modelLabel || ''),
@@ -871,6 +1059,8 @@ function omCtxBuildSnapshot(data, opts = {}) {
     modelLabel: String(opts.modelLabel || src.modelLabel || latest?.modelLabel || allCalls[allCalls.length - 1]?.modelLabel || '—'),
     usedTokens: usedTokensSafe,
     budgetTokens: budgetTokensSafe,
+    isPostCompact: ctxTokens.isPostCompact,
+    dbContextIsStalePreCompact: ctxTokens.dbContextIsStalePreCompact,
     estimatedSum: ciFiniteNonNeg(estimatedSum),
     categories,
     dbContextView,
@@ -1238,9 +1428,17 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     };
     const tr = (key, fallback) => typeof t === 'function' ? t(key) : fallback;
     const exact = n => Number(n || 0).toLocaleString(st.lang);
-    const db = snap.dbContextView;
-    const used = db?.used || snap.usedTokens;
-    const limit = db?.max || snap.budgetTokens;
+    const rawDb = snap.dbContextView;
+    const resolvedCtx = omCtxResolveContextTokens({
+      latest: st.data?.latest || st.data?.timeline?.latest || st.data?.tl?.latest || null,
+      dbContext: st.data?.dbContext || st.data?.timeline?.contextFromDb || st.data?.timeline?.dbContext || null,
+      dbContextView: rawDb,
+      contextUsed: snap.usedTokens,
+      contextBudget: snap.budgetTokens
+    });
+    const db = resolvedCtx.dbContextIsStalePreCompact ? null : rawDb;
+    const used = resolvedCtx.usedTokens ?? snap.usedTokens;
+    const limit = resolvedCtx.budgetTokens ?? snap.budgetTokens;
     const pct = (v, base) => Math.min(100, Math.max(0, base ? 100 * v / base : 0));
     const groups = db?.groups?.length ? db.groups : snap.categories.filter(c => c.tokens || c.entries.length)
       .map(c => ({ ...c, displayLabel: copy.cats[c.key], children: c.entries }));
@@ -1478,25 +1676,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
 
     let series = snap.stepPoints;
     if (st.timelineGroup === 'turn') {
-      const byTurn = new Map();
-      for (const p of snap.stepPoints) {
-        const prev = byTurn.get(p.turnIndex);
-        const entry = { ...p };
-        for (const key of ['durationSec','outputTokens','inputTokens','cacheWriteTokens','cacheReadTokens','tools','deltaTokens']) {
-          entry[key] = (prev?.[key] || 0) + (p[key] || 0);
-        }
-        entry.streamSec = (prev?.streamSec || 0) + (p.tps > 0 ? p.outputTokens / p.tps : 0);
-        entry.measuredOut = (prev?.measuredOut || 0) + (p.tps > 0 ? p.outputTokens : 0);
-        entry.tps = entry.streamSec ? entry.measuredOut / entry.streamSec : null;
-        const turnCacheDenom = entry.inputTokens + entry.cacheWriteTokens + entry.cacheReadTokens;
-        entry.cacheHitPct = turnCacheDenom > 0
-          ? Math.round((entry.cacheReadTokens / turnCacheDenom) * 1000) / 10
-          : null;
-        entry.compacted = p.compacted || prev?.compacted || snap.events.some(e => e.type === 'compact' && e.stepIndex === p.stepIndex);
-        entry.cacheBreakReason ||= prev?.cacheBreakReason;
-        byTurn.set(p.turnIndex,entry);
-      }
-      series = Array.from(byTurn.values());
+      series = omCtxAggregateTurnSeries(snap.stepPoints, snap.events);
     }
     if (series.length && !st.stepSelectionDismissed && (st.selectedStepIdx == null || !series.some(p => p.stepIndex === st.selectedStepIdx))) {
       st.selectedStepIdx = series[series.length - 1].stepIndex;
@@ -1800,7 +1980,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       node('b','',v == null ? '—' : st.timelineValueMetric === 'duration' ? omCtxDur(v) :
         st.timelineValueMetric === 'tps' ? v.toFixed(1) : exact(v),col);
       col.title = [pt.userSummary, pt.tools ? copy.toolsTitle + ' ' + pt.tools : copy.mainAgent,
-        copy.cacheHit + ' ' + (pt.cacheHitPct ?? '—') + '%'].join(' · ');
+        copy.cacheHit + ' ' + (pt.cacheHitPct != null ? pt.cacheHitPct + '%' : '—')].join(' · ');
       col.addEventListener('pointerdown',ev => {
         if (ev.button !== 0) return;
         wasSingleBeforePointerDown = Array.isArray(st.selectedRange) && st.selectedRange[0] === i && st.selectedRange[1] === i;

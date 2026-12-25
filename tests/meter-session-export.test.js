@@ -12,7 +12,9 @@ const {
   extractLinksFromMarkdown,
   renderInlineMarkdownToHtml,
   renderMarkdownToHtml,
+  formatExportToolOutput,
   buildStructuredTurnsFromSteps,
+  parseTranscriptForExportAsync,
   renderTranscriptMarkdown,
   renderTranscriptHtml,
   getSessionExportMetaAsync,
@@ -815,5 +817,191 @@ test('10. 导出完成条「打开文件」(ag-se-open) 协同安全打开通道
     assert.equal(dom.match(/<body[^>]*>([\s\S]*?)<\/body>/)?.[1]?.trim().slice(0, 500), 'PASS');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 8 });
+  }
+});
+
+test('11. 导出损坏 JSONL 计数、工具输出截断标记、fullToolOutput 完整模式与边界用例', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-export-trunc-test-'));
+  try {
+    // A) 混合有效与损坏 JSONL + 8,500 字符工具输出（含尾部哨兵）
+    const cid = 'test-trunc-session-3001';
+    const logsDir = path.join(tmpDir, 'brain', cid, '.system_generated', 'logs');
+    fs.mkdirSync(logsDir, { recursive: true });
+    const sentinel = 'TRAILING_ERROR_SENTINEL_XYZ';
+    const longOutput = 'X'.repeat(8500 - sentinel.length) + sentinel;
+    assert.equal(longOutput.length, 8500);
+
+    const jsonlLines = [
+      JSON.stringify({
+        step_index: 1,
+        type: 'USER_INPUT',
+        created_at: '2026-12-10T08:00:00.000Z',
+        content: '<USER_REQUEST>\n分析构建日志\n</USER_REQUEST>'
+      }),
+      '{corrupt json line without closing brace',
+      JSON.stringify({
+        step_index: 2,
+        type: 'PLANNER_RESPONSE',
+        created_at: '2026-12-10T08:00:03.000Z',
+        model: 'gemini-3-pro',
+        tool_calls: [{ name: 'run_command', args: { cmd: 'npm test' } }],
+        content: '正在查看输出。'
+      }),
+      JSON.stringify({
+        step_index: 3,
+        type: 'GENERIC',
+        created_at: '2026-12-10T08:00:05.000Z',
+        content: longOutput
+      }),
+      'another malformed line :::',
+      JSON.stringify({
+        step_index: 4,
+        type: 'PLANNER_RESPONSE',
+        created_at: '2026-12-10T08:00:08.000Z',
+        model: 'gemini-3-pro',
+        content: '检查完成。'
+      })
+    ];
+    const transcriptPath = path.join(logsDir, 'transcript.jsonl');
+    fs.writeFileSync(transcriptPath, jsonlLines.join('\n') + '\n', 'utf8');
+
+    const parsed = await parseTranscriptForExportAsync(transcriptPath);
+    assert.equal(parsed.skippedLines, 2);
+    assert.equal(parsed.totalTurns, 1);
+
+    const meta = await getSessionExportMetaAsync(cid, { appDataDir: tmpDir });
+    assert.equal(meta.ok, true);
+    assert.equal(meta.skippedLines, 2);
+
+    // 默认截断模式：Markdown
+    const mdTrunc = await exportSessionTranscriptAsync(
+      { conversationId: cid, format: 'md', includeTools: true },
+      { appDataDir: tmpDir }
+    );
+    assert.equal(mdTrunc.ok, true);
+    assert.equal(mdTrunc.skippedLines, 2);
+    assert.equal(mdTrunc.truncatedToolOutputs, 1);
+    assert.equal(mdTrunc.omittedToolOutputChars, 500);
+    assert.ok(mdTrunc.content.includes('[truncated: 500 characters omitted]'));
+    assert.equal(mdTrunc.content.includes(sentinel), false);
+    assert.ok(mdTrunc.content.includes('已跳过 2 行损坏的 JSONL 记录'));
+
+    // 默认截断模式：HTML
+    const htmlTrunc = await exportSessionTranscriptAsync(
+      { conversationId: cid, format: 'html', includeTools: true },
+      { appDataDir: tmpDir }
+    );
+    assert.equal(htmlTrunc.ok, true);
+    assert.equal(htmlTrunc.skippedLines, 2);
+    assert.equal(htmlTrunc.truncatedToolOutputs, 1);
+    assert.equal(htmlTrunc.omittedToolOutputChars, 500);
+    assert.ok(htmlTrunc.content.includes('[truncated: 500 characters omitted]'));
+    assert.equal(htmlTrunc.content.includes(sentinel), false);
+    assert.ok(htmlTrunc.content.includes('已跳过 2 行损坏的 JSONL 记录'));
+
+    // 默认截断模式：PDF (print-html)
+    const pdfTrunc = await exportSessionTranscriptAsync(
+      { conversationId: cid, format: 'pdf', includeTools: true },
+      { appDataDir: tmpDir }
+    );
+    assert.equal(pdfTrunc.ok, true);
+    assert.equal(pdfTrunc.skippedLines, 2);
+    assert.equal(pdfTrunc.truncatedToolOutputs, 1);
+    assert.equal(pdfTrunc.omittedToolOutputChars, 500);
+    assert.ok(pdfTrunc.printHtml.includes('[truncated: 500 characters omitted]'));
+    assert.equal(pdfTrunc.printHtml.includes(sentinel), false);
+
+    // fullToolOutput: true 模式：Markdown 与 HTML 均保留尾部哨兵且不产生截断计数
+    const mdFull = await exportSessionTranscriptAsync(
+      { conversationId: cid, format: 'md', includeTools: true, fullToolOutput: true },
+      { appDataDir: tmpDir }
+    );
+    assert.equal(mdFull.ok, true);
+    assert.equal(mdFull.skippedLines, 2);
+    assert.equal(mdFull.truncatedToolOutputs, 0);
+    assert.equal(mdFull.omittedToolOutputChars, 0);
+    assert.ok(mdFull.content.includes(sentinel));
+    assert.equal(mdFull.content.includes('[truncated:'), false);
+
+    const htmlFull = await exportSessionTranscriptAsync(
+      { conversationId: cid, format: 'html', includeTools: true, fullToolOutput: true },
+      { appDataDir: tmpDir }
+    );
+    assert.equal(htmlFull.ok, true);
+    assert.equal(htmlFull.skippedLines, 2);
+    assert.equal(htmlFull.truncatedToolOutputs, 0);
+    assert.equal(htmlFull.omittedToolOutputChars, 0);
+    assert.ok(htmlFull.content.includes(sentinel));
+    assert.equal(htmlFull.content.includes('[truncated:'), false);
+
+    // maxToolOutputChars: 0 等价于不截断
+    const mdZeroMax = await exportSessionTranscriptAsync(
+      { conversationId: cid, format: 'md', includeTools: true, maxToolOutputChars: 0 },
+      { appDataDir: tmpDir }
+    );
+    assert.equal(mdZeroMax.ok, true);
+    assert.equal(mdZeroMax.truncatedToolOutputs, 0);
+    assert.equal(mdZeroMax.omittedToolOutputChars, 0);
+    assert.ok(mdZeroMax.content.includes(sentinel));
+
+    // B) 全部行损坏时仍返回 EMPTY_SESSION，并附带 skippedLines
+    const corruptCid = 'test-all-corrupt-3002';
+    const corruptLogsDir = path.join(tmpDir, 'brain', corruptCid, '.system_generated', 'logs');
+    fs.mkdirSync(corruptLogsDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(corruptLogsDir, 'transcript.jsonl'),
+      '{bad1\n{bad2\nnot-json\n',
+      'utf8'
+    );
+    const emptyRes = await exportSessionTranscriptAsync(
+      { conversationId: corruptCid, format: 'md' },
+      { appDataDir: tmpDir }
+    );
+    assert.equal(emptyRes.ok, false);
+    assert.equal(emptyRes.code, 'EMPTY_SESSION');
+    assert.equal(emptyRes.skippedLines, 3);
+
+    // C) 合法 JSONL 且输出 <= 8000 字符时无警告且计数为 0
+    const validCid = 'test-valid-short-3003';
+    const validLogsDir = path.join(tmpDir, 'brain', validCid, '.system_generated', 'logs');
+    fs.mkdirSync(validLogsDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(validLogsDir, 'transcript.jsonl'),
+      [
+        JSON.stringify({ step_index: 1, type: 'USER_INPUT', content: '<USER_REQUEST>\n短输出测试\n</USER_REQUEST>' }),
+        JSON.stringify({ step_index: 2, type: 'GENERIC', content: 'A'.repeat(8000) }),
+        JSON.stringify({ step_index: 3, type: 'PLANNER_RESPONSE', content: '完成' })
+      ].join('\n') + '\n',
+      'utf8'
+    );
+    const validRes = await exportSessionTranscriptAsync(
+      { conversationId: validCid, format: 'md', includeTools: true },
+      { appDataDir: tmpDir }
+    );
+    assert.equal(validRes.ok, true);
+    assert.equal(validRes.skippedLines, 0);
+    assert.equal(validRes.truncatedToolOutputs, 0);
+    assert.equal(validRes.omittedToolOutputChars, 0);
+    assert.equal(validRes.content.includes('解析警告'), false);
+    assert.equal(validRes.content.includes('[truncated:'), false);
+
+    // D) formatExportToolOutput 边界用例：null、非字符串、精确 8000 边界、代理对边界
+    assert.deepEqual(formatExportToolOutput(null), { text: '', truncated: false, omittedChars: 0, originalLength: 0 });
+    assert.deepEqual(formatExportToolOutput(undefined), { text: '', truncated: false, omittedChars: 0, originalLength: 0 });
+    assert.equal(formatExportToolOutput(12345).text, '12345');
+    assert.equal(formatExportToolOutput({ ok: true }).truncated, false);
+    assert.equal(formatExportToolOutput('B'.repeat(8000)).truncated, false);
+
+    const emojiAtBoundary = 'C'.repeat(7999) + '😀' + 'D'.repeat(50);
+    const emojiFmt = formatExportToolOutput(emojiAtBoundary, 8000);
+    assert.equal(emojiFmt.truncated, true);
+    assert.equal(emojiFmt.omittedChars, 52);
+    assert.ok(emojiFmt.text.startsWith('C'.repeat(7999) + '\n... [truncated: 52 characters omitted]'));
+    // 确保截断前缀不含孤立高代理码元
+    const prefixPart = emojiFmt.text.split('\n... [truncated:')[0];
+    const lastCodeUnit = prefixPart.charCodeAt(prefixPart.length - 1);
+    assert.equal(lastCodeUnit >= 0xD800 && lastCodeUnit <= 0xDBFF, false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

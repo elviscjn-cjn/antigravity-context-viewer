@@ -408,6 +408,140 @@ function createUsageBillingCenter(deps) {
     return { days, bounds, totals, start, end, keys: [...totals.keys()] };
   }
 
+  function formatIsoYmd(ms) {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  function escapeUsageCsvCell(value, isString = false) {
+    if (value === null || value === undefined) return '';
+    let str = String(value);
+    if (isString && /^[\s\u0000-\u001f]*[=+\-@]/.test(str)) {
+      str = `'${str}`;
+    }
+    if (/[",\r\n]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  }
+
+  function buildUsageHistoryExport(seriesObj, state = {}, format = 'csv', opts = {}) {
+    const fmt = String(format || 'csv').trim().toLowerCase() === 'json' ? 'json' : 'csv';
+    const data = seriesObj || { days: [], totals: new Map(), start: 0, end: 0, keys: [] };
+    const keys = Array.isArray(data.keys) ? data.keys : [];
+    const days = Array.isArray(data.days) ? data.days : [];
+    const totalsMap = data.totals instanceof Map ? data.totals : new Map();
+    const metric = String(state.metric || 'tokens');
+    const group = String(state.group || 'feature');
+    const spanDays = Number(state.span) || days.length || 7;
+    const rangeStart = data.start ? formatIsoYmd(data.start) : '';
+    const rangeEnd = data.end ? formatIsoYmd(data.end - 1) : '';
+    const labelOf = typeof opts.labelOf === 'function' ? opts.labelOf : (k => String(k || ''));
+    const roundVal = (v) => {
+      const n = Number(v || 0);
+      if (!Number.isFinite(n)) return 0;
+      return metric === 'cost' ? Number(n.toFixed(6)) : Math.round(n);
+    };
+
+    const totalsObj = {};
+    let grandTotal = 0;
+    for (const k of keys) {
+      const val = roundVal(totalsMap.get(k) || 0);
+      totalsObj[k] = val;
+      grandTotal += val;
+    }
+    grandTotal = roundVal(grandTotal);
+
+    const flatRows = [];
+    const daySummaries = [];
+    for (const d of days) {
+      const ymd = formatIsoYmd(d.ts);
+      let dayTotal = 0;
+      const dayValues = {};
+      for (const k of keys) {
+        const val = roundVal(d.values?.get?.(k) || 0);
+        dayValues[k] = val;
+        dayTotal += val;
+      }
+      dayTotal = roundVal(dayTotal);
+      daySummaries.push({ date: ymd, total: dayTotal, values: dayValues });
+      for (const k of keys) {
+        const val = dayValues[k];
+        flatRows.push({
+          date: ymd,
+          groupKey: String(k),
+          groupLabel: String(labelOf(k) || k),
+          metric,
+          value: val,
+          dayTotal,
+          periodGroupTotal: totalsObj[k] ?? 0,
+          periodGrandTotal: grandTotal,
+          spanDays,
+          rangeStart,
+          rangeEnd
+        });
+      }
+    }
+
+    const baseName = `usage-history-${metric}-${group}-${spanDays}d-${rangeStart || 'export'}`
+      .replace(/[^a-zA-Z0-9._-]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'usage-history';
+    const suggestedFilename = `${baseName}.${fmt}`;
+
+    if (fmt === 'json') {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        schemaVersion: 1,
+        spanDays,
+        metric,
+        group,
+        rangeStart,
+        rangeEnd,
+        grandTotal,
+        totals: totalsObj,
+        days: daySummaries,
+        rows: flatRows
+      };
+      return {
+        format: 'json',
+        mimeType: 'application/json;charset=utf-8',
+        suggestedFilename,
+        count: flatRows.length,
+        grandTotal,
+        content: JSON.stringify(payload, null, 2),
+        data: payload
+      };
+    }
+
+    const header = [
+      'date',
+      'groupKey',
+      'groupLabel',
+      'metric',
+      'value',
+      'dayTotal',
+      'periodGroupTotal',
+      'periodGrandTotal',
+      'spanDays',
+      'rangeStart',
+      'rangeEnd'
+    ];
+    const stringCols = new Set(['date', 'groupKey', 'groupLabel', 'metric', 'rangeStart', 'rangeEnd']);
+    const lines = [header.join(',')];
+    for (const row of flatRows) {
+      lines.push(header.map(col => escapeUsageCsvCell(row[col], stringCols.has(col))).join(','));
+    }
+    return {
+      format: 'csv',
+      mimeType: 'text/csv;charset=utf-8',
+      suggestedFilename,
+      count: flatRows.length,
+      grandTotal,
+      content: `\uFEFF${lines.join('\r\n')}`,
+      data: { rows: flatRows, totals: totalsObj, grandTotal }
+    };
+  }
+
   function geometry(width, height, values) {
     const step = width / values.length;
     const w = Math.max(2, Math.min(Math.floor(step) - 2, Math.round(step * (values.length > 10 ? .62 : .39))));
@@ -484,6 +618,10 @@ function createUsageBillingCenter(deps) {
     .ub .dd-trigger {display:inline-flex;align-items:center;gap:6px;height:32px;min-height:32px;padding:0 10px 0 14px;border-radius:999px;
       background:var(--pill-bg);border:1px solid var(--pill-bd);max-width:min(100%,280px)}
     .ub .dd-trigger:active {transform:scale(.97)}
+    .ub .dd-trigger:disabled {opacity:.48;cursor:not-allowed;transform:none}
+    .ub .ub-export-toast {margin-top:8px;padding:7px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:12px;color:var(--ink)}
+    .ub .ub-export-toast[data-tone=ok] {border-color:color-mix(in srgb,#34D399 40%,var(--line));color:var(--ink)}
+    .ub .ub-export-toast[data-tone=err] {border-color:color-mix(in srgb,#F87171 45%,var(--line));color:var(--warn)}
     .ub .dd-text {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .ub .dd-chev {color:var(--dim);transition:transform 160ms var(--ease)}
     .ub .dd[data-open] .dd-chev {transform:rotate(180deg)}
@@ -2055,10 +2193,15 @@ function createUsageBillingCenter(deps) {
         `class="icon-btn" aria-label="${tr(action)}" title="${tr(action)}" ${disabled ? 'disabled' : ''}`);
       const range = date(start, true) + ' – ' + date(end - 1, true);
       const showYear = differsYear(start, end - 1) || differsYear(start, now) || differsYear(end - 1, now);
+      const exportDisabled = sum <= 0;
+      const exportDd = `<div class="dd" data-dd="usageExport"><button type="button" class="dd-trigger" data-dd-toggle="usageExport" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(tAny('usageBilling.exportMenu', 'Export'))}" title="${esc(exportDisabled ? tAny('usageBilling.exportEmpty', 'No usage data in the active range') : tAny('usageBilling.exportMenu', 'Export'))}"${exportDisabled ? ' disabled' : ''}><span class="dd-text">${esc(tAny('usageBilling.exportMenu', 'Export'))}</span>${chev}</button>
+        <div class="dd-menu" role="menu" aria-label="${esc(tAny('usageBilling.exportMenu', 'Export'))}"><button type="button" role="menuitem" class="dd-opt" tabindex="-1" data-action="exportUsage:csv"><span>${esc(tAny('usageBilling.exportCsv', 'Export CSV'))}</span></button><button type="button" role="menuitem" class="dd-opt" tabindex="-1" data-action="exportUsage:json"><span>${esc(tAny('usageBilling.exportJson', 'Export JSON'))}</span></button></div></div>`;
       return `<section class="mod"><h2>${tr('usage')}</h2><p>${tr('usageSub')}</p>
         <div class="row toolbar">${spanSeg('span')}<div class="set">
         ${dd('metric', ['tokens', 'cost', 'requests'], k => tr(k), tr('metric'))}
-        ${dd('group', ['feature', 'model', 'source', 'trigger', 'effort'], groupLabel, tr('groupBy'))}</div></div>
+        ${dd('group', ['feature', 'model', 'source', 'trigger', 'effort'], groupLabel, tr('groupBy'))}
+        ${exportDd}</div></div>
+        <div class="ub-export-toast" data-ub-export-toast role="status" aria-live="polite" hidden></div>
         <div class="row datebar"><span id="ub-usage-date-label" class="date-label" data-range="${esc(range)}" aria-live="off">${esc(range)}</span>
         <div class="set">${nav('prev', 'm15 6-6 6 6 6')}${nav('forward', 'm9 6 6 6-6 6', !s.page)}</div></div>
         <div class="plot-wrap"><div class="ub-usage-plot"><canvas class="st-canvas" tabindex="0" aria-label="${tr('usage')}"></canvas>
@@ -2772,6 +2915,62 @@ function createUsageBillingCenter(deps) {
       if (k === 'refresh') {
         return triggerRefresh(el);
       }
+      if (k === 'exportUsage') {
+        closeMenus();
+        const fmt = v === 'json' ? 'json' : 'csv';
+        const showExportToast = (tone, msg) => {
+          const toast = root.querySelector('[data-ub-export-toast]');
+          if (!toast) return;
+          toast.dataset.tone = tone;
+          toast.textContent = String(msg || '');
+          toast.hidden = !msg;
+          clearTimeout(toast._t);
+          toast._t = setTimeout(() => { toast.hidden = true; }, 3200);
+        };
+        const currentSeries = seriesData || series(rows || [], s, now);
+        const totalSum = [...(currentSeries?.totals?.values?.() || [])].reduce((a, b) => a + b, 0);
+        if (!currentSeries || totalSum <= 0) {
+          showExportToast('err', tAny('usageBilling.exportEmpty', 'No usage data in the active range'));
+          return;
+        }
+        const built = buildUsageHistoryExport(currentSeries, s, fmt, {
+          labelOf: key => keyLabel(key, s.group)
+        });
+        try {
+          let res = null;
+          if (typeof deps.exportUsageHistory === 'function') {
+            res = await deps.exportUsageHistory({
+              mode: 'usage-history',
+              format: built.format,
+              content: built.content,
+              mimeType: built.mimeType,
+              suggestedFilename: built.suggestedFilename,
+              count: built.count
+            });
+          } else {
+            const blob = new Blob([built.content], { type: built.mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = doc.createElement('a');
+            a.href = url;
+            a.download = built.suggestedFilename;
+            a.style.display = 'none';
+            (doc.body || doc.documentElement)?.appendChild?.(a);
+            a.click?.();
+            a.remove?.();
+            setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 4000);
+            res = { ok: true, canceled: false, count: built.count, format: built.format };
+          }
+          if (res?.canceled) return;
+          if (!res || res.ok === false) {
+            showExportToast('err', fill(tAny('usageBilling.exportFail', 'Export failed: {err}'), { err: res?.error || 'unknown' }));
+          } else {
+            showExportToast('ok', fill(tAny('usageBilling.exportOk', 'Exported {n} rows ({format})'), { n: built.count, format: fmt.toUpperCase() }));
+          }
+        } catch (err) {
+          showExportToast('err', fill(tAny('usageBilling.exportFail', 'Export failed: {err}'), { err: err?.message || String(err) }));
+        }
+        return;
+      }
       let slide = 0;
       if (k === 'toolKey' || k === 'msgKey') {
         const isTools = k === 'toolKey';
@@ -3044,7 +3243,7 @@ function createUsageBillingCenter(deps) {
     return { low: prefs.usageBilling_low && limits.some(w => w.valid && w.remaining < 15),
       full: prefs.usageBilling_full && now - book.restored < 10 * 60000 };
   }
-  return { mount, windows, remember, ledger, family, parts, series, geometry, summarize, observe, spin,
+  return { mount, windows, remember, ledger, family, parts, series, buildUsageHistoryExport, geometry, summarize, observe, spin,
     buildDayBounds, findDayBucket, stamp, monthDay, monthDayTime,
     classifyTier, tierBaseCapacity, resolveWindowRate, ledgerWeeklyCapacity, collectLedgerBalanceSamples,
     refreshQuotaStatus: () => mounts.forEach(m => m.refreshQuotaStatus()),

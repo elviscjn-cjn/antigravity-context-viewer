@@ -17,7 +17,8 @@ function createHostSettingsController(deps = {}) {
     onNativeAction = null,
     onAccountsPageAction = null,
     refreshSingleAccountForAll = null,
-    refreshAllThrottleMs = 260,
+    refreshAllThrottleMs = 0,
+    refreshAllConcurrency = 4,
     onHostModalVisibilityChange = null,
     syncThemeTarget = null,
     onCheckUpdate = () => { },
@@ -839,90 +840,108 @@ function createHostSettingsController(deps = {}) {
     refreshAllState.errors = [];
     syncAccountsTopPillButtons(acRoot, snap);
 
-    const throttleMs = Number.isFinite(Number(refreshAllThrottleMs)) ? Math.max(0, Number(refreshAllThrottleMs)) : 260;
+    const hasRefreshHook = typeof refreshSingleAccountForAll === 'function';
+    const ipcAccountsAction = typeof window !== 'undefined'
+      && typeof window?.contextMeterAPI?.accountsAction === 'function'
+      ? (payload) => window.contextMeterAPI.accountsAction(payload)
+      : null;
+    const usesSerializedMainActionFallback = !hasRefreshHook
+      && !ipcAccountsAction
+      && typeof onAccountsPageAction === 'function';
+    const rawConcurrency = Number(refreshAllConcurrency);
+    const configuredWorkerLimit = Number.isFinite(rawConcurrency) && rawConcurrency >= 1
+      ? Math.floor(rawConcurrency)
+      : 4;
+    const workerLimit = usesSerializedMainActionFallback ? 1 : configuredWorkerLimit;
+    const workerCount = Math.min(ordered.length, Math.max(1, workerLimit));
+    const errorSlots = new Array(ordered.length).fill(null);
+    let nextIndex = 0;
 
     try {
-      for (let i = 0; i < ordered.length; i++) {
-        if (disposed || refreshAllState.cancelled || refreshAllState.seq !== mySeq) break;
-        const acc = ordered[i];
-        refreshAllState.done = i;
-        refreshAllState.currentEmail = acc.email;
-        syncAccountsTopPillButtons(acRoot, typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : snap);
+      const runWorker = async () => {
+        while (true) {
+          if (disposed || refreshAllState.cancelled || refreshAllState.seq !== mySeq) break;
+          const idx = nextIndex++;
+          if (idx >= ordered.length) break;
+          const acc = ordered[idx];
+          refreshAllState.currentEmail = acc.email;
+          syncAccountsTopPillButtons(acRoot, typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : snap);
 
-        const canRefresh = Boolean(acc.isActive || acc.hasRefreshToken);
-        if (!canRefresh) {
-          refreshAllState.failCount += 1;
-          refreshAllState.errors.push({ email: acc.email, error: tu('noRefreshCred') });
-          refreshAllState.done = i + 1;
-          continue;
-        }
-
-        const willUseMainAction = !(typeof refreshSingleAccountForAll === 'function')
-          && !(typeof window !== 'undefined' && typeof window?.contextMeterAPI?.accountsAction === 'function')
-          && typeof onAccountsPageAction === 'function';
-        if (!willUseMainAction && acRoot && typeof beginAccountQuotaRefreshMotion === 'function') {
-          try { beginAccountQuotaRefreshMotion(acRoot, acc.email); } catch { }
-        }
-
-        let res = null;
-        let usedMainAction = false;
-        try {
-          if (typeof refreshSingleAccountForAll === 'function') {
-            res = await refreshSingleAccountForAll(acc);
-          } else if (typeof window !== 'undefined' && typeof window?.contextMeterAPI?.accountsAction === 'function') {
-            res = await window.contextMeterAPI.accountsAction({
-              action: 'refresh_quota',
-              email: acc.email,
-              force: true,
-              manual: true
-            });
-          } else if (typeof onAccountsPageAction === 'function') {
-            usedMainAction = true;
-            const ret = onAccountsPageAction('refreshAccount', {
-              email: acc.email,
-              isActive: Boolean(acc.isActive),
-              hasRefreshToken: Boolean(acc.hasRefreshToken)
-            });
-            if (ret && typeof ret.then === 'function') {
-              res = await ret;
-            } else {
-              res = { ok: true };
-            }
-          } else {
-            res = { ok: false, error: 'refresh_unavailable' };
+          const canRefresh = Boolean(acc.isActive || acc.hasRefreshToken);
+          if (!canRefresh) {
+            refreshAllState.failCount += 1;
+            errorSlots[idx] = { email: acc.email, error: tu('noRefreshCred') };
+            refreshAllState.errors = errorSlots.filter(Boolean);
+            refreshAllState.done += 1;
+            syncAccountsTopPillButtons(acRoot, typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : snap);
+            continue;
           }
-        } catch (err) {
-          res = { ok: false, error: err?.message || String(err || 'refresh_error') };
-        }
 
-        const isOk = Boolean(res && res.ok !== false);
-        if (isOk) {
-          refreshAllState.okCount += 1;
-        } else {
-          refreshAllState.failCount += 1;
-          refreshAllState.errors.push({
-            email: acc.email,
-            error: String(res?.error || res?.message || 'refresh_failed')
-          });
-        }
+          if (!usesSerializedMainActionFallback && acRoot && typeof beginAccountQuotaRefreshMotion === 'function') {
+            try { beginAccountQuotaRefreshMotion(acRoot, acc.email); } catch { }
+          }
 
-        if (!usedMainAction && acRoot && typeof completeAccountQuotaRefreshMotion === 'function') {
-          const latestSnap = typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : snap;
+          let res = null;
+          let usedMainAction = false;
           try {
-            completeAccountQuotaRefreshMotion(acRoot, acc.email, {
-              ok: isOk,
-              data: latestSnap
-            });
-          } catch { }
-        }
+            if (hasRefreshHook) {
+              res = await refreshSingleAccountForAll(acc);
+            } else if (ipcAccountsAction) {
+              res = await ipcAccountsAction({
+                action: 'refresh_quota',
+                email: acc.email,
+                force: true,
+                manual: true
+              });
+            } else if (usesSerializedMainActionFallback) {
+              usedMainAction = true;
+              const ret = onAccountsPageAction('refreshAccount', {
+                email: acc.email,
+                isActive: Boolean(acc.isActive),
+                hasRefreshToken: Boolean(acc.hasRefreshToken)
+              });
+              if (ret && typeof ret.then === 'function') {
+                res = await ret;
+              } else {
+                res = { ok: true };
+              }
+            } else {
+              res = { ok: false, error: 'refresh_unavailable' };
+            }
+          } catch (err) {
+            res = { ok: false, error: err?.message || String(err || 'refresh_error') };
+          }
 
-        refreshAllState.done = i + 1;
-        syncAccountsTopPillButtons(acRoot, typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : snap);
+          if (refreshAllState.seq !== mySeq) break;
 
-        if (i < ordered.length - 1 && !refreshAllState.cancelled && !disposed) {
-          await sleepAbortable(throttleMs);
+          const isOk = Boolean(res && res.ok !== false);
+          if (isOk) {
+            refreshAllState.okCount += 1;
+          } else {
+            refreshAllState.failCount += 1;
+            errorSlots[idx] = {
+              email: acc.email,
+              error: String(res?.error || res?.message || 'refresh_failed')
+            };
+            refreshAllState.errors = errorSlots.filter(Boolean);
+          }
+
+          if (!refreshAllState.cancelled && !disposed && !usedMainAction && acRoot && typeof completeAccountQuotaRefreshMotion === 'function') {
+            const latestSnap = typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : snap;
+            try {
+              completeAccountQuotaRefreshMotion(acRoot, acc.email, {
+                ok: isOk,
+                data: latestSnap
+              });
+            } catch { }
+          }
+
+          refreshAllState.done += 1;
+          syncAccountsTopPillButtons(acRoot, typeof getAccountsPageSnapshot === 'function' ? getAccountsPageSnapshot() : snap);
         }
-      }
+      };
+
+      await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
     } finally {
       const wasCancelled = Boolean(refreshAllState.cancelled);
       const summary = {

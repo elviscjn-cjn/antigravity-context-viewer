@@ -441,6 +441,9 @@ test('Regression #1: meter-accounts.js restores preview_tools and non-active Clo
       {
         fetchActiveHostSnapshot: async () => ({
           ok: true,
+          email: 'active@example.com',
+          accountScopeKey: accounts.buildAccountScopeKey('active@example.com'),
+          identityVerified: true,
           fetchedAtMs: Date.now(),
           snapshot: { pools: [{ poolKey: 'shared_gemini_main', buckets: [{ windowKey: '5h', remainingFraction: 0.9 }] }] }
         })
