@@ -465,6 +465,242 @@
     return false;
   }
 
+  const HARD_FORBIDDEN_CLASS_TOKENS = new Set([
+    'surface-composer',
+    'monaco-editor',
+    'xterm',
+    'hljs'
+  ]);
+
+  const USER_TESTIDS = new Set([
+    'user-message',
+    'user-input-step',
+    'user-message-content'
+  ]);
+
+  const MARKDOWN_TESTIDS = new Set([
+    'assistant-markdown',
+    'response-markdown',
+    'final-response'
+  ]);
+
+  const SESSION_CONTAINER_ATTRS = [
+    'data-cascade-id',
+    'data-conversation-id',
+    'data-session-id',
+    'data-pane-id',
+    'data-chat-id',
+    'data-thread-id'
+  ];
+
+  const ANCESTRY_FLAG_HARD_FORBIDDEN = 1;
+  const ANCESTRY_FLAG_MARKDOWN_BODY = 2;
+  const ANCESTRY_FLAG_THOUGHT_BODY = 4;
+  const ANCESTRY_FLAG_THOUGHT_CONTAINER = 8;
+  const ANCESTRY_FLAG_PARA_OR_LI = 16;
+
+  const HARD_FORBIDDEN_EXIST_ATTRS = new Set([
+    'data-language',
+    'data-code',
+    'data-ag-plugin-i18n',
+    'data-ag-composer-glow',
+    'data-ag-media-gallery',
+    'data-ag-media-lightbox',
+    'data-ag-radial-top-layer',
+    'data-ag-csb-float-top-layer',
+    'data-ag-modal-top-layer'
+  ]);
+
+  const HARD_FORBIDDEN_TRUE_ATTRS = new Set([
+    'contenteditable',
+    'data-ag-meter-ui',
+    'data-ag-ws-owned',
+    'data-ag-code-collapse-bar',
+    'data-ag-work-steps-ignore'
+  ]);
+
+  function readElementClassName(el) {
+    if (typeof el.className === 'string') return el.className;
+    if (typeof el.getAttribute === 'function') {
+      const attrCls = el.getAttribute('class');
+      if (typeof attrCls === 'string') return attrCls;
+    }
+    return '';
+  }
+
+  function readElementId(el) {
+    if (typeof el.id === 'string') return el.id;
+    if (typeof el.getAttribute === 'function') {
+      const attrId = el.getAttribute('id');
+      if (typeof attrId === 'string') return attrId;
+    }
+    return '';
+  }
+
+  function applyTestIdAncestryFlags(testId, flags) {
+    if (!testId) return flags;
+    if (USER_TESTIDS.has(testId)) return ANCESTRY_FLAG_HARD_FORBIDDEN;
+    const testIdLower = testId.toLowerCase();
+    if (testIdLower.includes('terminal') || testIdLower.includes('code-block')) {
+      return ANCESTRY_FLAG_HARD_FORBIDDEN;
+    }
+    if (MARKDOWN_TESTIDS.has(testId)) {
+      flags |= ANCESTRY_FLAG_MARKDOWN_BODY;
+    }
+    if (
+      testIdLower.includes('thought-content')
+      || testIdLower.includes('thought-body')
+      || testIdLower.includes('thinking-content')
+      || testIdLower.includes('thinking-body')
+    ) {
+      flags |= ANCESTRY_FLAG_THOUGHT_BODY | ANCESTRY_FLAG_THOUGHT_CONTAINER;
+    } else if (
+      testId === 'worked-for-collapsible'
+      || testIdLower.includes('thought')
+      || testIdLower.includes('thinking')
+    ) {
+      flags |= ANCESTRY_FLAG_THOUGHT_CONTAINER;
+    }
+    return flags;
+  }
+
+  function computeSelfAncestryFlags(el) {
+    let flags = 0;
+    const tag = el.tagName ? String(el.tagName).toUpperCase() : '';
+    if (FORBIDDEN_TAGS.has(tag) || el.isContentEditable === true) {
+      return ANCESTRY_FLAG_HARD_FORBIDDEN;
+    }
+    if (tag === 'P' || tag === 'LI') {
+      flags |= ANCESTRY_FLAG_PARA_OR_LI;
+    }
+
+    const id = readElementId(el);
+    if (
+      id
+      && (
+        PLUGIN_OWNED_ROOT_IDS.has(id)
+        || id.startsWith('ag-cm-host-')
+        || id.startsWith('ag-sidebar-account-')
+        || id.startsWith('ag-sidebar-quota-')
+      )
+    ) {
+      return ANCESTRY_FLAG_HARD_FORBIDDEN;
+    }
+
+    const cls = readElementClassName(el);
+    if (cls) {
+      const clsLower = cls.toLowerCase();
+      if (
+        cls.includes('terminal-output')
+        || cls.includes('command-output')
+        || cls.includes('tool-output')
+      ) {
+        return ANCESTRY_FLAG_HARD_FORBIDDEN;
+      }
+      const tokens = cls.split(/\s+/);
+      for (let i = 0; i < tokens.length; i++) {
+        if (HARD_FORBIDDEN_CLASS_TOKENS.has(tokens[i])) {
+          return ANCESTRY_FLAG_HARD_FORBIDDEN;
+        }
+        if (tokens[i] === 'markdown-body') {
+          flags |= ANCESTRY_FLAG_MARKDOWN_BODY;
+        }
+      }
+      if (clsLower.includes('markdown-body') || clsLower.includes('markdown-content')) {
+        flags |= ANCESTRY_FLAG_MARKDOWN_BODY;
+      }
+      if (
+        clsLower.includes('thought-content')
+        || clsLower.includes('thought-body')
+        || clsLower.includes('thinking-content')
+        || clsLower.includes('thinking-body')
+      ) {
+        flags |= ANCESTRY_FLAG_THOUGHT_BODY | ANCESTRY_FLAG_THOUGHT_CONTAINER;
+      } else if (clsLower.includes('thought') || clsLower.includes('thinking')) {
+        flags |= ANCESTRY_FLAG_THOUGHT_CONTAINER;
+      }
+    }
+
+    const nativeAttrs = el.attributes;
+    if (nativeAttrs && typeof nativeAttrs.length === 'number') {
+      for (let i = 0; i < nativeAttrs.length; i++) {
+        const attr = nativeAttrs[i];
+        if (!attr || !attr.name) continue;
+        const name = attr.name;
+        const val = attr.value;
+        if (HARD_FORBIDDEN_EXIST_ATTRS.has(name)) {
+          return ANCESTRY_FLAG_HARD_FORBIDDEN;
+        }
+        if (HARD_FORBIDDEN_TRUE_ATTRS.has(name)) {
+          if (val === 'true') return ANCESTRY_FLAG_HARD_FORBIDDEN;
+          continue;
+        }
+        if (name === 'data-role') {
+          if (val === 'user') return ANCESTRY_FLAG_HARD_FORBIDDEN;
+        } else if (name === 'data-bubble-side') {
+          if (val === 'right') return ANCESTRY_FLAG_HARD_FORBIDDEN;
+        } else if (name === 'data-markdown-root') {
+          flags |= ANCESTRY_FLAG_MARKDOWN_BODY;
+        } else if (name === 'data-ag-thought-body') {
+          if (val === 'true') flags |= ANCESTRY_FLAG_THOUGHT_BODY;
+        } else if (name === 'data-testid') {
+          flags = applyTestIdAncestryFlags(val, flags);
+          if (flags === ANCESTRY_FLAG_HARD_FORBIDDEN) return ANCESTRY_FLAG_HARD_FORBIDDEN;
+        }
+      }
+      return flags;
+    }
+
+    if (typeof el.getAttribute === 'function') {
+      const testId = el.getAttribute('data-testid');
+      if (testId) {
+        flags = applyTestIdAncestryFlags(testId, flags);
+        if (flags === ANCESTRY_FLAG_HARD_FORBIDDEN) return ANCESTRY_FLAG_HARD_FORBIDDEN;
+      }
+      if (el.getAttribute('contenteditable') === 'true') {
+        return ANCESTRY_FLAG_HARD_FORBIDDEN;
+      }
+      if (el.getAttribute('data-role') === 'user' || el.getAttribute('data-bubble-side') === 'right') {
+        return ANCESTRY_FLAG_HARD_FORBIDDEN;
+      }
+      if (
+        el.getAttribute('data-language') !== null
+        || el.getAttribute('data-code') !== null
+        || el.getAttribute('data-ag-plugin-i18n') !== null
+        || el.getAttribute('data-ag-meter-ui') === 'true'
+        || el.getAttribute('data-ag-ws-owned') === 'true'
+        || el.getAttribute('data-ag-code-collapse-bar') === 'true'
+        || el.getAttribute('data-ag-composer-glow') !== null
+        || el.getAttribute('data-ag-media-gallery') !== null
+        || el.getAttribute('data-ag-media-lightbox') !== null
+        || el.getAttribute('data-ag-radial-top-layer') !== null
+        || el.getAttribute('data-ag-csb-float-top-layer') !== null
+        || el.getAttribute('data-ag-modal-top-layer') !== null
+        || el.getAttribute('data-ag-work-steps-ignore') === 'true'
+      ) {
+        return ANCESTRY_FLAG_HARD_FORBIDDEN;
+      }
+      if (el.getAttribute('data-markdown-root') !== null) {
+        flags |= ANCESTRY_FLAG_MARKDOWN_BODY;
+      }
+      if (el.getAttribute('data-ag-thought-body') === 'true') {
+        flags |= ANCESTRY_FLAG_THOUGHT_BODY;
+      }
+    }
+
+    return flags;
+  }
+
+  function isForbiddenFromAncestryFlags(flags) {
+    if ((flags & ANCESTRY_FLAG_HARD_FORBIDDEN) !== 0) return true;
+    if ((flags & ANCESTRY_FLAG_MARKDOWN_BODY) !== 0) {
+      const insideThoughtBody = (flags & ANCESTRY_FLAG_THOUGHT_BODY) !== 0
+        || (((flags & ANCESTRY_FLAG_THOUGHT_CONTAINER) !== 0) && ((flags & ANCESTRY_FLAG_PARA_OR_LI) !== 0));
+      if (!insideThoughtBody) return true;
+    }
+    return false;
+  }
+
   function isForbiddenElement(el) {
     if (!el || el.nodeType !== 1) return true;
     let cur = el;
@@ -628,6 +864,83 @@
     return pathname;
   }
 
+  function normalizeSessionToken(raw) {
+    let s = String(raw ?? '').trim();
+    if (!s) return '';
+    if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+      s = s.slice(1, -1).trim();
+    }
+    if (!s) return '';
+    const lower = s.toLowerCase();
+    if (lower === 'default') return '';
+    return lower;
+  }
+
+  function extractRouteSessionIds(routePath) {
+    const raw = String(routePath || '').trim();
+    if (!raw) return [];
+    const match = raw.match(/\/c\/([^/?#]+)/i);
+    if (!match || !match[1]) return [];
+    let seg = match[1];
+    try { seg = decodeURIComponent(seg); } catch { }
+    const parts = seg.split('+');
+    const seen = new Set();
+    const out = [];
+    for (let i = 0; i < parts.length; i++) {
+      const tok = normalizeSessionToken(parts[i]);
+      if (tok && !seen.has(tok)) {
+        seen.add(tok);
+        out.push(tok);
+      }
+    }
+    return out;
+  }
+
+  function readFocusedSessionFromLocation(loc) {
+    if (!loc) return '';
+    let searchStr = '';
+    try {
+      if (typeof loc.search === 'string' && loc.search) {
+        searchStr = loc.search;
+      } else if (typeof loc.href === 'string' && loc.href) {
+        const u = new URL(loc.href, 'http://localhost');
+        searchStr = u.search || '';
+        if (!searchStr && u.hash && u.hash.includes('?')) {
+          searchStr = u.hash.slice(u.hash.indexOf('?'));
+        }
+      }
+    } catch {
+      searchStr = '';
+    }
+    if (!searchStr) return '';
+    try {
+      const params = new URLSearchParams(searchStr.startsWith('?') ? searchStr.slice(1) : searchStr);
+      return normalizeSessionToken(params.get('focused'));
+    } catch {
+      return '';
+    }
+  }
+
+  function readDomNodeSessionId(node) {
+    if (!node) return '';
+    let cur = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
+    let depth = 0;
+    while (cur && depth < 40) {
+      if (cur.nodeType === 1 && typeof cur.getAttribute === 'function') {
+        for (let i = 0; i < SESSION_CONTAINER_ATTRS.length; i++) {
+          const val = cur.getAttribute(SESSION_CONTAINER_ATTRS[i]);
+          if (val) {
+            const tok = normalizeSessionToken(val);
+            if (tok) return tok;
+          }
+        }
+      }
+      cur = cur.parentElement || cur.parentNode;
+      depth += 1;
+    }
+    return '';
+  }
+
   function createWorkStepsTranslatorController(options = {}) {
     const doc = options.document || (typeof document !== 'undefined' ? document : null);
     const win = options.window || (typeof window !== 'undefined' ? window : null);
@@ -659,6 +972,7 @@
     let sliceRafHandle = null;
     let batchTimer = null;
     let lastKnownRoutePath = '';
+    let lastKnownSessionSet = new Set();
     let activeWalker = null;
     let activeWalkStack = null;
 
@@ -695,6 +1009,7 @@
     const processedStateByNode = new WeakMap();
     const streamBaseByNode = new WeakMap();
     let forbiddenByElement = new WeakMap();
+    let ancestryFlagsByElement = new WeakMap();
     const trackedNodes = new Set();
     const markedElements = new Set();
     const streamDebounceTimers = new Map();
@@ -714,14 +1029,52 @@
       return Boolean(doc && (doc.hidden === true || doc.visibilityState === 'hidden'));
     }
 
+    function resetForbiddenCaches() {
+      forbiddenByElement = new WeakMap();
+      ancestryFlagsByElement = new WeakMap();
+    }
+
+    function invalidateElementForbiddenCache(el) {
+      if (!el || el.nodeType !== 1) return;
+      forbiddenByElement.delete(el);
+      ancestryFlagsByElement.delete(el);
+    }
+
     function isElementForbiddenCached(el) {
       if (!el || el.nodeType !== 1) return true;
       const cached = forbiddenByElement.get(el);
       if (cached !== undefined) return cached;
       forbiddenEvalCount++;
-      const forbidden = isForbiddenElement(el);
-      forbiddenByElement.set(el, forbidden);
-      return forbidden;
+
+      if (typeof el.getAttribute !== 'function') {
+        const forbidden = isForbiddenElement(el);
+        forbiddenByElement.set(el, forbidden);
+        return forbidden;
+      }
+
+      const chain = [];
+      let cur = el;
+      let baseFlags = 0;
+      let depth = 0;
+      while (cur && cur.nodeType === 1 && depth < 40) {
+        const cachedFlags = ancestryFlagsByElement.get(cur);
+        if (cachedFlags !== undefined) {
+          baseFlags = cachedFlags;
+          break;
+        }
+        chain.push(cur);
+        cur = cur.parentElement;
+        depth += 1;
+      }
+
+      let accFlags = baseFlags;
+      for (let i = chain.length - 1; i >= 0; i--) {
+        const nodeEl = chain[i];
+        accFlags |= computeSelfAncestryFlags(nodeEl);
+        ancestryFlagsByElement.set(nodeEl, accFlags);
+        forbiddenByElement.set(nodeEl, isForbiddenFromAncestryFlags(accFlags));
+      }
+      return forbiddenByElement.get(el) === true;
     }
 
     function mergeOriginalWithAppendedSuffix(origBase, appendedSuffix) {
@@ -776,7 +1129,13 @@
       }
     }
 
-    lastKnownRoutePath = readCurrentRoutePath();
+    function syncInitialRouteBaseline() {
+      const curPath = readCurrentRoutePath();
+      lastKnownRoutePath = curPath;
+      lastKnownSessionSet = new Set(extractRouteSessionIds(curPath));
+    }
+
+    syncInitialRouteBaseline();
 
     function scheduleSliceCallback(fn) {
       if (win && typeof win.requestAnimationFrame === 'function') {
@@ -837,6 +1196,21 @@
       }
     }
 
+    function resolveNodeSessionId(node) {
+      const domSid = readDomNodeSessionId(node);
+      if (domSid) return domSid;
+      const curPath = readCurrentRoutePath();
+      const activeIds = curPath
+        ? extractRouteSessionIds(curPath)
+        : Array.from(lastKnownSessionSet);
+      if (activeIds.length === 1) return activeIds[0];
+      if (activeIds.length >= 2) {
+        const focusedSid = readFocusedSessionFromLocation(win?.location);
+        if (focusedSid && activeIds.includes(focusedSid)) return focusedSid;
+      }
+      return '';
+    }
+
     function releaseUnfinishedJobsForRetry(jobs) {
       if (!Array.isArray(jobs)) return;
       for (let i = 0; i < jobs.length; i++) {
@@ -854,19 +1228,149 @@
         translationEpoch++;
       }
       for (const entry of pendingJobsByText.values()) {
-        if (entry && entry.jobs) releaseUnfinishedJobsForRetry(entry.jobs);
+        if (entry && Array.isArray(entry.jobs)) {
+          for (let i = 0; i < entry.jobs.length; i++) {
+            if (entry.jobs[i]) entry.jobs[i].cancelled = true;
+          }
+          releaseUnfinishedJobsForRetry(entry.jobs);
+        }
       }
       for (const flight of inFlightTexts.values()) {
-        if (flight && flight.jobs) releaseUnfinishedJobsForRetry(flight.jobs);
+        if (flight) {
+          flight.cancelled = true;
+          if (Array.isArray(flight.jobs)) {
+            for (let i = 0; i < flight.jobs.length; i++) {
+              if (flight.jobs[i]) flight.jobs[i].cancelled = true;
+            }
+            releaseUnfinishedJobsForRetry(flight.jobs);
+          }
+        }
       }
       pendingJobsByText.clear();
       inFlightTexts.clear();
     }
 
+    function shouldCancelJobForVisibleSessions(job, visibleSessions) {
+      if (!job || !job.node || job.node.isConnected === false) return true;
+      const domSid = readDomNodeSessionId(job.node);
+      const effectiveSid = domSid || job.sessionId || '';
+      if (effectiveSid) {
+        return !visibleSessions.has(effectiveSid);
+      }
+      return true;
+    }
+
+    function isNodeOwnedByDepartedSession(node, visibleSessions) {
+      if (!node || node.isConnected === false) return true;
+      const domSid = readDomNodeSessionId(node);
+      if (domSid) return !visibleSessions.has(domSid);
+      return false;
+    }
+
+    function isNodeOutsideActiveRouteSessions(node) {
+      if (!node || lastKnownSessionSet.size === 0) return false;
+      const domSid = readDomNodeSessionId(node);
+      if (!domSid) return false;
+      return !lastKnownSessionSet.has(domSid);
+    }
+
+    function pruneDepartedSessionState(nextRoutePath, nextSessions) {
+      invalidateAgyI18nEnabledCache(win);
+      lastKnownRoutePath = nextRoutePath;
+      lastKnownSessionSet = new Set(nextSessions);
+
+      let cancelledCount = 0;
+      for (const [cacheKey, entry] of pendingJobsByText.entries()) {
+        if (!entry || !Array.isArray(entry.jobs)) {
+          pendingJobsByText.delete(cacheKey);
+          continue;
+        }
+        const surviving = [];
+        const removed = [];
+        for (let i = 0; i < entry.jobs.length; i++) {
+          const job = entry.jobs[i];
+          if (shouldCancelJobForVisibleSessions(job, nextSessions)) {
+            if (job) job.cancelled = true;
+            removed.push(job);
+          } else {
+            surviving.push(job);
+          }
+        }
+        if (removed.length > 0) {
+          cancelledCount += removed.length;
+          releaseUnfinishedJobsForRetry(removed);
+        }
+        if (surviving.length === 0) {
+          pendingJobsByText.delete(cacheKey);
+        } else {
+          entry.jobs = surviving;
+        }
+      }
+
+      for (const [cacheKey, flight] of inFlightTexts.entries()) {
+        if (!flight || !Array.isArray(flight.jobs)) {
+          inFlightTexts.delete(cacheKey);
+          continue;
+        }
+        const surviving = [];
+        const removed = [];
+        for (let i = 0; i < flight.jobs.length; i++) {
+          const job = flight.jobs[i];
+          if (shouldCancelJobForVisibleSessions(job, nextSessions)) {
+            if (job) job.cancelled = true;
+            removed.push(job);
+          } else {
+            surviving.push(job);
+          }
+        }
+        if (removed.length > 0) {
+          cancelledCount += removed.length;
+          releaseUnfinishedJobsForRetry(removed);
+        }
+        if (surviving.length === 0) {
+          flight.cancelled = true;
+          flight.jobs = [];
+          inFlightTexts.delete(cacheKey);
+        } else {
+          flight.jobs = surviving;
+        }
+      }
+
+      if (pendingJobsByText.size === 0 && batchTimer) {
+        clearTimeout(batchTimer);
+        batchTimer = null;
+      }
+
+      if (cancelledCount > 0 && inFlightTexts.size === 0 && pendingJobsByText.size === 0) {
+        translationEpoch++;
+      }
+
+      for (const [node, tmr] of streamDebounceTimers.entries()) {
+        if (isNodeOwnedByDepartedSession(node, nextSessions)) {
+          clearTimeout(tmr);
+          streamDebounceTimers.delete(node);
+        }
+      }
+
+      for (const rootNode of pendingScanRoots) {
+        if (isNodeOwnedByDepartedSession(rootNode, nextSessions)) {
+          pendingScanRoots.delete(rootNode);
+        }
+      }
+
+      activeWalker = null;
+      activeWalkStack = null;
+      pruneDisconnectedTrackedRefs(false);
+      return cancelledCount;
+    }
+
     function resetStateForRouteChange(nextRoutePath) {
       sessionEpoch++;
       invalidateAgyI18nEnabledCache(win);
-      if (typeof nextRoutePath === 'string') lastKnownRoutePath = nextRoutePath;
+      if (typeof nextRoutePath === 'string') {
+        lastKnownRoutePath = nextRoutePath;
+        lastKnownSessionSet = new Set(extractRouteSessionIds(nextRoutePath));
+      }
       if (scanTimer) {
         clearTimeout(scanTimer);
         scanTimer = null;
@@ -876,8 +1380,12 @@
       activeWalker = null;
       activeWalkStack = null;
       pendingScanRoots.clear();
+      for (const tmr of streamDebounceTimers.values()) {
+        clearTimeout(tmr);
+      }
+      streamDebounceTimers.clear();
       clearInFlightAndPendingTranslations(true);
-      forbiddenByElement = new WeakMap();
+      resetForbiddenCaches();
       if (batchTimer) {
         clearTimeout(batchTimer);
         batchTimer = null;
@@ -885,25 +1393,61 @@
       pruneDisconnectedTrackedRefs(true);
     }
 
-    function notifyRouteChange() {
+    function syncRouteStateOnChange() {
       const curRoutePath = readCurrentRoutePath();
-      if (curRoutePath && lastKnownRoutePath && curRoutePath === lastKnownRoutePath) {
+      if (!curRoutePath) {
+        return { changed: false, mode: 'none', departedCount: 0, keptCount: 0, cancelledCount: 0 };
+      }
+      if (!lastKnownRoutePath) {
+        lastKnownRoutePath = curRoutePath;
+        lastKnownSessionSet = new Set(extractRouteSessionIds(curRoutePath));
+        return { changed: false, mode: 'none', departedCount: 0, keptCount: lastKnownSessionSet.size, cancelledCount: 0 };
+      }
+      if (curRoutePath === lastKnownRoutePath) {
+        return { changed: false, mode: 'none', departedCount: 0, keptCount: lastKnownSessionSet.size, cancelledCount: 0 };
+      }
+
+      const prevSessions = lastKnownSessionSet.size > 0
+        ? lastKnownSessionSet
+        : new Set(extractRouteSessionIds(lastKnownRoutePath));
+      const nextSessions = new Set(extractRouteSessionIds(curRoutePath));
+
+      if (prevSessions.size > 0 && nextSessions.size > 0) {
+        let keptCount = 0;
+        let departedCount = 0;
+        for (const sid of prevSessions) {
+          if (nextSessions.has(sid)) keptCount += 1;
+          else departedCount += 1;
+        }
+        if (keptCount > 0 && departedCount === 0) {
+          invalidateAgyI18nEnabledCache(win);
+          lastKnownRoutePath = curRoutePath;
+          lastKnownSessionSet = nextSessions;
+          pruneDisconnectedTrackedRefs(false);
+          return { changed: true, mode: 'expand', departedCount: 0, keptCount, cancelledCount: 0 };
+        }
+        if (keptCount > 0 && departedCount > 0) {
+          const cancelledCount = pruneDepartedSessionState(curRoutePath, nextSessions);
+          return { changed: true, mode: 'partial', departedCount, keptCount, cancelledCount };
+        }
+      }
+
+      resetStateForRouteChange(curRoutePath);
+      return { changed: true, mode: 'full', departedCount: prevSessions.size, keptCount: 0, cancelledCount: 0 };
+    }
+
+    function notifyRouteChange() {
+      const res = syncRouteStateOnChange();
+      if (!res.changed) {
         invalidateAgyI18nEnabledCache(win);
         pruneDisconnectedTrackedRefs(false);
         return false;
       }
-      resetStateForRouteChange(curRoutePath);
       return true;
     }
 
     function checkRouteChangedAndDiscard() {
-      const curRoutePath = readCurrentRoutePath();
-      if (curRoutePath && lastKnownRoutePath && curRoutePath !== lastKnownRoutePath) {
-        resetStateForRouteChange(curRoutePath);
-        return true;
-      }
-      if (curRoutePath) lastKnownRoutePath = curRoutePath;
-      return false;
+      return syncRouteStateOnChange().mode === 'full';
     }
 
     const translationCache = new Map();
@@ -1011,7 +1555,9 @@
         ...job,
         epoch: Number.isFinite(job?.epoch) ? job.epoch : sessionEpoch,
         translationEpoch: Number.isFinite(job?.translationEpoch) ? job.translationEpoch : translationEpoch,
-        targetLang
+        targetLang,
+        sessionId: job?.sessionId || resolveNodeSessionId(job?.node),
+        cancelled: false
       };
       if (jobWithMeta.node && typeof jobWithMeta.origSnapshot === 'string') {
         queuedSnapshotByNode.set(
@@ -1028,7 +1574,7 @@
       if (!translateBatchFn) return;
 
       const existingFlight = inFlightTexts.get(cacheKey);
-      if (existingFlight && existingFlight.translationEpoch === translationEpoch && existingFlight.epoch === sessionEpoch) {
+      if (existingFlight && !existingFlight.cancelled && existingFlight.translationEpoch === translationEpoch && existingFlight.epoch === sessionEpoch) {
         existingFlight.jobs.push(jobWithMeta);
         return;
       }
@@ -1046,7 +1592,7 @@
     }
 
     function applyJobWithTranslation(job, zhText) {
-      if (!job || !zhText || !isActivelyEnabled()) return;
+      if (!job || job.cancelled || !zhText || !isActivelyEnabled()) return;
       if (job.epoch !== sessionEpoch || job.translationEpoch !== translationEpoch) return;
       if (job.targetLang && job.targetLang !== getEffectiveTargetLang()) return;
       const node = job.node;
@@ -1111,25 +1657,31 @@
 
       const epochAtSend = sessionEpoch;
       const translationEpochAtSend = translationEpoch;
-      const batchJobs = new Map();
+      const batchFlights = new Map();
       const sliceTexts = [];
       for (const item of sliceEntries) {
         sliceTexts.push(item.text);
-        batchJobs.set(item.cacheKey, item.jobs);
         const existingFlight = inFlightTexts.get(item.cacheKey);
-        const mergedJobs = (
+        let flightRecord;
+        if (
           existingFlight
+          && !existingFlight.cancelled
           && existingFlight.epoch === epochAtSend
           && existingFlight.translationEpoch === translationEpochAtSend
-        )
-          ? existingFlight.jobs.concat(item.jobs)
-          : item.jobs.slice();
-        inFlightTexts.set(item.cacheKey, {
-          epoch: epochAtSend,
-          translationEpoch: translationEpochAtSend,
-          targetLang: batchTargetLang,
-          jobs: mergedJobs
-        });
+        ) {
+          existingFlight.jobs.push(...item.jobs);
+          flightRecord = existingFlight;
+        } else {
+          flightRecord = {
+            epoch: epochAtSend,
+            translationEpoch: translationEpochAtSend,
+            targetLang: batchTargetLang,
+            cancelled: false,
+            jobs: item.jobs.slice()
+          };
+          inFlightTexts.set(item.cacheKey, flightRecord);
+        }
+        batchFlights.set(item.cacheKey, flightRecord);
       }
 
       if (pendingJobsByText.size > 0 && !batchTimer) {
@@ -1152,18 +1704,14 @@
           || !isActivelyEnabled()
         );
         for (const item of sliceEntries) {
+          const flightRef = batchFlights.get(item.cacheKey);
           const curFlight = inFlightTexts.get(item.cacheKey);
-          const allWaiting = (
-            curFlight
-            && curFlight.epoch === epochAtSend
-            && curFlight.translationEpoch === translationEpochAtSend
-          )
-            ? curFlight.jobs
-            : (batchJobs.get(item.cacheKey) || []);
-          if (curFlight && curFlight.epoch === epochAtSend && curFlight.translationEpoch === translationEpochAtSend) {
+          if (curFlight && curFlight === flightRef) {
             inFlightTexts.delete(item.cacheKey);
           }
-          if (isStale) continue;
+          if (isStale || !flightRef || flightRef.cancelled) continue;
+          const allWaiting = flightRef.jobs.filter((job) => job && !job.cancelled);
+          if (allWaiting.length === 0) continue;
           const zh = typeof map[item.text] === 'string' ? map[item.text].trim() : '';
           if (!zh) {
             releaseUnfinishedJobsForRetry(allWaiting);
@@ -1181,19 +1729,16 @@
           || batchTargetLang !== getEffectiveTargetLang()
         );
         for (const item of sliceEntries) {
+          const flightRef = batchFlights.get(item.cacheKey);
           const curFlight = inFlightTexts.get(item.cacheKey);
-          const failedJobs = (
-            curFlight
-            && curFlight.epoch === epochAtSend
-            && curFlight.translationEpoch === translationEpochAtSend
-          )
-            ? curFlight.jobs
-            : (batchJobs.get(item.cacheKey) || []);
-          if (curFlight && curFlight.epoch === epochAtSend && curFlight.translationEpoch === translationEpochAtSend) {
+          if (curFlight && curFlight === flightRef) {
             inFlightTexts.delete(item.cacheKey);
           }
-          if (isStale) continue;
-          releaseUnfinishedJobsForRetry(failedJobs);
+          if (isStale || !flightRef || flightRef.cancelled) continue;
+          const failedJobs = flightRef.jobs.filter((job) => job && !job.cancelled);
+          if (failedJobs.length > 0) {
+            releaseUnfinishedJobsForRetry(failedJobs);
+          }
         }
       }
     }
@@ -1223,6 +1768,7 @@
 
       const parentEl = node.parentElement;
       if (!parentEl || isElementForbiddenCached(parentEl)) return;
+      if (isNodeOutsideActiveRouteSessions(parentEl)) return;
 
       const streamReconstructed = tryReconstructStreamAppendedOriginal(node, curNodeVal);
       if (streamReconstructed) {
@@ -1482,17 +2028,27 @@
       recordProcessedNode(node, rawOriginal, curNodeVal, curTargetLang);
     }
 
-    function enqueueRootForScan(rootNode) {
-      if (!rootNode) return;
-      if (rootNode.nodeType === 1) {
-        const tag = rootNode.tagName ? String(rootNode.tagName).toUpperCase() : '';
-        if (FORBIDDEN_TAGS.has(tag)) return;
-      }
+    function enqueueRootForScanDirect(rootNode) {
       if (pendingScanRoots.size >= MAX_PENDING_SCAN_ROOTS) {
         const oldest = pendingScanRoots.values().next().value;
         if (oldest !== undefined) pendingScanRoots.delete(oldest);
       }
       pendingScanRoots.add(rootNode);
+      return true;
+    }
+
+    function enqueueRootForScan(rootNode) {
+      if (!rootNode) return false;
+      if (rootNode.nodeType === 1) {
+        const tag = rootNode.tagName ? String(rootNode.tagName).toUpperCase() : '';
+        if (FORBIDDEN_TAGS.has(tag)) return false;
+        if (isElementForbiddenCached(rootNode)) return false;
+      } else if (rootNode.nodeType === 3) {
+        const parentEl = rootNode.parentElement
+          || (rootNode.parentNode && rootNode.parentNode.nodeType === 1 ? rootNode.parentNode : null);
+        if (!parentEl || isElementForbiddenCached(parentEl)) return false;
+      }
+      return enqueueRootForScanDirect(rootNode);
     }
 
     function drainScanSlice() {
@@ -1548,7 +2104,7 @@
             if (n.nodeType === 3) {
               processTextNode(n);
             } else if (n.nodeType === 1 || n.nodeType === 11) {
-              if (n.nodeType === 1 && (isPluginOwnedSubtree(n) || isElementForbiddenCached(n))) continue;
+              if (n.nodeType === 1 && (isElementForbiddenCached(n) || isNodeOutsideActiveRouteSessions(n))) continue;
               const children = n.childNodes || n.children || [];
               for (let i = children.length - 1; i >= 0; i--) {
                 activeWalkStack.push(children[i]);
@@ -1580,7 +2136,7 @@
           continue;
         }
         if (nextRoot.nodeType !== 1 && nextRoot.nodeType !== 11) continue;
-        if (nextRoot.nodeType === 1 && (isPluginOwnedSubtree(nextRoot) || isElementForbiddenCached(nextRoot))) continue;
+        if (nextRoot.nodeType === 1 && (isElementForbiddenCached(nextRoot) || isNodeOutsideActiveRouteSessions(nextRoot))) continue;
 
         if (typeof doc.createTreeWalker === 'function') {
           activeWalker = doc.createTreeWalker(nextRoot, 4 );
@@ -1604,14 +2160,7 @@
       return checkRouteChangedAndDiscard();
     }
 
-    function scheduleScan(dirtyRoot = null) {
-      if (!isActivelyEnabled()) return;
-      if (dirtyRoot) {
-        enqueueRootForScan(dirtyRoot);
-      } else {
-        const bodyRoot = doc?.body || doc?.documentElement;
-        if (bodyRoot) enqueueRootForScan(bodyRoot);
-      }
+    function armScanTimer() {
       if (isDocumentHidden() || scanScheduled || sliceRafHandle) return;
       scanScheduled = true;
       scanTimer = setTimeout(() => {
@@ -1629,6 +2178,17 @@
       scanTimer?.unref?.();
     }
 
+    function scheduleScan(dirtyRoot = null) {
+      if (!isActivelyEnabled()) return;
+      if (dirtyRoot) {
+        if (!enqueueRootForScan(dirtyRoot)) return;
+      } else {
+        const bodyRoot = doc?.body || doc?.documentElement;
+        if (bodyRoot) enqueueRootForScan(bodyRoot);
+      }
+      armScanTimer();
+    }
+
     function handleCharacterDataMutation(textNode) {
       if (!isActivelyEnabled() || !textNode || textNode.nodeType !== 3) return;
       const curVal = String(textNode.nodeValue ?? '');
@@ -1640,9 +2200,9 @@
         fastSkipHits++;
         return;
       }
-      const parentEl = textNode.parentElement;
-      if (!parentEl) return;
-      if (forbiddenByElement.get(parentEl) === true) return;
+      const parentEl = textNode.parentElement
+        || (textNode.parentNode && textNode.parentNode.nodeType === 1 ? textNode.parentNode : null);
+      if (!parentEl || isElementForbiddenCached(parentEl)) return;
 
       const oldTimer = streamDebounceTimers.get(textNode);
       if (oldTimer) clearTimeout(oldTimer);
@@ -1653,10 +2213,12 @@
           enqueueRootForScan(textNode);
           return;
         }
-        const liveParent = textNode.parentElement;
+        const liveParent = textNode.parentElement
+          || (textNode.parentNode && textNode.parentNode.nodeType === 1 ? textNode.parentNode : null);
         if (!liveParent || isElementForbiddenCached(liveParent)) return;
         processTextNode(textNode);
       }, streamDebounceMs);
+      tmr?.unref?.();
       streamDebounceTimers.set(textNode, tmr);
     }
 
@@ -1671,7 +2233,7 @@
       activeWalker = null;
       activeWalkStack = null;
       pendingScanRoots.clear();
-      forbiddenByElement = new WeakMap();
+      resetForbiddenCaches();
       if (batchTimer) {
         clearTimeout(batchTimer);
         batchTimer = null;
@@ -1768,10 +2330,10 @@
       if (observer || !doc || typeof MutationObserver === 'undefined') return;
       const observeTarget = doc.body || doc.documentElement;
       if (!observeTarget) return;
-      lastKnownRoutePath = readCurrentRoutePath();
+      syncInitialRouteBaseline();
       observer = new MutationObserver((mutations) => {
         if (isApplyingTranslation || !isActivelyEnabled()) return;
-        if (checkRouteChangedAndDiscard()) return;
+        const routeSync = syncRouteStateOnChange();
         let hasChildAdditions = false;
         for (let i = 0; i < mutations.length; i++) {
           const mut = mutations[i];
@@ -1780,28 +2342,32 @@
           if (mut.type === 'characterData') {
             handleCharacterDataMutation(mutTarget);
           } else if (mut.type === 'childList' && mut.addedNodes && mut.addedNodes.length > 0) {
+            const mutTargetEl = mutTarget.nodeType === 1 ? mutTarget : null;
+            if (mutTargetEl) isElementForbiddenCached(mutTargetEl);
             for (let j = 0; j < mut.addedNodes.length; j++) {
               const added = mut.addedNodes[j];
-              if (!added || isPluginOwnedSubtree(added)) continue;
+              if (!added) continue;
               if (added.nodeType === 1) {
-                forbiddenByElement.delete(added);
+                invalidateElementForbiddenCache(added);
                 const tag = added.tagName ? String(added.tagName).toUpperCase() : '';
                 if (FORBIDDEN_TAGS.has(tag)) continue;
+                if (isElementForbiddenCached(added)) continue;
+              } else if (added.nodeType === 3) {
+                const textParent = added.parentElement || mutTargetEl;
+                if (!textParent || isElementForbiddenCached(textParent)) continue;
+              } else if (isPluginOwnedSubtree(added)) {
+                continue;
               }
-              enqueueRootForScan(added);
-              hasChildAdditions = true;
+              if (enqueueRootForScanDirect(added)) {
+                hasChildAdditions = true;
+              }
             }
           }
         }
-        if (hasChildAdditions && !isDocumentHidden() && !scanScheduled && !sliceRafHandle) {
-          scanScheduled = true;
-          scanTimer = setTimeout(() => {
-            scanScheduled = false;
-            scanTimer = null;
-            if (isDocumentHidden()) return;
-            drainScanSlice();
-          }, 40);
-          scanTimer?.unref?.();
+        if (routeSync.changed) {
+          scheduleScan();
+        } else if (hasChildAdditions) {
+          armScanTimer();
         }
       });
       observer.observe(observeTarget, {
@@ -1827,7 +2393,7 @@
         return;
       }
       started = true;
-      lastKnownRoutePath = readCurrentRoutePath();
+      syncInitialRouteBaseline();
       if (isActivelyEnabled()) {
         ensureObserver();
         const rootEl = doc?.body || doc?.documentElement;
@@ -1859,7 +2425,7 @@
       } else if (started && isActivelyEnabled()) {
         sessionEpoch++;
         translationEpoch++;
-        forbiddenByElement = new WeakMap();
+        resetForbiddenCaches();
         ensureObserver();
         const rootEl = doc?.body || doc?.documentElement;
         if (rootEl) {
@@ -1972,6 +2538,7 @@
     invalidateAgyI18nEnabledCache,
     resolveWorkStepsTargetLang,
     normalizeRoutePathname,
+    extractRouteSessionIds,
     createWorkStepsTranslatorController
   };
 

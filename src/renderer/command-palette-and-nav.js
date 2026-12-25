@@ -4358,28 +4358,49 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       return pickFirstValidSessionIdFromSegment(value);
     }
 
+    function isBlankSplitSlotToken(raw) {
+      return String(raw == null ? '' : raw).trim().toLowerCase() === '_new';
+    }
+
+    function readExplicitBlankSessionSlot(el) {
+      if (!el || typeof el.getAttribute !== 'function') return false;
+      const rawCid = String(
+        el.getAttribute('data-ag-cascade-id')
+        || el.getAttribute('data-cascade-id')
+        || el.getAttribute('data-session-id')
+        || ''
+      ).trim();
+      return isBlankSplitSlotToken(rawCid);
+    }
+
     function extractSplitPaneRouteInfo(winObj) {
       try {
         const loc = winObj && winObj.location;
         const pathStr = String((loc && loc.pathname) || '');
         const searchStr = String((loc && loc.search) || '');
         const match = pathStr.match(/\/c(?:\/([^/?#]*))?/);
-        if (!match) return { isSplit: false, parts: [], focusedId: '', fallbackId: '' };
+        if (!match) return { isSplit: false, parts: [], slots: [], focusedId: '', isFocusedBlank: false, fallbackId: '' };
         const decodedSegment = match[1] ? decodeURIComponent(match[1]).trim() : '';
         const isSplit = decodedSegment.includes('+');
-        const parts = isSplit
-          ? decodedSegment.split('+').map((part) => part.trim()).filter((part) => isValidSingleSessionId(part))
-          : (isValidSingleSessionId(decodedSegment) ? [decodedSegment] : []);
+        const rawTokens = isSplit
+          ? decodedSegment.split('+').map((part) => part.trim()).filter(Boolean)
+          : (decodedSegment ? [decodedSegment] : []);
+        const slots = rawTokens.filter((part) => isValidSingleSessionId(part) || isBlankSplitSlotToken(part));
+        const parts = slots.filter((part) => isValidSingleSessionId(part));
         const focusedRaw = extractFocusedParamFromSearch(searchStr);
         let focusedId = '';
+        let isFocusedBlank = false;
         if (focusedRaw) {
-          if (isValidSingleSessionUuid(focusedRaw)) focusedId = focusedRaw;
+          if (isBlankSplitSlotToken(focusedRaw)) isFocusedBlank = true;
+          else if (isValidSingleSessionUuid(focusedRaw)) focusedId = focusedRaw;
           else if (isValidSingleSessionId(focusedRaw) && parts.includes(focusedRaw)) focusedId = focusedRaw;
+        } else if (!isSplit && slots.length === 1 && isBlankSplitSlotToken(slots[0])) {
+          isFocusedBlank = true;
         }
         const fallbackId = pickFirstValidSessionIdFromSegment(decodedSegment);
-        return { isSplit, parts, focusedId, fallbackId };
+        return { isSplit, parts, slots, focusedId, isFocusedBlank, fallbackId };
       } catch {
-        return { isSplit: false, parts: [], focusedId: '', fallbackId: '' };
+        return { isSplit: false, parts: [], slots: [], focusedId: '', isFocusedBlank: false, fallbackId: '' };
       }
     }
 
@@ -4479,31 +4500,41 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       return null;
     }
 
-    function resolveConversationViewSessionId(view, views, splitParts) {
+    function resolveConversationViewSessionSlot(view, views, splitSlots) {
+      if (readExplicitBlankSessionSlot(view)) return '_new';
       const explicitId = readExplicitSingleSessionId(view);
       if (explicitId) return explicitId;
-      if (Array.isArray(splitParts) && splitParts.length > 0 && Array.isArray(views)) {
+      if (Array.isArray(splitSlots) && splitSlots.length > 0 && Array.isArray(views)) {
         const idx = views.indexOf(view);
-        if (idx >= 0 && idx < splitParts.length && isValidSingleSessionId(splitParts[idx])) {
-          return splitParts[idx];
+        if (idx >= 0 && idx < splitSlots.length) {
+          const slot = splitSlots[idx];
+          if (isBlankSplitSlotToken(slot)) return '_new';
+          if (isValidSingleSessionId(slot)) return slot;
         }
       }
       return '';
     }
 
-    function extractDomFocusedConversationInfo(splitParts) {
+    function resolveConversationViewSessionId(view, views, splitSlots) {
+      const slot = resolveConversationViewSessionSlot(view, views, splitSlots);
+      return isBlankSplitSlotToken(slot) ? '' : slot;
+    }
+
+    function extractDomFocusedConversationInfo(splitSlots) {
       const views = listVisibleConversationViews();
       for (let i = 0; i < views.length; i += 1) {
         const view = views[i];
         if (isFocusedConversationView(view, views)) {
-          const cid = resolveConversationViewSessionId(view, views, splitParts);
-          if (cid) return { view, cascadeId: cid };
+          const slot = resolveConversationViewSessionSlot(view, views, splitSlots);
+          if (isBlankSplitSlotToken(slot)) return { view, cascadeId: '', isBlank: true };
+          if (slot) return { view, cascadeId: slot, isBlank: false };
         }
       }
       const activeView = findActiveElementConversationView(views);
       if (activeView) {
-        const cid = resolveConversationViewSessionId(activeView, views, splitParts);
-        if (cid) return { view: activeView, cascadeId: cid };
+        const slot = resolveConversationViewSessionSlot(activeView, views, splitSlots);
+        if (isBlankSplitSlotToken(slot)) return { view: activeView, cascadeId: '', isBlank: true };
+        if (slot) return { view: activeView, cascadeId: slot, isBlank: false };
       }
       const activeEl = doc && doc.activeElement;
       if (activeEl && activeEl !== doc.body && activeEl !== doc.documentElement) {
@@ -4511,8 +4542,9 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
           let cur = activeEl;
           let guard = 0;
           while (cur && guard < 24 && cur !== doc.body && cur !== doc.documentElement) {
+            if (readExplicitBlankSessionSlot(cur)) return { view: cur, cascadeId: '', isBlank: true };
             const cid = readExplicitSingleSessionId(cur);
-            if (cid) return { view: cur, cascadeId: cid };
+            if (cid) return { view: cur, cascadeId: cid, isBlank: false };
             cur = cur.parentNode;
             guard += 1;
           }
@@ -4523,8 +4555,9 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
           const focusedNodes = Array.from(doc.querySelectorAll('[data-focused="true"]'));
           for (const node of focusedNodes) {
             if (!node || node.isConnected === false || node.hidden === true) continue;
+            if (readExplicitBlankSessionSlot(node)) return { view: node, cascadeId: '', isBlank: true };
             const cid = readExplicitSingleSessionId(node);
-            if (cid) return { view: node, cascadeId: cid };
+            if (cid) return { view: node, cascadeId: cid, isBlank: false };
           }
         } catch { }
       }
@@ -4533,14 +4566,19 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
 
     function extractDomActiveSessionId() {
       const routeInfo = extractSplitPaneRouteInfo(navWindow);
-      const focusedInfo = extractDomFocusedConversationInfo(routeInfo.parts);
+      const focusedInfo = extractDomFocusedConversationInfo(routeInfo.slots);
+      if (focusedInfo && focusedInfo.isBlank) return '';
       if (focusedInfo && focusedInfo.cascadeId) return focusedInfo.cascadeId;
       const views = listVisibleConversationViews();
       for (const view of views) {
-        const cid = resolveConversationViewSessionId(view, views, routeInfo.parts);
+        const cid = resolveConversationViewSessionId(view, views, routeInfo.slots);
         if (cid) return cid;
       }
       return '';
+    }
+
+    function buildBlankActiveSession(session) {
+      return (session && typeof session === 'object') ? { ...session, cascadeId: '', isBlank: true } : { cascadeId: '', isBlank: true };
     }
 
     function resolveActiveSession(opts) {
@@ -4550,15 +4588,21 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       if (typeof session === 'string') {
         const rawStr = session.trim();
         if (rawStr) {
+          if (isBlankSplitSlotToken(rawStr)) return { cascadeId: '', isBlank: true };
           if (rawStr.includes('+')) {
-            const rawParts = rawStr.split('+').map((part) => part.trim()).filter((part) => isValidSingleSessionId(part));
+            if (routeInfo.isFocusedBlank) return { cascadeId: '', isBlank: true };
+            const rawSlots = rawStr.split('+').map((part) => part.trim()).filter((part) => isValidSingleSessionId(part) || isBlankSplitSlotToken(part));
+            const rawParts = rawSlots.filter((part) => isValidSingleSessionId(part));
             if (routeInfo.focusedId && (isValidSingleSessionUuid(routeInfo.focusedId) || rawParts.includes(routeInfo.focusedId))) {
               return { cascadeId: routeInfo.focusedId };
             }
             if (!fastOnly) {
-              const domFocused = extractDomFocusedConversationInfo(rawParts.length > 0 ? rawParts : routeInfo.parts);
+              const domFocused = extractDomFocusedConversationInfo(rawSlots.length > 0 ? rawSlots : routeInfo.slots);
+              if (domFocused && domFocused.isBlank) return { cascadeId: '', isBlank: true };
               if (domFocused && domFocused.cascadeId) return { cascadeId: domFocused.cascadeId };
             }
+          } else if (routeInfo.isFocusedBlank && routeInfo.parts.includes(rawStr)) {
+            return { cascadeId: '', isBlank: true };
           }
           const cascadeId = normalizeSingleSessionId(rawStr, navWindow);
           if (cascadeId) return { cascadeId };
@@ -4566,17 +4610,23 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       } else if (session && typeof session === 'object') {
         const rawCascadeId = String(session.cascadeId || session.sessionId || session.id || '').trim();
         if (rawCascadeId) {
+          if (isBlankSplitSlotToken(rawCascadeId)) return buildBlankActiveSession(session);
           if (rawCascadeId.includes('+')) {
-            const rawParts = rawCascadeId.split('+').map((part) => part.trim()).filter((part) => isValidSingleSessionId(part));
+            if (routeInfo.isFocusedBlank) return buildBlankActiveSession(session);
+            const rawSlots = rawCascadeId.split('+').map((part) => part.trim()).filter((part) => isValidSingleSessionId(part) || isBlankSplitSlotToken(part));
+            const rawParts = rawSlots.filter((part) => isValidSingleSessionId(part));
             if (routeInfo.focusedId && (isValidSingleSessionUuid(routeInfo.focusedId) || rawParts.includes(routeInfo.focusedId))) {
               return { ...session, cascadeId: routeInfo.focusedId };
             }
             if (!fastOnly) {
-              const domFocused = extractDomFocusedConversationInfo(rawParts.length > 0 ? rawParts : routeInfo.parts);
+              const domFocused = extractDomFocusedConversationInfo(rawSlots.length > 0 ? rawSlots : routeInfo.slots);
+              if (domFocused && domFocused.isBlank) return buildBlankActiveSession(session);
               if (domFocused && domFocused.cascadeId) {
                 return { ...session, cascadeId: domFocused.cascadeId };
               }
             }
+          } else if (routeInfo.isFocusedBlank && routeInfo.parts.includes(rawCascadeId)) {
+            return buildBlankActiveSession(session);
           }
           const cascadeId = normalizeSingleSessionId(rawCascadeId, navWindow);
           if (cascadeId) {
@@ -4584,12 +4634,18 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
           }
         }
       }
+      if (routeInfo.isFocusedBlank) {
+        return buildBlankActiveSession(session);
+      }
       if (routeInfo.focusedId) {
         return (session && typeof session === 'object') ? { ...session, cascadeId: routeInfo.focusedId } : { cascadeId: routeInfo.focusedId };
       }
       if (routeInfo.isSplit) {
         if (!fastOnly) {
-          const domFocused = extractDomFocusedConversationInfo(routeInfo.parts);
+          const domFocused = extractDomFocusedConversationInfo(routeInfo.slots);
+          if (domFocused && domFocused.isBlank) {
+            return buildBlankActiveSession(session);
+          }
           if (domFocused && domFocused.cascadeId) {
             return (session && typeof session === 'object') ? { ...session, cascadeId: domFocused.cascadeId } : { cascadeId: domFocused.cascadeId };
           }
@@ -4600,6 +4656,9 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
               let cur = activeEl;
               let guard = 0;
               while (cur && guard < 24 && cur !== doc.body && cur !== doc.documentElement) {
+                if (readExplicitBlankSessionSlot(cur)) {
+                  return buildBlankActiveSession(session);
+                }
                 const cid = readExplicitSingleSessionId(cur);
                 if (cid) {
                   return (session && typeof session === 'object') ? { ...session, cascadeId: cid } : { cascadeId: cid };
@@ -4616,6 +4675,9 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
             && typeof dom.observedConvEl.getAttribute === 'function'
             && dom.observedConvEl.getAttribute('data-focused') === 'true'
           ) {
+            if (readExplicitBlankSessionSlot(dom.observedConvEl)) {
+              return buildBlankActiveSession(session);
+            }
             const focusedObservedId = readExplicitSingleSessionId(dom.observedConvEl);
             if (focusedObservedId) {
               return (session && typeof session === 'object') ? { ...session, cascadeId: focusedObservedId } : { cascadeId: focusedObservedId };
@@ -4737,8 +4799,8 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
         cur = cur.parentNode;
         guard += 1;
       }
-      if (ancestorView && routeInfo && Array.isArray(routeInfo.parts) && routeInfo.parts.length > 0) {
-        const slotCid = resolveConversationViewSessionId(ancestorView, views, routeInfo.parts);
+      if (ancestorView && routeInfo && Array.isArray(routeInfo.slots) && routeInfo.slots.length > 0) {
+        const slotCid = resolveConversationViewSessionId(ancestorView, views, routeInfo.slots);
         if (slotCid) return { cascadeId: slotCid, view: ancestorView };
       }
       const fallbackAttr = starEl && typeof starEl.getAttribute === 'function'
@@ -4762,13 +4824,14 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
 
     function resolveTargetConversationContainer(targetCascadeId, views, routeInfo) {
       if (!Array.isArray(views) || views.length === 0) return null;
+      const slots = routeInfo && Array.isArray(routeInfo.slots) ? routeInfo.slots : (routeInfo && Array.isArray(routeInfo.parts) ? routeInfo.parts : []);
       if (targetCascadeId) {
         for (const view of views) {
           if (readExplicitSingleSessionId(view) === targetCascadeId) return view;
         }
-        if (routeInfo && Array.isArray(routeInfo.parts) && routeInfo.parts.length > 0) {
+        if (slots.length > 0) {
           for (const view of views) {
-            if (resolveConversationViewSessionId(view, views, routeInfo.parts) === targetCascadeId) {
+            if (resolveConversationViewSessionId(view, views, slots) === targetCascadeId) {
               return view;
             }
           }
@@ -4776,13 +4839,13 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       }
       for (const view of views) {
         if (isFocusedConversationView(view, views)) {
-          const cid = resolveConversationViewSessionId(view, views, routeInfo ? routeInfo.parts : []);
+          const cid = resolveConversationViewSessionId(view, views, slots);
           if (!targetCascadeId || !cid || cid === targetCascadeId) return view;
         }
       }
       const activeView = findActiveElementConversationView(views);
       if (activeView) {
-        const cid = resolveConversationViewSessionId(activeView, views, routeInfo ? routeInfo.parts : []);
+        const cid = resolveConversationViewSessionId(activeView, views, slots);
         if (!targetCascadeId || !cid || cid === targetCascadeId) return activeView;
       }
       return null;
@@ -4900,6 +4963,95 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       return null;
     }
 
+    function resolveMessageDomOwnerInfo(msgEl, views, routeInfo) {
+      if (!msgEl || typeof msgEl !== 'object') return { cascadeId: '', view: null, isBlank: false };
+      let cur = msgEl;
+      let guard = 0;
+      let ancestorView = null;
+      while (cur && guard < 28) {
+        if (typeof cur.getAttribute === 'function') {
+          if (readExplicitBlankSessionSlot(cur)) {
+            return { cascadeId: '', view: ancestorView || findAncestorConversationView(cur), isBlank: true };
+          }
+          const domCid = readExplicitSingleSessionId(cur);
+          if (domCid) {
+            return { cascadeId: domCid, view: ancestorView || findAncestorConversationView(cur), isBlank: false };
+          }
+          if (!ancestorView) {
+            const tid = cur.getAttribute('data-testid');
+            if (tid === 'conversation-view' || tid === 'chat-pane') ancestorView = cur;
+          }
+        }
+        cur = cur.parentNode;
+        guard += 1;
+      }
+      const slots = routeInfo && Array.isArray(routeInfo.slots) ? routeInfo.slots : [];
+      if (ancestorView && slots.length > 0) {
+        const slot = resolveConversationViewSessionSlot(ancestorView, views, slots);
+        if (isBlankSplitSlotToken(slot)) return { cascadeId: '', view: ancestorView, isBlank: true };
+        if (slot) return { cascadeId: slot, view: ancestorView, isBlank: false };
+      }
+      return { cascadeId: '', view: ancestorView, isBlank: false };
+    }
+
+    function filterMessagesForActiveScope(rawMessages, scopeOpts = {}) {
+      const list = Array.isArray(rawMessages) ? rawMessages : [];
+      if (!list.length) return [];
+      const activeSession = scopeOpts.session || resolveActiveSession();
+      const explicitCascadeId = scopeOpts.cascadeId != null ? String(scopeOpts.cascadeId).trim() : '';
+      const hasExplicitCascade = Boolean(explicitCascadeId);
+      const targetCascadeId = hasExplicitCascade
+        ? explicitCascadeId
+        : String((activeSession && activeSession.cascadeId) || '').trim();
+      const routeInfo = extractSplitPaneRouteInfo(navWindow);
+      const views = listVisibleConversationViews();
+      const isSplitContext = Boolean(views.length > 1 || routeInfo.isSplit || routeInfo.isFocusedBlank);
+
+      if (!hasExplicitCascade) {
+        if (activeSession && activeSession.isBlank) return [];
+        if (routeInfo.isFocusedBlank) return [];
+        if (isSplitContext && !targetCascadeId) {
+          const domFocused = extractDomFocusedConversationInfo(routeInfo.slots);
+          if (domFocused && domFocused.isBlank) return [];
+        }
+      }
+
+      const targetPaneEl = resolveTargetConversationContainer(targetCascadeId, views, routeInfo);
+      return list.filter((m) => {
+        if (!m || typeof m !== 'object') return false;
+        const msgCid = String(m.cascadeId || m.sessionId || '').trim();
+        if (msgCid) {
+          if (isBlankSplitSlotToken(msgCid)) return false;
+          if (targetCascadeId && msgCid !== targetCascadeId) return false;
+          if (!targetCascadeId && isSplitContext) return false;
+        }
+        const msgEl = m._domEl || m.el || m.element || m.node || null;
+        if (msgEl && typeof msgEl === 'object') {
+          const owner = resolveMessageDomOwnerInfo(msgEl, views, routeInfo);
+          if (owner.isBlank) return false;
+          if (targetCascadeId && owner.cascadeId && owner.cascadeId !== targetCascadeId) return false;
+          if (targetPaneEl) {
+            if (isNodeContainedIn(targetPaneEl, msgEl)) return true;
+            if (owner.view && owner.view !== targetPaneEl) return false;
+            if (isSplitContext) {
+              if (msgEl.isConnected !== false) return false;
+              if (!msgCid || (targetCascadeId && msgCid !== targetCascadeId)) return false;
+            }
+          } else if (isSplitContext) {
+            if (owner.view && !isFocusedConversationView(owner.view, views)) {
+              if (!targetCascadeId || owner.cascadeId !== targetCascadeId) return false;
+            }
+            if (!targetCascadeId) return false;
+          }
+        }
+        return true;
+      });
+    }
+
+    function getScopedCurrentSessionMessages(scopeOpts = {}) {
+      return filterMessagesForActiveScope(getCurrentSessionMessages() || [], scopeOpts);
+    }
+
     function toggleBookmarkAt(bookmarkInput = {}) {
       const session = resolveActiveSession();
       const cascadeId = String(bookmarkInput.cascadeId || session.cascadeId || '').trim();
@@ -4911,8 +5063,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       let turnIndex = bookmarkInput.turnIndex != null && bookmarkInput.turnIndex !== '' && Number.isFinite(Number(bookmarkInput.turnIndex))
         ? Math.trunc(Number(bookmarkInput.turnIndex))
         : null;
-      const rawMessages = getCurrentSessionMessages() || [];
-      const messages = rawMessages.filter((m) => !m || !m.cascadeId || String(m.cascadeId).trim() === cascadeId);
+      const messages = getScopedCurrentSessionMessages({ session, cascadeId });
       let fallbackPos = null;
       if (stepIndex == null && turnIndex == null) {
         fallbackPos = resolveFallbackCurrentPosition(messages, cascadeId);
@@ -5136,7 +5287,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       const cascadeId = String(session.cascadeId || '').trim();
       if (!cascadeId) return { ok: false, error: 'NO_ACTIVE_SESSION' };
       if (!onJumpToMessage) return { ok: false, error: 'JUMP_HANDLER_UNAVAILABLE' };
-      const turns = getUserTurns(getCurrentSessionMessages());
+      const turns = getUserTurns(getScopedCurrentSessionMessages({ session, cascadeId }));
       if (!turns.length) {
         showNavToast(direction === 'prev' ? (copy.atFirstQuestion || '') : (copy.atLastQuestion || ''));
         return { ok: false, error: 'NO_USER_TURNS' };
@@ -5864,7 +6015,8 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       incQueue.questionCountRefreshCount += 1;
       let count = 0;
       try {
-        const turns = getUserTurns(getCurrentSessionMessages());
+        const session = resolveActiveSession();
+        const turns = getUserTurns(getScopedCurrentSessionMessages({ session }));
         count = turns.length;
       } catch {
         count = 0;
@@ -6215,7 +6367,21 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       '#ag-context-meter'
     ].join(', ');
     const LAYOUT_DIRECT_CHILD_HOST_SEL = '[data-testid="overview-panel-host"], [data-testid="aux-pane-split"]';
-    const CHAT_STREAM_NOISE_SEL = '[data-testid="autoscroll-viewport"], [data-testid="user-message"], [data-testid="assistant-message"], pre, code';
+    const CHAT_STREAM_NOISE_SEL = [
+      '[data-testid="autoscroll-viewport"]',
+      '[data-testid="user-message"]',
+      '[data-testid="assistant-message"]',
+      '[data-testid="agent-response"]',
+      '[data-testid="cascade-message"]',
+      '[data-testid="conversation-messages"]',
+      '[data-testid="chat-messages"]',
+      '[data-testid="user-input-step"]',
+      '[data-message-author-role]',
+      '.prose',
+      '.markdown-body',
+      'pre',
+      'code'
+    ].join(', ');
     const CHAT_PROSE_WRAPPER_SEL = [
       '[data-testid="agent-response"]',
       '[data-testid="assistant-message"]',
@@ -7111,6 +7277,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
     const NAV_ATTR_BIND_THROTTLE_MS = 250;
     const NAV_CLICK_SETTLE_DEDUPE_MS = 80;
     const NAV_MODIFIER_ONLY_KEYS = new Set(['Control', 'Meta', 'Alt', 'Shift']);
+    const NAV_CLIPBOARD_SHORTCUT_KEYS = new Set(['c', 'a', 'v', 'x']);
     const CHAT_PROSE_CLICK_CONTAINER_SEL = [
       '[data-testid="autoscroll-viewport"]',
       '[data-testid="user-message"]',
@@ -8402,6 +8569,35 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
             };
             doc.addEventListener('pointerdown', dom.navDocPointerdownHandler, true);
           }
+          const isStandalonePageActiveFast = () => {
+            if (!doc) return false;
+            const docEl = doc.documentElement;
+            if (docEl && typeof docEl.getAttribute === 'function') {
+              if (docEl.getAttribute('data-om-fullpage-active') === 'true') return true;
+              if (docEl.getAttribute('data-ag-cm-host-open') === 'true') return true;
+            }
+            if (typeof doc.getElementById === 'function') {
+              const meterEl = doc.getElementById('ag-context-meter');
+              if (meterEl && meterEl.getAttribute?.('data-dock') === 'page' && meterEl.hidden !== true) {
+                return true;
+              }
+              for (const pageId of OVERLAY_PAGE_IDS) {
+                const el = doc.getElementById(pageId);
+                if (el && el.isConnected !== false && el.hidden !== true) {
+                  const st = el.style;
+                  if (!st || (st.display !== 'none' && st.visibility !== 'hidden')) return true;
+                }
+              }
+            }
+            return false;
+          };
+          const shouldShortCircuitNavKeyGeo = () => {
+            if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+            if (!isNavCapsuleEnabledNow()) return true;
+            if (!dom.navCapsule || dom.navCapsule.hidden === true) return true;
+            if (isStandalonePageActiveFast()) return true;
+            return false;
+          };
           if (!dom.navDocKeydownHandler) {
             dom.navDocKeydownHandler = (ev) => {
               if (!ev || ev.repeat === true) return;
@@ -8411,13 +8607,14 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
               const isEsc = key === 'Escape' || key === 'Esc';
               if (!isEsc) {
                 if (!ev.ctrlKey && !ev.metaKey) return;
+                if (!ev.altKey && NAV_CLIPBOARD_SHORTCUT_KEYS.has(key.toLowerCase())) return;
                 if (isEditableTarget(ev.target)) return;
               }
+              if (shouldShortCircuitNavKeyGeo()) return;
               if (dom.navKeydownRaf == null) {
                 dom.navKeydownRaf = requestRafFn(() => {
                   dom.navKeydownRaf = null;
-                  if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return;
-                  if (!isNavCapsuleEnabledNow()) return;
+                  if (shouldShortCircuitNavKeyGeo()) return;
                   try { syncNavCapsuleGeometry(); } catch { }
                 });
               }
@@ -8428,7 +8625,9 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
             dom.navDocKeyupHandler = (ev) => {
               if (!ev || ev.repeat === true) return;
               if (ev.isComposing === true || ev.keyCode === 229) return;
-              if (ev.key === 'Escape' || ev.key === 'Esc') scheduleNavGeo({ settle: true, shortTail: true });
+              if (ev.key !== 'Escape' && ev.key !== 'Esc') return;
+              if (shouldShortCircuitNavKeyGeo()) return;
+              scheduleNavGeo({ settle: true, shortTail: true });
             };
             doc.addEventListener('keyup', dom.navDocKeyupHandler, true);
           }
@@ -8483,11 +8682,19 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
         if (MutationObs && doc.body && options.observeLayout !== false && !dom.navLayoutObserver) {
           dom.navLayoutObserver = new MutationObs((mutations) => {
             let relevant = false;
+            const noiseCache = new Map();
+            const isChatStreamSubtreeTarget = (node) => {
+              if (noiseCache.has(node)) return noiseCache.get(node);
+              const hit = Boolean(typeof node.closest === 'function' && node.closest(CHAT_STREAM_NOISE_SEL));
+              noiseCache.set(node, hit);
+              return hit;
+            };
             for (const m of mutations) {
               if (relevant) break;
               const tgt = m && m.target;
               if (!tgt || tgt.nodeType !== 1) continue;
               if (tgt.id === 'ag-cmdk-nav-root' || (typeof tgt.closest === 'function' && tgt.closest('#ag-cmdk-nav-root'))) continue;
+              if (isChatStreamSubtreeTarget(tgt)) continue;
               if (m.type === 'attributes') {
                 const attrName = String(m.attributeName || '');
                 if (
@@ -8506,7 +8713,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
                   relevant = true;
                   break;
                 }
-                if (typeof tgt.closest === 'function' && tgt.closest(CHAT_STREAM_NOISE_SEL)) continue;
                 if (isLayoutRelevantElement(tgt)) {
                   relevant = true;
                   break;
@@ -8526,7 +8732,6 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
                   if (relevant) break;
                   continue;
                 }
-                if (typeof tgt.closest === 'function' && tgt.closest(CHAT_STREAM_NOISE_SEL)) continue;
                 for (const list of [m.addedNodes, m.removedNodes]) {
                   if (!list || !list.length) continue;
                   for (const n of list) {

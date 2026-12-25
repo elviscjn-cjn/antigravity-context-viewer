@@ -180,6 +180,48 @@ function createHostSettingsController(deps = {}) {
     }
   }
 
+  function formatLoopbackHostForUrl(rawHost) {
+    const clean = String(rawHost == null ? '' : rawHost).trim();
+    if (!clean) return '127.0.0.1';
+    const unbracketed = clean.startsWith('[') && clean.endsWith(']') ? clean.slice(1, -1).trim() : clean;
+    if (!unbracketed) return '127.0.0.1';
+    return unbracketed.includes(':') ? `[${unbracketed}]` : unbracketed;
+  }
+
+  function resolveLiveSaveSettingsUrl(liveSession) {
+    if (!liveSession || typeof liveSession !== 'object') return '';
+    const portNum = Number(liveSession.port);
+    const validPort = Number.isInteger(portNum) && portNum > 0 && portNum <= 65535 ? portNum : 0;
+    const rawOrigin = typeof liveSession.origin === 'string' ? liveSession.origin.trim().replace(/\/+$/, '') : '';
+    if (rawOrigin) {
+      const bareIpv6OriginMatch = rawOrigin.match(/^(https?):\/\/(::1):(\d+)$/i);
+      if (bareIpv6OriginMatch) {
+        return `${bareIpv6OriginMatch[1].toLowerCase()}://[${bareIpv6OriginMatch[2]}]:${bareIpv6OriginMatch[3]}/save-settings`;
+      }
+      try {
+        const parsed = new URL(rawOrigin);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          if (parsed.port) {
+            return `${parsed.origin}/save-settings`;
+          }
+          if (validPort) {
+            return `${parsed.protocol}//${formatLoopbackHostForUrl(parsed.hostname)}:${validPort}/save-settings`;
+          }
+          return `${parsed.origin}/save-settings`;
+        }
+      } catch { }
+    }
+    if (!validPort) return '';
+    let rawHost = String(liveSession.host || liveSession.hostname || '').trim();
+    if (!rawHost && typeof window !== 'undefined' && window.location && typeof window.location.hostname === 'string') {
+      const pageHost = window.location.hostname.trim();
+      if (pageHost === '::1' || pageHost === '[::1]' || pageHost === 'localhost' || pageHost === '127.0.0.1') {
+        rawHost = pageHost;
+      }
+    }
+    return `http://${formatLoopbackHostForUrl(rawHost || '127.0.0.1')}:${validPort}/save-settings`;
+  }
+
   function persistQuestionNavCapsulePref(nextVal, persistOpts = {}) {
     const enabled = Boolean(nextVal);
     try {
@@ -202,15 +244,18 @@ function createHostSettingsController(deps = {}) {
       const payload = { questionNavCapsuleEnabled: enabled, uiPreferences: { questionNavCapsuleEnabled: enabled } };
       if (typeof window !== 'undefined' && typeof window.contextMeterAPI?.saveSettings === 'function') {
         Promise.resolve(window.contextMeterAPI.saveSettings(payload)).catch(() => { });
-      } else if (typeof window !== 'undefined' && window.__AGContextMeterLive?.port && window.__AGContextMeterLive?.token && typeof fetch === 'function') {
-        fetch(`http://127.0.0.1:${window.__AGContextMeterLive.port}/save-settings`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-AG-Context-Token': String(window.__AGContextMeterLive.token)
-          },
-          body: JSON.stringify(payload)
-        }).catch(() => { });
+      } else if (typeof window !== 'undefined' && window.__AGContextMeterLive?.token && typeof fetch === 'function') {
+        const saveUrl = resolveLiveSaveSettingsUrl(window.__AGContextMeterLive);
+        if (saveUrl) {
+          fetch(saveUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-AG-Context-Token': String(window.__AGContextMeterLive.token)
+            },
+            body: JSON.stringify(payload)
+          }).catch(() => { });
+        }
       }
     } catch { }
   }
@@ -511,15 +556,46 @@ function createHostSettingsController(deps = {}) {
       return null;
     };
 
+    const isPoolDepleted = (pool, computedScore) => {
+      if (!pool || pool.noPermission) return false;
+      const p5 = pickBucketPct(pool, '5h');
+      const p7 = pickBucketPct(pool, 'weekly');
+      if (p5 !== null && p5 <= 0) return true;
+      if (p7 !== null && p7 <= 0) return true;
+      if (p5 === null && p7 === null && pool.remainingFraction !== null && pool.remainingFraction !== undefined && Number.isFinite(Number(pool.remainingFraction))) {
+        return Number(pool.remainingFraction) <= 0;
+      }
+      return computedScore !== null && computedScore <= 0;
+    };
+
     const gemPool = pools.find((p) => p.poolKey === 'shared_gemini_main') || null;
+    const heliumPool = pools.find((p) => p.poolKey === 'shared_gemini_helium') || null;
+    const carbonPool = pools.find((p) => p.poolKey === 'shared_gemini_carbon') || null;
     const p3Pool = pools.find((p) => p.poolKey === 'shared_3p_pool') || null;
     const gemScore = scorePool(gemPool);
+    const heliumScore = scorePool(heliumPool);
+    const carbonScore = scorePool(carbonPool);
     const p3Score = scorePool(p3Pool);
+
+    const corePoolEntries = [
+      { key: 'shared_gemini_main', pool: gemPool, score: gemScore, weight: 1.0 },
+      { key: 'shared_gemini_helium', pool: heliumPool, score: heliumScore, weight: 0.95 },
+      { key: 'shared_gemini_carbon', pool: carbonPool, score: carbonScore, weight: 0.9 },
+      { key: 'shared_3p_pool', pool: p3Pool, score: p3Score, weight: 0.85 }
+    ];
 
     let weightedSum = 0;
     let weightTotal = 0;
-    if (gemScore !== null) { weightedSum += gemScore * 1.0; weightTotal += 1.0; }
-    if (p3Score !== null) { weightedSum += p3Score * 0.85; weightTotal += 0.85; }
+    const depletedCorePools = [];
+    for (const entry of corePoolEntries) {
+      if (entry.score !== null) {
+        weightedSum += entry.score * entry.weight;
+        weightTotal += entry.weight;
+        if (isPoolDepleted(entry.pool, entry.score)) {
+          depletedCorePools.push(entry.key);
+        }
+      }
+    }
     if (weightTotal === 0) {
       let bestFallback = -1;
       for (const pl of pools) {
@@ -529,12 +605,15 @@ function createHostSettingsController(deps = {}) {
       if (bestFallback < 0) return { score: -1, valid: false, detail: null };
       return { score: Math.round(bestFallback), valid: true, detail: { fallback: bestFallback } };
     }
-    const finalScore = weightedSum / weightTotal;
+    const baseScore = weightedSum / weightTotal;
+    const finalScore = depletedCorePools.length > 0
+      ? Math.max(0, baseScore * Math.pow(0.55, depletedCorePools.length) - depletedCorePools.length * 10)
+      : baseScore;
     return {
       score: Math.round(finalScore),
       rawScore: finalScore,
       valid: true,
-      detail: { gemScore, p3Score }
+      detail: { gemScore, heliumScore, carbonScore, p3Score, depletedCorePools }
     };
   }
 
@@ -7665,7 +7744,10 @@ function createHostSettingsController(deps = {}) {
     refreshAllAccounts,
     cancelRefreshAllAccounts,
     switchToBestQuotaAccount,
+    computeBalancedQuotaScoreForTest: computeBalancedQuotaScore,
     pickBestQuotaAccountForTest: pickBestQuotaAccount,
+    persistQuestionNavCapsulePrefForTest: persistQuestionNavCapsulePref,
+    resolveLiveSaveSettingsUrlForTest: resolveLiveSaveSettingsUrl,
     getRefreshAllStateForTest: () => ({
       running: refreshAllState.running,
       cancelled: refreshAllState.cancelled,

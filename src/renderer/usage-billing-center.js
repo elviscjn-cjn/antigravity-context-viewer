@@ -296,7 +296,13 @@ function createUsageBillingCenter(deps) {
       const [ts, scope, session, model, level, pool, source, cache, input, output, cost, cacheWrite = 0, exact, tools, tps, feature] = call;
       if (!scopes.has(labels[scope])) continue;
       const id = labels[session], name = labels[model];
-      const effort = (labels[level] + ' ' + name).replace(/_/g, ' ').match(/\b(xhigh|extra[ -]?high|high|medium|low)\b/i)?.[1]?.toLowerCase();
+      const rawEffort = String((labels[level] || '') + ' ' + (name || '')).replace(/_/g, ' ')
+        .match(/\b(x-?high|extra[ -]?high|non[ -]?thinking|minimal|high|medium|low|none)\b/i)?.[1]?.toLowerCase() || '';
+      const effort = (rawEffort === 'xhigh' || rawEffort === 'x-high' || rawEffort.startsWith('extra'))
+        ? 'xhigh'
+        : (rawEffort === 'low' || rawEffort === 'minimal' || rawEffort.startsWith('non') || rawEffort === 'none')
+          ? 'light'
+          : (rawEffort || 'standard');
       const src = ['cli', 'desktop', 'agent'][source];
       const toolCounts = Array.isArray(tools) ? TOOL_KEYS.map((_, i) => Math.max(0, Number(tools[i]) || 0)) : tools === 0 ? [0, 0, 0, 0] : null;
       const tagged = labels[feature];
@@ -309,7 +315,7 @@ function createUsageBillingCenter(deps) {
       const safeCacheWrite = sanitizeNonNeg(cacheWrite);
       const safeCost = cost == null ? null : (Number.isFinite(Number(cost)) && Number(cost) >= 0 ? Number(cost) : null);
       rows.push({ ts, id, title: titles.get(String(id).toLowerCase()), model: name, exact: labels[exact] || name, cacheWrite: safeCacheWrite, pool: labels[pool],
-        effort: effort?.startsWith('extra') ? 'xhigh' : effort === 'low' ? 'light' : effort || 'standard',
+        effort,
         source: src, cache: safeCache, input: safeInput, output: safeOutput, cost: safeCost, tokens: safeCache + safeInput + safeOutput + safeCacheWrite, requests: 1,
         tools: toolCounts, tps: Number(tps) > 0 && Number.isFinite(Number(tps)) ? Number(tps) : null, feature: feat });
     }
@@ -352,7 +358,27 @@ function createUsageBillingCenter(deps) {
     return sum ? values.map(v => v * r.cost / sum) : [0, 0, 0, r.cost];
   }
 
-  const family = model => String(model || '—').replace(/[ (\-_]+(xhigh|high|low|medium|thinking)\)?$/i, '');
+  const FAMILY_EFFORT_UNIT = '(?:extra[\\s_-]?high|x[\\s_-]?high|non[\\s_-]?thinking|thinking|minimal|high|medium|low|none)';
+  const FAMILY_TRAILING_PAREN_RE = new RegExp(`\\s*[(\\uff08]\\s*${FAMILY_EFFORT_UNIT}(?:[\\s,;/\\uff0c\\uff1b·_-]+${FAMILY_EFFORT_UNIT})*\\s*[)\\uff09]\\s*$`, 'i');
+  const FAMILY_TRAILING_BARE_RE = new RegExp(`[\\s_-]+${FAMILY_EFFORT_UNIT}\\s*$`, 'i');
+  const family = model => {
+    let out = String(model || '—').trim();
+    if (!out) return '—';
+    for (;;) {
+      const strippedParen = out.replace(FAMILY_TRAILING_PAREN_RE, '').trim();
+      if (strippedParen && strippedParen !== out) {
+        out = strippedParen;
+        continue;
+      }
+      const strippedBare = out.replace(FAMILY_TRAILING_BARE_RE, '').trim();
+      if (strippedBare && strippedBare !== out) {
+        out = strippedBare;
+        continue;
+      }
+      break;
+    }
+    return out;
+  };
   function groupKey(row, group) {
     if (group === 'model') return family(row.model);
     return row[group === 'surface' ? 'source' : group];
@@ -766,7 +792,17 @@ function createUsageBillingCenter(deps) {
     c.onblur = () => { cachedRect = null; setHover(-1, true, false); };
     c.onclick = e => { setHover(pick(e, true), true, false); selected = selected === hover ? -1 : hover; paint(false); };
     c.onkeydown = e => {
-      if (e.key === 'Escape') { selected = -1; setHover(-1, true, false); paint(false); }
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape') {
+        if (selected >= 0 || hover >= 0) {
+          selected = -1;
+          setHover(-1, true, false);
+          paint(false);
+          e.preventDefault?.();
+          e.stopPropagation?.();
+        }
+        return;
+      }
       else if (['ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(e.key)) {
         e.preventDefault();
         if (!days.length) return;
@@ -952,9 +988,14 @@ function createUsageBillingCenter(deps) {
       }
     };
     c.onkeydown = e => {
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Escape') {
-        selected = -1;
-        setHover(-1, true, true);
+        if (selected >= 0 || hover >= 0) {
+          selected = -1;
+          setHover(-1, true, true);
+          e.preventDefault?.();
+          e.stopPropagation?.();
+        }
         return;
       }
       if (e.key === 'Enter' || e.key === ' ') {
@@ -1110,7 +1151,15 @@ function createUsageBillingCenter(deps) {
     };
     c.onpointerleave = c.onblur = () => { cachedRect = null; setHover(-1, 0, 0, false); };
     c.onkeydown = e => {
-      if (e.key === 'Escape') return setHover(-1, 0, 0, true);
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape') {
+        if (hover >= 0) {
+          setHover(-1, 0, 0, true);
+          e.preventDefault?.();
+          e.stopPropagation?.();
+        }
+        return;
+      }
       if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
       e.preventDefault();
       const i = Math.max(0, Math.min(cfg.days.length - 1, (hover < 0 ? cfg.days.length : hover) + (e.key === 'ArrowLeft' ? -1 : 1)));
@@ -2760,6 +2809,7 @@ function createUsageBillingCenter(deps) {
       render({ slide, tabChanged: k === 'tab' });
     });
     root.addEventListener('keydown', e => {
+      if (e.isComposing || e.keyCode === 229) return;
       const opt = e.target.closest?.('.dd-opt');
       const menuDd = e.target.closest?.('.dd');
       if (e.key === 'Escape') {
@@ -2768,22 +2818,24 @@ function createUsageBillingCenter(deps) {
           closeMenus();
           el?.querySelector('.dd-trigger')?.focus({ preventScroll: true });
           e.preventDefault();
+          e.stopPropagation();
           return;
         }
         const detailEl = e.target.closest?.('.chat-detail,.cy-detail');
-        if (detailEl) {
-          const rowBtn = detailEl.previousElementSibling;
-          if (rowBtn?.matches?.('.chat-row,.cy-row')) {
-            if (rowBtn.dataset.action?.startsWith('chat:')) s.expandedChat = null;
-            else if (rowBtn.dataset.action?.startsWith('cycle:')) {
-              const cid = rowBtn.dataset.action.slice(6);
-              if (!s.cycleToggled.delete(cid)) s.cycleToggled.add(cid);
-            }
-            toggleDetail(rowBtn, false);
-            rowBtn.focus({ preventScroll: true });
-            e.preventDefault();
-            return;
+        const rowBtn = detailEl
+          ? detailEl.previousElementSibling
+          : e.target.closest?.('.chat-row[aria-expanded="true"],.cy-row[aria-expanded="true"]');
+        if (rowBtn?.matches?.('.chat-row,.cy-row') && (detailEl || rowBtn.getAttribute('aria-expanded') === 'true')) {
+          if (rowBtn.dataset.action?.startsWith('chat:')) s.expandedChat = null;
+          else if (rowBtn.dataset.action?.startsWith('cycle:')) {
+            const cid = rowBtn.dataset.action.slice(6);
+            if (!s.cycleToggled.delete(cid)) s.cycleToggled.add(cid);
           }
+          toggleDetail(rowBtn, false);
+          rowBtn.focus({ preventScroll: true });
+          e.preventDefault();
+          e.stopPropagation();
+          return;
         }
       }
       if (opt && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
@@ -2992,7 +3044,7 @@ function createUsageBillingCenter(deps) {
     return { low: prefs.usageBilling_low && limits.some(w => w.valid && w.remaining < 15),
       full: prefs.usageBilling_full && now - book.restored < 10 * 60000 };
   }
-  return { mount, windows, remember, ledger, parts, series, geometry, summarize, observe, spin,
+  return { mount, windows, remember, ledger, family, parts, series, geometry, summarize, observe, spin,
     buildDayBounds, findDayBucket, stamp, monthDay, monthDayTime,
     classifyTier, tierBaseCapacity, resolveWindowRate, ledgerWeeklyCapacity, collectLedgerBalanceSamples,
     refreshQuotaStatus: () => mounts.forEach(m => m.refreshQuotaStatus()),
