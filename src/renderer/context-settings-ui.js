@@ -4391,7 +4391,7 @@ svg[hidden] {
   white-space: pre-wrap;
   word-break: break-word;
 }
-.ag-ns-note-box[hidden] { display: none; }
+.ag-ns-note-box[hidden] { display: none !important; }
 .ag-ns-note-box.is-error { border-color: rgba(239, 68, 68, 0.35); color: var(--ag-ns-danger); }
 .ag-ns-note-box.is-ok { border-color: rgba(16, 185, 129, 0.35); color: var(--ag-ns-ok); }
 
@@ -4415,7 +4415,7 @@ svg[hidden] {
   transition: opacity 180ms ease, transform 180ms ease;
 }
 .ag-ns-toast.is-leaving { opacity: 0; transform: translate3d(0, 4px, 0); }
-.ag-ns-toast[hidden] { display: none; }
+.ag-ns-toast[hidden] { display: none !important; }
 
 /* =========================================================
  * 同级独立「账号与额度」页样式（高密度左/中/右三区 + 原生主题融合 + 退零再充能动效）
@@ -5113,7 +5113,7 @@ svg[hidden] {
   white-space: nowrap;
   flex-shrink: 0;
 }
-.ag-ac-pool-reset[hidden] { display: none; }
+.ag-ac-pool-reset[hidden] { display: none !important; }
 .ag-ac-pool-reset.is-soon { color: var(--ag-ns-warn); }
 .ag-ac-pool-pct {
   position: relative;
@@ -6000,9 +6000,43 @@ svg[hidden] {
   line-height: 1.3;
   vertical-align: middle;
 }
+:host [hidden] {
+  display: none !important;
+}
 .ag-ns-group[hidden],
 .ag-ns-hub[hidden],
-#ag-ns-header-hub[hidden] {
+#ag-ns-header-hub[hidden],
+.ag-ac-partial-history-banner[hidden],
+.ag-ac-partial-history-banner:empty,
+.ag-ac-hero-api-value[hidden],
+.ag-ac-hero-api-value:empty,
+.ag-ac-partial-history-badge[hidden],
+.ag-ac-partial-history-badge:empty,
+.ag-ac-mini-tag[hidden],
+.ag-ac-restart-bar[hidden],
+.ag-ns-btn[hidden],
+.ag-ns-note-box[hidden],
+.ag-ns-control[hidden],
+.ag-ns-dd-menu[hidden],
+.ag-ns-inline-feedback[hidden],
+.ag-ns-row-desc[hidden],
+.ag-ns-input[hidden],
+.ag-setting-ver-tag[hidden],
+#ag-ns-root [hidden],
+#ag-ac-root [hidden],
+#ag-cp-root [hidden],
+#ag-cg-root [hidden],
+#ag-md-root [hidden],
+.ag-ns-page [hidden],
+.ag-ns-root [hidden],
+.ag-ns-overlay [hidden],
+.ag-ns-modal [hidden],
+.ag-ns-panel [hidden],
+.ag-ac-modal-backdrop [hidden],
+.ag-ac-modal-card [hidden],
+.ag-draft-panel [hidden],
+.ag-gemini-reset-scope [hidden],
+[data-ag-ns-scope] [hidden] {
   display: none !important;
 }
 .ag-ns-row-title-bar {
