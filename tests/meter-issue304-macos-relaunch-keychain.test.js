@@ -40,6 +40,10 @@ function captureMacRelaunchCmd(options = {}) {
 function findPosixShell() {
   const candidates = process.platform === 'win32'
     ? [
+        ...(process.env.LOCALAPPDATA ? [
+          path.join(process.env.LOCALAPPDATA, 'Programs', 'Git', 'bin', 'sh.exe'),
+          path.join(process.env.LOCALAPPDATA, 'Programs', 'Git', 'usr', 'bin', 'sh.exe')
+        ] : []),
         'C:\\Program Files\\Git\\bin\\sh.exe',
         'C:\\Program Files\\Git\\usr\\bin\\sh.exe',
         'C:\\Program Files (x86)\\Git\\bin\\sh.exe'

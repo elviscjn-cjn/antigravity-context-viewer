@@ -701,7 +701,12 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
     const liveHostSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'live-host.js'), 'utf8');
     assert.ok(!/configureDesktopLaunchEntries\(\s*\{\s*cdpEnabled:\s*true/.test(meterMainSrc));
     assert.ok(!/configureDesktopLaunchEntries\(\s*\{\s*cdpEnabled:\s*true/.test(cliSrc));
-    assert.ok(!/onConfigureLauncher\(\s*\{\s*cdpEnabled,\s*proxySpec\s*\}\s*\)/.test(liveHostSrc.slice(liveHostSrc.indexOf("if (mod === 'proxy')"), liveHostSrc.indexOf("if (req.url === '/runtime-info')"))));
+    const start = liveHostSrc.indexOf("if (mod === 'proxy')");
+    const end = liveHostSrc.indexOf("if (routePath === '/runtime-info')", start);
+    assert.ok(start >= 0 && end > start, 'locate the proxy branch before checking its launch options');
+    const toggleBranch = liveHostSrc.slice(start, end);
+    assert.match(toggleBranch, /onConfigureLauncher\(\s*\{\s*cdpMode:\s*'preserve',\s*proxySpec\s*\}\s*\)/);
+    assert.doesNotMatch(toggleBranch, /onConfigureLauncher\(\s*\{\s*cdpEnabled,\s*proxySpec\s*\}\s*\)/);
   } finally {
     await new Promise(r => cliMockProxy.close(r));
     fs.rmSync(tmpCli, { recursive: true, force: true });

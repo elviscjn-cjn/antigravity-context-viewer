@@ -17,6 +17,10 @@ function findPosixShellExecutable() {
   const candidates = process.platform === 'win32'
     ? [
         'sh',
+        ...(process.env.LOCALAPPDATA ? [
+          path.join(process.env.LOCALAPPDATA, 'Programs', 'Git', 'bin', 'sh.exe'),
+          path.join(process.env.LOCALAPPDATA, 'Programs', 'Git', 'usr', 'bin', 'sh.exe')
+        ] : []),
         'C:\\Program Files\\Git\\bin\\sh.exe',
         'C:\\Program Files\\Git\\usr\\bin\\sh.exe',
         'D:\\Rust\\w64devkit\\bin\\sh.exe'
