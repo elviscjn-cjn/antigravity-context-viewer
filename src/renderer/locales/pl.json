@@ -3144,6 +3144,8 @@
   "quota.unknownModel": "Nieznany model",
   "ns.autoCompact.title": "Automatyczne wysyłanie polecenia kompaktowego przy progu",
   "ns.autoCompact.desc": "Domyślnie wyłączone · Niezależne od nawodnienia; wyłączenie ponownego nawodnienia również to wyłącza",
+  "ns.autoCompactIdle.title": "Czas bezczynności przed automatyczną kompakcją",
+  "ns.autoCompactIdle.desc": "Uruchamia dyskretną kompakcję w aplikacji desktopowej dopiero po spełnieniu zarówno powyższego progu, jak i tej liczby minut bezczynności (0 uruchamia od razu, domyślne 5 min chroni ciepłą pamięć podręczną; niezależne terminale CLI nie są wstrzykiwane międzyprocesowo).",
   "ns.rehydrate.feedbackEnabling": "Włączanie nawadniania po zagęszczeniu…",
   "ns.rehydrate.feedbackDisabling": "Wyłączanie nawadniania i automatycznego kompaktowania…",
   "ns.rehydrate.feedbackEnabled": "Nawodnienie włączone · Automatyczne wysyłanie pozostaje ręczne",
@@ -5156,6 +5158,8 @@
   "settings.clientLang.alreadyActive": "Obecnie aktywny",
   "ns.autoCompact.needRehydrateHint": "Najlepiej działa z powyższym hakiem przywracania, który jest wyłączony",
   "ns.autoCompact.thresholdSaved": "Zapisano próg automatycznej kompresji · {pct}%",
+  "ns.autoCompact.idleSaved": "Zapisano czas bezczynności autokompakcji · {min} min",
+  "ns.autoCompact.triggeredToast": "Kontekst {pct}% po {min} min bezczynności · automatycznie wywołano /compact",
   "ns.subDisabled.needCapsule": "Dotyczy tylko trybu kapsuły 5-slotowej",
   "ns.subDisabled.needStatusPill": "Najpierw włącz kapsułę statusu sesji",
   "ns.subDisabled.needAuxDock": "Dotyczy tylko zadokowania w prawym panelu bocznym",
@@ -8035,7 +8039,8 @@
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Nie znaleziono składnika uruchomieniowego stałej ochrony. Zainstaluj wtyczkę ponownie raz",
     "Standalone Node runtime required by the persistent guard was not found": "Nie znaleziono samodzielnego środowiska uruchomieniowego Node wymaganego przez stałą ochronę",
     "Invalid update proxy mode. Supported values: auto, custom, or direct": "Nieprawidłowy tryb proxy aktualizacji. Obsługiwane wartości: auto, custom lub direct",
-    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "Własny adres URL proxy aktualizacji nie może być pusty. Wpisz prawidłowy adres lub przełącz na Auto/Bezpośrednio"
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "Własny adres URL proxy aktualizacji nie może być pusty. Wpisz prawidłowy adres lub przełącz na Auto/Bezpośrednio",
+    "Auto-compact idle wait must be a whole number between 0 and 180 minutes": "Czas oczekiwania autokompakcji musi być liczbą całkowitą od 0 do 180 minut"
   },
   "cmdPalette.cmd_copy_switch_profile": "Kopiuj zanonimizowany raport czasów przełączania sesji",
   "settingsExtra.sidebarRecentEnabledTitle": "Pokaż sekcję „Ostatnie sesje” na pasku bocznym",

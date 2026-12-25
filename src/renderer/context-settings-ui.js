@@ -31,6 +31,7 @@ const {
   clearPluginSettingsSearchIndexCacheForTest,
   matchPluginSettingsSearch,
   SETTING_SINCE_VERSIONS,
+  SETTING_ROW_SINCE_VERSIONS,
   normalizeSettingVersion,
   isSettingNewInCurrentVersion,
   resolveSettingSinceVersion,
@@ -1882,8 +1883,10 @@ const {
     'ag-ns-row-timeline-magnetic-snap-enabled': '1.1.39',
     'ag-ns-row-second-click-toggle-dismiss-enabled': '1.1.39',
     'ag-ac-row-geminiResetAnnouncementEnabled': '1.1.40',
-    'ag-ns-row-geminiResetAnnouncementEnabled': '1.1.40'
+    'ag-ns-row-geminiResetAnnouncementEnabled': '1.1.40',
+    'ag-ns-row-auto-compact-idle-minutes': '1.1.64'
   });
+  const SETTING_ROW_SINCE_VERSIONS = SETTING_SINCE_VERSIONS;
 
   const SETTING_SWITCH_SINCE_VERSIONS = Object.freeze({
     autoCheckUpdate: '0.8.0',
@@ -7599,6 +7602,19 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-auto-compact-idle-minutes" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-autoCompactIdleMinutes" class="ag-ns-row-title" data-i18n="ns.autoCompactIdle.title">触发前空闲等待时长</div>
+          <div id="ag-ns-desc-autoCompactIdleMinutes" class="ag-ns-row-desc" data-i18n="ns.autoCompactIdle.desc">同时满足上方占用阈值与本空闲分钟数后才在桌面端无感触发压缩（0 为立即触发，默认 5 分钟避开热缓存；CLI 独立终端不跨进程注入）.</div>
+        </div>
+        <div class="ag-ns-control">
+          <span class="ag-ns-unit-input-wrap" title="0–180 min">
+            <input id="ag-ns-inp-autoCompactIdleMinutes" class="ag-ns-input ag-ns-input-sm" type="number" min="0" max="180" value="5" data-ag-ns-input="autoCompactIdleMinutes" aria-labelledby="ag-ns-title-autoCompactIdleMinutes" aria-describedby="ag-ns-desc-autoCompactIdleMinutes" />
+            <span class="ag-ns-unit-suffix" aria-hidden="true">min</span>
+          </span>
+        </div>
+      </div>
+
       <div id="ag-ns-row-anti-silence-nudge" class="ag-ns-row ag-ns-row-stack" data-switch-row="antiSilenceNudgeEnabled">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
@@ -11925,6 +11941,25 @@ svg[hidden] {
             }
           });
         }
+        if (key === 'autoCompactIdleMinutes') {
+          var commitCompactIdleMinutes = function () {
+            var rawStr = String(inp.value ?? '').trim();
+            var n = rawStr === '' ? NaN : Number(rawStr);
+            var clamped = Number.isFinite(n) ? Math.max(0, Math.min(180, Math.round(n))) : 5;
+            if (String(clamped) !== String(inp.value)) inp.value = String(clamped);
+            if (typeof cbs.onChange === 'function') {
+              cbs.onChange(key, String(clamped), { sourceEl: inp, eventType: 'commit' });
+            }
+          };
+          inp.addEventListener('blur', commitCompactIdleMinutes);
+          inp.addEventListener('keydown', function (ev) {
+            if (ev && ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) {
+              ev.preventDefault?.();
+              commitCompactIdleMinutes();
+              inp.blur?.();
+            }
+          });
+        }
       })(inputs[inpIdx]);
     }
 
@@ -12633,6 +12668,15 @@ svg[hidden] {
         autoCompactWrap.classList.toggle('is-sub-disabled', !autoCompactOn);
       }
     }
+    applySubRowDisabled('ag-ns-row-auto-compact-idle-minutes', !autoCompactOn, nsT('ns.autoCompact.desc', null, 'Off by default'));
+    var autoCompactIdleInp = byId(root, 'ag-ns-inp-autoCompactIdleMinutes');
+    if (autoCompactIdleInp) {
+      autoCompactIdleInp.disabled = !autoCompactOn;
+      var autoCompactIdleWrap = autoCompactIdleInp.closest ? autoCompactIdleInp.closest('.ag-ns-unit-input-wrap') : autoCompactIdleInp.parentElement;
+      if (autoCompactIdleWrap && autoCompactIdleWrap.classList) {
+        autoCompactIdleWrap.classList.toggle('is-sub-disabled', !autoCompactOn);
+      }
+    }
 
     for (const trigger of container.querySelectorAll?.('.ag-ns-help-anchor') || []) {
       if (trigger.__agNsHelpPopoverBound) continue;
@@ -12994,6 +13038,14 @@ svg[hidden] {
       if (acThInput.value !== acThStr) acThInput.value = acThStr;
     }
     if (acThInput) acThInput.disabled = Boolean(status.autoCompactBusy || !autoCompactOn);
+
+    var acIdleInput = byId(root, 'ag-ns-inp-autoCompactIdleMinutes');
+    if (acIdleInput && settings.autoCompactIdleMinutes !== undefined && root.activeElement !== acIdleInput) {
+      var acIdleNum = Number(settings.autoCompactIdleMinutes);
+      var acIdleStr = String(Number.isInteger(acIdleNum) && acIdleNum >= 0 && acIdleNum <= 180 ? acIdleNum : 5);
+      if (acIdleInput.value !== acIdleStr) acIdleInput.value = acIdleStr;
+    }
+    if (acIdleInput) acIdleInput.disabled = Boolean(status.autoCompactBusy || !autoCompactOn);
 
     var colorKeys = ['panelBg', 'ringUsed', 'ringTrack', 'contextText', 'speedText', 'tokenTotal', 'tokenAccent', 'cliIcon'];
     for (var c = 0; c < colorKeys.length; c++) {
@@ -20889,6 +20941,14 @@ svg[hidden] {
       keywords: ['auto compact', 'threshold', '自动压缩', '阈值', '百分比']
     });
     add({
+      id: 'compaction.autoCompactIdle',
+      label: tx('ns.autoCompactIdle.title', '触发前空闲等待时长'),
+      description: tx('ns.autoCompactIdle.desc', ''),
+      subpage: 'compaction',
+      targetId: 'ag-ns-row-auto-compact-idle-minutes',
+      keywords: ['auto compact', 'idle', 'wait', 'minutes', 'cache', '空闲等待', '自动压缩', '分钟', '热缓存']
+    });
+    add({
       id: 'compaction.antiSilenceNudge',
       label: tx('nudge.card.title', '防长链静默进度汇报（边干边说）'),
       description: tx('nudge.card.desc', ''),
@@ -21667,6 +21727,7 @@ svg[hidden] {
     clearPluginSettingsSearchIndexCacheForTest,
     matchPluginSettingsSearch,
     SETTING_SINCE_VERSIONS,
+    SETTING_ROW_SINCE_VERSIONS,
     normalizeSettingVersion,
     isSettingNewInCurrentVersion,
     resolveSettingSinceVersion,
@@ -21720,6 +21781,7 @@ if (typeof module !== 'undefined' && module.exports) {
     clearPluginSettingsSearchIndexCacheForTest,
     matchPluginSettingsSearch,
     SETTING_SINCE_VERSIONS,
+    SETTING_ROW_SINCE_VERSIONS,
     normalizeSettingVersion,
     isSettingNewInCurrentVersion,
     resolveSettingSinceVersion,

@@ -3144,6 +3144,8 @@
   "quota.unknownModel": "Невідома модель",
   "ns.autoCompact.title": "Автоматичне надсилання компактної команди за пороговим значенням",
   "ns.autoCompact.desc": "Вимкнено за замовчуванням · Незалежно від регідрату; вимкнення rehydrate також вимикає це",
+  "ns.autoCompactIdle.title": "Час простою перед автостисненням",
+  "ns.autoCompactIdle.desc": "Непомітно запускає стиснення в настільному клієнті лише за одночасного досягнення порогу вище та вказаних хвилин простою (0 — миттєво, типово 5 хв для збереження теплого кешу; окремі CLI-термінали не ін’єктуються між процесами).",
   "ns.rehydrate.feedbackEnabling": "Увімкнення посткомпактного регідрату…",
   "ns.rehydrate.feedbackDisabling": "Вимкнення регідратації та автоматичного ущільнення…",
   "ns.rehydrate.feedbackEnabled": "Регідратація ввімкнена · Автоматичне надсилання залишається вручну",
@@ -5156,6 +5158,8 @@
   "settings.clientLang.alreadyActive": "Уже активно",
   "ns.autoCompact.needRehydrateHint": "Найкраще працює з хуком відновлення вище, зараз він вимкнений",
   "ns.autoCompact.thresholdSaved": "Поріг автостиснення збережено · {pct}%",
+  "ns.autoCompact.idleSaved": "Час простою автостиснення збережено · {min} хв",
+  "ns.autoCompact.triggeredToast": "Контекст {pct}% після {min} хв простою · автоматично запущено /compact",
   "ns.subDisabled.needCapsule": "Діє лише у режимі капсули з 5 слотів",
   "ns.subDisabled.needStatusPill": "Спочатку увімкніть капсулу статусу сесії",
   "ns.subDisabled.needAuxDock": "Діє лише при закріпленні у правій бічній панелі",
@@ -8035,7 +8039,8 @@
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Компонент середовища виконання постійного захисту не знайдено. Будь ласка, перевстановіть плагін один раз",
     "Standalone Node runtime required by the persistent guard was not found": "Автономне середовище виконання Node, необхідне для постійного захисту, не знайдено",
     "Invalid update proxy mode. Supported values: auto, custom, or direct": "Неприпустимий режим проксі оновлень. Підтримуються: auto, custom або direct",
-    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "URL власного проксі не може бути порожнім. Введіть коректний URL або перемкніть на Авто/Напряму"
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "URL власного проксі не може бути порожнім. Введіть коректний URL або перемкніть на Авто/Напряму",
+    "Auto-compact idle wait must be a whole number between 0 and 180 minutes": "Час очікування автостиснення має бути цілим числом від 0 до 180 хвилин"
   },
   "cmdPalette.cmd_copy_switch_profile": "Скопіювати знеособлений звіт про час перемикання сесій",
   "settingsExtra.sidebarRecentEnabledTitle": "Показувати розділ «Нещодавні сесії» на бічній панелі",

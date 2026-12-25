@@ -3884,6 +3884,8 @@ const PANEL_I18N = {
 
   'ns.autoCompact.title': { 'zh-CN': '达到阈值时自动发送压缩命令', 'zh-TW': '達到閾值時自動發送壓縮命令', en: 'Auto-send compact command at threshold' },
   'ns.autoCompact.desc': { 'zh-CN': '默认关闭 · 独立于压缩后恢复，停用上方恢复卡时会同步关闭此开关', 'zh-TW': '預設關閉 · 獨立於壓縮後恢復，停用上方恢復卡時會同步關閉此開關', en: 'Off by default · Independent from rehydrate; disabling rehydrate also turns this off' },
+  'ns.autoCompactIdle.title': { 'zh-CN': '触发前空闲等待时长', 'zh-TW': '觸發前閒置等待時長', en: 'Idle wait time before auto-compact' },
+  'ns.autoCompactIdle.desc': { 'zh-CN': '同时满足上方占用阈值与本空闲分钟数后才在桌面端无感触发压缩（0 为立即触发，默认 5 分钟避开热缓存；CLI 独立终端不跨进程注入）.', 'zh-TW': '同時滿足上方佔用閾值與本閒置分鐘數後才在桌面端無感觸發壓縮（0 為立即觸發，預設 5 分鐘避開熱快取；CLI 獨立終端機不跨程序注入）.', en: 'Auto-compacts unobtrusively on desktop only after both the usage threshold above and this idle wait in minutes are met (0 triggers immediately, default 5 min avoids warm cache; standalone CLI terminals are never injected across processes).' },
   'ns.rehydrate.feedbackEnabling': { 'zh-CN': '正在开启压缩后恢复…', 'zh-TW': '正在開啟壓縮後恢復…', en: 'Enabling post-compact rehydrate…' },
   'ns.rehydrate.feedbackDisabling': { 'zh-CN': '正在停用压缩后恢复并关闭自动发送…', 'zh-TW': '正在停用壓縮後恢復並關閉自動發送…', en: 'Disabling rehydrate and auto-compact…' },
   'ns.rehydrate.feedbackEnabled': { 'zh-CN': '已开启压缩后恢复 · 自动发送仍需单独开启', 'zh-TW': '已開啟壓縮後恢復 · 自動發送仍需單獨開啟', en: 'Rehydrate enabled · Auto-send stays manual' },
@@ -5926,6 +5928,8 @@ const PANEL_I18N = {
   'settings.clientLang.alreadyActive': { 'zh-CN': "当前已生效", 'zh-TW': "目前已生效", en: "Currently Active" },
   'ns.autoCompact.needRehydrateHint': { 'zh-CN': "需配合上方压缩恢复钩子使用，当前恢复未启用，建议先开启压缩后恢复", 'zh-TW': "需配合上方壓縮恢復鉤子使用，目前恢復未啟用，建議先開啟壓縮後恢復", en: "Works best with the compaction recovery hook above, currently disabled" },
   'ns.autoCompact.thresholdSaved': { 'zh-CN': "自动压缩阈值已保存 · {pct}%", 'zh-TW': "自動壓縮閾值已儲存 · {pct}%", en: "Auto-compact threshold saved · {pct}%" },
+  'ns.autoCompact.idleSaved': { 'zh-CN': "自动压缩空闲等待已保存 · {min} 分钟", 'zh-TW': "自動壓縮閒置等待已儲存 · {min} 分鐘", en: "Auto-compact idle wait saved · {min} min" },
+  'ns.autoCompact.triggeredToast': { 'zh-CN': "上下文已达 {pct}% 且空闲满 {min} 分钟，已自动触发 /compact", 'zh-TW': "上下文已達 {pct}% 且閒置滿 {min} 分鐘，已自動觸發 /compact", en: "Context at {pct}% after {min} min idle · Auto-triggered /compact" },
   'ns.subDisabled.needCapsule': { 'zh-CN': "仅在五槽位胶囊模式下生效", 'zh-TW': "僅在五槽位膠囊模式下生效", en: "Applies to 5-slot capsule mode only" },
   'ns.subDisabled.needStatusPill': { 'zh-CN': "需先开启会话状态胶囊", 'zh-TW': "需先開啟會話狀態膠囊", en: "Enable session status pill first" },
   'ns.subDisabled.needAuxDock': { 'zh-CN': "仅在面板停靠右侧辅助栏时生效", 'zh-TW': "僅在面板停靠右側輔助欄時生效", en: "Applies when docked to the right sidebar" },
@@ -7333,7 +7337,8 @@ const BACKEND_EXACT_TRANSLATIONS = {
   '未找到常驻守护运行组件，请重新执行一次插件安装': { 'zh-TW': '未找到常駐守護執行元件，請重新執行一次外掛安裝', en: 'Persistent guard runtime component not found. Please reinstall the plugin once' },
   '未找到常驻守护所需的独立 Node 运行时': { 'zh-TW': '未找到常駐守護所需的獨立 Node 執行環境', en: 'Standalone Node runtime required by the persistent guard was not found' },
   '无效的更新代理模式，仅支持 auto、custom 或 direct': { 'zh-TW': '無效的更新代理模式，僅支援 auto、custom 或 direct', en: 'Invalid update proxy mode. Supported values: auto, custom, or direct' },
-  '自定义更新代理地址不能为空，请填写有效代理地址或切换为自动/直连模式': { 'zh-TW': '自訂更新代理位址不能為空，請填寫有效代理位址或切換為自動/直連模式', en: 'Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct' }
+  '自定义更新代理地址不能为空，请填写有效代理地址或切换为自动/直连模式': { 'zh-TW': '自訂更新代理位址不能為空，請填寫有效代理位址或切換為自動/直連模式', en: 'Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct' },
+  '自动压缩等待时长必须为 0 到 180 的整数分钟': { 'zh-TW': '自動壓縮等待時長必須為 0 到 180 的整數分鐘', en: 'Auto-compact idle wait must be a whole number between 0 and 180 minutes' }
 };
 
 function localizeBillingCycleLabel(cycle) {

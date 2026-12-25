@@ -3144,6 +3144,8 @@
   "quota.unknownModel": "Ukjent modell",
   "ns.autoCompact.title": "Send komprimeringskommando automatisk ved terskel",
   "ns.autoCompact.desc": "Av som standard · Uavhengig av rehydrering; deaktivering av rehydrering slår også av denne",
+  "ns.autoCompactIdle.title": "Inaktiv ventetid før automatisk komprimering",
+  "ns.autoCompactIdle.desc": "Komprimerer uforstyrret på skrivebordet først når både bruksterskelen over og dette antallet inaktive minutter er nådd (0 utløser umiddelbart, standard 5 min skåner varm hurtigbuffer; frittstående CLI-terminaler injiseres ikke på tvers av prosesser).",
   "ns.rehydrate.feedbackEnabling": "Aktiverer rehydrering etter komprimering…",
   "ns.rehydrate.feedbackDisabling": "Deaktiverer rehydrering og autokomprimering…",
   "ns.rehydrate.feedbackEnabled": "Rehydrering aktivert · Automatisk sending forblir manuell",
@@ -5156,6 +5158,8 @@
   "settings.clientLang.alreadyActive": "Aktiv nå",
   "ns.autoCompact.needRehydrateHint": "Fungerer best sammen med gjenopprettingskroken for kontekstkomprimering ovenfor, som for øyeblikket er deaktivert",
   "ns.autoCompact.thresholdSaved": "Terskel for autokomprimering lagret · {pct}%",
+  "ns.autoCompact.idleSaved": "Inaktiv ventetid for autokomprimering lagret · {min} min",
+  "ns.autoCompact.triggeredToast": "Kontekst på {pct}% etter {min} min inaktivitet · /compact utløst automatisk",
   "ns.subDisabled.needCapsule": "Gjelder kun kapselmodus med 5 felt",
   "ns.subDisabled.needStatusPill": "Aktiver statusmerke for økt først",
   "ns.subDisabled.needAuxDock": "Gjelder når dokket til høyre sidefelt",
@@ -8035,7 +8039,8 @@
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Kjøretidskomponent for vedvarende beskyttelse ble ikke funnet. Installer tillegget på nytt én gang",
     "Standalone Node runtime required by the persistent guard was not found": "Frittstående Node-kjøretid som kreves av vedvarende beskyttelse ble ikke funnet",
     "Invalid update proxy mode. Supported values: auto, custom, or direct": "Ugyldig proxy-modus for oppdatering. Støttede verdier: auto, custom eller direct",
-    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "Tilpasset oppdateringsproxy-URL kan ikke være tom. Skriv inn en gyldig proxy-URL eller bytt til Auto/Direkte"
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "Tilpasset oppdateringsproxy-URL kan ikke være tom. Skriv inn en gyldig proxy-URL eller bytt til Auto/Direkte",
+    "Auto-compact idle wait must be a whole number between 0 and 180 minutes": "Ventetiden for automatisk komprimering må være et heltall mellom 0 og 180 minutter"
   },
   "cmdPalette.cmd_copy_switch_profile": "Kopier anonymisert tidsrapport for øktbytte",
   "settingsExtra.sidebarRecentEnabledTitle": "Vis seksjonen «Nylige økter» i sidepanelet",

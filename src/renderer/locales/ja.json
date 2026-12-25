@@ -3144,6 +3144,8 @@
   "quota.unknownModel": "不明なモデル",
   "ns.autoCompact.title": "しきい値到達時に圧縮コマンドを自動送信",
   "ns.autoCompact.desc": "既定はオフ · 復元機能とは独立していますが、復元を無効化するとこちらもオフになります",
+  "ns.autoCompactIdle.title": "自動圧縮前のアイドル待機時間",
+  "ns.autoCompactIdle.desc": "上の使用率しきい値とこのアイドル分数が両方満たされたときのみデスクトップで自動圧縮を実行します（0 で即時実行、既定 5 分でホットキャッシュを回避；スタンドアロン CLI 端末へはプロセス横断注入しません）.",
   "ns.rehydrate.feedbackEnabling": "圧縮後復元を有効化中…",
   "ns.rehydrate.feedbackDisabling": "復元と自動圧縮を無効化中…",
   "ns.rehydrate.feedbackEnabled": "復元を有効化 · 自動送信は手動のまま",
@@ -5156,6 +5158,8 @@
   "settings.clientLang.alreadyActive": "現在適用済み",
   "ns.autoCompact.needRehydrateHint": "上の圧縮復元フックと連携して動作します。現在復元は無効です",
   "ns.autoCompact.thresholdSaved": "自動圧縮しきい値を保存しました · {pct}%",
+  "ns.autoCompact.idleSaved": "自動圧縮のアイドル待機時間を保存しました · {min} 分",
+  "ns.autoCompact.triggeredToast": "コンテキストが {pct}% に達し {min} 分アイドル経過 · /compact を自動実行しました",
   "ns.subDisabled.needCapsule": "5スロットカプセル表示時のみ有効",
   "ns.subDisabled.needStatusPill": "先にセッション状態カプセルを有効にしてください",
   "ns.subDisabled.needAuxDock": "パネルを右サイドバーに固定している時のみ有効",
@@ -8035,7 +8039,8 @@
     "Persistent guard runtime component not found. Please reinstall the plugin once": "常駐ガードのランタイムコンポーネントが見つかりません。プラグインを一度再インストールしてください",
     "Standalone Node runtime required by the persistent guard was not found": "常駐ガードに必要なスタンドアロン Node ランタイムが見つかりませんでした",
     "Invalid update proxy mode. Supported values: auto, custom, or direct": "無効な更新プロキシモードです。auto、custom、または direct のみ指定できます",
-    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "カスタム更新プロキシ URL を空にすることはできません。有効な URL を入力するか自動/直接接続へ切り替えてください"
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "カスタム更新プロキシ URL を空にすることはできません。有効な URL を入力するか自動/直接接続へ切り替えてください",
+    "Auto-compact idle wait must be a whole number between 0 and 180 minutes": "自動圧縮の待機時間は 0〜180 分の整数で指定してください"
   },
   "cmdPalette.cmd_copy_switch_profile": "匿名化されたセッション切替タイミングレポートをコピー",
   "settingsExtra.sidebarRecentEnabledTitle": "サイドバーに「最近のセッション」を表示",

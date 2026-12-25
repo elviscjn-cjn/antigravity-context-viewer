@@ -3144,6 +3144,8 @@
   "quota.unknownModel": "Modelo desconhecido",
   "ns.autoCompact.title": "Envio automático de comando compacto no limite",
   "ns.autoCompact.desc": "Desativado por padrão · Independente da reidratação; desativar a reidratação também desativa isso",
+  "ns.autoCompactIdle.title": "Tempo ocioso antes da compactação automática",
+  "ns.autoCompactIdle.desc": "Compacta discretamente no desktop somente após atingir o limite de uso acima e estes minutos de inatividade (0 aciona na hora, padrão de 5 min preserva o cache quente; terminais CLI independentes não recebem injeção entre processos).",
   "ns.rehydrate.feedbackEnabling": "Habilitando a reidratação pós-compacta…",
   "ns.rehydrate.feedbackDisabling": "Desativando reidratação e compactação automática…",
   "ns.rehydrate.feedbackEnabled": "Reidratação ativada · O envio automático permanece manual",
@@ -5156,6 +5158,8 @@
   "settings.clientLang.alreadyActive": "Já ativo",
   "ns.autoCompact.needRehydrateHint": "Funciona melhor com o hook de recuperação acima, atualmente desativado",
   "ns.autoCompact.thresholdSaved": "Limite de compactação automática salvo · {pct}%",
+  "ns.autoCompact.idleSaved": "Espera ociosa da autocompactação salva · {min} min",
+  "ns.autoCompact.triggeredToast": "Contexto em {pct}% após {min} min ocioso · /compact acionado automaticamente",
   "ns.subDisabled.needCapsule": "Aplica-se apenas ao modo cápsula de 5 espaços",
   "ns.subDisabled.needStatusPill": "Ative primeiro a cápsula de status da sessão",
   "ns.subDisabled.needAuxDock": "Aplica-se apenas quando acoplado à barra lateral direita",
@@ -8035,7 +8039,8 @@
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Componente de execução da proteção persistente não encontrado. Reinstale o plugin uma vez",
     "Standalone Node runtime required by the persistent guard was not found": "Runtime Node independente exigido pela proteção persistente não foi encontrado",
     "Invalid update proxy mode. Supported values: auto, custom, or direct": "Modo de proxy de atualização inválido. Valores suportados: auto, custom ou direct",
-    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "A URL de proxy personalizada não pode ficar vazia. Informe uma URL válida ou alterne para Automático/Direto"
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "A URL de proxy personalizada não pode ficar vazia. Informe uma URL válida ou alterne para Automático/Direto",
+    "Auto-compact idle wait must be a whole number between 0 and 180 minutes": "O tempo de espera da autocompactação deve ser um número inteiro entre 0 e 180 minutos"
   },
   "cmdPalette.cmd_copy_switch_profile": "Copiar relatório anonimizado de tempo de troca de sessão",
   "settingsExtra.sidebarRecentEnabledTitle": "Mostrar seção \"Sessões recentes\" na barra lateral",
