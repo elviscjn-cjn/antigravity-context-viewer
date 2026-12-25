@@ -3,6 +3,9 @@
 
   const COMPOSER_GLOW_PAD_CSS = 128;
   const COMPOSER_GLOW_EDGE_FADE_CSS = 48;
+  const COMPOSER_GLOW_MAX_DPR = 1.5;
+  const COMPOSER_GLOW_IDLE_RECLAIM_MS = 1500;
+  const COMPOSER_GLOW_INPUT_GEO_THROTTLE_MS = 120;
   const COMPOSER_GLOW_STYLE_TAG_ID = 'ag-composer-glow-styles';
   const COMPOSER_GLOW_STORAGE_KEY = 'ag_composer_glow_prefs_v1';
   const COMPOSER_GLOW_SEND_DEDUPE_MS = 360;
@@ -11,6 +14,9 @@
   const COMPOSER_GLOW_SEND_DURATION_MS = 860;
   const COMPOSER_GLOW_IDLE_EPSILON = 0.001;
   const COMPOSER_GLOW_MIN_FRAME_INTERVAL_MS = 33;
+  const COMPOSER_GLOW_THINKING_QUIET_INTERVAL_MS = 56;
+  const COMPOSER_GLOW_THINKING_TYPING_GRACE_MS = 600;
+  const COMPOSER_GLOW_THINKING_TYPING_PULSE_THRESHOLD = 0.04;
   const COMPOSER_GLOW_THINKING_ACTIVE_ATTR = 'data-ag-thinking-active';
   const COMPOSER_GLOW_THINKING_IDLE_TIMEOUT_MS = 12000;
   const COMPOSER_GLOW_STANDALONE_PAGE_IDS = Object.freeze([
@@ -1023,17 +1029,38 @@
     );
   }
 
-  function hasNonEmptyComposerContent(shell) {
+  function hasNonEmptyComposerContent(shell, editorHint = null, inputEvent = null) {
     if (!shell) return false;
-    const editor = findEditorInShell(shell);
+    const editor = (editorHint && editorHint.isConnected !== false && (editorHint === shell || shell.contains?.(editorHint)))
+      ? editorHint
+      : findEditorInShell(shell);
     if (editor) {
       if (editor.tagName === 'TEXTAREA' || editor.tagName === 'INPUT') {
         const val = String(editor.value || '').replace(/[\u200b-\u200d\ufeff]/g, '').trim();
         if (val.length > 0) return true;
       } else {
+        const inputType = typeof inputEvent?.inputType === 'string' ? inputEvent.inputType : '';
+        const isNonDeleteInput = Boolean(inputType) && inputType !== 'deleteContentBackward' && !inputType.startsWith('delete');
+        if (isNonDeleteInput && typeof inputEvent.data === 'string') {
+          if (inputEvent.data.replace(/[\u200b-\u200d\ufeff]/g, '').trim().length > 0) return true;
+        }
+        const firstNode = editor.firstChild || editor.firstElementChild || (editor.children && editor.children[0]) || null;
+        if (firstNode) {
+          if (firstNode.nodeType === 3) {
+            if (String(firstNode.nodeValue || '').replace(/[\u200b-\u200d\ufeff]/g, '').trim().length > 0) {
+              return true;
+            }
+          } else if (isNonDeleteInput && firstNode.tagName !== 'BR') {
+            const innerFirst = firstNode.firstChild || firstNode.firstElementChild || (firstNode.children && firstNode.children[0]) || null;
+            if (innerFirst && innerFirst.tagName !== 'BR') return true;
+          }
+        }
         const txt = String(editor.textContent || '').replace(/[\u200b-\u200d\ufeff]/g, '').trim();
         if (txt.length > 0) return true;
-        if (editor.querySelector?.('[data-lexical-decorator], img, [data-mention], [data-chip]')) return true;
+        const hasEditorChildren = typeof editor.childElementCount === 'number'
+          ? editor.childElementCount > 0
+          : Boolean(editor.children && editor.children.length > 0);
+        if (hasEditorChildren && editor.querySelector?.('[data-lexical-decorator], img, [data-mention], [data-chip]')) return true;
       }
     }
     if (shell.querySelector?.('[data-testid*="attachment" i], [data-attachment-id], .composer-attachment')) {
@@ -1391,6 +1418,10 @@
 
   function createComposerGlowInstance(shell, controllerCtx) {
     const { doc, win, getConfig, getIsLightTheme, getReducedMotion, getHostSendKeyPref, onWake, onLayoutPulse, onFrameDrawn, getCanvasContextFactory } = controllerCtx;
+    const getNowMs = typeof controllerCtx.getNowMs === 'function'
+      ? controllerCtx.getNowMs
+      : () => (typeof win?.performance?.now === 'function' ? win.performance.now() : (typeof performance !== 'undefined' ? performance.now() : Date.now()));
+    const isControllerBlocking = typeof controllerCtx.isControllerBlocking === 'function' ? controllerCtx.isControllerBlocking : () => false;
 
     let disposed = false;
     let engine = 'webgl';
@@ -1409,6 +1440,9 @@
     let resizeObserver = null;
     let resizeSyncRafId = null;
     let resizeSyncPending = false;
+    let idleReclaimTimerId = null;
+    let inputGeoRafId = null;
+    let inputGeoTimerId = null;
     const observedLayoutNodes = new Set();
     let editorMutationObserver = null;
     let observedEditor = null;
@@ -1417,6 +1451,9 @@
       phase: 0.36,
       visibility: 0,
       typingPulse: 0,
+      lastTypingInputAt: 0,
+      pendingInputGeoCheck: false,
+      vramReclaimed: false,
       isFocused: false,
       hasText: false,
       sendActive: false,
@@ -1727,7 +1764,7 @@
     }
 
     function syncStackingZIndex(forceStack = false, nowMsHint = null) {
-      const now = Number.isFinite(nowMsHint) ? nowMsHint : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      const now = Number.isFinite(nowMsHint) ? nowMsHint : getNowMs();
       const mounted = Boolean(
         (!canvas || (canvas.parentElement || canvas.parentNode))
         && (!fallbackEl || (fallbackEl.parentElement || fallbackEl.parentNode))
@@ -1759,7 +1796,7 @@
         instState.geometryDirty = true;
         return false;
       }
-      const now = Number.isFinite(nowMsHint) ? nowMsHint : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      const now = Number.isFinite(nowMsHint) ? nowMsHint : getNowMs();
       const wasDirty = instState.geometryDirty;
       syncStackingZIndex(!allowStackCache ? true : (instState.lastStackSyncAt <= 0), now);
       const geoStyleCache = new WeakMap();
@@ -1780,7 +1817,7 @@
       const needRadius = wasDirty || instState.rect.width <= 0 || intWidth !== instState.lastIntRect.width || intHeight !== instState.lastIntRect.height;
       const radius = needRadius ? parseBorderRadiusPx(shell, win, geoStyleCache) : instState.rect.radius;
       const intRadius = Math.round(radius);
-      const dpr = Math.max(1, Math.min(Number(win?.devicePixelRatio) || 1, 3));
+      const dpr = Math.max(1, Math.min(Number(win?.devicePixelRatio) || 1, COMPOSER_GLOW_MAX_DPR));
       const sameIntGeometry = (
         intLeft === instState.lastIntRect.left
         && intTop === instState.lastIntRect.top
@@ -1807,6 +1844,7 @@
           ? (canvas.width === expectedPw && canvas.height === expectedPh)
           : Boolean(fallbackEl && instState.lastFallbackW === `${intWidth}px` && instState.lastFallbackH === `${intHeight}px`);
         if (canvasReady) {
+          instState.vramReclaimed = false;
           return false;
         }
       }
@@ -1821,6 +1859,7 @@
       };
 
       if (canvas && intWidth > 0 && intHeight > 0) {
+        cancelIdleReclaimTimer();
         const cssW = intWidth + COMPOSER_GLOW_PAD_CSS * 2;
         const cssH = intHeight + COMPOSER_GLOW_PAD_CSS * 2;
         const nextLeft = `${intLeft - COMPOSER_GLOW_PAD_CSS}px`;
@@ -1840,6 +1879,7 @@
           canvas.height = ph;
           canvasBufferCleared = true;
         }
+        instState.vramReclaimed = false;
         if (engine === 'webgl' && gl) {
           gl.viewport(0, 0, pw, ph);
         }
@@ -1883,7 +1923,7 @@
       if (!ok) return false;
       const sizeResized = canvas && (canvas.width !== prevCanvasW || canvas.height !== prevCanvasH);
       if (sizeResized && engine === 'webgl' && instState.visibility > COMPOSER_GLOW_IDLE_EPSILON) {
-        const ts = Number.isFinite(nowMsHint) ? nowMsHint : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        const ts = Number.isFinite(nowMsHint) ? nowMsHint : getNowMs();
         stepAndRender(ts, 0);
       }
       return (
@@ -1906,7 +1946,66 @@
       }
     }
 
+    function cancelIdleReclaimTimer() {
+      if (idleReclaimTimerId !== null) {
+        try {
+          (win?.clearTimeout || clearTimeout)(idleReclaimTimerId);
+        } catch { }
+        idleReclaimTimerId = null;
+      }
+    }
+
+    function reclaimIdleCanvasVram() {
+      idleReclaimTimerId = null;
+      if (disposed || !canvas) return false;
+      const blockedOrHidden = isInstanceWindowHiddenOrMinimized() || isControllerBlocking();
+      if (isVisibleOrActivating() && !blockedOrHidden) return false;
+      if (canvas.width === 1 && canvas.height === 1 && instState.geometryDirty) {
+        instState.vramReclaimed = true;
+        return false;
+      }
+      if (canvas.width <= 1 && canvas.height <= 1) {
+        instState.geometryDirty = true;
+        instState.lastIntRect.width = 0;
+        instState.lastIntRect.height = 0;
+        return false;
+      }
+      canvas.width = 1;
+      canvas.height = 1;
+      instState.geometryDirty = true;
+      instState.lastIntRect.width = 0;
+      instState.lastIntRect.height = 0;
+      instState.vramReclaimed = true;
+      if (engine === 'webgl' && gl) {
+        try {
+          gl.viewport(0, 0, 1, 1);
+        } catch { }
+      }
+      return true;
+    }
+
+    function scheduleIdleReclaimTimer() {
+      if (disposed || !canvas) return;
+      if (!getConfig().enabled) {
+        cancelIdleReclaimTimer();
+        reclaimIdleCanvasVram();
+        return;
+      }
+      if (canvas.width <= 1 && canvas.height <= 1 && instState.geometryDirty) return;
+      if (idleReclaimTimerId !== null) return;
+      const setTimeoutFn = win?.setTimeout || (typeof setTimeout === 'function' ? setTimeout : null);
+      if (typeof setTimeoutFn !== 'function') return;
+      idleReclaimTimerId = setTimeoutFn(() => {
+        reclaimIdleCanvasVram();
+      }, COMPOSER_GLOW_IDLE_RECLAIM_MS);
+      if (idleReclaimTimerId && typeof idleReclaimTimerId.unref === 'function') {
+        idleReclaimTimerId.unref();
+      }
+    }
+
     function hideLayersImmediate() {
+      instState.pendingInputGeoCheck = false;
+      cancelInputGeoSync();
       if (canvas) {
         if (engine === 'webgl' && gl && !instState.hasClearedWhileIdle) {
           try {
@@ -1928,6 +2027,7 @@
         }
         fallbackEl.setAttribute('data-anim-state', 'paused');
       }
+      scheduleIdleReclaimTimer();
     }
 
     function computeTargetVisibility() {
@@ -1937,22 +2037,31 @@
       return computeTargetVisibilityRaw(cfg);
     }
 
-    function refreshDomInputState(triggerPulse = false) {
+    function refreshDomInputState(triggerPulse = false, opts = null) {
       const prevFocused = instState.isFocused;
       const prevHasText = instState.hasText;
       const activeEl = doc.activeElement;
+      const fromInputEvent = opts && typeof opts === 'object' ? opts.fromInputEvent : null;
+      const deferGeometrySync = Boolean(opts && opts.deferGeometrySync);
+      const editorTarget = fromInputEvent?.target;
+      const editorHint = (
+        editorTarget
+        && editorTarget.nodeType === 1
+        && (editorTarget.tagName === 'TEXTAREA' || editorTarget.tagName === 'INPUT' || editorTarget.getAttribute?.('contenteditable') === 'true' || editorTarget.getAttribute?.('data-lexical-editor') === 'true')
+      ) ? editorTarget : observedEditor;
       instState.isFocused = Boolean(activeEl && activeEl !== doc.body && typeof shell.contains === 'function' && shell.contains(activeEl));
-      instState.hasText = hasNonEmptyComposerContent(shell);
+      instState.hasText = hasNonEmptyComposerContent(shell, editorHint, fromInputEvent);
       if (triggerPulse && getConfig().typingPulse && instState.hasText) {
         instState.typingPulse = Math.min(1, instState.typingPulse + 0.5);
       }
       if (prevFocused !== instState.isFocused || prevHasText !== instState.hasText || triggerPulse) {
         instState.dirtyStaticFrame = true;
         if (computeTargetVisibilityRaw(getConfig()) > COMPOSER_GLOW_IDLE_EPSILON) {
+          cancelIdleReclaimTimer();
           if (!landmarksBound) {
             rebindLayoutResizeObservers();
           }
-          if (instState.geometryDirty) {
+          if (instState.geometryDirty && !deferGeometrySync) {
             syncGeometry(true);
           }
         }
@@ -1964,17 +2073,18 @@
       const cfg = getConfig();
       if (!cfg.enabled) return false;
       const ts = Number.isFinite(nowMs) ? nowMs : (typeof performance !== 'undefined' ? performance.now() : Date.now());
-      if (ts - instState.lastSendTriggerAt < COMPOSER_GLOW_SEND_DEDUPE_MS) {
+      if (instState.lastSendTriggerAt > 0 && (ts - instState.lastSendTriggerAt) < COMPOSER_GLOW_SEND_DEDUPE_MS) {
         return false;
       }
       instState.lastSendTriggerAt = ts;
+      cancelIdleReclaimTimer();
       if (getReducedMotion()) {
         instState.dirtyStaticFrame = true;
         onWake('send_reduced');
         return true;
       }
       instState.sendActive = true;
-      instState.sendStartMs = ts;
+      instState.sendStartMs = Number.isFinite(nowMs) ? nowMs : getNowMs();
       instState.sendStartPhase = instState.phase;
       instState.visibility = Math.max(instState.visibility, 0.35);
       instState.dirtyStaticFrame = true;
@@ -1986,6 +2096,7 @@
     }
 
     function onFocusIn() {
+      cancelIdleReclaimTimer();
       instState.isFocused = true;
       instState.dirtyStaticFrame = true;
       if (instState.geometryDirty) {
@@ -2008,22 +2119,91 @@
     let inputRecheckTimer = null;
     let lastInputGeoSyncAt = 0;
 
-    function onInput() {
+    function cancelInputGeoSync() {
+      if (inputGeoTimerId !== null) {
+        try {
+          (win?.clearTimeout || clearTimeout)(inputGeoTimerId);
+        } catch { }
+        inputGeoTimerId = null;
+      }
+      if (inputGeoRafId !== null) {
+        try {
+          (win?.cancelAnimationFrame || cancelAnimationFrame)(inputGeoRafId);
+        } catch { }
+        inputGeoRafId = null;
+      }
+    }
+
+    function flushPendingInputGeoSync(nowMsHint = null) {
+      if (disposed || !instState.pendingInputGeoCheck) return false;
+      if (!getConfig().enabled || !isVisibleOrActivating()) {
+        instState.pendingInputGeoCheck = false;
+        instState.geometryDirty = true;
+        cancelInputGeoSync();
+        return false;
+      }
+      const ts = Number.isFinite(nowMsHint) ? nowMsHint : getNowMs();
+      const forceFull = instState.geometryDirty;
+      instState.pendingInputGeoCheck = false;
+      lastInputGeoSyncAt = ts;
+      cancelInputGeoSync();
+      return syncGeometry(forceFull, ts, !forceFull);
+    }
+
+    function scheduleInputGeoSync(nowMs) {
+      if (disposed || !getConfig().enabled) return;
+      if (!isVisibleOrActivating()) {
+        instState.geometryDirty = true;
+        instState.pendingInputGeoCheck = false;
+        cancelInputGeoSync();
+        return;
+      }
+      const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      const queueRaf = () => {
+        if (disposed || !instState.pendingInputGeoCheck || inputGeoRafId !== null) return;
+        if (!rafFn) return;
+        inputGeoRafId = rafFn((frameTs) => {
+          inputGeoRafId = null;
+          if (disposed || !instState.pendingInputGeoCheck) return;
+          flushPendingInputGeoSync(Number.isFinite(frameTs) ? frameTs : getNowMs());
+        });
+      };
+      const elapsed = nowMs - lastInputGeoSyncAt;
+      if (instState.geometryDirty || lastInputGeoSyncAt <= 0 || elapsed >= COMPOSER_GLOW_INPUT_GEO_THROTTLE_MS) {
+        if (inputGeoTimerId !== null) {
+          try {
+            (win?.clearTimeout || clearTimeout)(inputGeoTimerId);
+          } catch { }
+          inputGeoTimerId = null;
+        }
+        queueRaf();
+        return;
+      }
+      if (inputGeoTimerId === null && inputGeoRafId === null) {
+        const setTimeoutFn = win?.setTimeout || (typeof setTimeout === 'function' ? setTimeout : null);
+        if (typeof setTimeoutFn === 'function') {
+          inputGeoTimerId = setTimeoutFn(() => {
+            inputGeoTimerId = null;
+            if (disposed || !getConfig().enabled || !instState.pendingInputGeoCheck) return;
+            queueRaf();
+          }, COMPOSER_GLOW_INPUT_GEO_THROTTLE_MS);
+          if (inputGeoTimerId && typeof inputGeoTimerId.unref === 'function') {
+            inputGeoTimerId.unref();
+          }
+        } else {
+          queueRaf();
+        }
+      }
+    }
+
+    function onInput(e) {
       const cfg = getConfig();
       if (disposed || !cfg.enabled) return;
-      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      if ((now - lastInputGeoSyncAt) >= 150) {
-        lastInputGeoSyncAt = now;
-        syncGeometry();
-      } else if (!inputRecheckTimer) {
-        inputRecheckTimer = setTimeout(() => {
-          inputRecheckTimer = null;
-          if (disposed || !getConfig().enabled) return;
-          lastInputGeoSyncAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
-          syncGeometry();
-        }, 150);
-      }
-      refreshDomInputState(true);
+      const now = getNowMs();
+      instState.lastTypingInputAt = now;
+      instState.pendingInputGeoCheck = true;
+      refreshDomInputState(true, { fromInputEvent: e, deferGeometrySync: true });
+      scheduleInputGeoSync(now);
     }
 
     function onCompositionStart() {
@@ -2090,7 +2270,7 @@
       if (isNativeCompletionPopupOpenForGlow(editorEl)) return;
       const sendBtn = findSendButtonInShell(shell);
       if (sendBtn && isSendButtonDisabled(sendBtn)) return;
-      if (!hasNonEmptyComposerContent(shell)) return;
+      if (!hasNonEmptyComposerContent(shell, editorEl)) return;
       triggerSendBurst(nowMs);
     }
 
@@ -2136,11 +2316,14 @@
         editorMutationObserver = new MutationObserver(() => {
           if (disposed || !getConfig().enabled) return;
           if (!inputRecheckTimer) {
-            inputRecheckTimer = setTimeout(() => {
-              inputRecheckTimer = null;
-              if (disposed || !getConfig().enabled) return;
-              refreshDomInputState(false);
-            }, 120);
+            const setTimeoutFn = win?.setTimeout || (typeof setTimeout === 'function' ? setTimeout : null);
+            if (typeof setTimeoutFn === 'function') {
+              inputRecheckTimer = setTimeoutFn(() => {
+                inputRecheckTimer = null;
+                if (disposed || !getConfig().enabled) return;
+                refreshDomInputState(false);
+              }, 120);
+            }
           }
         });
         try {
@@ -2182,6 +2365,16 @@
       return cachedNormWeightsFractions;
     }
 
+    function isTypingOrSendActive(nowMs = null) {
+      if (instState.sendActive) return true;
+      if (instState.typingPulse > COMPOSER_GLOW_THINKING_TYPING_PULSE_THRESHOLD) return true;
+      const ts = Number.isFinite(nowMs) ? nowMs : getNowMs();
+      if (instState.lastTypingInputAt > 0 && (ts - instState.lastTypingInputAt) <= COMPOSER_GLOW_THINKING_TYPING_GRACE_MS) {
+        return true;
+      }
+      return false;
+    }
+
     function isActiveBurstOrTransition() {
       if (instState.sendActive) return true;
       if (instState.typingPulse > 0.02) return true;
@@ -2196,6 +2389,13 @@
       if (disposed) return false;
       const cfg = getConfig();
       const reduced = getReducedMotion();
+      if (instState.pendingInputGeoCheck) {
+        if (instState.geometryDirty || lastInputGeoSyncAt <= 0 || (nowMs - lastInputGeoSyncAt) >= COMPOSER_GLOW_INPUT_GEO_THROTTLE_MS) {
+          flushPendingInputGeoSync(nowMs);
+        }
+      } else if (instState.geometryDirty && (computeTargetVisibilityRaw(cfg) > COMPOSER_GLOW_IDLE_EPSILON || instState.visibility > COMPOSER_GLOW_IDLE_EPSILON || instState.sendActive)) {
+        syncGeometry(true, nowMs, false);
+      }
       const curRootTransform = String(instState.mountedRoot?.style?.transform || '');
       const rootTransformChanged = curRootTransform !== instState.mountedRootInlineTransform;
       if (rootTransformChanged) {
@@ -2267,6 +2467,7 @@
       }
 
       syncThemeAttr();
+      cancelIdleReclaimTimer();
 
       if (engine === 'webgl' && gl && uniforms && canvas) {
         if (fallbackEl) {
@@ -2319,6 +2520,7 @@
     }
 
     function markDirtyAndSync() {
+      cancelIdleReclaimTimer();
       instState.dirtyStaticFrame = true;
       instState.geometryDirty = true;
       rebindEditorObserver();
@@ -2340,9 +2542,12 @@
 
     function cancelInputRecheckTimer() {
       if (inputRecheckTimer) {
-        clearTimeout(inputRecheckTimer);
+        try {
+          (win?.clearTimeout || clearTimeout)(inputRecheckTimer);
+        } catch { }
         inputRecheckTimer = null;
       }
+      cancelInputGeoSync();
     }
 
     function forceStopAndHide() {
@@ -2365,6 +2570,8 @@
       if (disposed) return;
       disposed = true;
       instState.imeComposing = false;
+      instState.pendingInputGeoCheck = false;
+      cancelIdleReclaimTimer();
       cancelInputRecheckTimer();
       cancelResizeSyncRaf();
       try { resizeObserver?.disconnect?.(); } catch { }
@@ -2632,7 +2839,9 @@
       refreshDomInputState,
       rebindEditorObserver,
       needsTick,
+      isTypingOrSendActive,
       isActiveBurstOrTransition,
+      cancelIdleReclaimTimer,
       stepAndRender,
       forceStopAndHide,
       pauseForIdleSleep,
@@ -2647,6 +2856,11 @@
         contextLost: instState.contextLost,
         visibility: Math.round(instState.visibility * 10000) / 10000,
         phase: Math.round(instState.phase * 10000) / 10000,
+        typingPulse: Math.round(instState.typingPulse * 10000) / 10000,
+        lastTypingInputAt: instState.lastTypingInputAt,
+        pendingInputGeoCheck: instState.pendingInputGeoCheck,
+        vramReclaimed: instState.vramReclaimed,
+        idleReclaimTimerActive: idleReclaimTimerId !== null,
         isFocused: instState.isFocused,
         hasText: instState.hasText,
         sendActive: instState.sendActive,
@@ -2656,6 +2870,8 @@
         resizeSyncPending: resizeSyncRafId !== null,
         rect: { ...instState.rect },
         dpr: instState.dpr,
+        canvasWidth: canvas?.width || 0,
+        canvasHeight: canvas?.height || 0,
         canvasDisplay: canvas?.style?.display || 'none',
         fallbackDisplay: fallbackEl?.style?.display || 'none',
         fallbackAnimState: fallbackEl?.getAttribute?.('data-anim-state') || 'paused',
@@ -2936,6 +3152,20 @@
       return false;
     }
 
+    function anyInstanceTypingOrSendActive(nowMs = null) {
+      const ts = Number.isFinite(nowMs) ? nowMs : getNowMs();
+      for (const inst of instances.values()) {
+        if (typeof inst.isTypingOrSendActive === 'function' && inst.isTypingOrSendActive(ts)) return true;
+      }
+      return false;
+    }
+
+    function isThinkingQuietMode(nowMs = null) {
+      const thinkingAttrActive = doc?.documentElement?.getAttribute?.(COMPOSER_GLOW_THINKING_ACTIVE_ATTR) === 'true';
+      if (!thinkingAttrActive) return false;
+      return !anyInstanceTypingOrSendActive(nowMs);
+    }
+
     function anyInstanceActiveBurst() {
       for (const inst of instances.values()) {
         if (typeof inst.isActiveBurstOrTransition === 'function' && inst.isActiveBurstOrTransition()) return true;
@@ -2956,14 +3186,15 @@
         return;
       }
 
-      const ts = Number.isFinite(nowMs) ? nowMs : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      const ts = Number.isFinite(nowMs) ? nowMs : getNowMs();
       if (lastRawRafMs > 0) {
         const rawDelta = ts - lastRawRafMs;
         if (rawDelta > 0 && rawDelta < 10) highRefreshDetected = true;
       }
       lastRawRafMs = ts;
       const isBurst = anyInstanceActiveBurst();
-      const thinkingNow = thinkingActive || doc?.documentElement?.getAttribute?.(COMPOSER_GLOW_THINKING_ACTIVE_ATTR) === 'true';
+      const anyTypingOrSend = anyInstanceTypingOrSendActive(ts);
+      const isThinkingQuiet = isThinkingQuietMode(ts);
       if (lastUserInteractionMs <= 0) lastUserInteractionMs = ts;
       if (isBurst || lastActiveMs <= 0) {
         lastActiveMs = ts;
@@ -2971,16 +3202,24 @@
       }
       const isDeepIdle = !isBurst && (ts - lastActiveMs) >= 10000;
       const isDeepSleep = idleSleeping || (!isBurst && (ts - lastUserInteractionMs) >= COMPOSER_GLOW_DEEP_SLEEP_MS);
-      const baseIntervalMs = (isBurst || thinkingNow)
+      const effectiveMinIntervalMs = isThinkingQuiet
+        ? COMPOSER_GLOW_THINKING_QUIET_INTERVAL_MS
+        : COMPOSER_GLOW_MIN_FRAME_INTERVAL_MS;
+      const baseIntervalMs = anyTypingOrSend
         ? COMPOSER_GLOW_ACTIVE_INTERVAL_MS
-        : (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS);
-      const targetIntervalMs = Math.max(COMPOSER_GLOW_MIN_FRAME_INTERVAL_MS, baseIntervalMs);
+        : (isThinkingQuiet
+          ? (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_THINKING_QUIET_INTERVAL_MS)
+          : (isBurst
+            ? COMPOSER_GLOW_ACTIVE_INTERVAL_MS
+            : (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS)));
+      const targetIntervalMs = Math.max(effectiveMinIntervalMs, baseIntervalMs);
       if (lastDrawMs > 0 && (ts - lastDrawMs) >= 0 && (ts - lastDrawMs) < targetIntervalMs) {
         metrics.skippedFramesCount += 1;
         if (isDeepSleep) {
           enterIdleSleep();
         } else if (anyInstanceNeedsTick()) {
-          const remainMs = useSteadyThrottleTimer() ? Math.max(1, Math.round(targetIntervalMs - (ts - lastDrawMs)) + 2) : 0;
+          const preferTimer = useSteadyThrottleTimer() && !anyTypingOrSend && (!isBurst || isThinkingQuiet);
+          const remainMs = preferTimer ? Math.max(1, Math.round(targetIntervalMs - (ts - lastDrawMs)) + 2) : 0;
           scheduleNextFrame(remainMs);
         }
         return;
@@ -3003,11 +3242,20 @@
       }
 
       const nextBurst = anyInstanceActiveBurst();
+      const nextTypingOrSend = anyInstanceTypingOrSendActive(ts);
+      const nextThinkingQuiet = isThinkingQuietMode(ts);
       const shouldSleepStatic = idleSleeping || (!nextBurst && (ts - lastUserInteractionMs) >= COMPOSER_GLOW_DEEP_SLEEP_MS);
       if (anyInstanceNeedsTick() && !shouldSleepStatic) {
-        const nextDelay = (!useSteadyThrottleTimer() || nextBurst)
+        const nextIntervalMs = nextTypingOrSend
+          ? COMPOSER_GLOW_ACTIVE_INTERVAL_MS
+          : (nextThinkingQuiet
+            ? (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_THINKING_QUIET_INTERVAL_MS)
+            : (nextBurst
+              ? COMPOSER_GLOW_ACTIVE_INTERVAL_MS
+              : (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS)));
+        const nextDelay = (!useSteadyThrottleTimer() || nextTypingOrSend || (nextBurst && !nextThinkingQuiet))
           ? 0
-          : Math.max(COMPOSER_GLOW_MIN_FRAME_INTERVAL_MS, (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS) + 2);
+          : Math.max(COMPOSER_GLOW_MIN_FRAME_INTERVAL_MS, nextIntervalMs + 2);
         scheduleNextFrame(nextDelay);
       } else {
         if (shouldSleepStatic) {
@@ -3052,7 +3300,18 @@
         for (const inst of instances.values()) inst.forceStopAndHide();
         return;
       }
+      for (const inst of instances.values()) {
+        if (typeof inst.isVisibleOrActivating === 'function' && inst.isVisibleOrActivating()) {
+          inst.cancelIdleReclaimTimer?.();
+        }
+      }
       if (!idleSleeping && anyInstanceNeedsTick()) {
+        if (throttleTimerId !== null && anyInstanceTypingOrSendActive(getNowMs())) {
+          try {
+            (win?.clearTimeout || clearTimeout)(throttleTimerId);
+          } catch { }
+          throttleTimerId = null;
+        }
         scheduleNextFrame();
       }
     }
@@ -3204,6 +3463,8 @@
             getIsLightTheme: () => Boolean(getIsLightThemeFn()),
             getReducedMotion,
             getHostSendKeyPref: () => hostSendKeyPref,
+            getNowMs,
+            isControllerBlocking: () => isHostOverlayBlocking() || isDocumentHidden(),
             onWake: wake,
             onLayoutPulse: startLayoutFollowPulse,
             onFrameDrawn: () => { metrics.drawCount += 1; },
@@ -3755,8 +4016,13 @@
         globalListenersAttached: Boolean(globalListenersAttached),
         idleSleeping: Boolean(idleSleeping),
         thinkingActive: Boolean(thinkingActive),
+        thinkingQuietActive: isThinkingQuietMode(getNowMs()),
         standalonePageActive: isStandalonePageBlocking(),
+        maxDpr: COMPOSER_GLOW_MAX_DPR,
+        idleReclaimMs: COMPOSER_GLOW_IDLE_RECLAIM_MS,
         minFrameIntervalMs: COMPOSER_GLOW_MIN_FRAME_INTERVAL_MS,
+        thinkingQuietIntervalMs: COMPOSER_GLOW_THINKING_QUIET_INTERVAL_MS,
+        effectiveMinFrameIntervalMs: isThinkingQuietMode(getNowMs()) ? COMPOSER_GLOW_THINKING_QUIET_INTERVAL_MS : COMPOSER_GLOW_MIN_FRAME_INTERVAL_MS,
         skippedFramesCount: metrics.skippedFramesCount,
         rafCallbackCount: metrics.rafCallbackCount,
         drawCount: metrics.drawCount,
@@ -4054,7 +4320,7 @@
       const left = Math.round((stageRect && shellRect && stageRect.width > 0) ? (shellRect.left - stageRect.left) : (shellEl.offsetLeft || 0));
       const top = Math.round((stageRect && shellRect && stageRect.height > 0) ? (shellRect.top - stageRect.top) : (shellEl.offsetTop || 0));
       const radius = Math.round(parseBorderRadiusPx(shellEl, win));
-      const dpr = Math.max(1, Math.min(Number(win?.devicePixelRatio) || 1, 3));
+      const dpr = Math.max(1, Math.min(Number(win?.devicePixelRatio) || 1, COMPOSER_GLOW_MAX_DPR));
       const sameInt = (
         w === pState.lastIntWidth
         && h === pState.lastIntHeight
@@ -4437,8 +4703,14 @@
   const exported = {
     COMPOSER_GLOW_PAD_CSS,
     COMPOSER_GLOW_EDGE_FADE_CSS,
+    COMPOSER_GLOW_MAX_DPR,
+    COMPOSER_GLOW_IDLE_RECLAIM_MS,
+    COMPOSER_GLOW_INPUT_GEO_THROTTLE_MS,
     COMPOSER_GLOW_LAYOUT_PULSE_MS,
     COMPOSER_GLOW_MIN_FRAME_INTERVAL_MS,
+    COMPOSER_GLOW_THINKING_QUIET_INTERVAL_MS,
+    COMPOSER_GLOW_THINKING_TYPING_GRACE_MS,
+    COMPOSER_GLOW_THINKING_TYPING_PULSE_THRESHOLD,
     COMPOSER_GLOW_THINKING_ACTIVE_ATTR,
     COMPOSER_GLOW_THINKING_IDLE_TIMEOUT_MS,
     COMPOSER_GLOW_STORAGE_KEY,
