@@ -894,7 +894,7 @@
     return false;
   }
 
-  function isBackgroundPollSuspended(doc, win) {
+  function isDocOrWindowMinimized(doc, win) {
     if (!doc || doc.hidden === true || doc.visibilityState === 'hidden') return true;
     if (win) {
       const sx = Number(win.screenX);
@@ -904,6 +904,11 @@
       const st = Number(win.screenTop);
       if ((Number.isFinite(sl) && sl <= -30000) || (Number.isFinite(st) && st <= -30000)) return true;
     }
+    return false;
+  }
+
+  function isBackgroundPollSuspended(doc, win) {
+    if (isDocOrWindowMinimized(doc, win)) return true;
     return isStandaloneSecondaryPageActive(doc);
   }
 
@@ -2023,18 +2028,32 @@
       bannerRepositionHandle = null;
     }
 
+    function isBannerModalDialogOpen() {
+      if (!bannerHost || bannerHost.isConnected === false) return false;
+      if (bannerHost.shadowRoot && typeof bannerHost.shadowRoot.querySelector === 'function') {
+        if (bannerHost.shadowRoot.querySelector('dialog[open]')) return true;
+      }
+      if (!bannerHost.shadowRoot && typeof bannerHost.querySelector === 'function') {
+        if (bannerHost.querySelector('dialog[open]')) return true;
+      }
+      return false;
+    }
+
     function scheduleBannerReposition() {
-      if (disposed || !started || !bannerHost || !activeBannerWrap || bannerRepositionHandle !== null) return;
-      if (doc?.hidden === true) {
+      if (disposed || !started || !bannerHost || !activeBannerWrap) return;
+      if (isDocOrWindowMinimized(doc, win)) {
+        cancelBannerReposition();
         bannerRepositionDeferredWhileHidden = true;
         return;
       }
+      if (bannerRepositionHandle !== null) return;
       const run = () => {
         cancelBannerReposition();
-        if (doc?.hidden === true) {
+        if (isDocOrWindowMinimized(doc, win)) {
           bannerRepositionDeferredWhileHidden = true;
           return;
         }
+        bannerRepositionDeferredWhileHidden = false;
         onWindowResize();
       };
       bannerRepositionHandle = { timer: setTimeout(run, 32) };
@@ -2080,10 +2099,10 @@
       return pruned;
     }
 
-    function refreshCachedConvViews(force = false) {
+    function refreshCachedConvViews(force = false, allowTtlRescan = true) {
       const pruned = pruneDisconnectedConvViews();
       const now = nowFn();
-      const shouldScan = force || pruned || cachedConvViews.size === 0 || (now - cachedConvViewsScanAt) >= 400;
+      const shouldScan = force || pruned || cachedConvViews.size === 0 || (allowTtlRescan && (now - cachedConvViewsScanAt) >= 400);
       if (shouldScan && doc) {
         cachedConvViewsScanAt = now;
         try {
@@ -2225,7 +2244,7 @@
           bannerLayoutObserver = new Observer((records) => {
             if (disposed || !started || !bannerHost || !activeBannerWrap || bannerRepositionHandle !== null) return;
             if (!records || records.length === 0) return;
-            refreshCachedConvViews();
+            refreshCachedConvViews(false, false);
             let overlayChecks = 0;
             for (let i = 0; i < records.length; i += 1) {
               const rec = records[i];
@@ -2358,7 +2377,7 @@
             return;
           }
           if (Array.isArray(records) && records.length > 0) {
-            refreshCachedConvViews();
+            refreshCachedConvViews(false, false);
             let relevant = false;
             for (let i = 0; i < records.length; i += 1) {
               const tgt = records[i]?.target;
@@ -2429,7 +2448,7 @@
           if (!enabled || disposed || !started || isRestoring || isComposing || scopePending || isProgrammaticSubmitNow()) return;
           if (editorEl.isConnected === false || editorEl !== activeEditor) return;
           if (Array.isArray(records) && records.length > 0) {
-            refreshCachedConvViews();
+            refreshCachedConvViews(false, false);
             let relevant = false;
             for (let i = 0; i < records.length; i += 1) {
               const tgt = records[i]?.target;
@@ -3462,11 +3481,17 @@
 
     function onWindowResize() {
       if (!started || disposed || !bannerHost || !activeBannerWrap) return;
+      if (isDocOrWindowMinimized(doc, win)) {
+        cancelBannerReposition();
+        bannerRepositionDeferredWhileHidden = true;
+        return;
+      }
       if (!isManagedComposerEditor(activeBannerEditor) || resolveCurrentScopeKey(activeBannerEditor) !== bannerScopeKey) {
         hideRecoveryBanner();
         recoverySettledScope = '';
         return;
       }
+      bannerRepositionDeferredWhileHidden = false;
       positionBannerAboveEditor(activeBannerWrap, activeBannerEditor, activeBannerPreview);
     }
 
@@ -3743,6 +3768,7 @@
         updateSelection();
         confirm.classList.add('is-primary');
         dialog.addEventListener('close', () => {
+          dialog.removeAttribute?.('open');
           dialog.remove();
           if (!skipReturnFocus && returnFocusEl && returnFocusEl.isConnected !== false && !returnFocusEl.disabled && owner === bannerHost) {
             try { returnFocusEl.focus?.({ preventScroll: true }); } catch {
@@ -3752,6 +3778,7 @@
         }, { once: true });
         sr.appendChild(dialog);
         dialog.showModal();
+        if (!dialog.hasAttribute?.('open')) dialog.setAttribute?.('open', '');
         cancel.focus();
       });
 
@@ -4500,7 +4527,7 @@
             (rejected.length > 2 ? '…' : '') + ')', 'err');
         };
         for (const { file, chip: matchedChip } of acceptedEntries) {
-          if (!file || !file.name || file.webkitRelativePath || !file.size || file.size >= policy.maxMiB * 1024 * 1024
+          if (!file || !file.name || file.webkitRelativePath || !file.size || file.size > policy.maxMiB * 1024 * 1024
               || typeof file.arrayBuffer !== 'function' || !/\.(png|jpe?g|gif|webp|avif|mp3|wav|ogg|flac|m4a|aac|mp4|webm|mov|mkv|pdf|md|txt|csv|docx|xlsx|pptx)$/i.test(file.name)) {
             skipped(file);
             continue;
@@ -4654,7 +4681,8 @@
       const startEpoch = fileEpoch;
       const valid = () => stillCurrent() && startEpoch === fileEpoch && policy.includeAttachments
         && !hasNativeFiles(editor) && !readEditorText(editor).trim() && !control?.files?.length;
-      if (!valid() || !win?.DataTransfer || !win?.File || !control || !control.multiple || !options.fileAction) return false;
+      if (!valid() || !win?.DataTransfer || !win?.File || !control || !Array.isArray(draft?.files) || !draft.files.length
+          || (draft.files.length > 1 && !control.multiple) || !options.fileAction) return false;
       const transfer = new win.DataTransfer();
       for (const item of draft.files) {
         if (!valid()) return false;
@@ -5248,9 +5276,33 @@
 
     function onVisibilityChange() {
       if (!started || !enabled) return;
-      if (doc?.hidden) {
+      if (isDocOrWindowMinimized(doc, win)) {
+        if (bannerRepositionHandle !== null) {
+          cancelBannerReposition();
+          bannerRepositionDeferredWhileHidden = true;
+        }
         flushPendingDraft();
       } else if (bannerRepositionDeferredWhileHidden) {
+        bannerRepositionDeferredWhileHidden = false;
+        scheduleBannerReposition();
+      }
+    }
+
+    function onWindowBlur() {
+      if (!started || !enabled || disposed) return;
+      if (isDocOrWindowMinimized(doc, win)) {
+        if (bannerRepositionHandle !== null || (bannerHost && activeBannerWrap)) {
+          cancelBannerReposition();
+          bannerRepositionDeferredWhileHidden = true;
+        }
+        flushPendingDraft();
+      }
+    }
+
+    function onWindowFocus() {
+      if (!started || !enabled || disposed) return;
+      if (isDocOrWindowMinimized(doc, win)) return;
+      if (bannerRepositionDeferredWhileHidden) {
         bannerRepositionDeferredWhileHidden = false;
         scheduleBannerReposition();
       }
@@ -5266,19 +5318,40 @@
       refreshCachedConvViews(true);
       const activeDomEl = doc?.activeElement;
       const focusOnBody = !activeDomEl || activeDomEl === doc?.body || activeDomEl === doc?.documentElement;
+      const bannerModalOpen = isBannerModalDialogOpen();
       const focusOnBanner = Boolean(
         bannerHost
-        && activeDomEl
-        && (activeDomEl === bannerHost || nodeContains(bannerHost, activeDomEl))
+        && (
+          bannerModalOpen
+          || (activeDomEl && (activeDomEl === bannerHost || nodeContains(bannerHost, activeDomEl)))
+        )
       );
+      const lockBannerOwnerForModal = Boolean(
+        bannerModalOpen
+        && !opts.editorEl
+        && !opts.triggerEl
+        && !opts.sourceEl
+        && !opts.paneEl
+        && bannerScopeKey
+        && activeBannerEditor
+        && activeBannerEditor.isConnected !== false
+        && isManagedComposerEditor(activeBannerEditor)
+        && resolveCurrentScopeKey(activeBannerEditor) === bannerScopeKey
+      );
+      if (lockBannerOwnerForModal) {
+        activeEditor = activeBannerEditor;
+        activeScopeKey = bannerScopeKey;
+      }
       const splitRoute = parseSplitPaneRoute(win);
       const routeFocusedTarget = splitRoute.isSplit ? splitRoute.focusedSlot : '';
-      const currentEditorMatchesRouteFocus = !routeFocusedTarget
+      const currentEditorMatchesRouteFocus = lockBannerOwnerForModal
+        || !routeFocusedTarget
         || (routeFocusedTarget === '_new'
           ? activeScopeKey.startsWith('draft:new:')
           : activeScopeKey === routeFocusedTarget);
       const splitFocusedPaneMismatch = Boolean(
-        splitRoute.isSplit
+        !lockBannerOwnerForModal
+        && splitRoute.isSplit
         && splitRoute.focusedSlotAmbiguous
         && focusOnBody
         && !focusOnBanner
@@ -5291,18 +5364,21 @@
         })()
       );
       const keepCurrentEditor = Boolean(
-        !opts.editorEl
-        && !opts.triggerEl
-        && !opts.sourceEl
-        && !opts.paneEl
-        && !splitFocusedPaneMismatch
-        && (focusOnBody || (focusOnBanner && activeBannerEditor && activeEditor === activeBannerEditor))
-        && activeScopeKey
-        && activeEditor
-        && activeEditor.isConnected !== false
-        && isManagedComposerEditor(activeEditor)
-        && currentEditorMatchesRouteFocus
-        && resolveCurrentScopeKey(activeEditor) === activeScopeKey
+        lockBannerOwnerForModal
+        || (
+          !opts.editorEl
+          && !opts.triggerEl
+          && !opts.sourceEl
+          && !opts.paneEl
+          && !splitFocusedPaneMismatch
+          && (focusOnBody || (focusOnBanner && activeBannerEditor && activeEditor === activeBannerEditor))
+          && activeScopeKey
+          && activeEditor
+          && activeEditor.isConnected !== false
+          && isManagedComposerEditor(activeEditor)
+          && currentEditorMatchesRouteFocus
+          && resolveCurrentScopeKey(activeEditor) === activeScopeKey
+        )
       );
       const ed = opts.editorEl || (keepCurrentEditor ? activeEditor : findMainComposerEditor(doc, {
         window: win,
@@ -5667,6 +5743,8 @@
       doc?.[method]?.('visibilitychange', onVisibilityChange);
       win?.[method]?.('pagehide', onPageHide);
       win?.[method]?.('resize', onWindowResize);
+      win?.[method]?.('focus', onWindowFocus);
+      win?.[method]?.('blur', onWindowBlur);
       win?.[method]?.('ag-host-theme-palette-change', onHostThemePaletteChange);
       win?.[method]?.('ag-host-theme-config-updated', onHostThemePaletteChange);
       if (routePollTimer) {
