@@ -300,6 +300,7 @@ function createMockDomWithGeometry({ withGeometry = true } = {}) {
     }
   };
 
+  doc.defaultView = win;
   return { doc, win };
 }
 
@@ -396,7 +397,8 @@ function buildRichTokenFixture() {
 }
 
 test('1. 通用 GPU 磁性滑块增强器：pointerover/mouseover 动态追随、pointerleave 消隐、批量读后纯写与 JSDOM 零宽度兜底', async () => {
-  const { doc } = createMockDomWithGeometry({ withGeometry: true });
+  const { doc, win } = createMockDomWithGeometry({ withGeometry: true });
+  win.PointerEvent = class PointerEvent {};
   const seg = doc.createElement('div');
   seg.className = 'ag-ph-seg';
   const opsLog = [];
@@ -455,6 +457,8 @@ test('1. 通用 GPU 磁性滑块增强器：pointerover/mouseover 动态追随�
   assert.ok(firstWriteIdx > lastReadIdx && lastReadIdx >= 0, `严禁读写交错触发 Layout Thrashing: ${opsLog.join(' -> ')}`);
 
   btns[2].dispatchEvent({ type: 'mouseover', bubbles: true });
+  assert.equal(hoverPill.getAttribute('data-hover-index'), '1', 'Compatibility mouse events must not duplicate pointer handling');
+  btns[2].dispatchEvent({ type: 'pointerover', bubbles: true });
   assert.equal(hoverPill.getAttribute('data-hover-index'), '2');
   assert.equal(hoverPill.style.transform, 'translate3d(186px, 2px, 0)');
   assert.equal(hoverPill.style.opacity, '1');
@@ -605,13 +609,14 @@ test('2. 个人主页 7 大子页签连续切换：按钮与外壳 100% 常驻�
   assert.equal(initialBtns.every(Boolean), true, '7 大子页签按钮必须全部存在');
 
   const subHoverPill = subTabsBar.querySelector('.ag-seg-hover-pill');
-  initialBtns[2].dispatchEvent({ type: 'pointerover', bubbles: true });
+  // Exercise the mouse-only fallback in this fixture.
+  initialBtns[2].dispatchEvent({ type: 'mouseover', bubbles: true });
   assert.equal(subHoverPill.getAttribute('data-hover-active'), 'true');
   const hoverTransform2 = subHoverPill.style.transform;
   initialBtns[5].dispatchEvent({ type: 'mouseover', bubbles: true });
   assert.notEqual(subHoverPill.style.transform, hoverTransform2, '悬停到不同页签时 .ag-seg-hover-pill 必须平滑更新 translate3d 位移');
-  subTabsBar.dispatchEvent({ type: 'pointerleave', bubbles: false });
-  assert.equal(subHoverPill.style.opacity, '0', 'pointerleave 后悬停底块必须隐藏');
+  subTabsBar.dispatchEvent({ type: 'mouseleave', bubbles: false });
+  assert.equal(subHoverPill.style.opacity, '0', 'mouseleave 后悬停底块必须隐藏');
 
   for (let i = 1; i < expectedTabs.length; i++) {
     const sk = expectedTabs[i];
