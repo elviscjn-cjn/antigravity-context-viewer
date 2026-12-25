@@ -736,11 +736,8 @@ test('R21-06 (2): Webhook 投递支持环境变量代理、系统代理与 SOCKS
     timeoutMs: 3000,
     env: { HTTPS_PROXY: envProxy.proxyUrl },
     ca: certPair.cert,
-    dnsLookup: (_host, _opts, cb) => {
-      const err = new Error('ENOTFOUND');
-      err.code = 'ENOTFOUND';
-      cb(err);
-    }
+    // The proxy now requires a successful DNS preflight. R33-02 covers lookup failures.
+    dnsLookup: (_host, _opts, cb) => cb(null, [{ address: '149.154.167.220', family: 4 }])
   });
   assert.equal(envRes.ok, true);
   assert.equal(envRes.statusCode, 200);
