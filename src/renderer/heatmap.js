@@ -375,15 +375,28 @@
     }
   }
 
+  function resolveHeatDailyPromptTokens(rec) {
+    if (!rec || typeof rec !== 'object') return 0;
+    const baseIn = Number(rec.input);
+    const safeIn = Number.isFinite(baseIn) && baseIn > 0 ? baseIn : 0;
+    const cwRaw = Number(rec.cacheWrite ?? rec.cacheCreation ?? rec.cacheCreationTokens ?? rec.cacheWriteTokens ?? rec.cacheCreationInputTokens ?? 0);
+    const safeCw = Number.isFinite(cwRaw) && cwRaw > 0 ? cwRaw : 0;
+    return safeIn + safeCw;
+  }
+
   function computeDailyMapSig() {
     const map = ANTIGRAVITY_TOKEN_DATA?.dailyMap;
     if (!map) return '0:0';
-    const keys = Object.keys(map);
+    const keys = Object.keys(map).sort();
     let h = 2166136261 >>> 0;
     for (let i = 0; i < keys.length; i++) {
       const k = keys[i];
       const rec = map[k];
-      const s = rec ? `${k}:${rec.total || 0}:${rec.input || 0}:${rec.output || 0}:${rec.cache || 0}` : k;
+      const cwRaw = rec ? Number(rec.cacheWrite ?? rec.cacheCreation ?? rec.cacheCreationTokens ?? rec.cacheWriteTokens ?? rec.cacheCreationInputTokens ?? 0) : 0;
+      const cw = Number.isFinite(cwRaw) && cwRaw > 0 ? cwRaw : 0;
+      const stepsRaw = rec ? Number(rec.steps ?? rec.calls ?? 0) : 0;
+      const steps = Number.isFinite(stepsRaw) && stepsRaw > 0 ? stepsRaw : 0;
+      const s = rec ? `${k}:${rec.total || 0}:${rec.input || 0}:${cw}:${rec.output || 0}:${rec.cache || 0}:${steps}` : k;
       for (let j = 0; j < s.length; j++) {
         h ^= s.charCodeAt(j);
         h = Math.imul(h, 16777619) >>> 0;
@@ -547,8 +560,9 @@
               ? `${fmtYi(meta.tokens)} Tokens${costStr}`
               : (meta.isFuture ? t('heat.future') : (meta.isUnactivated ? t('tokens.heat.unactivatedTip') : '0 Tokens'));
             if (meta.rec) {
+              const promptTokens = resolveHeatDailyPromptTokens(meta.rec);
               heatPopDet.innerHTML = `
-                <div class="pop-det-col"><span class="pop-det-val">Prompt: ${fmtYi(meta.rec.input)}</span><span class="pop-det-trans">${t('heat.prompt')}</span></div>
+                <div class="pop-det-col"><span class="pop-det-val">Prompt: ${fmtYi(promptTokens)}</span><span class="pop-det-trans">${t('heat.prompt')}</span></div>
                 <div class="pop-det-col"><span class="pop-det-val">Output: ${fmtYi(meta.rec.output)}</span><span class="pop-det-trans">${t('heat.output')}</span></div>
                 <div class="pop-det-col"><span class="pop-det-val">Cache: ${fmtYi(meta.rec.cache)}</span><span class="pop-det-trans">${t('heat.cache')}</span></div>
               `.trim();
@@ -1484,8 +1498,9 @@
           ? `${fmtYi(tokens)} Tokens${costStr}`
           : (isFuture ? t('heat.future') : (isUnactivated ? t('tokens.heat.unactivatedTip') : '0 Tokens'));
         if (rec) {
+          const promptTokens = resolveHeatDailyPromptTokens(rec);
           heatPopDet.innerHTML = `
-            <div class="pop-det-col"><span class="pop-det-val">Prompt: ${fmtYi(rec.input)}</span><span class="pop-det-trans">${t('heat.prompt')}</span></div>
+            <div class="pop-det-col"><span class="pop-det-val">Prompt: ${fmtYi(promptTokens)}</span><span class="pop-det-trans">${t('heat.prompt')}</span></div>
             <div class="pop-det-col"><span class="pop-det-val">Output: ${fmtYi(rec.output)}</span><span class="pop-det-trans">${t('heat.output')}</span></div>
             <div class="pop-det-col"><span class="pop-det-val">Cache: ${fmtYi(rec.cache)}</span><span class="pop-det-trans">${t('heat.cache')}</span></div>
           `.trim();
@@ -6563,7 +6578,11 @@ function omHmNormalizePayload(data, opts = {}) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || dk > todayStr) continue;
     const dRec = dailyMap?.[dk] || null;
     const iRec = dailyInsights?.[dk] || null;
-    const input = Math.max(0, Number(dRec?.input ?? iRec?.input ?? 0));
+    const rawInput = Math.max(0, Number(dRec?.input ?? iRec?.input ?? 0));
+    const dCw = Math.max(0, Number(dRec?.cacheWrite ?? dRec?.cacheCreation ?? dRec?.cacheCreationTokens ?? dRec?.cacheWriteTokens ?? 0) || 0);
+    const iCw = Math.max(0, Number(iRec?.cacheWrite ?? iRec?.cacheCreation ?? iRec?.cacheCreationTokens ?? iRec?.cacheWriteTokens ?? 0) || 0);
+    const cacheWrite = Math.max(dCw, iCw);
+    const input = rawInput + cacheWrite;
     const cache = Math.max(0, Number(dRec?.cache ?? iRec?.cache ?? 0));
     const output = Math.max(0, Number(dRec?.output ?? iRec?.output ?? 0));
     const total = Math.max(0, Number(dRec?.total ?? iRec?.tokens ?? 0), input + cache + output);
@@ -6574,6 +6593,8 @@ function omHmNormalizePayload(data, opts = {}) {
       date: dk,
       total,
       input,
+      freshInput: rawInput,
+      cacheWrite,
       cache,
       output,
       costUSD: exactCost,
