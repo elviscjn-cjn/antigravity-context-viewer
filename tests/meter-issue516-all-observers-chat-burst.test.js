@@ -315,11 +315,11 @@ function createChatBurstDomEnv() {
       this._attrs = new Map();
       this._className = '';
       this._id = '';
-      this._listeners = new Map();
+      this._listeners = null;
       this._isLargeChatContainer = false;
       this._isChatMessageNode = false;
       this._rect = { left: 10, top: 10, width: 420, height: 36, right: 430, bottom: 46 };
-      this.style = makeStyleObj();
+      this._style = null;
       this.hidden = false;
       this.disabled = false;
       this.readOnly = false;
@@ -331,9 +331,14 @@ function createChatBurstDomEnv() {
       this.title = '';
       this.tabIndex = 0;
       this.shadowRoot = null;
-      this.classList = new MockClassList(this);
-      this.dataset = makeDatasetProxy(this);
+      this._classList = null;
+      this._dataset = null;
     }
+    // Most of the 2,000 nested messages never touch these DOM objects. Create
+    // them on first access to keep fixture allocation out of the observer benchmark.
+    get classList() { return this._classList ??= new MockClassList(this); }
+    get dataset() { return this._dataset ??= makeDatasetProxy(this); }
+    get style() { return this._style ??= makeStyleObj(); }
     get isConnected() {
       let cur = this;
       while (cur) {
@@ -592,14 +597,15 @@ function createChatBurstDomEnv() {
       return out;
     }
     addEventListener(type, fn) {
+      this._listeners ??= new Map();
       if (!this._listeners.has(type)) this._listeners.set(type, new Set());
       this._listeners.get(type).add(fn);
     }
     removeEventListener(type, fn) {
-      this._listeners.get(type)?.delete(fn);
+      this._listeners?.get(type)?.delete(fn);
     }
     dispatchEvent(ev) {
-      const list = this._listeners.get(ev?.type);
+      const list = this._listeners?.get(ev?.type);
       if (list) {
         for (const fn of Array.from(list)) fn(ev);
       }
