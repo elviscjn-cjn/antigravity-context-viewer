@@ -1073,6 +1073,7 @@
     };
 
     let toastTimer = null;
+    const copyResetTimers = new Set();
     let toastState = null;
     let latestRecords = [];
     let latestRenderedRows = [];
@@ -1607,7 +1608,18 @@
             : () => (win?.navigator?.clipboard?.writeText ? win.navigator.clipboard.writeText(reqIdStr) : Promise.resolve());
           Promise.resolve(doCopy()).then(() => {
             copyBtn.textContent = rtT('reqTable.copied');
-            setTimeout(() => { if (!state.disposed) copyBtn.textContent = rtT('reqTable.copy'); }, 1500);
+            if (copyBtn._rtCopyTimer) {
+              clearTimeout(copyBtn._rtCopyTimer);
+              copyResetTimers.delete(copyBtn._rtCopyTimer);
+              copyBtn._rtCopyTimer = null;
+            }
+            const copyBtnTimer = setTimeout(() => {
+              copyResetTimers.delete(copyBtnTimer);
+              if (copyBtn._rtCopyTimer === copyBtnTimer) copyBtn._rtCopyTimer = null;
+              if (!state.disposed) copyBtn.textContent = rtT('reqTable.copy');
+            }, 1500);
+            copyBtn._rtCopyTimer = copyBtnTimer;
+            copyResetTimers.add(copyBtnTimer);
           }).catch(() => { });
         });
         idWrap.appendChild(copyBtn);
@@ -2431,10 +2443,100 @@
 
     function isFocusInsideComponent() {
       const shadowActive = shadow?.activeElement || null;
-      if (shadowActive && rootEl.contains?.(shadowActive)) return true;
+      if (shadowActive && (shadowActive === rootEl || Boolean(rootEl.contains?.(shadowActive)))) return true;
       const docActive = doc?.activeElement || null;
       if (!docActive) return false;
       return docActive === hostEl || Boolean(hostEl.contains?.(docActive)) || Boolean(rootEl.contains?.(docActive));
+    }
+
+    function isNeutralPageFocus(ev) {
+      const docActive = doc?.activeElement || null;
+      if (
+        docActive
+        && docActive !== doc.body
+        && docActive !== doc.documentElement
+      ) {
+        return false;
+      }
+      const target = ev?.target || null;
+      if (
+        target
+        && target !== doc
+        && target !== win
+        && target !== doc.body
+        && target !== doc.documentElement
+        && target !== hostEl
+        && !hostEl.contains?.(target)
+        && !rootEl.contains?.(target)
+      ) {
+        return false;
+      }
+      return true;
+    }
+
+    const OVERLAY_SELECTORS = [
+      'dialog[open]',
+      '[role="dialog"]',
+      '[role="alertdialog"]',
+      '[role="menu"]',
+      '[role="listbox"]',
+      '[role="combobox"][aria-expanded="true"]',
+      '[aria-modal="true"]',
+      '.ag-ns-dd-menu',
+      '.ag-ns-modal',
+      '.ag-modal',
+      '.monaco-quick-input-widget',
+      '.quick-input-widget',
+      '[data-ag-overlay-open="true"]',
+      '[data-state="open"]'
+    ];
+
+    function isNodeVisibleForOverlay(el) {
+      if (!el || el.nodeType !== 1) return false;
+      if (el.tagName === 'DIALOG' && el.open !== true && el.getAttribute?.('open') == null) return false;
+      let cur = el;
+      while (cur && cur.nodeType === 1) {
+        if (cur.hidden === true) return false;
+        if (cur.getAttribute?.('aria-hidden') === 'true') return false;
+        if (cur.style?.display === 'none' || cur.style?.visibility === 'hidden') return false;
+        if (typeof win?.getComputedStyle === 'function') {
+          try {
+            const cs = win.getComputedStyle(cur);
+            if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+          } catch { }
+        }
+        cur = cur.parentElement || cur.parentNode || cur.host || null;
+      }
+      return true;
+    }
+
+    function hasOpenOverlayInDocument() {
+      const queryRoot = typeof doc.querySelectorAll === 'function'
+        ? doc
+        : (doc.body && typeof doc.body.querySelectorAll === 'function' ? doc.body : null);
+      if (!queryRoot) return false;
+      const hasVisibleMatch = (nodes) => {
+        if (!nodes) return false;
+        for (let i = 0; i < nodes.length; i++) {
+          const el = nodes[i];
+          if (!el || el === hostEl || hostEl.contains?.(el) || rootEl.contains?.(el) || el.contains?.(hostEl)) continue;
+          if (isNodeVisibleForOverlay(el)) return true;
+        }
+        return false;
+      };
+      try {
+        if (hasVisibleMatch(queryRoot.querySelectorAll(OVERLAY_SELECTORS.join(',')))) return true;
+      } catch {
+        for (let s = 0; s < OVERLAY_SELECTORS.length; s++) {
+          try {
+            if (hasVisibleMatch(queryRoot.querySelectorAll(OVERLAY_SELECTORS[s]))) return true;
+          } catch { }
+        }
+      }
+      try {
+        if (hasVisibleMatch(queryRoot.querySelectorAll('[popover]:popover-open'))) return true;
+      } catch { }
+      return false;
     }
 
     function isHostActuallyVisible() {
@@ -2465,6 +2567,10 @@
         clearTimeout(toastTimer);
         toastTimer = null;
       }
+      for (const tid of copyResetTimers) {
+        clearTimeout(tid);
+      }
+      copyResetTimers.clear();
       if (scrollRafId != null) {
         try { win?.cancelAnimationFrame?.(scrollRafId); } catch { }
         scrollRafId = null;
@@ -2478,13 +2584,18 @@
     }
 
     function onKeyDown(ev) {
+      if (!ev || ev.key !== 'Escape' || ev.isComposing || ev.keyCode === 229) return;
       if (state.disposed) return;
       if (!isHostConnected()) {
         destroy();
         return;
       }
-      if (ev?.key !== 'Escape' || !state.expandedCallId) return;
-      if (!isFocusInsideComponent() && !isHostActuallyVisible()) return;
+      if (!state.expandedCallId) return;
+      const canHandleEscape = isHostActuallyVisible() && (
+        isFocusInsideComponent()
+        || (isNeutralPageFocus(ev) && !hasOpenOverlayInDocument())
+      );
+      if (!canHandleEscape) return;
       ev.preventDefault?.();
       ev.stopPropagation?.();
       ev.stopImmediatePropagation?.();

@@ -10857,6 +10857,89 @@ svg[hidden] {
     }
   }
 
+  function pruneDisconnectedAgNsContainers(ownerDoc) {
+    if (!ownerDoc || !ownerDoc._agNsActiveContainers) return;
+    for (var box of Array.from(ownerDoc._agNsActiveContainers)) {
+      if (!box || box.isConnected === false) {
+        ownerDoc._agNsActiveContainers.delete(box);
+      }
+    }
+  }
+
+  function registerAgNsActiveContainer(ownerDoc, container) {
+    if (!ownerDoc || typeof ownerDoc.addEventListener !== 'function' || !container) return;
+    if (!ownerDoc._agNsActiveContainers) ownerDoc._agNsActiveContainers = new Set();
+    pruneDisconnectedAgNsContainers(ownerDoc);
+    ownerDoc._agNsActiveContainers.add(container);
+    if (!ownerDoc._agNsDdOutsideBound) {
+      ownerDoc._agNsDdOutsideBound = true;
+      ownerDoc._agNsDdOutsideListener = function (e) {
+        pruneDisconnectedAgNsContainers(ownerDoc);
+        if (!ownerDoc._agNsActiveContainers || ownerDoc._agNsActiveContainers.size === 0) {
+          if (typeof ownerDoc.removeEventListener === 'function') {
+            try { ownerDoc.removeEventListener('click', ownerDoc._agNsDdOutsideListener); } catch { }
+            ownerDoc._agNsDdOutsideBound = false;
+          }
+          return;
+        }
+        var path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+        for (var p = 0; p < path.length; p++) {
+          if (path[p]?.classList?.contains?.('ag-ns-dd-wrap')) return;
+        }
+        for (var box of ownerDoc._agNsActiveContainers) {
+          if (box && box.isConnected !== false) closeAllNativeDropdowns(box, null);
+        }
+      };
+      ownerDoc.addEventListener('click', ownerDoc._agNsDdOutsideListener);
+    }
+  }
+
+  function pruneDisconnectedAgNsModalKeydown(ownerDoc) {
+    if (!ownerDoc || !ownerDoc._agNsModalKeydownEntries) return;
+    for (var entry of Array.from(ownerDoc._agNsModalKeydownEntries)) {
+      if (!entry || !entry.container || entry.container.isConnected === false) {
+        ownerDoc._agNsModalKeydownEntries.delete(entry);
+      }
+    }
+  }
+
+  function registerAgNsModalKeydown(ownerDoc, container, handler) {
+    if (!ownerDoc || typeof ownerDoc.addEventListener !== 'function' || !container || typeof handler !== 'function') return;
+    if (!ownerDoc._agNsModalKeydownEntries) ownerDoc._agNsModalKeydownEntries = new Set();
+    pruneDisconnectedAgNsModalKeydown(ownerDoc);
+    for (var existing of Array.from(ownerDoc._agNsModalKeydownEntries)) {
+      if (existing.container === container) {
+        ownerDoc._agNsModalKeydownEntries.delete(existing);
+      }
+    }
+    ownerDoc._agNsModalKeydownEntries.add({ container: container, handler: handler });
+    if (!ownerDoc._agNsModalKeydownBound) {
+      ownerDoc._agNsModalKeydownBound = true;
+      ownerDoc._agNsModalKeydownListener = function (ev) {
+        if (!ev) return;
+        var key = ev.key;
+        if (key !== 'Escape' && key !== 'Tab') return;
+        if (ev.isComposing || ev.keyCode === 229) return;
+        pruneDisconnectedAgNsModalKeydown(ownerDoc);
+        if (!ownerDoc._agNsModalKeydownEntries || ownerDoc._agNsModalKeydownEntries.size === 0) {
+          if (typeof ownerDoc.removeEventListener === 'function') {
+            try { ownerDoc.removeEventListener('keydown', ownerDoc._agNsModalKeydownListener, true); } catch { }
+            ownerDoc._agNsModalKeydownBound = false;
+          }
+          return;
+        }
+        for (var entry of Array.from(ownerDoc._agNsModalKeydownEntries)) {
+          if (!entry || !entry.container || entry.container.isConnected === false) {
+            ownerDoc._agNsModalKeydownEntries.delete(entry);
+            continue;
+          }
+          if (entry.handler(ev) === true) break;
+        }
+      };
+      ownerDoc.addEventListener('keydown', ownerDoc._agNsModalKeydownListener, true);
+    }
+  }
+
   function initContextSettingsUI(root, callbacks) {
     var container = byId(root, 'ag-ns-root');
     if (!container || container.dataset?.agNsBound === '1') {
@@ -10878,6 +10961,7 @@ svg[hidden] {
       });
       panelCancel.addEventListener('click', function () { panelDialog.close(); });
       panelDialog.addEventListener('keydown', function (event) {
+        if (!event || event.isComposing || event.keyCode === 229) return;
         if (event.key === 'Escape') {
           event.preventDefault();
           event.stopPropagation();
@@ -11714,17 +11798,19 @@ svg[hidden] {
       return true;
     };
     if (nsOwnerDoc && typeof nsOwnerDoc.addEventListener === 'function') {
-      nsOwnerDoc.addEventListener('keydown', function (ev) {
-        if (nsDirectQueryModal && !nsDirectQueryModal.hidden) {
-          if (ev.key === 'Escape') {
-            ev.preventDefault?.();
-            ev.stopPropagation?.();
-            closeNsDirectQueryConfirm();
-          } else if (ev.key === 'Tab') {
-            trapModalFocusTab(nsDirectQueryModal, ev);
-          }
+      registerAgNsModalKeydown(nsOwnerDoc, container, function (ev) {
+        if (!nsDirectQueryModal || nsDirectQueryModal.hidden) return false;
+        if (ev.key === 'Escape') {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          closeNsDirectQueryConfirm();
+          return true;
         }
-      }, true);
+        if (ev.key === 'Tab') {
+          return trapModalFocusTab(nsDirectQueryModal, ev);
+        }
+        return false;
+      });
     }
 
     var selects = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-select], select.ag-ns-select, [data-ag-tfx-select]') : [];
@@ -11750,22 +11836,7 @@ svg[hidden] {
     });
 
     var ownerDoc = container.ownerDocument || (typeof document !== 'undefined' ? document : null);
-    if (ownerDoc && typeof ownerDoc.addEventListener === 'function') {
-      if (!ownerDoc._agNsActiveContainers) ownerDoc._agNsActiveContainers = new Set();
-      ownerDoc._agNsActiveContainers.add(container);
-      if (!ownerDoc._agNsDdOutsideBound) {
-        ownerDoc._agNsDdOutsideBound = true;
-        ownerDoc.addEventListener('click', function (e) {
-          var path = typeof e.composedPath === 'function' ? e.composedPath() : [];
-          for (var p = 0; p < path.length; p++) {
-            if (path[p]?.classList?.contains?.('ag-ns-dd-wrap')) return;
-          }
-          for (var box of ownerDoc._agNsActiveContainers) {
-            if (box && box.isConnected) closeAllNativeDropdowns(box, null);
-          }
-        });
-      }
-    }
+    registerAgNsActiveContainer(ownerDoc, container);
 
     var inputs = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-input]') : [];
     for (var inpIdx = 0; inpIdx < inputs.length; inpIdx++) {
@@ -16271,14 +16342,18 @@ svg[hidden] {
         localState.page = 1;
         scheduleAcSearchRender();
       });
+      searchEl.addEventListener('blur', function () {
+        acSearchComposing = false;
+      });
       searchEl.addEventListener('input', function (ev) {
-        if (acSearchComposing || ev?.isComposing) return;
+        if (acSearchComposing || ev?.isComposing || ev?.keyCode === 229) return;
         localState.searchQuery = String(searchEl.value || '').trim();
         localState.page = 1;
         scheduleAcSearchRender();
       });
       searchEl.addEventListener('keydown', function (ev) {
-        if (ev && ev.key === 'Escape' && (searchEl.value || localState.searchQuery)) {
+        if (!ev || acSearchComposing || ev.isComposing || ev.keyCode === 229) return;
+        if (ev.key === 'Escape' && (searchEl.value || localState.searchQuery)) {
           ev.preventDefault?.();
           ev.stopPropagation?.();
           cancelScheduledAcSearchRender();
@@ -16619,22 +16694,7 @@ svg[hidden] {
     });
 
     var ownerDoc = container.ownerDocument || (typeof document !== 'undefined' ? document : null);
-    if (ownerDoc && typeof ownerDoc.addEventListener === 'function') {
-      if (!ownerDoc._agNsActiveContainers) ownerDoc._agNsActiveContainers = new Set();
-      ownerDoc._agNsActiveContainers.add(container);
-      if (!ownerDoc._agNsDdOutsideBound) {
-        ownerDoc._agNsDdOutsideBound = true;
-        ownerDoc.addEventListener('click', function (e) {
-          var path = typeof e.composedPath === 'function' ? e.composedPath() : [];
-          for (var p = 0; p < path.length; p++) {
-            if (path[p]?.classList?.contains?.('ag-ns-dd-wrap')) return;
-          }
-          for (var box of ownerDoc._agNsActiveContainers) {
-            if (box && box.isConnected) closeAllNativeDropdowns(box, null);
-          }
-        });
-      }
-    }
+    registerAgNsActiveContainer(ownerDoc, container);
 
     var setAcSwitchOptimistic = function (swEl, key, val, ttlMs) {
       var nextBool = Boolean(val);
@@ -16829,25 +16889,30 @@ svg[hidden] {
       return true;
     };
     if (ownerDoc && typeof ownerDoc.addEventListener === 'function') {
-      ownerDoc.addEventListener('keydown', function (ev) {
+      registerAgNsModalKeydown(ownerDoc, container, function (ev) {
         if (directQueryModal && !directQueryModal.hidden) {
           if (ev.key === 'Escape') {
             ev.preventDefault?.();
             ev.stopPropagation?.();
             closeDirectQueryConfirm();
-          } else if (ev.key === 'Tab') {
-            trapAcModalFocusTab(directQueryModal, ev);
+            return true;
+          }
+          if (ev.key === 'Tab') {
+            return trapAcModalFocusTab(directQueryModal, ev);
           }
         } else if (addBlockedModal && !addBlockedModal.hidden) {
           if (ev.key === 'Escape') {
             ev.preventDefault?.();
             ev.stopPropagation?.();
             closeAddBlockedModal();
-          } else if (ev.key === 'Tab') {
-            trapAcModalFocusTab(addBlockedModal, ev);
+            return true;
+          }
+          if (ev.key === 'Tab') {
+            return trapAcModalFocusTab(addBlockedModal, ev);
           }
         }
-      }, true);
+        return false;
+      });
     }
 
     var thInp = byId(root, 'ag-ns-inp-autoSwitchThreshold');
