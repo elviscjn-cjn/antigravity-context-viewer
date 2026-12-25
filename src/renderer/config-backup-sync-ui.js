@@ -200,6 +200,55 @@
     return items;
   }
 
+  function normalizeValidPort(rawPort) {
+    const portNum = Number(rawPort);
+    return Number.isInteger(portNum) && portNum >= 1 && portNum <= 65535 ? portNum : 0;
+  }
+
+  function formatLoopbackHostForUrl(rawHost) {
+    const clean = String(rawHost == null ? '' : rawHost).trim();
+    if (!clean) return '';
+    const unbracketed = (clean.startsWith('[') && clean.endsWith(']'))
+      ? clean.slice(1, -1).trim()
+      : clean;
+    if (!unbracketed) return '';
+    const lower = unbracketed.toLowerCase();
+    if (lower === '::1' || lower === '0:0:0:0:0:0:0:1') return '[::1]';
+    if (lower === 'localhost') return 'localhost';
+    if (/^127\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/.test(lower)) {
+      return lower;
+    }
+    return '';
+  }
+
+  function normalizeBareIpv6LoopbackUrl(rawUrl) {
+    const clean = String(rawUrl == null ? '' : rawUrl).trim().replace(/\/+$/, '');
+    if (!clean) return '';
+    const bareMatch = clean.match(/^(https?):\/\/(::1|0:0:0:0:0:0:0:1):(\d+)(?:\/.*)?$/i);
+    if (!bareMatch) return clean;
+    const validPort = normalizeValidPort(bareMatch[3]);
+    if (!validPort) return '';
+    return bareMatch[1].toLowerCase() + '://[::1]:' + String(validPort);
+  }
+
+  function normalizeLoopbackHttpBase(rawCandidate, fallbackPort = 0) {
+    const preNormalized = normalizeBareIpv6LoopbackUrl(rawCandidate);
+    if (!preNormalized) return '';
+    try {
+      const parsed = new URL(preNormalized);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+      if (parsed.username || parsed.password) return '';
+      const formattedHost = formatLoopbackHostForUrl(parsed.hostname);
+      if (!formattedHost) return '';
+      const explicitPort = parsed.port ? normalizeValidPort(parsed.port) : 0;
+      const effectivePort = explicitPort || normalizeValidPort(fallbackPort);
+      if (!effectivePort) return '';
+      return parsed.protocol + '//' + formattedHost + ':' + String(effectivePort);
+    } catch {
+      return '';
+    }
+  }
+
   function createConfigBackupSyncTransport(options = {}) {
     const win = options.window || (typeof window !== 'undefined' ? window : null);
     const g = options.globalScope || rootScope || (typeof globalThis !== 'undefined' ? globalThis : null);
@@ -249,23 +298,38 @@
 
     const resolveHttpBase = () => {
       if (typeof options.baseUrl === 'string' && options.baseUrl.trim()) {
+        const normalizedBase = normalizeBareIpv6LoopbackUrl(options.baseUrl);
         return {
-          baseUrl: options.baseUrl.trim().replace(/\/+$/, ''),
+          baseUrl: normalizedBase || options.baseUrl.trim().replace(/\/+$/, ''),
           token: String(options.token || '')
         };
       }
+      const live = (win && win.__AGContextMeterLive) || (g && g.__AGContextMeterLive) || null;
       if (win && typeof win.__AGContextMeterBaseUrl === 'string' && win.__AGContextMeterBaseUrl.trim()) {
+        const normalizedBase = normalizeBareIpv6LoopbackUrl(win.__AGContextMeterBaseUrl);
         return {
-          baseUrl: win.__AGContextMeterBaseUrl.trim().replace(/\/+$/, ''),
-          token: String(options.token || win.__AGContextMeterLive?.token || '')
+          baseUrl: normalizedBase || win.__AGContextMeterBaseUrl.trim().replace(/\/+$/, ''),
+          token: String(options.token || live?.token || '')
         };
       }
-      const live = (win && win.__AGContextMeterLive) || (g && g.__AGContextMeterLive) || null;
-      if (live && live.port) {
-        return {
-          baseUrl: 'http://127.0.0.1:' + String(live.port),
-          token: String(options.token || live.token || '')
-        };
+      if (live && typeof live === 'object') {
+        const liveToken = String(options.token || live.token || '');
+        const validPort = normalizeValidPort(live.port);
+        for (const candidate of [live.origin, live.httpBase, live.baseUrl]) {
+          if (typeof candidate !== 'string' || !candidate.trim()) continue;
+          const loopbackBase = normalizeLoopbackHttpBase(candidate, validPort);
+          if (loopbackBase) {
+            return { baseUrl: loopbackBase, token: liveToken };
+          }
+        }
+        if (validPort) {
+          const rawHost = String(live.host || live.hostname || '').trim();
+          const formattedHost = rawHost ? formatLoopbackHostForUrl(rawHost) : '';
+          return {
+            baseUrl: 'http://' + (formattedHost || '127.0.0.1') + ':' + String(validPort),
+            token: liveToken
+          };
+        }
       }
       return { baseUrl: '', token: String(options.token || '') };
     };
@@ -2650,6 +2714,8 @@
     formatTimestamp,
     normalizeProvider,
     normalizeSectionsSummary,
+    formatLoopbackHostForUrl,
+    normalizeLoopbackHttpBase,
     createConfigBackupSyncTransport,
     triggerJsonDownload,
     copyTextToClipboard,
