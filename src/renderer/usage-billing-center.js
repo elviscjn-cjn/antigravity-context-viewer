@@ -148,7 +148,10 @@ function createUsageBillingCenter(deps) {
     for (const pool of snapshot?.pools || []) {
       if (pool.noPermission) continue;
       const key = pool.poolKey;
-      const label = key === 'shared_gemini_main' ? 'Gemini' : key === 'shared_3p_pool' ? 'Claude / GPT' : pool.poolLabel || pool.label || key;
+      const label = key === 'shared_gemini_main' ? 'Gemini'
+        : key === 'shared_3p_pool' ? 'Claude / GPT'
+        : key === 'shared_gemini_helium' ? 'Gemini Helium'
+        : pool.poolLabel || pool.label || (key === 'shared_gemini_carbon' ? 'Gemini Carbon' : key === 'shared_gemini_argon' ? 'Gemini Argon' : key);
       if (pool.isEnterpriseShared) {
         result.push({ key, label, shared: true, estimate: pool.tokenEstimate || pool.primaryBucket?.tokenEstimate });
         continue;
@@ -293,7 +296,13 @@ function createUsageBillingCenter(deps) {
       const [ts, scope, session, model, level, pool, source, cache, input, output, cost, cacheWrite = 0, exact, tools, tps, feature] = call;
       if (!scopes.has(labels[scope])) continue;
       const id = labels[session], name = labels[model];
-      const effort = (labels[level] + ' ' + name).replace(/_/g, ' ').match(/\b(xhigh|extra[ -]?high|high|medium|low)\b/i)?.[1]?.toLowerCase();
+      const rawEffort = String((labels[level] || '') + ' ' + (name || '')).replace(/_/g, ' ')
+        .match(/\b(x-?high|extra[ -]?high|non[ -]?thinking|minimal|high|medium|low|none)\b/i)?.[1]?.toLowerCase() || '';
+      const effort = (rawEffort === 'xhigh' || rawEffort === 'x-high' || rawEffort.startsWith('extra'))
+        ? 'xhigh'
+        : (rawEffort === 'low' || rawEffort === 'minimal' || rawEffort.startsWith('non') || rawEffort === 'none')
+          ? 'light'
+          : (rawEffort || 'standard');
       const src = ['cli', 'desktop', 'agent'][source];
       const toolCounts = Array.isArray(tools) ? TOOL_KEYS.map((_, i) => Math.max(0, Number(tools[i]) || 0)) : tools === 0 ? [0, 0, 0, 0] : null;
       const tagged = labels[feature];
@@ -303,10 +312,11 @@ function createUsageBillingCenter(deps) {
       const safeCache = sanitizeNonNeg(cache);
       const safeInput = sanitizeNonNeg(input);
       const safeOutput = sanitizeNonNeg(output);
+      const safeCacheWrite = sanitizeNonNeg(cacheWrite);
       const safeCost = cost == null ? null : (Number.isFinite(Number(cost)) && Number(cost) >= 0 ? Number(cost) : null);
-      rows.push({ ts, id, title: titles.get(String(id).toLowerCase()), model: name, exact: labels[exact] || name, cacheWrite: sanitizeNonNeg(cacheWrite), pool: labels[pool],
-        effort: effort?.startsWith('extra') ? 'xhigh' : effort === 'low' ? 'light' : effort || 'standard',
-        source: src, cache: safeCache, input: safeInput, output: safeOutput, cost: safeCost, tokens: safeCache + safeInput + safeOutput, requests: 1,
+      rows.push({ ts, id, title: titles.get(String(id).toLowerCase()), model: name, exact: labels[exact] || name, cacheWrite: safeCacheWrite, pool: labels[pool],
+        effort,
+        source: src, cache: safeCache, input: safeInput, output: safeOutput, cost: safeCost, tokens: safeCache + safeInput + safeOutput + safeCacheWrite, requests: 1,
         tools: toolCounts, tps: Number(tps) > 0 && Number.isFinite(Number(tps)) ? Number(tps) : null, feature: feat });
     }
     const last = new Map();
@@ -335,7 +345,7 @@ function createUsageBillingCenter(deps) {
   }
 
   function parts(r, metric) {
-    if (metric === 'tokens') return [r.cache, r.input, r.output];
+    if (metric === 'tokens') return [r.cache, r.input + sanitizeNonNeg(r.cacheWrite), r.output];
     if (metric === 'requests') {
       const values = parts(r, 'tokens');
       const dominant = values.indexOf(Math.max(...values));
@@ -348,7 +358,27 @@ function createUsageBillingCenter(deps) {
     return sum ? values.map(v => v * r.cost / sum) : [0, 0, 0, r.cost];
   }
 
-  const family = model => String(model || '—').replace(/[ (\-_]+(xhigh|high|low|medium|thinking)\)?$/i, '');
+  const FAMILY_EFFORT_UNIT = '(?:extra[\\s_-]?high|x[\\s_-]?high|non[\\s_-]?thinking|thinking|minimal|high|medium|low|none)';
+  const FAMILY_TRAILING_PAREN_RE = new RegExp(`\\s*[(\\uff08]\\s*${FAMILY_EFFORT_UNIT}(?:[\\s,;/\\uff0c\\uff1b·_-]+${FAMILY_EFFORT_UNIT})*\\s*[)\\uff09]\\s*$`, 'i');
+  const FAMILY_TRAILING_BARE_RE = new RegExp(`[\\s_-]+${FAMILY_EFFORT_UNIT}\\s*$`, 'i');
+  const family = model => {
+    let out = String(model || '—').trim();
+    if (!out) return '—';
+    for (;;) {
+      const strippedParen = out.replace(FAMILY_TRAILING_PAREN_RE, '').trim();
+      if (strippedParen && strippedParen !== out) {
+        out = strippedParen;
+        continue;
+      }
+      const strippedBare = out.replace(FAMILY_TRAILING_BARE_RE, '').trim();
+      if (strippedBare && strippedBare !== out) {
+        out = strippedBare;
+        continue;
+      }
+      break;
+    }
+    return out;
+  };
   function groupKey(row, group) {
     if (group === 'model') return family(row.model);
     return row[group === 'surface' ? 'source' : group];
@@ -448,6 +478,7 @@ function createUsageBillingCenter(deps) {
     .ub .seg > .ag-seg-hover-pill {position:absolute;z-index:0;left:0;top:0;width:0;height:0;border-radius:999px;background:var(--hover);opacity:0;pointer-events:none;transform:translate3d(0,0,0);will-change:transform,opacity;transition:transform 135ms cubic-bezier(0.22,1,0.36,1),opacity 135ms cubic-bezier(0.22,1,0.36,1)}
     .ub .ub-seg-thumb {position:absolute;z-index:1;left:0;top:3px;bottom:3px;width:0;border-radius:999px;background:var(--thumb);
       box-shadow:var(--thumb-shadow);pointer-events:none;transition:transform 185ms cubic-bezier(0.22,1,0.36,1),width 185ms cubic-bezier(0.22,1,0.36,1)}
+    .ub .ub-seg-thumb.ub-seg-no-anim {transition:none}
     /* 自定义圆角下拉（替代原生 select） */
     .ub .dd {position:relative;display:inline-block}
     .ub .dd-trigger {display:inline-flex;align-items:center;gap:6px;height:32px;min-height:32px;padding:0 10px 0 14px;border-radius:999px;
@@ -761,7 +792,17 @@ function createUsageBillingCenter(deps) {
     c.onblur = () => { cachedRect = null; setHover(-1, true, false); };
     c.onclick = e => { setHover(pick(e, true), true, false); selected = selected === hover ? -1 : hover; paint(false); };
     c.onkeydown = e => {
-      if (e.key === 'Escape') { selected = -1; setHover(-1, true, false); paint(false); }
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape') {
+        if (selected >= 0 || hover >= 0) {
+          selected = -1;
+          setHover(-1, true, false);
+          paint(false);
+          e.preventDefault?.();
+          e.stopPropagation?.();
+        }
+        return;
+      }
       else if (['ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(e.key)) {
         e.preventDefault();
         if (!days.length) return;
@@ -782,10 +823,10 @@ function createUsageBillingCenter(deps) {
 
   function drawBalance(c, m, hooks = {}) {
     const ctx = c.getContext('2d');
-    let hover = -1;
+    let hover = -1, selected = -1;
     let paintRaf = 0, cachedRect = null, cachedRectTs = 0, cachedInk = null, cachedFont = null, cachedW = 0, cachedH = 0;
     const perf = { paintCount: 0, rectReads: 0 };
-    c.pg = { bars: [], hover: -1, resets: [], hatch: null, perf };
+    c.pg = { bars: [], hover: -1, selected: -1, selBox: null, resets: [], hatch: null, perf };
     const getRect = (force = false) => {
       const tNow = Date.now();
       if (!force && cachedRect && cachedRect.width > 0 && (tNow - cachedRectTs) < 250) return cachedRect;
@@ -816,7 +857,7 @@ function createUsageBillingCenter(deps) {
         const h = b.pct == null ? 0 : Math.max(1, Math.round(plotH * b.pct / 100));
         return { x, w: bw, topY: B - h, botY: B, h, pct: b.pct, start: b.start, end: b.end };
       });
-      Object.assign(c.pg, { bars, hover, resets: [], hatch: null, plotW, top: T, base: B });
+      Object.assign(c.pg, { bars, hover, selected, selBox: null, resets: [], hatch: null, plotW, top: T, base: B });
       if (forceStyle || !cachedInk || !cachedFont) {
         const cs = getComputedStyle(c);
         cachedInk = cs.color;
@@ -851,14 +892,24 @@ function createUsageBillingCenter(deps) {
         ctx.restore();
         c.pg.hatch = { x: x0, w: plotW - x0 };
       }
+      const active = hover >= 0 ? hover : selected;
       ctx.globalAlpha = 1;
       bars.forEach((b, i) => {
         if (!b.h) return;
-        ctx.fillStyle = hover >= 0 && i !== hover ? SKY_DIM : SKY;
+        ctx.fillStyle = active >= 0 && i !== active ? SKY_DIM : SKY;
         const r = Math.min(2 * dpr, b.w / 2, b.h);
         ctx.beginPath();
         ctx.roundRect(b.x, b.topY, b.w, b.h, [r, r, 0, 0]);
         ctx.fill();
+        if (i === selected) {
+          const box = { x: b.x - .5, y: b.topY - .5, w: b.w + 1, h: b.h + 1 };
+          c.pg.selBox = box;
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(box.x, box.y, box.w, box.h, [r, r, 0, 0]);
+          ctx.stroke();
+        }
       });
       ctx.setLineDash([3 * dpr, 3 * dpr]);
       ctx.strokeStyle = ink;
@@ -882,8 +933,8 @@ function createUsageBillingCenter(deps) {
         ctx.fillText(tr('resetMark'), Math.min(plotW - 14 * dpr, Math.max(14 * dpr, x)), T - 7 * dpr);
       }
       ctx.setLineDash([]);
-      if (hover >= 0 && bars[hover]) {
-        const b = bars[hover];
+      if (active >= 0 && bars[active]) {
+        const b = bars[active];
         ctx.globalAlpha = .5;
         ctx.fillStyle = ink;
         ctx.fillRect(Math.round(b.x + b.w / 2), T, Math.max(1, Math.round(dpr)), plotH);
@@ -894,16 +945,27 @@ function createUsageBillingCenter(deps) {
       if (paintRaf) return;
       paintRaf = rafSchedule(() => { paintRaf = 0; paint(false); });
     }
-    function setHover(i, immediate = false) {
-      if (hover === i) return;
+    function notifyActive() {
+      const active = hover >= 0 ? hover : selected;
+      hooks.hover?.(active, active >= 0 ? m.bins[active] : null);
+    }
+    function setHover(i, immediate = false, forceNotify = false) {
+      if (hover === i && !forceNotify) return;
       hover = i;
       c.pg.hover = i;
+      c.pg.selected = selected;
       if (immediate) paint(false);
       else schedulePaint();
-      hooks.hover?.(i, i >= 0 ? m.bins[i] : null);
+      notifyActive();
     }
-    const pick = e => {
-      const rect = getRect(false);
+    function findLastValidBin() {
+      for (let i = m.bins.length - 1; i >= 0; i--) {
+        if (m.bins[i]?.pct != null) return i;
+      }
+      return -1;
+    }
+    const pick = (e, forceRect = false) => {
+      const rect = getRect(forceRect);
       if (!rect || !rect.width) return -1;
       const x = (e.clientX - rect.left) * c.width / rect.width;
       const bars = c.pg.bars;
@@ -912,13 +974,46 @@ function createUsageBillingCenter(deps) {
       return bars[i]?.pct == null ? -1 : i;
     };
     c.onpointerenter = () => { cachedRect = null; };
-    c.onpointermove = e => setHover(pick(e), false);
-    c.onpointerleave = c.onblur = () => { cachedRect = null; setHover(-1, false); };
+    c.onpointermove = e => setHover(pick(e, false), false);
+    c.onpointerleave = c.onblur = () => { cachedRect = null; setHover(-1, false, true); };
+    c.onclick = e => {
+      const idx = pick(e, true);
+      if (idx < 0) return;
+      if (selected === idx) {
+        selected = -1;
+        setHover(-1, true, true);
+      } else {
+        selected = idx;
+        setHover(idx, true, true);
+      }
+    };
     c.onkeydown = e => {
-      if (e.key === 'Escape') return setHover(-1, true);
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape') {
+        if (selected >= 0 || hover >= 0) {
+          selected = -1;
+          setHover(-1, true, true);
+          e.preventDefault?.();
+          e.stopPropagation?.();
+        }
+        return;
+      }
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        const targetIdx = hover >= 0 ? hover : (selected >= 0 ? selected : findLastValidBin());
+        if (targetIdx < 0 || m.bins[targetIdx]?.pct == null) return;
+        if (selected === targetIdx) {
+          selected = -1;
+          setHover(-1, true, true);
+        } else {
+          selected = targetIdx;
+          setHover(targetIdx, true, true);
+        }
+        return;
+      }
       if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
       e.preventDefault();
-      let i = hover < 0 ? m.bins.length : hover;
+      let i = hover >= 0 ? hover : (selected >= 0 ? selected : m.bins.length);
       do i += e.key === 'ArrowLeft' ? -1 : 1; while (i >= 0 && i < m.bins.length && m.bins[i].pct == null);
       if (i >= 0 && i < m.bins.length) setHover(i, true);
     };
@@ -1056,7 +1151,15 @@ function createUsageBillingCenter(deps) {
     };
     c.onpointerleave = c.onblur = () => { cachedRect = null; setHover(-1, 0, 0, false); };
     c.onkeydown = e => {
-      if (e.key === 'Escape') return setHover(-1, 0, 0, true);
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape') {
+        if (hover >= 0) {
+          setHover(-1, 0, 0, true);
+          e.preventDefault?.();
+          e.stopPropagation?.();
+        }
+        return;
+      }
       if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
       e.preventDefault();
       const i = Math.max(0, Math.min(cfg.days.length - 1, (hover < 0 ? cfg.days.length : hover) + (e.key === 'ArrowLeft' ? -1 : 1)));
@@ -1996,7 +2099,7 @@ function createUsageBillingCenter(deps) {
         hover: (i, meta = {}) => {
           setHovering(i >= 0);
           const viaKeyboard = Boolean(meta.viaKeyboard);
-          if (meta.immediate) {
+          if (meta.immediate || (lastAppliedHover < 0 && i >= 0) || (lastAppliedHover >= 0 && i < 0)) {
             rafCancel(hoverTextRaf);
             hoverTextRaf = 0;
             pendingHover = null;
@@ -2251,21 +2354,29 @@ function createUsageBillingCenter(deps) {
         charts: [mountUsage, tools.mountFn, msgs.mountFn] };
     }
 
+    let thumbRaf = 0;
     function placeThumbs(prev) {
+      rafCancel(thumbRaf);
+      thumbRaf = 0;
       const attachUbGlider = (typeof attachMagneticSegmentedGlider === 'function' && attachMagneticSegmentedGlider)
         || globalThis?.attachMagneticSegmentedGlider
         || null;
       const isReduced = reduced();
+      const segEls = [...root.querySelectorAll('.seg')];
       const entries = [];
-      root.querySelectorAll('.seg').forEach(segEl => {
-        if (attachUbGlider) attachUbGlider(segEl, 'button[aria-pressed]', { activePill: false });
+      for (const segEl of segEls) {
         const thumb = segEl.querySelector('.ub-seg-thumb');
+        if (!thumb) continue;
         const on = segEl.querySelector('button[aria-pressed=true]');
-        if (!thumb) return;
         const w = on ? on.offsetWidth : 0;
         const x = on ? on.offsetLeft : 0;
         entries.push({ segEl, thumb, on, x, w, old: prev?.get(segEl.dataset.seg) || null });
-      });
+      }
+      if (attachUbGlider) {
+        for (const segEl of segEls) {
+          attachUbGlider(segEl, 'button[aria-pressed]', { activePill: false });
+        }
+      }
       const toAnimate = [];
       for (const item of entries) {
         const { thumb, on, x, w, old } = item;
@@ -2273,31 +2384,38 @@ function createUsageBillingCenter(deps) {
           thumb.style.opacity = on ? '' : '0';
           continue;
         }
+        thumb.style.opacity = '';
         if (!old || isReduced || (old.x === x && old.w === w)) {
-          thumb.style.transition = 'none';
+          thumb.classList.add('ub-seg-no-anim');
           thumb.style.transform = `translate3d(${x}px,0,0)`;
           thumb.style.width = w + 'px';
           thumb.dataset.x = x;
           thumb.dataset.w = w;
           toAnimate.push({ thumb, x, w, snapOnly: true });
         } else {
-          thumb.style.transition = 'none';
+          thumb.classList.add('ub-seg-no-anim');
           thumb.style.transform = `translate3d(${old.x}px,0,0)`;
           thumb.style.width = old.w + 'px';
+          thumb.dataset.x = x;
+          thumb.dataset.w = w;
           toAnimate.push({ thumb, x, w, snapOnly: false });
         }
       }
       if (toAnimate.length > 0) {
-        toAnimate[0].thumb.getBoundingClientRect();
-        for (const item of toAnimate) {
-          item.thumb.style.transition = '';
-          if (!item.snapOnly) {
-            item.thumb.style.transform = `translate3d(${item.x}px,0,0)`;
-            item.thumb.style.width = item.w + 'px';
-            item.thumb.dataset.x = item.x;
-            item.thumb.dataset.w = item.w;
+        thumbRaf = rafSchedule(() => {
+          thumbRaf = 0;
+          if (disposed) return;
+          for (const item of toAnimate) {
+            if (item.thumb.isConnected === false) continue;
+            item.thumb.classList.remove('ub-seg-no-anim');
+            if (!item.snapOnly) {
+              item.thumb.style.transform = `translate3d(${item.x}px,0,0)`;
+              item.thumb.style.width = item.w + 'px';
+              item.thumb.dataset.x = item.x;
+              item.thumb.dataset.w = item.w;
+            }
           }
-        }
+        });
       }
     }
 
@@ -2489,12 +2607,21 @@ function createUsageBillingCenter(deps) {
         if (!latest || latest.seq === seq) inFlightPrefs.delete(pref);
       }
     });
+    function syncLegendAriaPressed() {
+      if (!seriesData?.keys) return;
+      root.querySelectorAll('[data-action^="legend:"]').forEach(btn => {
+        const idx = Number(String(btn.dataset.action || '').split(':')[1]);
+        const key = seriesData.keys[idx];
+        if (key !== undefined) btn.setAttribute('aria-pressed', String(!s.hidden.has(key)));
+      });
+    }
     function legend(index, isolate) {
       const k = seriesData.keys[index];
       if (isolate) {
         const solo = !s.hidden.has(k) && s.hidden.size === seriesData.keys.length - 1;
         s.hidden = new Set(solo ? [] : seriesData.keys.filter(v => v !== k));
       } else if (!s.hidden.delete(k)) s.hidden.add(k);
+      syncLegendAriaPressed();
       render();
     }
     function toggleDetail(btn, open) {
@@ -2615,8 +2742,15 @@ function createUsageBillingCenter(deps) {
       const k = cut < 0 ? action : action.slice(0, cut), v = cut < 0 ? '' : action.slice(cut + 1);
       if (k === 'legend') {
         clearTimeout(clickTimer);
-        if (e.detail === 0) legend(Number(v), e.shiftKey);
-        else clickTimer = setTimeout(() => legend(Number(v), false), 270);
+        const idx = Number(v);
+        if (e.detail === 0) legend(idx, e.shiftKey);
+        else {
+          const targetKey = seriesData?.keys?.[idx];
+          if (targetKey !== undefined) {
+            el.setAttribute('aria-pressed', String(s.hidden.has(targetKey)));
+          }
+          clickTimer = setTimeout(() => legend(idx, false), 270);
+        }
         return;
       }
       clearTimeout(clickTimer);
@@ -2675,6 +2809,7 @@ function createUsageBillingCenter(deps) {
       render({ slide, tabChanged: k === 'tab' });
     });
     root.addEventListener('keydown', e => {
+      if (e.isComposing || e.keyCode === 229) return;
       const opt = e.target.closest?.('.dd-opt');
       const menuDd = e.target.closest?.('.dd');
       if (e.key === 'Escape') {
@@ -2683,22 +2818,24 @@ function createUsageBillingCenter(deps) {
           closeMenus();
           el?.querySelector('.dd-trigger')?.focus({ preventScroll: true });
           e.preventDefault();
+          e.stopPropagation();
           return;
         }
         const detailEl = e.target.closest?.('.chat-detail,.cy-detail');
-        if (detailEl) {
-          const rowBtn = detailEl.previousElementSibling;
-          if (rowBtn?.matches?.('.chat-row,.cy-row')) {
-            if (rowBtn.dataset.action?.startsWith('chat:')) s.expandedChat = null;
-            else if (rowBtn.dataset.action?.startsWith('cycle:')) {
-              const cid = rowBtn.dataset.action.slice(6);
-              if (!s.cycleToggled.delete(cid)) s.cycleToggled.add(cid);
-            }
-            toggleDetail(rowBtn, false);
-            rowBtn.focus({ preventScroll: true });
-            e.preventDefault();
-            return;
+        const rowBtn = detailEl
+          ? detailEl.previousElementSibling
+          : e.target.closest?.('.chat-row[aria-expanded="true"],.cy-row[aria-expanded="true"]');
+        if (rowBtn?.matches?.('.chat-row,.cy-row') && (detailEl || rowBtn.getAttribute('aria-expanded') === 'true')) {
+          if (rowBtn.dataset.action?.startsWith('chat:')) s.expandedChat = null;
+          else if (rowBtn.dataset.action?.startsWith('cycle:')) {
+            const cid = rowBtn.dataset.action.slice(6);
+            if (!s.cycleToggled.delete(cid)) s.cycleToggled.add(cid);
           }
+          toggleDetail(rowBtn, false);
+          rowBtn.focus({ preventScroll: true });
+          e.preventDefault();
+          e.stopPropagation();
+          return;
         }
       }
       if (opt && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
@@ -2844,6 +2981,8 @@ function createUsageBillingCenter(deps) {
     doc.addEventListener?.('visibilitychange', onVisibilityChange);
     function destroy() {
       disposed = true;
+      rafCancel(thumbRaf);
+      thumbRaf = 0;
       rafCancel(resizeRaf);
       resizeRaf = 0;
       rafCancel(themePaintRaf);
@@ -2905,7 +3044,7 @@ function createUsageBillingCenter(deps) {
     return { low: prefs.usageBilling_low && limits.some(w => w.valid && w.remaining < 15),
       full: prefs.usageBilling_full && now - book.restored < 10 * 60000 };
   }
-  return { mount, windows, remember, ledger, series, geometry, summarize, observe, spin,
+  return { mount, windows, remember, ledger, family, parts, series, geometry, summarize, observe, spin,
     buildDayBounds, findDayBucket, stamp, monthDay, monthDayTime,
     classifyTier, tierBaseCapacity, resolveWindowRate, ledgerWeeklyCapacity, collectLedgerBalanceSamples,
     refreshQuotaStatus: () => mounts.forEach(m => m.refreshQuotaStatus()),

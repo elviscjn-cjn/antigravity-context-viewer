@@ -455,6 +455,7 @@ const AGStatusPill = (function () {
   const STATUS_STORAGE_KEY = 'ag_session_status_map_v1';
   const THINKING_ACTIVE_ATTR = 'data-ag-thinking-active';
   const THINKING_IDLE_TIMEOUT_MS = 12000;
+  const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
   let statusPillThinkingSourceSeq = 0;
 
   function syncDocThinkingActiveSource(doc, sourceKey, active) {
@@ -954,7 +955,6 @@ const AGStatusPill = (function () {
     btn.type = 'button';
     btn.className = 'ag-status-pill-btn';
     btn.setAttribute('data-ag-status-pill-cycle', 'true');
-    btn.setAttribute('aria-live', 'polite');
 
     const iconWrap = doc.createElement('span');
     iconWrap.className = 'ag-status-pill-icon-wrap';
@@ -1004,6 +1004,9 @@ const AGStatusPill = (function () {
     let menuOptionEls = [];
     let menuReturnFocusEl = null;
     let menuOpenedAtMs = 0;
+    let archivingSessionId = '';
+    let archiveOpSeq = 0;
+    let feedbackSessionId = '';
     let pendingSyncPatch = null;
     let syncRafId = 0;
     let mountObserver = null;
@@ -1042,6 +1045,30 @@ const AGStatusPill = (function () {
       } catch { }
     }
 
+    function clearMenuFeedback() {
+      if (feedbackTimer != null) {
+        cancelTimeout(feedbackTimer);
+        feedbackTimer = null;
+      }
+      feedbackSessionId = '';
+      if (menuFeedbackEl) {
+        menuFeedbackEl.textContent = '';
+        menuFeedbackEl.hidden = true;
+        menuFeedbackEl.removeAttribute?.('data-tone');
+      }
+    }
+
+    function resetMenuArchiveState({ force = false } = {}) {
+      const isSameSessionArchiving = !force && archivingSessionId !== '' && archivingSessionId === currentSessionId;
+      if (!isSameSessionArchiving && menuArchiveBtn) {
+        menuArchiveBtn.disabled = false;
+        menuArchiveBtn.setAttribute('aria-disabled', 'false');
+      }
+      if (force || (feedbackSessionId !== '' && feedbackSessionId !== currentSessionId)) {
+        clearMenuFeedback();
+      }
+    }
+
     function patchMenuSelectionAndTheme() {
       if (!menuCard) return;
       const copy = getPillUiCopy(currentLangKey);
@@ -1072,6 +1099,7 @@ const AGStatusPill = (function () {
         const lbl = menuAutoBtn.querySelector?.('.ag-sp-auto-label');
         if (lbl) lbl.textContent = currentAutoEnabled ? copy.autoStatusOn : copy.autoStatusOff;
       }
+      resetMenuArchiveState({ force: false });
     }
 
     function clearThinkingIdleWatchdog() {
@@ -1246,16 +1274,21 @@ const AGStatusPill = (function () {
       return true;
     }
 
-    function showMenuFeedback(text, tone = 'info', autoCloseMs = 0) {
+    function showMenuFeedback(text, tone = 'info', autoCloseMs = 0, ownerSessionId = currentSessionId) {
       if (!menuFeedbackEl) return;
-      menuFeedbackEl.textContent = String(text || '');
+      const msg = String(text || '');
+      feedbackSessionId = msg ? String(ownerSessionId || '') : '';
+      menuFeedbackEl.textContent = msg;
       menuFeedbackEl.setAttribute('data-tone', tone);
-      menuFeedbackEl.hidden = !text;
-      if (feedbackTimer) { clearTimeout(feedbackTimer); feedbackTimer = null; }
+      menuFeedbackEl.hidden = !msg;
+      if (feedbackTimer != null) { cancelTimeout(feedbackTimer); feedbackTimer = null; }
       if (autoCloseMs > 0) {
-        feedbackTimer = setTimeout(() => {
+        const scheduledSid = feedbackSessionId;
+        feedbackTimer = scheduleTimeout(() => {
           feedbackTimer = null;
-          closeMenu();
+          if (!disposed && scheduledSid === currentSessionId) {
+            closeMenu();
+          }
         }, autoCloseMs);
       }
     }
@@ -1381,22 +1414,39 @@ const AGStatusPill = (function () {
       archBtn.addEventListener('click', async (ev) => {
         ev.stopPropagation?.();
         if (archBtn.disabled) return;
+        const targetSessionId = currentSessionId;
+        const opSeq = ++archiveOpSeq;
+        archivingSessionId = targetSessionId;
         archBtn.disabled = true;
         archBtn.setAttribute('aria-disabled', 'true');
-        showMenuFeedback(copy.archiving, 'info');
+        showMenuFeedback(getPillUiCopy(currentLangKey).archiving, 'info', 0, targetSessionId);
         try {
-          const res = typeof opts.onArchive === 'function' ? await opts.onArchive(currentSessionId) : { ok: false };
+          const res = typeof opts.onArchive === 'function' ? await opts.onArchive(targetSessionId) : { ok: false };
+          if (archivingSessionId === targetSessionId && opSeq === archiveOpSeq) {
+            archivingSessionId = '';
+          }
+          if (disposed || opSeq !== archiveOpSeq || targetSessionId !== currentSessionId) return;
+          const activeCopy = getPillUiCopy(currentLangKey);
           if (res?.ok) {
-            showMenuFeedback(res.message || copy.archiveDone, 'ok', 900);
+            showMenuFeedback(res.message || activeCopy.archiveDone, 'ok', 900, targetSessionId);
           } else {
-            archBtn.disabled = false;
-            archBtn.setAttribute('aria-disabled', 'false');
-            showMenuFeedback(res?.message || copy.archiveFail, 'err');
+            if (menuArchiveBtn) {
+              menuArchiveBtn.disabled = false;
+              menuArchiveBtn.setAttribute('aria-disabled', 'false');
+            }
+            showMenuFeedback(res?.message || activeCopy.archiveFail, 'err', 0, targetSessionId);
           }
         } catch (err) {
-          archBtn.disabled = false;
-          archBtn.setAttribute('aria-disabled', 'false');
-          showMenuFeedback(err?.message || copy.archiveFail, 'err');
+          if (archivingSessionId === targetSessionId && opSeq === archiveOpSeq) {
+            archivingSessionId = '';
+          }
+          if (disposed || opSeq !== archiveOpSeq || targetSessionId !== currentSessionId) return;
+          const activeCopy = getPillUiCopy(currentLangKey);
+          if (menuArchiveBtn) {
+            menuArchiveBtn.disabled = false;
+            menuArchiveBtn.setAttribute('aria-disabled', 'false');
+          }
+          showMenuFeedback(err?.message || activeCopy.archiveFail, 'err', 0, targetSessionId);
         }
       });
       menuArchiveBtn = archBtn;
@@ -1471,6 +1521,7 @@ const AGStatusPill = (function () {
       } else {
         patchMenuSelectionAndTheme();
       }
+      resetMenuArchiveState({ force: true });
       menuCard.hidden = false;
       menuHost.hidden = false;
       if (!positionMenu()) {
@@ -1494,7 +1545,7 @@ const AGStatusPill = (function () {
       caretBtn.setAttribute('aria-expanded', 'false');
       if (menuCard) menuCard.hidden = true;
       if (menuHost) menuHost.hidden = true;
-      if (feedbackTimer) { clearTimeout(feedbackTimer); feedbackTimer = null; }
+      resetMenuArchiveState({ force: true });
       try { doc.removeEventListener('pointerdown', onOutsidePointerDown, true); } catch { }
       try { doc.removeEventListener('keydown', onMenuKeyDown, true); } catch { }
       try { win.removeEventListener('resize', onViewportChange); } catch { }
@@ -1523,6 +1574,7 @@ const AGStatusPill = (function () {
 
     function onMenuKeyDown(ev) {
       if (!menuOpen || !ev) return;
+      if (ev.isComposing || ev.keyCode === 229) return;
       const key = ev.key;
       if (key === 'Escape') {
         ev.preventDefault?.();
@@ -1597,6 +1649,7 @@ const AGStatusPill = (function () {
       else openMenu({ triggerEl: btn });
     });
     btn.addEventListener('keydown', (ev) => {
+      if (!ev || ev.isComposing || ev.keyCode === 229) return;
       if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
         ev.preventDefault?.();
         cycleNextStatus('keyboard', ev.key === 'ArrowRight' ? 1 : -1);
@@ -1614,6 +1667,7 @@ const AGStatusPill = (function () {
       else openMenu({ triggerEl: caretBtn });
     });
     caretBtn.addEventListener('keydown', (ev) => {
+      if (!ev || ev.isComposing || ev.keyCode === 229) return;
       if (ev.key === 'ArrowDown' || ev.key === 'Enter' || ev.key === ' ') {
         ev.preventDefault?.();
         if (menuOpen) closeMenu({ restoreFocus: false });
@@ -1630,8 +1684,11 @@ const AGStatusPill = (function () {
     function sync(patch = {}) {
       if (disposed) return false;
       if (isDocumentHidden()) {
-        if (menuOpen && patch.sessionId !== undefined && String(patch.sessionId || '') !== currentSessionId) {
-          closeMenu({ restoreFocus: false });
+        if (patch.sessionId !== undefined && String(patch.sessionId || '') !== currentSessionId) {
+          archiveOpSeq += 1;
+          archivingSessionId = '';
+          resetMenuArchiveState({ force: true });
+          if (menuOpen) closeMenu({ restoreFocus: false });
         }
         deferredHiddenPatch = deferredHiddenPatch ? { ...deferredHiddenPatch, ...patch } : { ...patch };
         hiddenDeferredCount += 1;
@@ -1642,8 +1699,11 @@ const AGStatusPill = (function () {
 
       const nextSid = effPatch.sessionId !== undefined ? String(effPatch.sessionId || '') : currentSessionId;
       const sessionSwitched = effPatch.sessionId !== undefined && nextSid !== currentSessionId;
-      if (sessionSwitched && menuOpen) {
-        closeMenu({ restoreFocus: false });
+      if (sessionSwitched) {
+        archiveOpSeq += 1;
+        archivingSessionId = '';
+        resetMenuArchiveState({ force: true });
+        if (menuOpen) closeMenu({ restoreFocus: false });
       }
       const nextTheme = (effPatch.theme === 'light' || effPatch.theme === 'dark') ? effPatch.theme : currentTheme;
       const nextLangKey = (effPatch.langPref !== undefined || effPatch.pluginLang !== undefined)
@@ -1701,7 +1761,7 @@ const AGStatusPill = (function () {
       try {
         const docHidden = isDocumentHidden();
         const hiddenNow = docHidden
-          || (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000);
+          || (Number(win.screenX) <= MINIMIZED_SCREEN_COORD_THRESHOLD || Number(win.screenY) <= MINIMIZED_SCREEN_COORD_THRESHOLD);
         const nextVal = hiddenNow ? 'true' : 'false';
         if (rootBox.getAttribute?.('data-page-hidden') !== nextVal) {
           rootBox.setAttribute('data-page-hidden', nextVal);
@@ -1819,6 +1879,8 @@ const AGStatusPill = (function () {
 
     function destroy() {
       disposed = true;
+      archiveOpSeq += 1;
+      archivingSessionId = '';
       setThinkingActive(false);
       cancelFrame(syncRafId);
       syncRafId = 0;
@@ -1899,6 +1961,7 @@ const AGStatusPill = (function () {
     STATUS_STORAGE_KEY,
     THINKING_ACTIVE_ATTR,
     THINKING_IDLE_TIMEOUT_MS,
+    MINIMIZED_SCREEN_COORD_THRESHOLD,
     UI_COPY,
     SHARED_STATUS_TOKEN_CSS,
     SHARED_STATUS_ANIMATION_CSS,

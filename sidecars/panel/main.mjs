@@ -26,13 +26,14 @@ const { getStateDir, isIsolatedTestPath } = require(resolvePluginModule('asar-en
 const { PROJECT_VERSION, loadModulesConfig } = require(resolvePluginModule('modules-config.js'));
 const { getHostGuardOverview, enableHostGuard, disableHostGuard, readActiveDesktopAsarInstallation } = require(resolvePluginModule('host-guard.js'));
 const { getPluginSettings, savePluginSettings } = require(resolvePluginModule('meter-collector.js'));
+const liveHostMod = require(resolvePluginModule('live-host.js'));
 const {
   startEmbeddedLiveHost,
   inspectLiveCdpState,
   filterOwnedCdpPages,
   reinjectMissingCdpPagesIfNeeded,
   isExternalOpenBlockedInTestMode
-} = require(resolvePluginModule('live-host.js'));
+} = liveHostMod;
 const {
   injectRuntimeI18nIntoTargets,
   probeRuntimeI18nTargets,
@@ -91,7 +92,8 @@ const SIDECAR_READ_ONLY_INVOKE_ROUTES = new Set([
   '/session-storage-stats',
   '/session-search-query',
   '/config-backup-snapshots',
-  '/config-sync-status'
+  '/config-sync-status',
+  '/gemini-reset-status'
 ]);
 export const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/scan',
@@ -114,6 +116,7 @@ export const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/community-lounge-feed',
   '/community-lounge-comment',
   '/community-upload-image',
+  '/gemini-reset-status',
   '/open-external',
   '/session-batch-action',
   '/session-storage-stats',
@@ -171,6 +174,254 @@ export const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/host-theme',
   '/host-install-path'
 ]);
+
+const CONVERSATION_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const GEMINI_RESET_STATUS_CACHE_TTL_MS = 5 * 60 * 1000;
+const GEMINI_RESET_ANNOUNCEMENT_URL = 'https://discuss.ai.google.dev/t/antigravity-quota-reset-updates/latest.json';
+let geminiResetFallbackCache = {
+  value: null,
+  expiresAtMs: 0
+};
+
+export function clearGeminiResetStatusFallbackCache() {
+  geminiResetFallbackCache = {
+    value: null,
+    expiresAtMs: 0
+  };
+}
+
+export function extractConversationIdFromTargetUrl(rawUrl) {
+  const text = String(rawUrl || '').trim();
+  if (!text) return '';
+  try {
+    const parsed = new URL(text, 'http://127.0.0.1');
+    const focused = String(parsed.searchParams.get('focused') || '').trim();
+    if (CONVERSATION_UUID_RE.test(focused)) {
+      return focused;
+    }
+    const segMatch = parsed.pathname.match(/(?:^|\/)(?:c|cascade|chat)\/([^/?#]+)/i);
+    if (segMatch && segMatch[1]) {
+      let decodedSeg = segMatch[1];
+      try {
+        decodedSeg = decodeURIComponent(segMatch[1]);
+      } catch { }
+      const trimmedSeg = decodedSeg.trim();
+      if (CONVERSATION_UUID_RE.test(trimmedSeg)) {
+        return trimmedSeg;
+      }
+      if (!focused || focused.toLowerCase() === '_new') {
+        const slots = trimmedSeg.split('+');
+        for (const rawSlot of slots) {
+          const slot = rawSlot.trim();
+          if (CONVERSATION_UUID_RE.test(slot)) {
+            return slot;
+          }
+        }
+      }
+    }
+  } catch { }
+  return '';
+}
+
+export function isBlankConversationTargetUrl(rawUrl) {
+  const text = String(rawUrl || '').trim();
+  if (!text) return false;
+  try {
+    const parsed = new URL(text, 'http://127.0.0.1');
+    const focused = String(parsed.searchParams.get('focused') || '').trim();
+    if (CONVERSATION_UUID_RE.test(focused)) {
+      return false;
+    }
+    const segMatch = parsed.pathname.match(/(?:^|\/)(?:c|cascade|chat)\/([^/?#]+)/i);
+    if (!segMatch || !segMatch[1]) return false;
+    let decodedSeg = segMatch[1];
+    try {
+      decodedSeg = decodeURIComponent(segMatch[1]);
+    } catch { }
+    const slots = decodedSeg.split('+').map((slot) => slot.trim()).filter(Boolean);
+    if (slots.length === 0) return false;
+    return slots.every((slot) => slot.toLowerCase() === '_new');
+  } catch {
+    return false;
+  }
+}
+
+const STANDALONE_FORBIDDEN_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function stripForbiddenStandaloneJsonKeys(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripForbiddenStandaloneJsonKeys(item));
+  }
+  if (!value || typeof value !== 'object') {
+    return value;
+  }
+  const clean = {};
+  for (const key of Object.keys(value)) {
+    if (STANDALONE_FORBIDDEN_JSON_KEYS.has(key)) continue;
+    clean[key] = stripForbiddenStandaloneJsonKeys(value[key]);
+  }
+  return clean;
+}
+
+export function parseSafeStandaloneJsonBody(rawBody) {
+  const text = String(rawBody || '').trim();
+  if (!text) return {};
+  const parsed = JSON.parse(text);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Invalid JSON object payload');
+  }
+  return stripForbiddenStandaloneJsonKeys(parsed);
+}
+
+function sanitizeResetText(rawText, maxLen = 280) {
+  return String(rawText ?? '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[\x00-\x1f\x7f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function sanitizeResetHttpUrl(rawUrl) {
+  const cleaned = String(rawUrl || '').trim();
+  if (!cleaned || /[\r\n\t\x00-\x1f\x7f]/.test(cleaned)) return '';
+  try {
+    const parsed = new URL(cleaned);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+    return parsed.href.slice(0, 512);
+  } catch {
+    return '';
+  }
+}
+
+export function sanitizeGeminiResetAnnouncementPayload(rawPayload, meta = {}) {
+  const data = rawPayload && typeof rawPayload === 'object' && !Array.isArray(rawPayload) ? rawPayload : {};
+  const rawItems = Array.isArray(data.announcements)
+    ? data.announcements
+    : (Array.isArray(data.items) ? data.items : []);
+  const announcements = [];
+  for (const item of rawItems.slice(0, 20)) {
+    if (!item || typeof item !== 'object') continue;
+    const title = sanitizeResetText(item.title || item.headline || '', 200);
+    const summary = sanitizeResetText(item.summary || item.excerpt || item.message || '', 280);
+    const url = sanitizeResetHttpUrl(item.url || item.link || '');
+    const updatedAt = sanitizeResetText(item.updatedAt || item.publishedAt || item.date || '', 64);
+    if (!title && !summary) continue;
+    announcements.push({
+      title,
+      summary,
+      ...(url ? { url } : {}),
+      ...(updatedAt ? { updatedAt } : {})
+    });
+  }
+  const title = sanitizeResetText(data.title, 200) || sanitizeResetText(announcements[0]?.title, 200);
+  const summary = sanitizeResetText(data.summary || data.message, 280) || sanitizeResetText(announcements[0]?.summary, 280);
+  const url = sanitizeResetHttpUrl(data.url) || sanitizeResetHttpUrl(announcements[0]?.url);
+  const rawStatus = sanitizeResetText(data.status || '', 48).toLowerCase();
+  const status = rawStatus || (data.active === true || announcements.length > 0 ? 'announced' : 'unknown');
+  const fetchedAt = Number.isFinite(Number(data.fetchedAt))
+    ? Number(data.fetchedAt)
+    : Number(meta.fetchedAt || Date.now());
+  return {
+    ok: data.ok !== false,
+    source: sanitizeResetText(meta.source || data.source || 'sidecar_fallback', 64) || 'sidecar_fallback',
+    cached: Boolean(meta.cached ?? data.cached),
+    fetchedAt,
+    status,
+    active: Boolean(data.active === true || announcements.length > 0),
+    title,
+    summary,
+    ...(url ? { url } : {}),
+    ...(data.latestReset && typeof data.latestReset === 'object' ? { latestReset: data.latestReset, latest_reset: data.latestReset } : {}),
+    ...(data.stats && typeof data.stats === 'object' ? { stats: data.stats } : {}),
+    ...(data.attribution && typeof data.attribution === 'object' ? { attribution: data.attribution } : {}),
+    announcements
+  };
+}
+
+export async function fetchGeminiResetStatusFallback(options = {}) {
+  const nowFn = typeof options.now === 'function' ? options.now : Date.now;
+  const nowMs = Number(nowFn());
+  const force = options.force === true;
+  const ttlMs = Number.isFinite(Number(options.cacheTtlMs))
+    ? Math.max(0, Number(options.cacheTtlMs))
+    : GEMINI_RESET_STATUS_CACHE_TTL_MS;
+  const isTestEnv = Boolean(
+    options.testMode === true
+    || process.env.AG_METER_TEST_MODE === '1'
+    || process.env.NODE_ENV === 'test'
+    || process.env.NODE_TEST_CONTEXT
+  );
+
+  if (!force && ttlMs > 0 && geminiResetFallbackCache.value && nowMs < geminiResetFallbackCache.expiresAtMs) {
+    return {
+      ...geminiResetFallbackCache.value,
+      cached: true
+    };
+  }
+
+  if (isTestEnv && typeof options.fetchImpl !== 'function') {
+    const offlinePayload = sanitizeGeminiResetAnnouncementPayload(
+      { status: 'unknown', active: false, announcements: [], summary: '' },
+      { source: 'test_mode_offline', cached: false, fetchedAt: nowMs }
+    );
+    if (ttlMs > 0) {
+      geminiResetFallbackCache = {
+        value: offlinePayload,
+        expiresAtMs: nowMs + ttlMs
+      };
+    }
+    return offlinePayload;
+  }
+
+  const fetchFn = typeof options.fetchImpl === 'function' ? options.fetchImpl : globalThis.fetch;
+  if (typeof fetchFn !== 'function') {
+    return sanitizeGeminiResetAnnouncementPayload(
+      { status: 'unavailable', active: false, announcements: [], summary: '' },
+      { source: 'sidecar_fallback_unavailable', cached: false, fetchedAt: nowMs }
+    );
+  }
+
+  const controller = new AbortController();
+  const timeoutMs = Math.max(500, Number(options.timeoutMs) || 6000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  timer.unref?.();
+  try {
+    const targetUrl = sanitizeResetHttpUrl(options.url || GEMINI_RESET_ANNOUNCEMENT_URL) || GEMINI_RESET_ANNOUNCEMENT_URL;
+    const response = await fetchFn(targetUrl, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal
+    });
+    if (!response || !response.ok) {
+      return sanitizeGeminiResetAnnouncementPayload(
+        { status: 'unavailable', active: false, announcements: [], summary: '' },
+        { source: 'sidecar_fallback_http_error', cached: false, fetchedAt: nowMs }
+      );
+    }
+    const rawText = String(await response.text()).slice(0, 262144);
+    const parsed = rawText ? JSON.parse(rawText) : {};
+    const sanitized = sanitizeGeminiResetAnnouncementPayload(parsed, {
+      source: 'sidecar_fallback',
+      cached: false,
+      fetchedAt: nowMs
+    });
+    if (ttlMs > 0) {
+      geminiResetFallbackCache = {
+        value: sanitized,
+        expiresAtMs: nowMs + ttlMs
+      };
+    }
+    return sanitized;
+  } catch {
+    return sanitizeGeminiResetAnnouncementPayload(
+      { status: 'unavailable', active: false, announcements: [], summary: '' },
+      { source: 'sidecar_fallback_error', cached: false, fetchedAt: nowMs }
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function timingSafeStrEq(a, b) {
   const sa = Buffer.from(String(a || ''), 'utf8');
@@ -1121,6 +1372,25 @@ export async function bootNativeSidecarRuntime(options = {}) {
     options.onShutdownReady(shutdown);
   }
 
+  const readLiveCustomModelsEnabled = () => {
+    if (options.modelSettingsFile || (!isTestMode && !options.cloudCodeProxy)) {
+      try {
+        const latestCfg = models.readConfig(options.modelSettingsFile);
+        const liveEnabled = Boolean(models.createModels(latestCfg).enabled);
+        modelsEnabled = liveEnabled;
+        return liveEnabled;
+      } catch { }
+    }
+    try {
+      const status = cloudCodeProxy.getStatus?.();
+      if (status && typeof status.customModelsEnabled === 'boolean') {
+        modelsEnabled = status.customModelsEnabled;
+        return status.customModelsEnabled;
+      }
+    } catch { }
+    return false;
+  };
+
   try {
     if (isBootCancelled()) return await abortBootAndCleanup();
 
@@ -1174,7 +1444,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
             if (isBootCancelled()) return true;
             try {
               const latest = getPluginSettings(options.stateDir ? { stateDir: effectiveStateDir } : undefined);
-              return !modelsEnabled && latest?.cloudCodeContextProxyEnabled !== true;
+              return !readLiveCustomModelsEnabled() && latest?.cloudCodeContextProxyEnabled !== true;
             } catch {
               return false;
             }
@@ -1198,12 +1468,10 @@ export async function bootNativeSidecarRuntime(options = {}) {
   }
 
   const shouldKeepCloudCodeProxyBound = () => {
-    if (modelsEnabled) return true;
     try {
-      return Boolean(cloudCodeProxy.getStatus?.()?.enabled);
-    } catch {
-      return false;
-    }
+      if (cloudCodeProxy.getStatus?.()?.enabled === true) return true;
+    } catch { }
+    return readLiveCustomModelsEnabled();
   };
 
   const ensureCloudCodeProxyBoundIfActive = () => {
@@ -1251,12 +1519,22 @@ export async function bootNativeSidecarRuntime(options = {}) {
 
       if (pages.length > 0) {
         embeddedHost.setWindowCount(pages.length);
+        let matchedConvId = '';
+        let sawBlankConvRoute = false;
         for (const p of pages) {
-          const m = String(p?.url || '').match(/\/(?:c|cascade|chat)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
-          if (m && m[1]) {
-            runtimeState.lastConversationId = m[1];
+          const extractedConvId = extractConversationIdFromTargetUrl(p?.url);
+          if (extractedConvId) {
+            matchedConvId = extractedConvId;
             break;
           }
+          if (isBlankConversationTargetUrl(p?.url)) {
+            sawBlankConvRoute = true;
+          }
+        }
+        if (matchedConvId) {
+          runtimeState.lastConversationId = matchedConvId;
+        } else if (sawBlankConvRoute) {
+          runtimeState.lastConversationId = '';
         }
         for (const o of ownedOrigins) {
           embeddedHost.registerOrigin(o);
@@ -1617,6 +1895,52 @@ export async function bootNativeSidecarRuntime(options = {}) {
     });
   }
 
+  const resolveGeminiResetStatus = async (payload = {}) => {
+    const body = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
+    const isForceRead = Boolean(body.force === true || body.manual === true || body.fullReload === true);
+    const hasCustomSidecarFetch = typeof options.geminiResetFetchImpl === 'function';
+    const hasExplicitDelegate = typeof options.fetchGeminiResetAnnouncementStatus === 'function';
+    const delegateFn = hasExplicitDelegate
+      ? options.fetchGeminiResetAnnouncementStatus
+      : (!hasCustomSidecarFetch && typeof liveHostMod.fetchGeminiResetAnnouncementStatus === 'function'
+        ? liveHostMod.fetchGeminiResetAnnouncementStatus
+        : null);
+    const loadStatus = async () => {
+      if (delegateFn) {
+        const delegated = await delegateFn({
+          ...body,
+          force: isForceRead
+        });
+        if (!hasExplicitDelegate && delegated && delegated.errorCode === 'TEST_MODE_OFFLINE') {
+          return await fetchGeminiResetStatusFallback({
+            force: isForceRead,
+            testMode: isTestMode
+          });
+        }
+        return sanitizeGeminiResetAnnouncementPayload(delegated, {
+          source: delegated?.source || 'live_host_delegate',
+          cached: Boolean(delegated?.cached ?? delegated?.fromCache),
+          fetchedAt: delegated?.fetchedAt || Date.now()
+        });
+      }
+      return await fetchGeminiResetStatusFallback({
+        force: isForceRead,
+        testMode: isTestMode,
+        ...(hasCustomSidecarFetch ? { fetchImpl: options.geminiResetFetchImpl } : {})
+      });
+    };
+    if (isForceRead) {
+      return await loadStatus();
+    }
+    const cacheKey = `read:/gemini-reset-status:${stableSerializeKey(body)}`;
+    return await readCache.run(cacheKey, loadStatus, {
+      ttlMs: readSingleFlightWindowMs,
+      bypassCache: false,
+      coalesceInFlight: true,
+      shouldCache: (val) => Boolean(val && val.ok !== false)
+    });
+  };
+
   async function dispatchPanelApi(pathname, payload = {}) {
     if (pathname === '/api/health') {
       return {
@@ -1793,6 +2117,9 @@ export async function bootNativeSidecarRuntime(options = {}) {
         clearSnapshotSubCache();
       }
     }
+    if (pathname === '/api/gemini-reset-status' || pathname === '/gemini-reset-status') {
+      return await resolveGeminiResetStatus(payload);
+    }
     if (pathname === '/api/config-backup-export' || pathname === '/config-backup-export') {
       return await embeddedHost.invokeLocal('/config-backup-export', payload || {});
     }
@@ -1867,6 +2194,9 @@ export async function bootNativeSidecarRuntime(options = {}) {
           ? { url: parsedUrl.href }
           : { ...(rawBody && typeof rawBody === 'object' ? rawBody : {}), url: parsedUrl.href };
         return await embeddedHost.invokeLocal(route, forwardBody);
+      }
+      if (route === '/gemini-reset-status') {
+        return await resolveGeminiResetStatus(payload?.body || {});
       }
       if (route === '/code-snippet-open-editor') {
         const guardEnv = options.testMode === true
@@ -1972,13 +2302,20 @@ export async function bootNativeSidecarRuntime(options = {}) {
     sidecarApp.api('/config-backup-snapshots', (data) => dispatchPanelApi('/config-backup-snapshots', data), 'GET');
     sidecarApp.api('/api/config-sync-status', (data) => dispatchPanelApi('/api/config-sync-status', data), 'GET');
     sidecarApp.api('/config-sync-status', (data) => dispatchPanelApi('/config-sync-status', data), 'GET');
+    sidecarApp.api('/api/gemini-reset-status', (data) => dispatchPanelApi('/api/gemini-reset-status', data), 'GET');
+    sidecarApp.api('/gemini-reset-status', (data) => dispatchPanelApi('/gemini-reset-status', data), 'GET');
     for (const apiPath of [
       '/api/snapshot', '/api/custom-models', '/api/swarm-session-status', '/api/invoke',
       '/api/star-badge-status', '/api/star-badge-verify', '/star-badge-status', '/star-badge-verify',
       '/api/community-submit-status', '/api/community-submit-issue', '/api/community-submit-pr',
       '/community-submit-status', '/community-submit-issue', '/community-submit-pr',
+      '/api/community-auth-start', '/community-auth-start',
+      '/api/community-auth-poll', '/community-auth-poll',
+      '/api/community-auth-cancel', '/community-auth-cancel',
+      '/api/community-auth-disconnect', '/community-auth-disconnect',
       '/api/community-lounge-feed', '/api/community-lounge-comment', '/community-lounge-feed', '/community-lounge-comment',
       '/api/community-upload-image', '/community-upload-image',
+      '/api/gemini-reset-status', '/gemini-reset-status',
       '/api/config-backup-export', '/config-backup-export',
       '/api/config-backup-preview', '/config-backup-preview',
       '/api/config-backup-import', '/config-backup-import',
@@ -2061,9 +2398,14 @@ export async function bootNativeSidecarRuntime(options = {}) {
         || parsed.pathname === '/community-submit-status'
         || parsed.pathname === '/community-submit-issue'
         || parsed.pathname === '/community-submit-pr'
+        || parsed.pathname === '/community-auth-start'
+        || parsed.pathname === '/community-auth-poll'
+        || parsed.pathname === '/community-auth-cancel'
+        || parsed.pathname === '/community-auth-disconnect'
         || parsed.pathname === '/community-lounge-feed'
         || parsed.pathname === '/community-lounge-comment'
         || parsed.pathname === '/community-upload-image'
+        || parsed.pathname === '/gemini-reset-status'
         || parsed.pathname === '/config-backup-export'
         || parsed.pathname === '/config-backup-preview'
         || parsed.pathname === '/config-backup-import'
@@ -2087,6 +2429,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
           || parsed.pathname === '/community-submit-status'
           || parsed.pathname === '/api/community-lounge-feed'
           || parsed.pathname === '/community-lounge-feed'
+          || parsed.pathname === '/api/gemini-reset-status'
+          || parsed.pathname === '/gemini-reset-status'
           || parsed.pathname === '/api/config-backup-snapshots'
           || parsed.pathname === '/config-backup-snapshots'
           || parsed.pathname === '/api/config-sync-status'
@@ -2132,9 +2476,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
         req.on('end', async () => {
           if (oversized || res.headersSent) return;
           try {
-            let payload = {};
             const rawBody = Buffer.concat(chunks).toString('utf8').trim();
-            if (rawBody) Object.assign(payload, JSON.parse(rawBody));
+            const payload = parseSafeStandaloneJsonBody(rawBody);
             if (
               !isDirectUploadRoute
               && bodyBytes > STANDALONE_MAX_BODY_BYTES

@@ -741,7 +741,7 @@ test('R7-05 4: createSingleFlightReadCache 默认 256 上限 LRU 淘汰与 /api/
   assert.equal(recoveredFeed.version, 4);
 });
 
-test('R7-05 5: createMcpReadSingleFlightCache 共享单飞缓存默认 256 上限、自定义 maxEntries 与 LRU 淘汰统计', async () => {
+test('R7-05 5: createMcpReadSingleFlightCache 共享单飞缓存默认 64 上限、自定义 maxEntries 与 LRU 淘汰统计', async () => {
   const mcpMod = await import(SIDECAR_MCP_URL);
   const sharedMod = await import(SINGLE_FLIGHT_CACHE_URL);
 
@@ -753,7 +753,7 @@ test('R7-05 5: createMcpReadSingleFlightCache 共享单飞缓存默认 256 上�
 
   let fakeNow = 20000;
   const defaultCache = mcpMod.createMcpReadSingleFlightCache({ windowMs: 60000, now: () => fakeNow });
-  assert.equal(defaultCache.getStats().maxEntries, 256);
+  assert.equal(defaultCache.getStats().maxEntries, 64);
   assert.equal(defaultCache.getStats().evictions, 0);
 
   let defaultExecs = 0;
@@ -765,9 +765,9 @@ test('R7-05 5: createMcpReadSingleFlightCache 共享单飞缓存默认 256 上�
     assert.equal(val, `mcp-val-${i}`);
   }
   const defaultStats = defaultCache.getStats();
-  assert.equal(defaultStats.cacheSize, 256);
-  assert.equal(defaultStats.evictions, 64);
-  assert.equal(defaultStats.maxEntries, 256);
+  assert.equal(defaultStats.cacheSize, 64);
+  assert.equal(defaultStats.evictions, 256);
+  assert.equal(defaultStats.maxEntries, 64);
   assert.equal(defaultExecs, 320);
 
   const recentHit = await defaultCache.run('mcp-key-319', () => {
@@ -784,7 +784,7 @@ test('R7-05 5: createMcpReadSingleFlightCache 共享单飞缓存默认 256 上�
   });
   assert.equal(evictedReload, 'reloaded-mcp-0');
   assert.equal(defaultExecs, 321);
-  assert.equal(defaultCache.getStats().evictions, 65);
+  assert.equal(defaultCache.getStats().evictions, 257);
 
   const lruCache = mcpMod.createMcpReadSingleFlightCache({ windowMs: 60000, maxEntries: 3, now: () => fakeNow });
   assert.equal(lruCache.getStats().maxEntries, 3);

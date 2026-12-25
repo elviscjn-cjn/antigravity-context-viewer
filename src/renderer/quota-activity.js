@@ -1,9 +1,60 @@
 const OM_QUOTA_THRESHOLD_STORAGE_KEY = 'ag_quota_heat_threshold_config_v1';
 let omQuotaDomUidSeq = 0;
 let omQuotaEditedThresholds = null;
+let omQuotaEditedAccountKey = '';
 let omQuotaPendingThresholdSave = null;
 let omQuotaSavingThresholds = false;
 let omQuotaThresholdSaveFailed = false;
+let omQuotaLastCommittedThresholds = null;
+let omQuotaInFlightRollback = null;
+let omQuotaDraftEpoch = 0;
+
+function omQuotaNormalizeAccountKey(raw) {
+  return String(raw || '').trim().toLowerCase();
+}
+
+function omQuotaResolveAccountKey(dataObj, optsObj) {
+  const raw = dataObj?.quotaLedger?.accountScopeKey
+    || dataObj?.accountScopeKey
+    || optsObj?.accountScopeKey
+    || dataObj?.email
+    || optsObj?.accountEmail
+    || '';
+  return omQuotaNormalizeAccountKey(raw);
+}
+
+function omQuotaCloneThresholds(cfg) {
+  const clean = omQuotaScale(cfg);
+  return { mode: clean.mode, thresholdsPct: clean.thresholdsPct.slice() };
+}
+
+function omQuotaWriteLocalThresholds(snapshot) {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(OM_QUOTA_THRESHOLD_STORAGE_KEY, JSON.stringify(snapshot));
+    }
+  } catch { }
+  omQuotaUpdateBootThresholds(snapshot);
+}
+
+function omQuotaDispatchThresholdChange(snapshot) {
+  try {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('ag-quota-heatmap-threshold-change', {
+        detail: { mode: snapshot.mode, thresholdsPct: snapshot.thresholdsPct.slice() }
+      }));
+    }
+  } catch { }
+}
+
+function omQuotaResetThresholdDraft(nextAccountKey = '') {
+  omQuotaDraftEpoch += 1;
+  omQuotaEditedThresholds = null;
+  omQuotaEditedAccountKey = omQuotaNormalizeAccountKey(nextAccountKey);
+  omQuotaPendingThresholdSave = null;
+  omQuotaThresholdSaveFailed = false;
+  omQuotaInFlightRollback = null;
+}
 
 function omQuotaIsolateMath(text, lang) {
   const isRtl = (typeof isRtlPanelLanguage === 'function')
@@ -78,27 +129,63 @@ function omQuotaUpdateBootThresholds(snapshot) {
   } catch { }
 }
 
-async function omQuotaPersistThresholds(config) {
+async function omQuotaPersistThresholds(config, meta = {}) {
   if (typeof saveSettingsPayloadBridge !== 'function') return;
-  omQuotaPendingThresholdSave = { mode: config.mode, thresholdsPct: config.thresholdsPct.slice() };
+  const epoch = omQuotaDraftEpoch;
+  const nextSnapshot = omQuotaCloneThresholds(config);
+  const rollbackBase = omQuotaValidScale(meta?.rollbackConfig)
+    || omQuotaValidScale(omQuotaInFlightRollback)
+    || omQuotaValidScale(omQuotaLastCommittedThresholds)
+    || omQuotaScale(null);
+  if (!omQuotaInFlightRollback) {
+    omQuotaInFlightRollback = omQuotaCloneThresholds(rollbackBase);
+  }
+  omQuotaPendingThresholdSave = {
+    config: nextSnapshot,
+    accountKey: omQuotaNormalizeAccountKey(meta?.accountKey),
+    onRollback: typeof meta?.onRollback === 'function' ? meta.onRollback : null,
+    epoch
+  };
   if (omQuotaSavingThresholds) return;
   omQuotaSavingThresholds = true;
   try {
     while (omQuotaPendingThresholdSave) {
-      const quotaHeatThresholdConfig = omQuotaPendingThresholdSave;
+      const job = omQuotaPendingThresholdSave;
       omQuotaPendingThresholdSave = null;
+      if (job.epoch !== omQuotaDraftEpoch) continue;
+      const quotaHeatThresholdConfig = job.config;
       omQuotaThresholdSaveFailed = false;
+      let succeeded = false;
       try {
         const write = saveSettingsPayloadBridge({ uiPreferences: { quotaHeatThresholdConfig } });
         const result = write?.then ? await write : write;
-        omQuotaThresholdSaveFailed = result?.ok === false;
-        if (result?.ok && !omQuotaPendingThresholdSave) {
-          omQuotaUpdateBootThresholds(quotaHeatThresholdConfig);
-          if (typeof userActionSeq === 'number') userActionSeq++;
-          omQuotaEditedThresholds = null;
-        }
+        succeeded = Boolean(result && result.ok !== false);
+        omQuotaThresholdSaveFailed = !succeeded;
       } catch {
         omQuotaThresholdSaveFailed = true;
+      }
+      if (job.epoch !== omQuotaDraftEpoch) continue;
+      if (succeeded) {
+        omQuotaLastCommittedThresholds = omQuotaCloneThresholds(quotaHeatThresholdConfig);
+        omQuotaInFlightRollback = omQuotaCloneThresholds(quotaHeatThresholdConfig);
+        if (!omQuotaPendingThresholdSave) {
+          omQuotaWriteLocalThresholds(quotaHeatThresholdConfig);
+          if (typeof userActionSeq === 'number') userActionSeq++;
+          omQuotaEditedThresholds = null;
+          omQuotaEditedAccountKey = '';
+          omQuotaInFlightRollback = null;
+        }
+      } else if (!omQuotaPendingThresholdSave) {
+        const fallback = omQuotaCloneThresholds(omQuotaInFlightRollback || rollbackBase);
+        omQuotaEditedThresholds = null;
+        omQuotaEditedAccountKey = '';
+        omQuotaInFlightRollback = null;
+        omQuotaLastCommittedThresholds = omQuotaCloneThresholds(fallback);
+        omQuotaWriteLocalThresholds(fallback);
+        omQuotaDispatchThresholdChange(fallback);
+        if (typeof job.onRollback === 'function') {
+          try { job.onRollback(omQuotaCloneThresholds(fallback)); } catch { }
+        }
       }
     }
   } finally {
@@ -107,44 +194,58 @@ async function omQuotaPersistThresholds(config) {
 }
 
 function omQuotaPublishThresholds(cfg, opts = {}) {
-  const clean = omQuotaScale(cfg);
-  const snapshot = { mode: clean.mode, thresholdsPct: clean.thresholdsPct.slice() };
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(OM_QUOTA_THRESHOLD_STORAGE_KEY, JSON.stringify(snapshot));
-    }
-  } catch { }
-  omQuotaUpdateBootThresholds(snapshot);
+  const snapshot = omQuotaCloneThresholds(cfg);
+  const accountKey = omQuotaNormalizeAccountKey(opts?.accountKey);
+  const prevCommitted = omQuotaValidScale(opts?.previousConfig)
+    || omQuotaValidScale(omQuotaLastCommittedThresholds)
+    || omQuotaLoadThresholdConfig(null, accountKey, { skipEdited: true });
+  omQuotaWriteLocalThresholds(snapshot);
   if (opts?.persistHost !== false) {
     if (typeof userActionSeq === 'number') userActionSeq++;
-    omQuotaEditedThresholds = { mode: snapshot.mode, thresholdsPct: snapshot.thresholdsPct.slice() };
-    void omQuotaPersistThresholds(snapshot);
+    if (typeof saveSettingsPayloadBridge === 'function') {
+      omQuotaEditedThresholds = omQuotaCloneThresholds(snapshot);
+      omQuotaEditedAccountKey = accountKey;
+      void omQuotaPersistThresholds(snapshot, {
+        rollbackConfig: prevCommitted,
+        accountKey,
+        onRollback: opts?.onRollback
+      });
+    } else {
+      omQuotaLastCommittedThresholds = omQuotaCloneThresholds(snapshot);
+      omQuotaEditedThresholds = null;
+      omQuotaEditedAccountKey = '';
+    }
+  } else {
+    omQuotaLastCommittedThresholds = omQuotaCloneThresholds(snapshot);
   }
   if (opts?.dispatchEvent !== false) {
-    try {
-      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-        window.dispatchEvent(new CustomEvent('ag-quota-heatmap-threshold-change', {
-          detail: { mode: snapshot.mode, thresholdsPct: snapshot.thresholdsPct.slice() }
-        }));
-      }
-    } catch { }
+    omQuotaDispatchThresholdChange(snapshot);
   }
   return snapshot;
 }
 
-function omQuotaRestoreThresholdConfig(raw) {
-  if (omQuotaEditedThresholds) return false;
+function omQuotaRestoreThresholdConfig(raw, opts = {}) {
+  const accountKey = omQuotaNormalizeAccountKey(opts?.accountKey);
+  if (omQuotaEditedThresholds) {
+    const crossAccount = Boolean(accountKey && omQuotaEditedAccountKey && accountKey !== omQuotaEditedAccountKey);
+    if (!crossAccount && !opts?.force) return false;
+    omQuotaResetThresholdDraft(accountKey);
+  }
   const config = omQuotaValidScale(raw);
   if (!config) return false;
-  omQuotaPublishThresholds(config, { persistHost: false, dispatchEvent: true });
+  omQuotaPublishThresholds(config, { persistHost: false, dispatchEvent: true, accountKey });
   return true;
 }
 
-function omQuotaLoadThresholdConfig(explicitCfg = null) {
+function omQuotaLoadThresholdConfig(explicitCfg = null, accountKey = '', opts = {}) {
+  const cleanAccount = omQuotaNormalizeAccountKey(accountKey);
+  if (cleanAccount && omQuotaEditedAccountKey && cleanAccount !== omQuotaEditedAccountKey) {
+    omQuotaResetThresholdDraft(cleanAccount);
+  }
   const fromExplicit = omQuotaValidScale(explicitCfg);
   if (fromExplicit) return fromExplicit;
-  if (omQuotaEditedThresholds) {
-    return { mode: omQuotaEditedThresholds.mode, thresholdsPct: omQuotaEditedThresholds.thresholdsPct.slice() };
+  if (!opts?.skipEdited && omQuotaEditedThresholds) {
+    return omQuotaCloneThresholds(omQuotaEditedThresholds);
   }
   try {
     const bootCfg = (typeof window !== 'undefined' && window.__AGContextMeterSettings?.uiPreferences?.quotaHeatThresholdConfig)
@@ -464,10 +565,11 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
   }).slice(0, 4);
   const lineMode = prior.lineMode === 'trend' ? 'trend' : 'compare';
   const ids = lineMode === 'trend' ? ['0', '1', '2', '3'] : ['today', 'yesterday', 'mean', ...comparisons];
+  let activeAccountKey = omQuotaResolveAccountKey(st.data, st.opts);
   const state = {
     metric: st.opts.navState?.activityMetric === 'quota' ? 'quota' : 'tokens',
     pool: st.opts.navState?.activityPool || '',
-    config: omQuotaLoadThresholdConfig(st.opts.quotaHeatThresholdConfig),
+    config: omQuotaLoadThresholdConfig(st.opts.quotaHeatThresholdConfig, activeAccountKey),
     lineMode,
     dayCount: [7, 14, 30].includes(prior.dayCount) ? prior.dayCount : 7,
     comparisons,
@@ -481,8 +583,26 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
 
   let activePopoverCleanup = null;
   let activeChartCleanup = null;
+  let activeDraftReset = null;
   let dirtyWhileHidden = false;
   let hiddenResumeCleanup = null;
+
+  function syncAccountContext() {
+    const nextKey = omQuotaResolveAccountKey(st.data, st.opts);
+    if (!nextKey || nextKey === activeAccountKey) {
+      if (nextKey && !activeAccountKey) activeAccountKey = nextKey;
+      return false;
+    }
+    activeAccountKey = nextKey;
+    omQuotaResetThresholdDraft(nextKey);
+    state.draftCompareDate = '';
+    state.draftCompareCleared = false;
+    state.config = omQuotaLoadThresholdConfig(st.opts.quotaHeatThresholdConfig, nextKey, { skipEdited: true });
+    if (typeof activeDraftReset === 'function') {
+      try { activeDraftReset(state.config); } catch { }
+    }
+    return true;
+  }
 
   function isQuotaSurfaceHidden() {
     if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
@@ -633,9 +753,11 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         triggerEl?.focus?.({ preventScroll: true });
       }
     };
+    const supportsPointer = typeof PointerEvent === 'function'
+      || (typeof window !== 'undefined' && (typeof window.PointerEvent === 'function' || 'onpointerdown' in window));
     if (primaryTarget) {
       primaryTarget.addEventListener('pointerdown', onPointerDown, true);
-      primaryTarget.addEventListener('mousedown', onPointerDown, true);
+      if (!supportsPointer) primaryTarget.addEventListener('mousedown', onPointerDown, true);
       primaryTarget.addEventListener('keydown', onKeyDown, true);
     }
     activePopoverCleanup = () => {
@@ -643,7 +765,9 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       closed = true;
       if (primaryTarget) {
         try { primaryTarget.removeEventListener('pointerdown', onPointerDown, true); } catch { }
-        try { primaryTarget.removeEventListener('mousedown', onPointerDown, true); } catch { }
+        if (!supportsPointer) {
+          try { primaryTarget.removeEventListener('mousedown', onPointerDown, true); } catch { }
+        }
         try { primaryTarget.removeEventListener('keydown', onKeyDown, true); } catch { }
       }
       onClose();
@@ -730,6 +854,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
   const poolDisplayName = k => ({
     shared_gemini_main: t('main'),
     shared_3p_pool: t('third'),
+    shared_gemini_helium: 'Gemini Helium',
     shared_gemini_carbon: 'Gemini Carbon',
     shared_gemini_argon: 'Gemini Argon'
   })[k] || k;
@@ -812,15 +937,35 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     return { mode: state.config.mode, thresholdsPct: state.config.thresholdsPct.slice() };
   }
   function setThresholdConfig(nextCfg, opts = {}) {
+    syncAccountContext();
     const next = omQuotaScale(nextCfg);
+    const prevConfig = getThresholdConfig();
+    const handleRollback = (restored) => {
+      if (st.disposed) return;
+      state.config = omQuotaScale(restored);
+      if (typeof activeDraftReset === 'function') {
+        try { activeDraftReset(state.config); } catch { }
+      }
+      notifyNavState();
+      renderAll();
+    };
     if (omQuotaSameThresholds(state.config, next) && opts?.persistHost !== false) {
       if (omQuotaThresholdSaveFailed && !omQuotaSavingThresholds && omQuotaEditedThresholds) {
-        void omQuotaPersistThresholds(next);
+        void omQuotaPersistThresholds(next, {
+          rollbackConfig: prevConfig,
+          accountKey: activeAccountKey,
+          onRollback: handleRollback
+        });
       }
       return getThresholdConfig();
     }
     state.config = next;
-    omQuotaSaveThresholdConfig(state.config, opts);
+    omQuotaSaveThresholdConfig(state.config, {
+      ...opts,
+      previousConfig: prevConfig,
+      accountKey: activeAccountKey,
+      onRollback: handleRollback
+    });
     if (opts?.rerender !== false) {
       notifyNavState();
       renderAll();
@@ -828,17 +973,22 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     return getThresholdConfig();
   }
   function syncExternalThresholdConfig(raw) {
+    syncAccountContext();
     const valid = omQuotaValidScale(raw);
     if (!valid) return false;
     const same = valid.mode === state.config.mode
       && valid.thresholdsPct.every((v, i) => v === state.config.thresholdsPct[i]);
     if (same) return false;
     state.config = valid;
+    if (typeof activeDraftReset === 'function') {
+      try { activeDraftReset(state.config); } catch { }
+    }
     if (isQuota()) renderAll();
     return true;
   }
 
   function bounds(norm) {
+    syncAccountContext();
     if (!isQuota()) return norm;
     choosePool();
     const first = Object.keys(daily())
@@ -893,6 +1043,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
   }
 
   function header(hdr, winNav, title, firstBadge) {
+    syncAccountContext();
     closeActivePopover();
     clearChartDismiss();
     if (dirtyWhileHidden && !isQuotaSurfaceHidden()) {
@@ -1265,8 +1416,9 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
   }
 
   function renderPaletteThresholdBar(editor, todayKey, { copy, onPreview, onCommit }) {
+    syncAccountContext();
     const obsMap = observedDaily(todayKey);
-    const scale = omQuotaScaleForDays(obsMap, state.config, st.lang);
+    const getCurrentScale = () => omQuotaScaleForDays(obsMap, state.config, st.lang);
     const bar = node(editor, 'div', 'om-hm-threshold-bar');
     bar.setAttribute('data-om-hm-threshold-bar', 'true');
     bar.setAttribute('data-om-hm-quota-threshold-bar', 'true');
@@ -1277,9 +1429,21 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const modeGroup = node(topRow, 'div', 'om-hm-preset-group');
     modeGroup.setAttribute('data-om-hm-threshold-mode-group', 'true');
 
+    let resetInputsToConfig = null;
     const commit = (mode, cuts, focusSel) => {
+      const prevConfig = getThresholdConfig();
       state.config = omQuotaScale({ mode, thresholdsPct: cuts });
-      omQuotaSaveThresholdConfig(state.config);
+      omQuotaSaveThresholdConfig(state.config, {
+        previousConfig: prevConfig,
+        accountKey: activeAccountKey,
+        onRollback: (restored) => {
+          if (st.disposed) return;
+          state.config = omQuotaScale(restored);
+          resetInputsToConfig?.(state.config);
+          notifyNavState();
+          onCommit?.();
+        }
+      });
       notifyNavState();
       onCommit?.(focusSel);
     };
@@ -1300,7 +1464,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       });
     }
 
-    if (state.config.mode !== 'custom') return;
+    if (state.config.mode !== 'custom') {
+      activeDraftReset = null;
+      return;
+    }
 
     const customRow = node(bar, 'div', 'om-hm-threshold-row');
     customRow.setAttribute('data-om-hm-threshold-custom', 'true');
@@ -1310,7 +1477,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
 
     const boundaryNames = ['L1/L2', 'L2/L3', 'L3/L4'];
     const inputs = [];
-    let isComposing = false;
+    const composingByInput = [false, false, false];
     const message = node(bar, 'div', 'om-qa-error');
     message.setAttribute('role', 'alert');
     message.setAttribute('data-quota-error', 'true');
@@ -1325,7 +1492,6 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       return { valid: !bad.some(Boolean), bad };
     };
     const previewDraft = () => {
-      if (isComposing) return;
       const nums = readDraft();
       const { valid, bad } = validateDraft(nums);
       inputs.forEach((inp, i) => inp.setAttribute('aria-invalid', String(bad[i])));
@@ -1336,11 +1502,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       } else {
         message.hidden = false;
         message.textContent = t('invalid');
-        onPreview?.(scale);
+        onPreview?.(getCurrentScale());
       }
     };
     const applyDraft = () => {
-      if (isComposing) return;
       const nums = readDraft();
       const { valid, bad } = validateDraft(nums);
       inputs.forEach((inp, i) => inp.setAttribute('aria-invalid', String(bad[i])));
@@ -1353,14 +1518,21 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         message.textContent = t('invalid');
       }
     };
-    const revertDraft = () => {
+    const revertDraft = (cfgOverride = null) => {
+      const targetCfg = omQuotaScale(cfgOverride || state.config);
+      composingByInput.fill(false);
       inputs.forEach((inp, i) => {
-        inp.value = String(state.config.thresholdsPct[i]);
+        inp.value = String(targetCfg.thresholdsPct[i]);
         inp.setAttribute('aria-invalid', 'false');
       });
       message.hidden = true;
       message.textContent = '';
-      onPreview?.(scale);
+      onPreview?.(omQuotaScaleForDays(obsMap, targetCfg, st.lang));
+    };
+    resetInputsToConfig = revertDraft;
+    activeDraftReset = (nextCfg) => {
+      if (bar.isConnected === false) return;
+      revertDraft(nextCfg);
     };
 
     for (let i = 0; i < 3; i++) {
@@ -1375,11 +1547,25 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       inp.setAttribute('aria-label', boundaryNames[i] + ' (%)');
       inp.setAttribute('aria-invalid', 'false');
       node(field, 'span', '', '%');
-      inp.addEventListener('compositionstart', () => { isComposing = true; });
-      inp.addEventListener('compositionend', () => { isComposing = false; previewDraft(); });
-      inp.addEventListener('input', previewDraft);
+      inp.addEventListener('compositionstart', () => {
+        composingByInput[i] = true;
+      });
+      inp.addEventListener('compositionend', () => {
+        composingByInput[i] = false;
+        previewDraft();
+      });
+      inp.addEventListener('blur', () => {
+        const wasComposing = composingByInput[i];
+        composingByInput[i] = false;
+        if (wasComposing) previewDraft();
+      });
+      inp.addEventListener('input', (ev) => {
+        if (ev?.isComposing || composingByInput[i]) return;
+        previewDraft();
+      });
       inp.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' && !isComposing) {
+        if (ev?.isComposing || ev?.keyCode === 229 || composingByInput[i]) return;
+        if (ev.key === 'Enter') {
           ev.preventDefault();
           applyDraft();
         } else if (ev.key === 'Escape') {
@@ -1395,6 +1581,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     applyBtn.setAttribute('data-quota-apply', 'true');
     applyBtn.addEventListener('click', (ev) => {
       ev?.stopPropagation?.();
+      composingByInput.fill(false);
       applyDraft();
     });
   }
@@ -1583,7 +1770,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         dateTrigger.setAttribute('aria-expanded', 'false');
       };
 
-      const renderCalendarGrid = () => {
+      const renderCalendarGrid = (preferredFocusYmd = '') => {
         popover.replaceChildren();
         const calHdr = node(popover, 'div', 'om-qa-cal-header');
         const prevBtn = node(calHdr, 'button', 'om-qa-cal-nav', '‹');
@@ -1624,8 +1811,40 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         }
 
         const grid = node(popover, 'div', 'om-qa-cal-grid');
+        grid.setAttribute('role', 'grid');
         grid.setAttribute('data-qa-cal-grid', 'true');
         const firstDow = new Date(viewYear, viewMonth, 1).getDay();
+        const dayButtonMap = new Map();
+        const enabledButtons = [];
+        const selectCalendarDay = (ymd) => {
+          syncDateDisplay(ymd);
+          closeActivePopover();
+          dateTrigger.focus?.({ preventScroll: true });
+        };
+        const moveCalendarFocus = (fromDt, deltaDays) => {
+          let targetDt = omHmAddDays(fromDt, deltaDays);
+          let targetYmd = omHmFormatYmd(targetDt);
+          if (targetYmd > todayKey) {
+            targetYmd = todayKey;
+            targetDt = omHmParseYmd(todayKey) || win.today;
+          }
+          if (minDate && targetYmd < minDate) {
+            targetYmd = minDate;
+            targetDt = omHmParseYmd(minDate) || targetDt;
+          }
+          if (targetYmd > todayKey || (minDate && targetYmd < minDate)) return;
+          if (targetDt.getFullYear() !== viewYear || targetDt.getMonth() !== viewMonth) {
+            viewYear = targetDt.getFullYear();
+            viewMonth = targetDt.getMonth();
+            const movedTarget = renderCalendarGrid(targetYmd);
+            movedTarget?.focus?.({ preventScroll: true });
+            return;
+          }
+          const nextEl = dayButtonMap.get(targetYmd);
+          if (!nextEl || nextEl.disabled) return;
+          for (const btn of enabledButtons) btn.tabIndex = btn === nextEl ? 0 : -1;
+          nextEl.focus?.({ preventScroll: true });
+        };
         for (let i = 0; i < 42; i++) {
           const cellDt = new Date(viewYear, viewMonth, 1 - firstDow + i);
           const ymd = omHmFormatYmd(cellDt);
@@ -1647,6 +1866,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
           const dayBtn = node(grid, 'button', cls);
           dayBtn.type = 'button';
           dayBtn.disabled = isDisabled;
+          dayBtn.tabIndex = -1;
           dayBtn.setAttribute('data-qa-cal-day', ymd);
           dayBtn.setAttribute('aria-label', ymd);
           dayBtn.setAttribute('aria-selected', String(isSelected));
@@ -1668,11 +1888,36 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
           dayBtn.addEventListener('click', (ev) => {
             ev?.stopPropagation?.();
             if (isDisabled) return;
-            syncDateDisplay(ymd);
-            closeActivePopover();
-            dateTrigger.focus?.({ preventScroll: true });
+            selectCalendarDay(ymd);
           });
+          dayBtn.addEventListener('keydown', (ev) => {
+            if (isDisabled) return;
+            const delta = ev.key === 'ArrowLeft' ? -1
+              : ev.key === 'ArrowRight' ? 1
+              : ev.key === 'ArrowUp' ? -7
+              : ev.key === 'ArrowDown' ? 7
+              : 0;
+            if (delta !== 0) {
+              ev.preventDefault?.();
+              ev.stopPropagation?.();
+              moveCalendarFocus(cellDt, delta);
+            } else if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault?.();
+              ev.stopPropagation?.();
+              selectCalendarDay(ymd);
+            }
+          });
+          dayButtonMap.set(ymd, dayBtn);
+          if (!isDisabled) enabledButtons.push(dayBtn);
         }
+
+        const focusTarget = (preferredFocusYmd && !dayButtonMap.get(preferredFocusYmd)?.disabled && dayButtonMap.get(preferredFocusYmd))
+          || (currentDateVal && !dayButtonMap.get(currentDateVal)?.disabled && dayButtonMap.get(currentDateVal))
+          || (maxCompareDate && !dayButtonMap.get(maxCompareDate)?.disabled && dayButtonMap.get(maxCompareDate))
+          || (!dayButtonMap.get(todayKey)?.disabled && dayButtonMap.get(todayKey))
+          || enabledButtons[enabledButtons.length - 1]
+          || null;
+        if (focusTarget) focusTarget.tabIndex = 0;
 
         const footer = node(popover, 'div', 'om-qa-cal-footer');
         const clearBtn = node(footer, 'button', 'om-qa-cal-action', tAny('datePicker.clear', 'Clear'));
@@ -1696,13 +1941,18 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
           closeActivePopover();
           dateTrigger.focus?.({ preventScroll: true });
         });
+
+        return focusTarget;
       };
 
       const openCal = () => {
-        const focusDt = omHmParseYmd(currentDateVal || maxCompareDate) || win.today;
+        const preferredYmd = (currentDateVal && (!minDate || currentDateVal >= minDate) && currentDateVal <= todayKey)
+          ? currentDateVal
+          : (maxCompareDate && (!minDate || maxCompareDate >= minDate) && maxCompareDate <= todayKey ? maxCompareDate : todayKey);
+        const focusDt = omHmParseYmd(preferredYmd) || win.today;
         viewYear = focusDt.getFullYear();
         viewMonth = focusDt.getMonth();
-        renderCalendarGrid();
+        const focusTarget = renderCalendarGrid(preferredYmd);
         registerPopoverDismiss(dpWrap, closeCal, dateTrigger);
         calOpen = true;
         dpWrap.classList.add('is-open');
@@ -1718,6 +1968,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         } catch { }
         popover.hidden = false;
         dateTrigger.setAttribute('aria-expanded', 'true');
+        focusTarget?.focus?.({ preventScroll: true });
       };
 
       dateTrigger.addEventListener('click', (ev) => {
@@ -1897,6 +2148,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     const targets = [];
     let activeIdx = trend ? last : 0;
     let keyboardFocusIdx = null;
+    let pinnedIdx = null;
 
     const winRef = typeof window !== 'undefined' ? window : null;
     let cachedStageRect = null;
@@ -1957,11 +2209,15 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
 
     const syncPinVisual = () => {
-      tooltip.setAttribute('data-pinned', 'false');
-      cross.classList.remove('is-pinned');
-      tooltip.classList.remove('is-pinned');
+      const isPinned = pinnedIdx !== null && activeIdx === pinnedIdx && tooltip.classList.contains('is-visible');
+      tooltip.setAttribute('data-pinned', isPinned ? 'true' : 'false');
+      cross.classList[isPinned ? 'add' : 'remove']('is-pinned');
+      tooltip.classList[isPinned ? 'add' : 'remove']('is-pinned');
       const badge = tooltip.querySelector?.('[data-qa-pinned-badge="true"]');
-      if (badge) badge.hidden = true;
+      if (badge) badge.hidden = !isPinned;
+      for (let idx = 0; idx < targets.length; idx++) {
+        targets[idx].setAttribute('aria-pressed', pinnedIdx === idx ? 'true' : 'false');
+      }
     };
 
     const positionTooltip = (i, rowCount, posOpts = {}) => {
@@ -2138,6 +2394,21 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
 
     const start = trend ? last : 0;
+    const togglePin = (i, opts = {}) => {
+      if (pinnedIdx === i) {
+        pinnedIdx = null;
+        if (opts.viaKeyboard) keyboardFocusIdx = null;
+        hideInspect();
+        return;
+      }
+      pinnedIdx = i;
+      if (opts.viaKeyboard) {
+        keyboardFocusIdx = i;
+        cross.setAttribute('data-kb-focus', 'true');
+        cross.setAttribute('stroke-width', '1.8');
+      }
+      inspect(i);
+    };
     labels.forEach((label, i) => {
       const half = Math.min(step / 2, 18);
       const target = svgNode(svg, 'rect', {
@@ -2148,8 +2419,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         width: i === 0 || i === last ? half + step / 2 : step,
         fill: 'transparent',
         stroke: 'none',
+        role: 'button',
         tabindex: i === start ? 0 : -1,
         'aria-label': label,
+        'aria-pressed': 'false',
         'data-qa-inspect': i
       });
       targets.push(target);
@@ -2157,36 +2430,39 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         ev?.preventDefault?.();
       });
       target.addEventListener('mouseenter', () => {
+        if (pinnedIdx !== null) return;
         inspect(i);
       });
       target.addEventListener('click', (ev) => {
         ev?.stopPropagation?.();
-        inspect(i);
+        togglePin(i);
       });
       target.addEventListener('focus', () => {
         keyboardFocusIdx = i;
         cross.setAttribute('data-kb-focus', 'true');
         cross.setAttribute('stroke-width', '1.8');
-        inspect(i);
+        if (pinnedIdx === null) inspect(i);
       });
       target.addEventListener('blur', (ev) => {
         if (ev?.relatedTarget && targets.includes(ev.relatedTarget)) return;
         keyboardFocusIdx = null;
+        if (pinnedIdx !== null) {
+          inspect(pinnedIdx);
+          return;
+        }
         hideInspect();
       });
       target.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
           event.preventDefault();
+          pinnedIdx = null;
           keyboardFocusIdx = null;
           hideInspect();
           return;
         }
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
-          keyboardFocusIdx = i;
-          cross.setAttribute('data-kb-focus', 'true');
-          cross.setAttribute('stroke-width', '1.8');
-          inspect(i);
+          togglePin(i, { viaKeyboard: true });
           return;
         }
         const next = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: last }[event.key];
@@ -2288,6 +2564,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
 
     const onStagePointerMove = (ev) => {
+      if (pinnedIdx !== null) return;
       const stageRect = readStageRect();
       if (!stageRect || !(stageRect.width > 0)) return;
       const clientX = Number(ev?.clientX);
@@ -2298,6 +2575,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
 
     const onStageLeave = () => {
+      if (pinnedIdx !== null) {
+        inspect(pinnedIdx);
+        return;
+      }
       const activeEl = (rootNode && rootNode.activeElement) || doc.activeElement;
       if (keyboardFocusIdx !== null && targets.includes(activeEl)) {
         inspect(keyboardFocusIdx);
@@ -2306,10 +2587,31 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       hideInspect();
     };
 
+    const onChartGlobalKeyDown = (ev) => {
+      if (ev?.key !== 'Escape' || pinnedIdx === null) return;
+      pinnedIdx = null;
+      keyboardFocusIdx = null;
+      hideInspect();
+    };
+
+    const onChartOutsidePointerDown = (ev) => {
+      if (pinnedIdx === null) return;
+      const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : null;
+      if (Array.isArray(path) && path.includes(chartStage)) return;
+      if (isNodeInside(chartStage, ev?.target)) return;
+      pinnedIdx = null;
+      keyboardFocusIdx = null;
+      hideInspect();
+    };
+
     chartStage.addEventListener('pointerenter', onStagePointerEnter);
     chartStage.addEventListener('pointermove', onStagePointerMove);
     chartStage.addEventListener('mouseleave', onStageLeave);
     svg.addEventListener('mouseleave', onStageLeave);
+    for (const dt of scrollTargets) {
+      dt.addEventListener('keydown', onChartGlobalKeyDown, true);
+      dt.addEventListener('pointerdown', onChartOutsidePointerDown, true);
+    }
 
     if (typeof ResizeObserver === 'function') {
       try {
@@ -2346,6 +2648,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       try { chartStage.removeEventListener('pointermove', onStagePointerMove); } catch { }
       try { chartStage.removeEventListener('mouseleave', onStageLeave); } catch { }
       try { svg.removeEventListener('mouseleave', onStageLeave); } catch { }
+      for (const dt of scrollTargets) {
+        try { dt.removeEventListener('keydown', onChartGlobalKeyDown, true); } catch { }
+        try { dt.removeEventListener('pointerdown', onChartOutsidePointerDown, true); } catch { }
+      }
       detachChartViewportListeners();
       if (doc && typeof doc.removeEventListener === 'function') {
         try { doc.removeEventListener('visibilitychange', onChartVisibilityChange); } catch { }
@@ -2405,8 +2711,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     rate.title = t('perPoint', { tokens: format(c.tokensPerPp) });
     const names = {
       'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-4-hydrogen': 'Gemini 4 Hydrogen',
-      'gemini-4-neon': 'Gemini 4 Neon', 'gemini-4-argon': 'Gemini 4 Argon', 'gemini-4-carbon': 'Gemini 4 Carbon',
-      'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-opus-5-5': 'Claude Opus 5.5'
+      'gemini-4-neon': 'Gemini 4 Neon', 'gemini-4-helium': 'Gemini 4 Helium', 'gemini-helium': 'Gemini Helium',
+      'gemini-4-argon': 'Gemini 4 Argon', 'gemini-4-carbon': 'Gemini 4 Carbon',
+      'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-opus-5-5': 'Claude Opus 5.5',
+      'claude-opus-4-7': 'Claude Opus 4.7'
     };
     if (c.models?.length) {
       const observed = c.matchedPp + (c.unmatchedPp || 0);
@@ -3110,6 +3418,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
 
   function destroy() {
     dirtyWhileHidden = false;
+    activeDraftReset = null;
     clearDeferredVisibilityWatch();
     closeActivePopover();
     clearChartDismiss();
@@ -3583,6 +3892,7 @@ if (typeof module !== 'undefined' && module.exports) {
     omQuotaLoadThresholdConfig,
     omQuotaSaveThresholdConfig,
     omQuotaRestoreThresholdConfig,
+    omQuotaResetThresholdDraft,
     omQuotaScaleForDays,
     omQuotaFormatCompactPct,
     omQuotaBuildMonthScaleContext,

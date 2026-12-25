@@ -1300,7 +1300,7 @@
       </g>`;
 
           const nCls = ['topo-node', isSel ? 'sel' : '', isDim ? 'dim' : ''].filter(Boolean).join(' ');
-          nodesSvg += `<g class="${nCls}" data-ag="${escHtml(ag.name)}" tabindex="0" role="button" aria-label="${escHtml(t('c11.topo.selSubAria', { label: ag.label }))}">
+          nodesSvg += `<g class="${nCls}" data-ag="${escHtml(ag.name)}" tabindex="0" role="button" aria-pressed="${isSel ? 'true' : 'false'}" aria-label="${escHtml(t('c11.topo.selSubAria', { label: ag.label }))}">
         <rect class="topo-node-bg" x="${sx}" y="${sy - 17}" width="160" height="34" rx="8"/>
         <g transform="translate(${sx + 5},${sy - 13})">${botSVG(ag.roleType, ag.botState, ag.colorVar, 26)}</g>
         <text x="${sx + 36}" y="${sy - 2}" fill="var(--t1)" font-size="10.5" font-weight="450">${escHtml(ag.label.slice(0, 8))}</text>
@@ -1309,7 +1309,7 @@
         });
       }
 
-      const mainNodeSvg = `<g class="topo-node${mSel ? ' sel' : ''}${mDim ? ' dim' : ''}" data-ag="${escHtml(mainAg.name)}" tabindex="0" role="button" aria-label="${escHtml(t('c11.topo.selMainAria', { label: mainAg.label }))}">
+      const mainNodeSvg = `<g class="topo-node${mSel ? ' sel' : ''}${mDim ? ' dim' : ''}" data-ag="${escHtml(mainAg.name)}" tabindex="0" role="button" aria-pressed="${mSel ? 'true' : 'false'}" aria-label="${escHtml(t('c11.topo.selMainAria', { label: mainAg.label }))}">
     <rect class="topo-node-bg" x="14" y="${my - 36}" width="164" height="72" rx="11"/>
     <g transform="translate(22,${my - 20})">${botSVG('coordinator', mainAg.botState, mainAg.colorVar, 40)}</g>
     <text x="68" y="${my - 11}" fill="var(--t1)" font-size="11.5" font-weight="450">${escHtml(mainAg.label)}</text>
@@ -1368,7 +1368,7 @@
         const pilotHtml = ag.botState === 'working'
           ? `<span class="lane-pilot moving" style="left:${rightPct.toFixed(1)}%;--c:var(${ag.colorVar})">${botSVG(ag.roleType, 'working', ag.colorVar, 20, { noOrbit: true })}</span>`
           : '';
-        return `<div class="${cls}" data-ag="${escHtml(ag.name)}">
+        return `<div class="${cls}" data-ag="${escHtml(ag.name)}" tabindex="0" role="button" aria-pressed="${isSel ? 'true' : 'false'}">
       <div class="lane-hd">
         ${botSVG(ag.roleType, ag.botState, ag.colorVar, 24, { noOrbit: true })}
         <div class="lane-hd-tx">
@@ -1429,7 +1429,7 @@
         const tokW = clamp((ag.totalTokens / maxTok) * 100, 6, 100).toFixed(1);
         const spdW = clamp((ag.tokPerSec / maxSpd) * 100, 8, 100).toFixed(1);
         const cls = ['bw-row', isSel ? 'sel' : '', isDim ? 'dim' : ''].filter(Boolean).join(' ');
-        return `<div class="${cls}" data-ag="${escHtml(ag.name)}" tabindex="0" role="button">
+        return `<div class="${cls}" data-ag="${escHtml(ag.name)}" tabindex="0" role="button" aria-pressed="${isSel ? 'true' : 'false'}">
       <div class="bw-top">
         <span class="bw-nm"><i style="--c:var(${ag.colorVar})"></i>${escHtml(ag.label)}</span>
         <span class="bw-val">${fmtTok(ag.totalTokens)}<small>· ${ag.tokPerSec} tok/s · ${ag.toolCalls} ${escHtml(t('c11.toolUnit'))}</small></span>
@@ -1820,8 +1820,22 @@
         drag = { id: e.pointerId, r, x0: lx, y0: ly, x1: lx, y1: ly, active: false };
       });
 
+      const cancelDrag = (expectedPid) => {
+        if (!drag) return;
+        if (expectedPid != null && drag.id !== expectedPid) return;
+        const pid = drag.id;
+        drag = null;
+        try { cv.releasePointerCapture(pid); } catch (_) {}
+        drawBox(null);
+      };
+      st._cancelLanesDrag = () => cancelDrag(null);
+
       cv.addEventListener('pointermove', (e) => {
         if (!drag || drag.id !== e.pointerId) return;
+        if (e.isTrusted !== false && e.pointerType === 'mouse' && e.buttons === 0) {
+          cancelDrag(e.pointerId);
+          return;
+        }
         const g = cv._geo;
         const lx = clamp((e.clientX - drag.r.left) * (g.W / Math.max(1, drag.r.width)), g.x0, g.W);
         const ly = clamp((e.clientY - drag.r.top) * (g.H / Math.max(1, drag.r.height)), 0, g.H);
@@ -1877,7 +1891,8 @@
         else drawBox(null);
       };
       cv.addEventListener('pointerup', end);
-      cv.addEventListener('pointercancel', end);
+      cv.addEventListener('pointercancel', (e) => cancelDrag(e.pointerId));
+      cv.addEventListener('lostpointercapture', (e) => cancelDrag(e.pointerId));
     }
 
     function shiftLaneOffset(delta) {
@@ -2439,6 +2454,10 @@
         if (!geo) return;
 
         if (anim.drag && anim.drag.pointerId === e.pointerId) {
+          if (e.isTrusted !== false && e.pointerType === 'mouse' && e.buttons === 0) {
+            finishDrag(e, true);
+            return;
+          }
           const d = anim.drag;
           const p = getLocal(e, d.rect);
           const dist = Math.hypot(p.x - d.rawX0, p.y - d.rawY0);
@@ -2549,6 +2568,7 @@
 
       cv.addEventListener('pointerup', (e) => finishDrag(e, false));
       cv.addEventListener('pointercancel', (e) => finishDrag(e, true));
+      cv.addEventListener('lostpointercapture', (e) => finishDrag(e, true));
 
       cv.addEventListener('pointerleave', () => {
         if (anim.drag && anim.drag.active) return;
@@ -2583,6 +2603,22 @@
       });
     }
 
+    const onWinBlur11 = () => {
+      if (st.agAnim.drag) {
+        const pid = st.agAnim.drag.pointerId;
+        st.agAnim.drag = null;
+        if (st.agCanvas) {
+          st.agCanvas.style.cursor = 'grab';
+          if (pid != null) { try { st.agCanvas.releasePointerCapture(pid); } catch (_) {} }
+          paintAgMulti(st.agCanvas);
+        }
+      }
+      if (typeof st._cancelLanesDrag === 'function') st._cancelLanesDrag();
+    };
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('blur', onWinBlur11);
+    }
+
     function clearFilter() {
       st.filter.agent = null;
       st.filter.agents = null;
@@ -2595,7 +2631,7 @@
     }
 
     function toggleAgentFilter(name) {
-      if (st.filter.agent === name && !st.filter.trange) {
+      if (st.filter.agent === name) {
         st.filter.agent = null;
         st.filter.agents = null;
       } else {
@@ -2811,13 +2847,18 @@
 
     const onCardKeyDown = (e) => {
       if (e.key === 'Escape' && hasAnyFilter()) {
+        e.preventDefault();
+        e.stopPropagation();
         clearFilter();
         return;
       }
       if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tag = String(e.target && e.target.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
       const el = e.target.closest('[data-ag]');
-      if (el) {
+      if (el && String(el.tagName || '').toUpperCase() !== 'BUTTON') {
         e.preventDefault();
+        e.stopPropagation();
         const nm = el.getAttribute('data-ag');
         if (nm) toggleAgentFilter(nm);
       }
@@ -2975,6 +3016,10 @@
         if (ro) { ro.disconnect(); ro = null; }
         cardEl.removeEventListener('click', onCardClick);
         cardEl.removeEventListener('keydown', onCardKeyDown);
+        if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+          window.removeEventListener('blur', onWinBlur11);
+        }
+        onWinBlur11();
         hideTip();
         delete cardEl._agpD11;
       }

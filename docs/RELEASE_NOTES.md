@@ -1,52 +1,310 @@
-# v1.1.37
+# v1.1.56
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.37_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.37_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.37_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.37.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.56_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.56_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.56_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.56.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **多账号自动切号竞态防护、Antigravity 2.43.1 独立池规则持久化与 hostGuard 自动追新升级**. 为自动切号评估加入单飞锁与瞬态忙碌延迟跳过机制以防止并发锁竞争误关总开关, 引入切号提交纪元拦截旧账号慢速宿主刷新回滚已切换的新账号, 支持 `helium`/`carbon` 等 2.43.1 动态独立配额池切号规则持久化; 同时支持 `hostGuard` 在双模共存下展示健康守护状态并在客户端释放文件锁后自动将旧版磁盘补丁追新至最新运行时版本.
-- **外部自定义模型 SSE 流式计费防归零、断流优雅闭合与多档思考快切加固**. 采用单调非零流式用量合并器防止兼容网关增量事件覆盖已记录的输入与缓存 Token, 在用户取消或流中断时兜底归账已产生用量, 在 Keepalive 发头后遇到上游异常时输出标准 SSE 错误帧并平滑闭合; 支持多档分组思考模型快切 `Off` (`none`) 并在 `Antigravity 2.43.1` 下为 `Gemini Helium` 自动推断 `pro` 子代理槽位与动态上下文窗口覆盖.
-- **热力图、账单中心与模型测速擂台跨年/夏令时校准及 120Hz 高刷稳帧优化**. 热力图采用 UTC 日历天数差免疫夏令时跳变并支持年度视图 1 月环比回查上年 12 月, 将 `ResizeObserver` 与日视图/月度表盘悬停合流至单帧 `requestAnimationFrame` 原地更新; 账单中心跨年窗口自动保留年份前缀并采用自然日二分分桶降低临时对象分配与后台隐藏轮询开销; 修复模型测速擂台空态防护、E2E 速率模式竞速筛选与 Tooltip 内容签名缓存.
-- **双分屏会话导出、轮次分支与项目记忆面板 2.43.1 适配及继续优化**. 按各分屏对话容器独立绑定分享会话 ID 与真实轮次序号, 兼容 `Antigravity 2.43.1` 的 `CORTEX_STEP_TYPE_*` 结构化数组消息与压缩检查点摘要完整导出; 为轮次分支观察器增加插件高频刷新子树短路, 完善项目记忆面板双分屏焦点定位、21 语无项目态识别与编辑态 `Esc` 防误关草稿保护, 继续优化整体流畅性与稳定性.
+- **Antigravity 2.43.1 Helium 自动起跑徽章闭环与多池起跑防饿死**. 在核心自动起跑配额池枚举中纳入 `shared_gemini_helium` 以支持配额看板展示 Helium 自动起跑徽章, 在多池评估循环遇到首池超时时回退复用快照并完整透传 `clientModelConfigs` 以避免后续池误入冷却, 同时在按账号查询状态时保留对应账号的 `lastAttempt` 记录.
+- **上下文解锁外部配置自愈与存储回收站崩溃残留防护**. 在二进制已匹配目标状态的幂等解锁分支中同步执行外部 CLI 配置校验与修复并保留 128k 变体上限; 在存储回收站还原时拦截未完成提交的 `staging` 残留事务并为压缩块解压补齐 `maxOutputLength` 上限.
+- **项目记忆尾部自定义 Markdown 无损保留与编辑输入法保护**. 允许项目记忆文件尾部存在用户自定义 Markdown 段落并在增删改查后原样保留, 编辑笔记时同步重算内容哈希并校验敏感凭据, 同时为记忆弹窗补齐输入法组合态 `Escape` 防误退守卫.
+- **右键中枢、动态背景与调色盘 2.43.1 双栏及 120Hz 流式减负**. 将右键菜单预览观察器与调色盘观察器升级为多栏集合缓存, 修复工作区文件树开启单击新标签时普通文件的打开联动与 `openPath` 失败系统回退; 支持动态背景跟随 `2.43.1` 活跃焦点或思考分栏并在长会话中跳过消息列表内部样式计算; 修复社区流 `401` 匿名降级身份残留与图片上传默认分支透传, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
-- 感谢 @Leon40818 提交 PR #545 完善历史紧急 ASAR 快照有界保留修剪与测试沙盒临时目录自动清理.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1137-en">
+<details id="v1156-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.37_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.37_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.37_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.37.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.56_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.56_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.56_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.56.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Multi-Account Auto-Switch Race Hardening, 2.43.1 Independent Pool Rules & hostGuard Version Catch-Up**. Added single-flight locking and transient-busy deferral so concurrent switches keep auto-switch enabled, introduced monotonic switch-commit epochs to block stale in-flight refreshes from rolling back newly switched accounts, preserved `helium`/`carbon` independent pool targets across reloads, aligned dual-mode `hostGuard` health reporting, and added lock-safe automatic version catch-up upgrades when the host unlocks `app.asar`.
-- **External Model SSE Usage Preservation, Graceful Stream Error Frames & Grouped Thinking Off Switching**. Replaced destructive `Object.assign` SSE usage merges with monotonic non-zero accumulation and `finally`-path partial usage accounting on cancellation, emitted structured SSE error frames when upstream fails after keepalive headers, enabled conflict-free `Off` (`none`) quick-effort switching on grouped thinking models, and added `Gemini Helium` subagent slot inference on Antigravity 2.43.1.
-- **Cross-Year/DST Calendar Accuracy & 120Hz High-Refresh Hover Optimization**. Adopted UTC calendar day diffs and prior-December January MoM lookups in Heatmap with single-frame `rAF` hover updates, added cross-year labels and binary-searched local day bucketing in Usage Billing Center, and fixed empty-state guards, E2E race filtering, and cached Tooltip sizing in Model Speed Arena.
-- **Split-Pane Session Export, Turn Branch & Project Memory 2.43.1 Compatibility**. Scoped per-turn share buttons to individual split conversation views, added `CORTEX_STEP_TYPE_*` array content and compaction summary export support, short-circuited plugin subtree mutations in Turn Branch, and hardened Project Memory split-pane focus resolution, 21-locale no-project detection, and `Esc` draft protection alongside continued performance and stability optimizations.
+- **Antigravity 2.43.1 Helium Auto-Start Badges & Multi-Pool Anti-Starvation**. Included `shared_gemini_helium` in `QUOTA_AUTOSTART_POOLS` so Quota Board rows render Helium auto-start badges, preserved `clientModelConfigs` and unexpired snapshots across subsequent pools when an earlier pool times out, and filtered `audit` history per account scope to retain `lastAttempt`.
+- **Idempotent Context-Unlock Config Healing & Vault Staging Guards**. Synced external CLI context configs during idempotent unlock returns while preserving 128k host `origLimit` values, and blocked unfinalized `staging` transactions in `restoreReclaimedStorage` with bounded `gunzipAsync` `maxOutputLength` caps.
+- **Lossless Project-Memory Trailing Markdown & IME Escape Protection**. Preserved user-authored trailing Markdown sections across Project Memory reads and mutations without triggering false conflict locks, recomputed note IDs with credential checks on edits, and added IME `229` `Escape` guards in memory dialogs.
+- **2.43.1 Split-Pane & 120Hz Relief Across Context Menus, Dynamic Background & Color Picker**. Upgraded multi-pane conversation caches in `context-menu-hub` and `colors` with `blur` drag release, wired single-click aux-tab opening for regular workspace files with OS fallback on `openPath` errors, tracked focused/thinking `2.43.1` split panes in `dynamic-bg` while skipping message-list `getComputedStyle` walks, and cleared stale auth fields on HTTP 401 community fallbacks with explicit `defaultBranch` image uploads and continued performance and stability optimizations.
 
 ### Credits
 
-- Thanks to @Leon40818 for PR #545 adding bounded retention pruning for emergency ASAR snapshots and automatic test temp-directory cleanup.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.56 - 2026-12-25
+
+### 简体中文
+- 在自动起跑池枚举中纳入 `shared_gemini_helium` 以渲染看板徽章, 修复多池评估首池超时饿死次池及丢失 `clientModelConfigs` 的问题.
+- 为上下文解锁幂等返回补齐外部 CLI 配置自愈与 128k 上限保留, 在存储还原中拦截 `staging` 残留事务并限制解压字节上限.
+- 支持项目记忆文件无损保留尾部自定义 Markdown 段落并重算编辑哈希, 补齐记忆弹窗输入法 `Escape` 守卫.
+- 升级右键菜单与调色盘的多栏流式缓存、单击普通文件新标签联动、动态背景 `2.43.1` 焦点分栏跟随与长会话消息跳过及社区图片默认分支透传并继续优化.
+
+### English
+- Added `shared_gemini_helium` to auto-start quota pools and prevented earlier pool timeouts from starving subsequent pools or dropping `clientModelConfigs`.
+- Synced external CLI configs on idempotent context unlocks and blocked `staging` vault restores with `maxOutputLength` decompression caps.
+- Preserved trailing custom Markdown in Project Memory files, recomputed edited note hashes, and guarded IME `Escape` keystrokes.
+- Upgraded multi-pane caches in Context Menu Hub and Color Picker, focused `2.43.1` split-pane tracking and zero message-walk reflows in Dynamic Background, and explicit branch/cache handling in community uploads with continued optimizations.
+
+## v1.1.55 - 2026-12-25
+
+### 简体中文
+- 新增自定义 OpenAI 兼容预测端点的下一句预测与实时补全独立输出 Token 上限及推理强度设置, 并在空正文长度截断时展示本地化提示 (#556).
+- 为 `local-api` 补齐 `127.0.0.1` 与 `::1` 双栈 CDP 探测及 WebSocket 分片清理, 修复 `live-i18n` 汉化关闭态单独切换品牌标题的热更新校验.
+- 支持 `meter-quota-ledger` 与 `meter-collector` 将 Antigravity 2.43.1 独立 Helium 账单归入 `shared_gemini_helium` 窗口, 统一时间轴回退写缓存统计与记忆路径隔离.
+- 为 `typing-prediction-fx`、`composer-glow` 与 `insights-and-views` 升级多栏集合缓存与 48 层深层流式子树跳过, 并在侧栏挂载后挂起 `body` 观察器.
+- 阻断浏览独立全屏页时 `typing-predictor` 对 `Tab`/`Escape` 的误拦截与后台请求, 消歧 `2.43.1` `/c/_new+_new` 双新建分栏草稿目标并继续优化.
+
+### English
+- Added independent output token limits and `reasoning_effort` settings for custom OpenAI-compatible prediction endpoints with localized truncation diagnostics (#556).
+- Added dual-stack `127.0.0.1` / `::1` CDP discovery and WebSocket fragment resets in `local-api`, plus `brandOnly` metadata initialization in `live-i18n`.
+- Routed Antigravity 2.43.1 Helium ledger calls to dedicated `shared_gemini_helium` windows, unified timeline cache-write summaries, and isolated `standaloneMemoryPath`.
+- Upgraded multi-pane 48-level chat-stream filtering across `typing-prediction-fx`, `composer-glow`, and `insights-and-views`, suspending `body` observers after sidebar mount.
+- Prevented `typing-predictor` from intercepting `Tab`/`Escape` on standalone full-page views, disambiguated `/c/_new+_new` split-pane drafts, and delivered continued optimizations.
+
+## v1.1.54 - 2026-12-25
+
+### 简体中文
+- 前置过滤工作步骤翻译禁译区以消除 120Hz 流式定时器抖动, 保留路由切换首帧扫描与 Antigravity 2.43.1 双栏可见会话在途翻译.
+- 按 `2.43.1` 焦点分栏 `cascadeId` 隔离提问导航计数与跳转, 并在最佳余量切号评分中纳入独立 Helium 与 Carbon 配额池.
+- 修正用量计费复合推理档位族名剥离、速度对比汇总桶缓存 Token 透传与 120Hz 滑条节流, 以及 Swarm 拓扑图 `childCid` 寻址与有向连线.
+- 校验支持者编号印章写入结果并平滑对齐前端与导出仓库展示 URL 至 `elvisc06`, 加固 `install`/`restore` 状态隔离、Webhook 多群去重、NTFS 空间统计复核与配置同步异常自动回滚并继续优化.
+
+### English
+- Bypassed forbidden streaming subtrees in `work-steps-translator` to stop 120Hz timer churn while preserving first-frame and visible `2.43.1` split-pane translations.
+- Scoped Question Navigation to the focused `2.43.1` split pane and included independent Helium and Carbon pools in balanced account scoring.
+- Normalized compound effort suffixes in Usage Billing, preserved cache tokens with throttled range sliders in Model Speed Compare, and fixed directed edges in Swarm topology graphs.
+- Guarded supporter machine-seal writes, aligned repository display URLs to `elvisc06`, and hardened `install`/`restore` `stateDir` isolation, Webhook deduplication, NTFS storage refreshes, and atomic config-sync rollbacks with continued optimizations.
+
+## v1.1.53 - 2026-12-25
+
+### 简体中文
+- 校准 CLI 看板今日与本月 Token KPI 统计周期及缓存命中率写缓存分母, 补齐纯 CLI 会话工作区反查与 companion 退出信号解绑.
+- 支持 `cloudcode-proxy` 重开时惰性重建 Keep-Alive 直连连接池与探活隧道即时回收, 加固外部 `GEMINI.md` 备份还原与 Windows `py -3` 参数透传.
+- 拦截 `evaluateAutoSwitch` 候选刷新后的手动切号与配额重置并发误切, 并在自动切号目标与 Webhook 标签中纳入 `2.43.1` 独立 Helium 配额池.
+- 将单轮净写缓存计入右侧栏上下文占用与透视仪轨道, 配对 `2.43.1` 双栏聚焦文件侧栏与动态新分栏代码折叠, 修复请求明细表全局 `Escape` 劫持与设置页监听泄漏并继续优化.
+
+### English
+- Separated today and monthly token KPIs with cache-write hit-rate denominators in CLI dashboards, and added `agCliDir/brain` workspace lookup plus companion signal cleanup.
+- Lazily recreated direct Keep-Alive agents in `cloudcode-proxy` with probe tunnel cleanup, hardened external `GEMINI.md` backup restoration, and forwarded Windows `py -3` probe args.
+- Guarded `evaluateAutoSwitch` against manual switches and quota resets during async candidate polling, and added `2.43.1` `shared_gemini_helium` auto-switch targets and Webhook labels.
+- Included net cache-write tokens in per-turn context usage and inspector tracks, paired `2.43.1` split-pane aux tabs and dynamic code-collapse roots, fixed global `Escape` hijacking in `requests-table` and settings listener leaks, and delivered continued optimizations.
+
+## v1.1.52 - 2026-12-25
+
+### 简体中文
+- 修复原生设置页开启「达到阈值时自动发送压缩命令」后阈值数字输入框停留在禁用态无法编辑的问题, 并避免输入途中按键抢发保存打断编辑 (#555).
+- 继续优化整体流畅性与稳定性.
+
+### English
+- Fixed the auto-compact threshold number input remaining disabled after enabling auto-compaction in native Settings and deferred threshold persistence to commit events (#555).
+- Delivered continued performance and stability optimizations.
+
+## v1.1.51 - 2026-12-25
+
+### 简体中文
+- 锚定单槽位外部模型 `baseEffort` 以保持切换推理档位时 `slug` 恒定, 为 IDE 桥接补齐自动查额门禁、`[::1]` 回环与 `stateDir` 透传.
+- 为社区多图并发上传增加串行队列与 409 重试, 闭环原生插件安装器摘要时序并补齐 128 位 IPv6 CIDR `NO_PROXY` 与 HTTP 隧道回收.
+- 为下一句预测接入跨账号缓存隔离与 OAuth 刷新原子合并, 兼容 Antigravity 2.43.1 `CORTEX_STEP_TYPE_*` 步骤并按分栏隔离运行态检测.
+- 消除 120Hz 流式吐字期 `plugin-gate` 子树重算与 `status-pill` 常驻 `aria-live` 开销, 保护 `2.43.1` 双栏 `_new` 槽位与含点导出文件名并继续优化.
+
+### English
+- Preserved stable single-slot custom model slugs across inline effort changes and added auto-quota gates, `[::1]` loopbacks, and `stateDir` propagation in `ide-bridge`.
+- Serialized concurrent multi-image community uploads with 409 retries, aligned native plugin marker digests, and added IPv6 CIDR `NO_PROXY` matching with HTTP tunnel cleanup.
+- Isolated Next Prompt caches per account with atomic OAuth store merges, `2.43.1` `CORTEX_STEP_TYPE_*` parsing, and per-pane generation scoping.
+- Eliminated 120Hz streaming subtree churn in `plugin-gate` and `aria-live` AXTree overhead in `status-pill`, preserved `2.43.1` `_new` split-pane slots and dotted export filenames, and delivered continued optimizations.
+
+## v1.1.50 - 2026-12-25
+
+### 简体中文
+- 修复升级后历史手动设定的会话待办状态被默认隐藏的问题, 并在手动设置会话状态时当帧开启侧栏状态图标与顶栏状态标签显示 (#553).
+- 修复精简模式下开启或手动设定会话状态后顶栏状态标签仍被模式预设拦截不显示的问题并继续优化 (#553).
+
+### English
+- Restored visibility for previously saved manual session statuses across upgrades and auto-activated sidebar status icons and topbar status pills upon manual status assignment (#553).
+- Unblocked topbar session status pills in Compact mode and delivered continued optimizations (#553).
+
+## v1.1.49 - 2026-12-25
+
+### 简体中文
+- 适配独立面板 Antigravity 2.43.1 双栏会话同步与代理实时开关状态, 修复 MCP stdio 半截分片定帧与 Batch 异常响应.
+- 为 `live-host` 补齐 IPv6 `[::1]` 回环支持与看板实例自愈, 优化超 500 张大目录媒体灯箱的居中对称滑动切片.
+- 为 `AutoGuard` 接入跨进程 `hooks.json` 文件锁, 限定 Windows 重启仅终止匹配 `ExecutablePath` 的目标宿主进程并加固开机自启转义.
+- 拦截 Gist `truncated` 残缺半包解析并联动刷新采集器缓存, 阻断外部模型下拉框 `Escape` 穿透, 过滤紧凑热力图 120Hz 无关滚动并继续优化.
+
+### English
+- Synced native Sidecar panels across Antigravity 2.43.1 split-pane routes with live proxy status checks, partial MCP `Content-Length` framing, and batch error replies.
+- Added IPv6 `[::1]` loopback support and dashboard self-healing in `live-host`, and centered large-directory sibling media slices around the active item.
+- Added cross-process `hooks.json` locking in `AutoGuard`, scoped Windows host relaunches to exact `ExecutablePath` targets, and hardened `autostart` escaping.
+- Guarded truncated GitHub Gist pulls with collector cache invalidation, contained External Models dropdown `Escape` events, filtered unrelated 120Hz scrolls in Compact Heatmaps, and delivered continued optimizations.
+
+## v1.1.48 - 2026-12-25
+
+### 简体中文
+- 保留 Antigravity 2.43.1 双栏 `/c/_new+<uuid>` 空白槽位顺序并升级主观察器 4 槽 MRU 容器缓存.
+- 打通独立 `Gemini Helium` 配额组在 `baseModels` 与多账号快照中的余量映射, 隔离无槽位退役模型单价并钳制多协议缓存 Token.
+- 支持本地 API 与 Swarm 探针 IPv6 `[::1]` 环回通信, 复核社区 `gh` 网页授权状态并补齐外部原生 Gemini 步骤翻译协议.
+- 优化协同面板激活子页签惰性重绘与草稿横幅局部观察范围, 修复配额看板拾色器失焦销毁与完整面板文件雷达同名碰撞并继续优化.
+
+### English
+- Preserved ordered `_new` slots in Antigravity 2.43.1 split-pane routes and upgraded `hostDomObserver` to a 4-slot MRU container cache.
+- Propagated dedicated `Gemini Helium` quota percentages across `baseModels` and account snapshots, isolated slotless retired pricing entries, and clamped multi-vendor cache tokens.
+- Enabled IPv6 `[::1]` loopbacks across `local-api` and Swarm discovery, verified `gh` web login status with proxy env forwarding, and added native Gemini `generateContent` step translation.
+- Deferred hidden Collaboration Hub sub-tab renders, scoped Composer Draft observers to local panes, fixed Quota Board native color-picker `blur` teardown, disambiguated duplicate basenames in Full Panel File Radar, and delivered continued optimizations.
+
+## v1.1.47 - 2026-12-25
+
+### 简体中文
+- 合并桌面与 CLI 多数据目录的同会话清理候选与跨目录还原, 补齐追加写步骤目录体积校验与空临时子目录清理.
+- 为宿主恢复透传 `stateDir` 并对 `installation.json` 加文件锁增量合并, 补齐 macOS 语言服务重启祖先 PID 保护与 Linux 大小写缓存键.
+- 为代理隧道 WebDAV 增加内网与云元数据 SSRF 预检, 支持外部 Webhook 经系统代理投递, 并升级 `5h` 账本窗口校验与 CDP 热汉化同源缓存.
+- 消除 120Hz 内核徽章无状态词全页扫描与双栏右屏侧栏观察击穿, 保留双栏切焦点图片画廊队列, 对齐完整面板 `cacheWrite` 水位命中率口径并继续优化.
+
+### English
+- Merged multi-directory session cleanup candidates with cross-directory vault restores, append-log size probes, and empty `tasks`/`tmp`/`cache` subtree pruning.
+- Propagated `stateDir` in host recovery with file-locked `installation.json` merges, macOS Language Server ancestor protection, and Linux case-sensitive cache keys.
+- Added WebDAV proxy-tunnel SSRF prechecks, proxy-aware Webhook delivery, `5h` quota-ledger `windowKey` export validation, and origin-scoped CDP live-i18n caching.
+- Eliminated 120Hz Kernel X-Ray wildcard scans and split-pane sidebar observer leaks, preserved Media Lightbox queues across `?focused=` switches, aligned Full Panel `cacheWrite` context ratios, and delivered continued optimizations.
+
+## v1.1.46 - 2026-12-25
+
+### 简体中文
+- 为本地代理补齐解压体积上限与轻量级 Brotli 重压缩, 分离上下文覆盖开关状态并修复自定义模型 Responses 多轮文本块类型.
+- 为 CLI 会话与锁文件补齐 `0o600` 原子写盘与全子命令 `--state-dir` 隔离, 加固 TLS 探活校验与本地看板无 shell 唤起及 PID 复核.
+- 修复构成条多未知分组同键覆盖与语言缓存, 合帧 120Hz 横向滚轮滚动, 清理模型测速与洞察全屏页的闲置全局监听.
+- 消除主区 `Ctrl` 悬停命中风暴, 适配 Antigravity 2.43.1 双栏焦点窗格的存储胶囊与书签星标绑定, 保护会话时间线超长瀑布画布并继续优化.
+
+### English
+- Bounded CloudCode decompression buffers with fast Brotli recompression, decoupled context-override toggles, and fixed Responses `output_text` parts plus namespaced Claude budget matching.
+- Enforced `0o600` atomic CLI session files, full `--state-dir` subcommand propagation, TLS probe verification, and shell-free PID-verified CLI UI browser launches.
+- Preserved multiple unknown Context Breakdown groups across 21 locales, coalesced 120Hz horizontal wheel scrolling, and removed idle global listeners in Model Speed Arena and Context Insights.
+- Eliminated main-area `Ctrl` sweep hit-test storms, anchored Antigravity 2.43.1 split-pane storage pills and bookmark stars to focused panes, guarded Session Timeline waterfall canvases on long sessions, and delivered continued optimizations.
+
+## v1.1.45 - 2026-12-25
+
+### 简体中文
+- 为 `hooks.json` 加入跨流程文件锁并在关闭防沉默提醒时自动还原用户外部脚本备份, 为嵌入式 Python 下载加入 HTTPS 域名白名单校验.
+- 为社区后端创建 Issue 与 PR 补齐敏感路径和密钥拦截, 修复 Windows `gh.exe` `--input` JSON 传参与严格代理隧道 Socket 释放.
+- 保护原地恢复 `--in-place` 下的宿主 `dist/assets` 目录, 扩展全运行时模块构建指纹并免除 WSL 单用户跨盘同步遍历阻塞.
+- 将 `cacheWrite` 纳入账单中心总 Token 与配额单价口径, 修复协同中心输入法搜索锁死与双栏 `+` 菜单误卸载, 断开社区页就绪后的全文档观察器并继续优化.
+
+### English
+- Added file-locked `hooks.json` transactions, automatic `.external.bak` restoration on Anti-Silence Nudge disable, and HTTPS redirect whitelists for embedded Python downloads.
+- Enforced sensitive-path/token guards on backend Issue/PR submissions, Win32 `gh.exe` `--input` JSON payloads, auth-scoped ETags, and strict-proxy tunnel socket cleanup.
+- Protected host `dist/assets` directories during `--in-place` restores, expanded runtime module build hashes, and avoided synchronous `/mnt/*` scans on single-user WSL setups.
+- Included `cacheWrite` tokens in Usage Billing totals, preserved active IME search inputs in Agent Collaboration Hub and split-pane `+` menu state, disconnected mounted Community Lounge body observers, and delivered continued optimizations.
+
+## v1.1.44 - 2026-12-25
+
+### 简体中文
+- 为主进程 3 条同步与覆盖层 IPC 补齐主帧发送者鉴权, 纳管配置文件监视器释放并为 PDF 导出窗口增加超时销毁护栏.
+- 补齐 Antigravity 2.43.1 `Gemini Helium` 任务配额归池与估算历史时间戳保留, 兼容多厂商缓存读取字段计费并阻断切号离线串显.
+- 修复自定义套餐保存覆盖其他设置与跨账号串读问题, 为滚轮搜索框加入输入法合成态守卫, 并为双栏顶栏环形 SVG 分配独立渐变 ID.
+- 清理关闭态视觉特效的全局监听与流式观察开销, 适配左向多联 4K 屏负坐标阈值, 回收设置页 WebGL 预览资源并继续优化.
+
+### English
+- Enforced main-frame sender checks on 3 IPC handlers, tracked host config watchers for clean teardown, and added PDF render timeouts.
+- Added Antigravity 2.43.1 `Gemini Helium` task-quota pool mapping, multi-vendor cache-read token accounting, and cross-account fallback guards.
+- Preserved existing settings on custom plan saves with per-email isolation, added CJK IME guards to wheel search inputs, and isolated split-pane Morph ring SVG IDs.
+- Detached disabled-FX global listeners and observers, raised Windows minimization coordinate thresholds to `-30000` for multi-4K setups, disposed Host Settings WebGL previews, and delivered continued optimizations.
+
+## v1.1.43 - 2026-12-25
+
+### 简体中文
+- 补齐工作区只读预览的本机 OAuth 凭据黑名单, 移除侧栏票据 HTML 预览的 `allow-same-origin` 标志, 并支持右键路径剥离 `:L42` 与 `(12, 4)` 行列号后缀.
+- 升级 CLI 启动器三阶段账号匹配与跨进程文件锁, 保护 JSONC 外部配置文件不被异常覆写, 并收敛冷启动离线代理探测超时.
+- 适配 Antigravity 2.43.1 双栏预测槽位绑定、多视图流式短路与焦点切换队列保活, 保留独立 `Gemini Helium` 池自动计时配置.
+- 修复空快照覆盖昨日同刻对比回填额度与夏令时跨日统计, 合并右栏同 `callId` 步骤索引并继续优化.
+
+### English
+- Expanded workspace preview credential blacklists, removed `allow-same-origin` from ticketed HTML preview iframes, and stripped `:L42`/`(12, 4)` line suffixes before extension guards.
+- Added three-tier CLI account matching and file-locked companion registries, protected JSONC external configs during context-unlock sync, and bounded cold-start offline proxy probes.
+- Paired Antigravity 2.43.1 split-pane predictors and multi-pane streaming observers, preserved collapse/translation queues on `?focused=` switches, and retained `shared_gemini_helium` autostart pools.
+- Protected daily quota backfill against empty snapshots across DST transitions, merged delayed `stepIndex` records by `callId`, and delivered continued optimizations.
+
+## v1.1.42 - 2026-12-25
+
+### 简体中文
+- 为 Win32 PowerShell 回退恢复脚本补齐前置写锁探测, 支持 `config.json` JSONC 容错解析并加固宿主守护 Win32 参数转义与通知 XML 净化.
+- 升级侧边栏双栏多视图 120Hz 流式短路并移除 `Shift` 释放重排, 在筛选、最近会话与分支回退跳转中保留双栏结构, 修复状态胶囊跨会话归档按钮复位与悬浮球视口夹紧.
+- 支持 Windows 下导出 WSL2 会话日志与 Markdown 标识符无损渲染, 为热力图周/累计视图补齐数据签名短路与宽度缓存复用.
+- 为自定义模型网关接入异步解压与孤儿槽位重锚, 收敛本地探测超时、合并 IDE 桥接进程查询并继续优化.
+
+### English
+- Added lock-first probing in Win32 PowerShell deferred restore scripts, JSONC config parsing tolerance, and Win32 argv/XML escaping in Host Guard.
+- Enabled multi-pane 120Hz streaming short-circuits across sidebars without `Shift`-release reflows, preserved 2.43.1 split-pane routing across sidebar/branch navigation, and fixed cross-session status-pill archive resets and floating-orb viewport clamping.
+- Added WSL2 session-export path discovery, word-boundary inline Markdown guards, and `data-sig` short-circuiting across weekly and cumulative heatmaps.
+- Migrated custom-model request decompression to bounded async streams, cloned local-API JSONC cache reads, coalesced IDE-bridge PID queries, and delivered continued optimizations.
+
+## v1.1.41 - 2026-12-25
+
+### 简体中文
+- 为系统 Node 状态库探测引入正负缓存, 采集历史会话时跳过 `annotations` 全目录扫描, 并异步化系统代理与 WSL 目录探测以消除主线程阻塞.
+- 支持服务端拆分的独立 `Gemini Helium` 配额池核算, 隔离额度看板扩展池颜色槽位并对齐精简右栏与侧栏圆环的显式池路由.
+- 准确配对 Antigravity 2.43.1 双栏分屏输入框草稿恢复, 将存储清理升级为两阶段保险箱清单事务并统一项目记忆 `CRLF` 归一化.
+- 补齐代理网络流背压控制、隧道 `AbortSignal` 销毁与社区讨论鉴权隔离缓存并继续优化.
+
+### English
+- Cached external Node SQLite binary resolution, skipped full `annotations` directory scans on uncached session switches, and moved system-proxy and WSL discovery off the main thread.
+- Added dedicated `Gemini Helium` quota-pool accounting, isolated extra-pool color slots in Quota Board, and aligned explicit `poolKey` routing across Compact Right Pane and sidebar dual rings.
+- Paired Antigravity 2.43.1 split-pane composer drafts per pane, upgraded storage reclamation to a two-phase manifest vault transaction, and normalized `CRLF` project-memory edits and active ledger lock paths.
+- Added stream backpressure and `AbortSignal` proxy-tunnel teardown, isolated community feed caches by auth state, and delivered continued optimizations.
+
+## v1.1.40 - 2026-12-25
+
+### 简体中文
+- 在「账号与额度」新增默认关闭的 Gemini 全员额度重置公告可选开关与展示卡（#551, 支持 21 种语言与动态 `New` / `v1.1.40` 版本标签, 数据来自 Gemini Resets）.
+- 将加密备份导出、预览与导入切换为异步 PBKDF2 非阻塞路径, 加固滚动快照读取校验、并发同步原子合并、无凭据导入本地代理与 Webhook 机密保留及公网同步代理隧道转发.
+- 修复 MCP 远控配置目录读取与超限帧分片丢弃, 补齐原生 Sidecar 社区鉴权路由, 并在 Sidecar、命令面板、悬浮导航与媒体灯箱全面适配 Antigravity 2.43.1 双栏分屏焦点解析与原图还原.
+- 消除修饰键连发触发的悬浮导航重排风暴与输入法选词误触, 排除批量管理栏对右侧原生辅助面板的误挂载并继续优化.
+
+### English
+- Added an opt-in, default-off Gemini global quota-reset announcement toggle and card in Accounts & Quota (#551, across 21 locales with dynamic `New` and `v1.1.40` version tags, data from Gemini Resets).
+- Switched encrypted config backup export, preview, and import to non-blocking async PBKDF2, hardened snapshot readability guards, atomic sync state merging, local proxy/webhook secret preservation, and proxy-tunneled cloud sync.
+- Fixed MCP remote-control config path resolution and oversized stdio frame draining, added native Sidecar community-auth routes, and aligned Antigravity 2.43.1 split-pane session focus and original media resolution across Sidecar, Command Palette, floating nav, and Media Lightbox.
+- Eliminated modifier-repeat floating-nav reflow storms, guarded CJK IME composition keys in Command Palette, excluded right-hand native aux panes from batch bar fallback mounting, and delivered continued optimizations.
+
+## v1.1.39 - 2026-12-25
+
+### 简体中文
+- 优化会话时间线、完整面板及 Swarm（升级完整模式左上角悬浮四界面之一的时间线, 支持全轮次耗时展开、2D 自由矩形边界吸附框选、毫秒级深度缩放及因果调用树右侧对齐瀑布流时间条、因果连接线与悬停详情, 并将 21 语界面内的完整工作台统一改名为完整面板）.
+- 全项目统一「二次点击原处取消选中与关闭详情」Toggle 交互规范, 覆盖顶栏视图切换、会话时间线、完整面板 12 卡及各统计与社区面板, 并为新增设置项标注动态 `New` 与真实引入版本号.
+- 优化对话流式输出期运行状态徽章节点缓存与请求明细表隐藏态 `Escape` 热键隔离, 统一请求排序器字段口径.
+- 加固内核调优 Worker 串行隔离与原子备份、CLI 2.43.1 `Gemini Helium` 预算对齐、启动器容灾回退与 AutoGuard 物理路径边界校验并继续优化.
+
+### English
+- Improved the session Timeline view (one of the four top-left floating session views in Full Mode) with expanded per-turn clips, 2D free-rectangle magnetic snap selection, millisecond-depth zoom, and row-aligned causal call-tree waterfall bars, connectors, and hover tooltips, while renaming Full Studio to Full Panel across 21 locales.
+- Unified second-click toggle deselection and detail-drawer dismissal across the session view switcher, Timeline, all 12 Full Panel cards, Swarm, Community, and analytics panels, with dynamic `New` and introduced-version tags on new settings.
+- Cached streaming chat running-badge targets for in-place updates, scoped Requests Table `Escape` handling to visible panels, and aligned request-sorter cache-write and timestamp normalization.
+- Hardened enhance-worker isolation and atomic backups, Antigravity 2.43.1 `Gemini Helium` CLI budget resolution, launcher directory/proxy fallbacks, and AutoGuard `realpath` symlink guards with continued optimizations.
+
+## v1.1.38 - 2026-12-25
+
+### 简体中文
+- 加固会话批量管理 `EBUSY` 原子回滚、跨进程文件锁合并及 120Hz `Ctrl` 扫动单帧布局合流与最近会话行兼容.
+- 增强存储清理中心受管 `brain` 目录与软链安全校验、跨进程 `mtimeMs` 缓存热重载及 2.43.1 双分屏焦点会话同步.
+- 建立左侧栏多模块同帧共享 Fiber/Redux 提取缓存, 补齐最近会话子菜单键盘无障碍, 修复超长会话代码块容量淘汰截断残留并完善工作步骤正体中文词库.
+- 升级额度自启动损坏状态自愈与 2.43.1 `Helium` 轻量探测选型、上下文解锁按路径分桶缓存、原生安装器轻量文件锁探测及大体积 Swarm 看板尾部流式读取并继续优化.
+
+### English
+- Hardened atomic backup rollback, cross-process file locking, and single-frame 120Hz `Ctrl` sweep positioning in Session Batch Manager.
+- Enforced managed `brain` path and symlink guards, `mtimeMs` cache hot-reloading, and Antigravity 2.43.1 focused split-pane session resolution in Storage Cleanup Center.
+- Added single-frame shared Fiber/Redux sidebar extraction caching, recent-sessions submenu keyboard navigation, LRU code-block collapse cleanup, and Traditional Chinese work-step localization.
+- Improved Quota Autostart state self-healing and `Helium` pool probing, bucketed Context Unlock process caching, lightweight deferred ASAR lock probing, and tail-window Swarm `board.jsonl` streaming with continued optimizations.
 
 ## v1.1.37 - 2026-12-25
 

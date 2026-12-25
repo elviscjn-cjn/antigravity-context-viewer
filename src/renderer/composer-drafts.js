@@ -512,9 +512,11 @@
   function findProjectSelectorTrigger(doc, editorEl) {
     if (!doc || typeof doc.querySelectorAll !== 'function') return null;
     const scopeRoots = [];
-    const pane = editorEl?.closest?.('[data-pane-id], .agy-home');
+    const pane = editorEl?.closest?.('[data-pane-id], .agy-home, [data-testid="conversation-view"]');
     if (pane) scopeRoots.push(pane);
-    scopeRoots.push(doc);
+    const splitPanes = pane ? collectSplitPaneContainers(doc) : [];
+    const restrictToOwnPane = Boolean(pane && splitPanes.length >= 2);
+    if (!restrictToOwnPane) scopeRoots.push(doc);
     for (const root of scopeRoots) {
       let nodes = [];
       try {
@@ -811,6 +813,303 @@
     return el.getAttribute?.('contenteditable') === 'true' || isTextArea(el);
   }
 
+  function nodeContains(ancestor, node) {
+    if (!ancestor || !node) return false;
+    if (ancestor === node) return true;
+    if (typeof ancestor.contains === 'function') {
+      try { if (ancestor.contains(node)) return true; } catch { }
+    }
+    let cur = node.parentElement;
+    for (let hops = 0; cur && hops < 128; hops += 1) {
+      if (cur === ancestor) return true;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function extractFocusedScopeFromSearch(searchSource) {
+    if (searchSource == null) return '';
+    if (typeof searchSource === 'string') {
+      const str = searchSource.trim();
+      if (!str) return '';
+      try {
+        const params = new URLSearchParams(str.startsWith('?') ? str.slice(1) : str);
+        return unwrapSearchParamString(params.get('focused'));
+      } catch {
+        return '';
+      }
+    }
+    if (typeof searchSource === 'object') {
+      return unwrapSearchParamString(searchSource.focused);
+    }
+    return '';
+  }
+
+  function normalizeSplitSlotToken(raw) {
+    const val = unwrapSearchParamString(typeof raw === 'string' ? raw : String(raw ?? ''));
+    if (!val) return '';
+    if (val === '_new') return '_new';
+    const strict = normalizeStrictScopeKey(val);
+    return strict && strict !== 'default' ? strict : '';
+  }
+
+  const STANDALONE_OVERLAY_PAGE_IDS = Object.freeze([
+    'ag-community-lounge-page',
+    'ag-context-insights-page',
+    'ag-profile-home-page',
+    'ag-cm-host-settings-page',
+    'ag-cm-host-accounts-page',
+    'ag-cm-host-models-page',
+    'ag-cm-host-compact-progress-page',
+    'ag-cm-host-composer-glow-page',
+    'ag-cm-host-usage-billing-page'
+  ]);
+
+  function isOverlayElementVisibleQuick(el) {
+    if (!el || el.isConnected === false || el.hidden === true) return false;
+    if (el.getAttribute?.('aria-hidden') === 'true') return false;
+    const st = el.style;
+    if (st && (st.display === 'none' || st.visibility === 'hidden')) return false;
+    return true;
+  }
+
+  function isStandaloneSecondaryPageActive(doc) {
+    if (!doc) return false;
+    const docEl = doc.documentElement;
+    if (docEl && typeof docEl.getAttribute === 'function') {
+      if (docEl.getAttribute('data-om-fullpage-active') === 'true') return true;
+      if (docEl.getAttribute('data-ag-cm-host-open') === 'true') return true;
+      if (docEl.getAttribute('data-ag-standalone-page-active') === 'true') return true;
+    }
+    if (typeof doc.getElementById === 'function') {
+      const meterEl = doc.getElementById('ag-context-meter');
+      if (meterEl && meterEl.getAttribute?.('data-dock') === 'page' && isOverlayElementVisibleQuick(meterEl)) {
+        return true;
+      }
+      for (let i = 0; i < STANDALONE_OVERLAY_PAGE_IDS.length; i += 1) {
+        const pageEl = doc.getElementById(STANDALONE_OVERLAY_PAGE_IDS[i]);
+        if (isOverlayElementVisibleQuick(pageEl)) return true;
+      }
+    }
+    return false;
+  }
+
+  function isBackgroundPollSuspended(doc, win) {
+    if (!doc || doc.hidden === true || doc.visibilityState === 'hidden') return true;
+    if (win) {
+      const sx = Number(win.screenX);
+      const sy = Number(win.screenY);
+      if ((Number.isFinite(sx) && sx <= -30000) || (Number.isFinite(sy) && sy <= -30000)) return true;
+      const sl = Number(win.screenLeft);
+      const st = Number(win.screenTop);
+      if ((Number.isFinite(sl) && sl <= -30000) || (Number.isFinite(st) && st <= -30000)) return true;
+    }
+    return isStandaloneSecondaryPageActive(doc);
+  }
+
+  function parseSplitPaneRoute(win) {
+    const routerLoc = getLiveRouterLocation(win);
+    const pathname = String(
+      (routerLoc && typeof routerLoc.pathname === 'string' && routerLoc.pathname)
+        ? routerLoc.pathname
+        : (win?.location?.pathname || '')
+    );
+    const searchStr = routerLoc
+      ? getLiveRouterSearchString(routerLoc, String(win?.location?.search || ''))
+      : String(win?.location?.search || '');
+    const focusedRaw = extractFocusedScopeFromSearch(routerLoc?.search)
+      || extractFocusedScopeFromSearch(searchStr);
+    const focusedSlot = normalizeSplitSlotToken(focusedRaw);
+    let slots = [];
+    const match = pathname.match(/\/c\/([^/?#]+)/i);
+    if (match && match[1]) {
+      let decodedSeg = match[1];
+      try { decodedSeg = decodeURIComponent(match[1]); } catch { }
+      if (decodedSeg.includes('+')) {
+        slots = decodedSeg.split('+').map(normalizeSplitSlotToken).filter(Boolean);
+      } else {
+        const single = normalizeSplitSlotToken(decodedSeg);
+        if (single) slots = [single];
+      }
+    }
+    const isSplit = slots.length >= 2;
+    const focusedSlotCount = focusedSlot ? slots.filter((s) => s === focusedSlot).length : 0;
+    const hasDuplicateSlots = slots.length > 1 && new Set(slots).size < slots.length;
+    const focusedSlotAmbiguous = Boolean(focusedSlot && focusedSlotCount > 1);
+    const targetSlotIndex = focusedSlot
+      ? (focusedSlotCount === 1 ? slots.indexOf(focusedSlot) : -1)
+      : (isSplit ? -1 : (slots.length ? 0 : -1));
+    return {
+      pathname,
+      slots,
+      isSplit,
+      focusedSlot,
+      targetSlotIndex,
+      focusedSlotAmbiguous,
+      hasDuplicateSlots
+    };
+  }
+
+  function readContainerSessionId(container, validSplitSlots = null) {
+    if (!container || typeof container.getAttribute !== 'function') return '';
+    for (const attr of ['data-cascade-id', 'data-conversation-id', 'data-session-id']) {
+      const val = normalizeStrictScopeKey(String(container.getAttribute(attr) || '').trim());
+      if (val && val !== 'default') return val;
+    }
+    const paneAttr = normalizeStrictScopeKey(String(container.getAttribute('data-pane-id') || '').trim());
+    if (paneAttr && paneAttr !== 'default') {
+      if (UUID_RE.test(paneAttr)) return paneAttr;
+      if (Array.isArray(validSplitSlots) && validSplitSlots.includes(paneAttr) && paneAttr !== '_new') {
+        return paneAttr;
+      }
+    }
+    return '';
+  }
+
+  function readEditorPaneCascadeId(editorEl, validSplitSlots = null) {
+    if (!editorEl) return '';
+    try {
+      const ancestorOwner = editorEl.parentElement?.closest?.('[data-cascade-id], [data-conversation-id], [data-session-id]');
+      const ancestorId = readContainerSessionId(ancestorOwner, validSplitSlots);
+      if (ancestorId) return ancestorId;
+      const pane = editorEl.closest?.('[data-pane-id], [data-testid="conversation-view"]');
+      if (pane) {
+        const directPaneId = readContainerSessionId(pane, validSplitSlots);
+        if (directPaneId) return directPaneId;
+        const innerTagged = pane.querySelector?.('[data-cascade-id], [data-conversation-id], [data-session-id]');
+        const innerId = readContainerSessionId(innerTagged, validSplitSlots);
+        if (innerId) return innerId;
+      }
+    } catch { }
+    return '';
+  }
+
+  function collectManagedComposerEditors(doc) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return [];
+    const rawCandidates = Array.from(doc.querySelectorAll(
+      'div[data-lexical-editor="true"][contenteditable="true"], [data-lexical-editor="true"][contenteditable="true"], .surface-composer [contenteditable="true"], [data-testid="agent-input-box"] [contenteditable="true"], .surface-composer textarea, [data-testid="agent-input-box"] textarea'
+    ) || []);
+    const valid = [];
+    for (const cand of rawCandidates) {
+      if (cand && cand.isConnected !== false && isManagedComposerEditor(cand) && !valid.includes(cand)) {
+        valid.push(cand);
+      }
+    }
+    return valid;
+  }
+
+  function collectSplitPaneContainers(doc) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return [];
+    let raw = [];
+    try {
+      raw = Array.from(doc.querySelectorAll('[data-testid="conversation-view"], [data-pane-id], .agy-home') || []);
+    } catch {
+      raw = [];
+    }
+    const candidates = [];
+    for (const node of raw) {
+      if (!node || node.isConnected === false || !isVisibleComposerNode(node)) continue;
+      if (node.closest?.('#ag-context-meter, [data-ag-ws-owned="true"], #composer-status-bar, .ag-csb-pane-clone')) continue;
+      const tid = String(node.getAttribute?.('data-testid') || '').trim();
+      const clsList = String(node.className || '').split(/\s+/);
+      const isCorePane = tid === 'conversation-view' || clsList.includes('agy-home');
+      if (!isCorePane) {
+        const hasSessionAttr = Boolean(
+          node.getAttribute?.('data-cascade-id')
+          || node.getAttribute?.('data-conversation-id')
+          || node.getAttribute?.('data-session-id')
+          || node.getAttribute?.('data-focused')
+          || node.getAttribute?.('data-active')
+        );
+        const hasComposerChild = Boolean(
+          node.querySelector?.('.surface-composer, [data-testid="agent-input-box"], [data-testid="conversation-view"], .agy-home, [data-lexical-editor="true"]')
+        );
+        if (!hasSessionAttr && !hasComposerChild) continue;
+      }
+      if (!candidates.includes(node)) candidates.push(node);
+    }
+    return candidates.filter((node) => !candidates.some((other) => other !== node && nodeContains(other, node)));
+  }
+
+  function resolveEditorSplitSlotIndex(doc, editorEl, validEditors = null) {
+    if (!doc || !editorEl) return -1;
+    const panes = collectSplitPaneContainers(doc);
+    if (panes.length >= 2) {
+      const paneIdx = panes.findIndex((pane) => nodeContains(pane, editorEl));
+      if (paneIdx >= 0) return paneIdx;
+    }
+    const editors = Array.isArray(validEditors) ? validEditors : collectManagedComposerEditors(doc);
+    if (editors.length >= 2) {
+      const edIdx = editors.indexOf(editorEl);
+      if (edIdx >= 0) return edIdx;
+    }
+    return -1;
+  }
+
+  function editorMatchesSplitTarget(ed, targetScope, routeSlots) {
+    if (!ed) return false;
+    const edCascade = readEditorPaneCascadeId(ed, routeSlots);
+    if (!targetScope) return true;
+    if (targetScope === '_new') return !edCascade;
+    return !edCascade || edCascade === targetScope;
+  }
+
+  function findEditorForSplitTarget(doc, valid, panes, targetScope, slotIndex, routeSlots) {
+    const normTarget = normalizeSplitSlotToken(targetScope);
+    if (normTarget && normTarget !== '_new') {
+      const directMatch = valid.find((ed) => readEditorPaneCascadeId(ed, routeSlots) === normTarget);
+      if (directMatch) return directMatch;
+      const taggedPane = panes.find((pane) => {
+        const directId = readContainerSessionId(pane, routeSlots);
+        if (directId === normTarget) return true;
+        const inner = pane.querySelector?.('[data-cascade-id], [data-conversation-id], [data-session-id]');
+        return readContainerSessionId(inner, routeSlots) === normTarget;
+      });
+      if (taggedPane) {
+        return valid.find((ed) => nodeContains(taggedPane, ed)) || null;
+      }
+    }
+
+    if (normTarget === '_new' && slotIndex < 0) {
+      const blankMatches = valid.filter((ed) => {
+        if (readEditorPaneCascadeId(ed, routeSlots)) return false;
+        const pane = ed.closest?.('[data-pane-id], .agy-home');
+        return Boolean(pane && (String(pane.className || '').split(/\s+/).includes('agy-home') || pane.querySelector?.('[data-testid="project-selector-trigger"]')));
+      });
+      if (blankMatches.length === 1) return blankMatches[0];
+    }
+
+    if (slotIndex >= 0) {
+      if (panes.length >= 2) {
+        if (slotIndex >= panes.length) return null;
+        const targetPane = panes[slotIndex];
+        const paneId = readContainerSessionId(targetPane, routeSlots);
+        if (paneId && normTarget && (normTarget === '_new' || paneId !== normTarget)) return null;
+        const edInPane = valid.find((ed) => nodeContains(targetPane, ed)) || null;
+        return editorMatchesSplitTarget(edInPane, normTarget, routeSlots) ? edInPane : null;
+      }
+      if (panes.length === 0 && valid.length >= 2) {
+        if (slotIndex >= valid.length) return null;
+        const cand = valid[slotIndex];
+        return editorMatchesSplitTarget(cand, normTarget, routeSlots) ? cand : null;
+      }
+      if (panes.length === 1) {
+        if (slotIndex > 0) return null;
+        const targetPane = panes[0];
+        const paneId = readContainerSessionId(targetPane, routeSlots);
+        if (paneId && normTarget && (normTarget === '_new' || paneId !== normTarget)) return null;
+        const edInPane = valid.find((ed) => nodeContains(targetPane, ed)) || null;
+        return editorMatchesSplitTarget(edInPane, normTarget, routeSlots) ? edInPane : null;
+      }
+      if (valid.length === 1) {
+        if (slotIndex > 0) return null;
+        return editorMatchesSplitTarget(valid[0], normTarget, routeSlots) ? valid[0] : null;
+      }
+    }
+
+    return null;
+  }
+
   function findEditorInContainer(container) {
     if (!container || typeof container.querySelectorAll !== 'function') return null;
     const list = Array.from(container.querySelectorAll(
@@ -822,44 +1121,252 @@
     return null;
   }
 
-  function findMainComposerEditor(doc) {
-    if (!doc || typeof doc.querySelectorAll !== 'function') return null;
-    const rawCandidates = Array.from(doc.querySelectorAll(
-      'div[data-lexical-editor="true"][contenteditable="true"], [data-lexical-editor="true"][contenteditable="true"], .surface-composer [contenteditable="true"], [data-testid="agent-input-box"] [contenteditable="true"], .surface-composer textarea, [data-testid="agent-input-box"] textarea'
-    ) || []);
-    const valid = [];
-    for (const cand of rawCandidates) {
-      if (cand && cand.isConnected !== false && isManagedComposerEditor(cand) && !valid.includes(cand)) {
-        valid.push(cand);
+  function resolveBoundEditorFromBannerNode(node, preferredPool) {
+    if (!node || typeof node !== 'object' || !Array.isArray(preferredPool) || preferredPool.length === 0) return null;
+    const directBound = node.__agBoundEditor;
+    if (directBound && preferredPool.includes(directBound)) return directBound;
+    const el = node.nodeType === 1 ? node : node.parentElement;
+    if (el) {
+      if (el.__agBoundEditor && preferredPool.includes(el.__agBoundEditor)) return el.__agBoundEditor;
+      const bannerEl = typeof el.closest === 'function'
+        ? el.closest('#ag-composer-drafts-host, [data-testid="ag-composer-draft-banner"], [data-ag-draft-banner="true"]')
+        : null;
+      if (bannerEl && bannerEl.__agBoundEditor && preferredPool.includes(bannerEl.__agBoundEditor)) {
+        return bannerEl.__agBoundEditor;
+      }
+      try {
+        const rootNode = typeof el.getRootNode === 'function' ? el.getRootNode() : null;
+        const shadowHost = rootNode && rootNode.host ? rootNode.host : null;
+        if (shadowHost && shadowHost.__agBoundEditor && preferredPool.includes(shadowHost.__agBoundEditor)) {
+          return shadowHost.__agBoundEditor;
+        }
+      } catch { }
+    }
+    return null;
+  }
+
+  function findEditorFromNodeContext(node, preferredPool, panes) {
+    if (!node || typeof node !== 'object' || !Array.isArray(preferredPool) || preferredPool.length === 0) return null;
+    const bannerBound = resolveBoundEditorFromBannerNode(node, preferredPool);
+    if (bannerBound) return bannerBound;
+    const el = node.nodeType === 1 ? node : node.parentElement;
+    if (!el) return null;
+    if (preferredPool.includes(el)) return el;
+    const containingNode = preferredPool.find((ed) => nodeContains(ed, el));
+    if (containingNode) return containingNode;
+    const composerBox = typeof el.closest === 'function'
+      ? el.closest('.surface-composer, [data-testid="agent-input-box"]')
+      : null;
+    if (composerBox) {
+      const inComposer = preferredPool.find((ed) => (
+        (typeof ed.closest === 'function' && ed.closest('.surface-composer, [data-testid="agent-input-box"]') === composerBox)
+        || nodeContains(composerBox, ed)
+      ));
+      if (inComposer) return inComposer;
+    }
+    if (Array.isArray(panes) && panes.length > 0) {
+      const ownerPane = panes.find((pane) => pane === el || nodeContains(pane, el));
+      if (ownerPane) {
+        const inPane = preferredPool.find((ed) => nodeContains(ownerPane, ed));
+        if (inPane) return inPane;
       }
     }
+    const closestPane = typeof el.closest === 'function'
+      ? el.closest('[data-pane-id], [data-testid="conversation-view"], .agy-home')
+      : null;
+    if (closestPane) {
+      const inClosestPane = preferredPool.find((ed) => nodeContains(closestPane, ed));
+      if (inClosestPane) return inClosestPane;
+    }
+    return null;
+  }
+
+  function findEditorFromExplicitHints(doc, preferredPool, panes, opts = {}) {
+    if (!opts || typeof opts !== 'object' || !Array.isArray(preferredPool) || preferredPool.length === 0) return null;
+    for (const directEd of [opts.boundEditor, opts.anchorEditor, opts.editorEl]) {
+      if (directEd && preferredPool.includes(directEd)) return directEd;
+    }
+    for (const hintNode of [opts.triggerEl, opts.sourceEl, opts.originEl, opts.eventTarget, opts.paneEl, opts.container]) {
+      const matched = findEditorFromNodeContext(hintNode, preferredPool, panes);
+      if (matched) return matched;
+    }
+    return null;
+  }
+
+  function findEditorFromActiveElement(doc, preferredPool) {
+    const activeEl = doc.activeElement;
+    if (!activeEl || activeEl === doc.body || activeEl === doc.documentElement) return null;
+    const bannerBound = resolveBoundEditorFromBannerNode(activeEl, preferredPool);
+    if (bannerBound) return bannerBound;
+    if (preferredPool.includes(activeEl)) return activeEl;
+    const containingActive = preferredPool.find((ed) => nodeContains(ed, activeEl));
+    if (containingActive) return containingActive;
+    const focusedComposer = typeof activeEl.closest === 'function'
+      ? activeEl.closest('.surface-composer, [data-testid="agent-input-box"]')
+      : null;
+    if (focusedComposer) {
+      const inFocused = preferredPool.find((ed) => (
+        (typeof ed.closest === 'function' && ed.closest('.surface-composer, [data-testid="agent-input-box"]') === focusedComposer)
+        || nodeContains(focusedComposer, ed)
+      ));
+      if (inFocused) return inFocused;
+    }
+    return null;
+  }
+
+  function isPaneMarkedFocused(pane, allPanes) {
+    if (!pane) return false;
+    if (
+      pane.getAttribute?.('data-focused') === 'true'
+      || pane.getAttribute?.('data-active') === 'true'
+      || pane.getAttribute?.('aria-current') === 'true'
+    ) {
+      return true;
+    }
+    try {
+      const focusedAncestor = pane.parentElement?.closest?.('[data-focused="true"], [data-active="true"]');
+      if (focusedAncestor && Array.isArray(allPanes) && allPanes.length > 0) {
+        const coveredCount = allPanes.filter((other) => other === focusedAncestor || nodeContains(focusedAncestor, other)).length;
+        if (coveredCount === 1) return true;
+      }
+      if (pane.querySelector?.('[data-focused="true"]')) return true;
+    } catch { }
+    return false;
+  }
+
+  function findEditorInFocusedPane(doc, preferredPool, panes) {
+    const activeEl = doc.activeElement;
+    if (activeEl && activeEl !== doc.body && activeEl !== doc.documentElement) {
+      const bannerBound = resolveBoundEditorFromBannerNode(activeEl, preferredPool);
+      if (bannerBound) return bannerBound;
+      const activePane = panes.find((pane) => pane === activeEl || nodeContains(pane, activeEl));
+      if (activePane) {
+        const hit = preferredPool.find((ed) => nodeContains(activePane, ed));
+        if (hit) return hit;
+      }
+    }
+    const directFocusedPane = panes.find((pane) => (
+      pane.getAttribute?.('data-focused') === 'true'
+      || pane.getAttribute?.('data-active') === 'true'
+      || pane.getAttribute?.('aria-current') === 'true'
+    ));
+    if (directFocusedPane) {
+      const hit = preferredPool.find((ed) => nodeContains(directFocusedPane, ed));
+      if (hit) return hit;
+    }
+    const nestedFocusedPane = panes.find((pane) => isPaneMarkedFocused(pane, panes));
+    if (nestedFocusedPane) {
+      const hit = preferredPool.find((ed) => nodeContains(nestedFocusedPane, ed));
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  function disambiguateSplitCandidates(doc, candidates, panes, opts = {}) {
+    if (!Array.isArray(candidates) || candidates.length === 0) return null;
+    const hinted = findEditorFromExplicitHints(doc, candidates, panes, opts);
+    if (hinted) return hinted;
+    const activeDirect = findEditorFromActiveElement(doc, candidates);
+    if (activeDirect) return activeDirect;
+    const activeEl = doc.activeElement;
+    if (activeEl && activeEl !== doc.body && activeEl !== doc.documentElement) {
+      const activeNodeEditor = findEditorFromNodeContext(activeEl, candidates, panes);
+      if (activeNodeEditor) return activeNodeEditor;
+    }
+    const focusedPaneEditor = findEditorInFocusedPane(doc, candidates, panes);
+    if (focusedPaneEditor) return focusedPaneEditor;
+    if (opts.preferredEditor && candidates.includes(opts.preferredEditor)) {
+      return opts.preferredEditor;
+    }
+    return null;
+  }
+
+  function findMainComposerEditor(doc, opts = {}) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+    const valid = collectManagedComposerEditors(doc);
     if (valid.length === 0) return null;
+
+    const effWin = opts.window || doc.defaultView || (typeof window !== 'undefined' ? window : null);
+    const route = parseSplitPaneRoute(effWin);
+    const explicitTarget = normalizeSplitSlotToken(opts.targetScope);
+    const panes = (route.isSplit || explicitTarget || valid.length > 1) ? collectSplitPaneContainers(doc) : [];
+
+    if (explicitTarget) {
+      if (explicitTarget.startsWith('draft:new:') && route.isSplit && route.slots.includes('_new')) {
+        const blankPool = valid.filter((ed) => editorMatchesSplitTarget(ed, '_new', route.slots));
+        if (blankPool.length > 0) {
+          const projectMatched = blankPool.filter((ed) => {
+            const scoped = resolveHomeProjectScope({ document: doc, window: effWin, editorEl: ed });
+            return !scoped.pending && normalizeScopeKey('', scoped.projectId || 'default') === explicitTarget;
+          });
+          if (projectMatched.length === 1) return projectMatched[0];
+          if (projectMatched.length > 1) {
+            const pickedProject = disambiguateSplitCandidates(doc, projectMatched, panes, opts);
+            if (pickedProject) return pickedProject;
+          }
+          const pickedBlank = disambiguateSplitCandidates(doc, blankPool, panes, opts);
+          if (pickedBlank) return pickedBlank;
+          if (blankPool.length === 1 && opts.strictTarget !== true) return blankPool[0];
+        }
+        if (opts.strictTarget === true) return null;
+      }
+      const explicitSlotCount = route.isSplit ? route.slots.filter((s) => s === explicitTarget).length : 0;
+      const explicitSlotIndex = (route.isSplit && explicitSlotCount === 1) ? route.slots.indexOf(explicitTarget) : -1;
+      if (route.isSplit && explicitSlotCount > 1) {
+        const slotCandidates = valid.filter((ed) => editorMatchesSplitTarget(ed, explicitTarget, route.slots));
+        const disambiguated = disambiguateSplitCandidates(doc, slotCandidates, panes, opts);
+        if (disambiguated) return disambiguated;
+        if (slotCandidates.length === 1) return slotCandidates[0];
+        if (opts.strictTarget === true) return null;
+        return slotCandidates[0] || null;
+      }
+      if (route.isSplit || valid.length > 1 || opts.strictTarget === true) {
+        const matched = findEditorForSplitTarget(doc, valid, panes, explicitTarget, explicitSlotIndex, route.slots);
+        if (matched) return matched;
+        if (route.isSplit || opts.strictTarget === true) return null;
+      }
+    }
+
+    const hintedEditor = findEditorFromExplicitHints(doc, valid, panes, opts);
+    if (hintedEditor) return hintedEditor;
+
+    if (route.isSplit) {
+      const activeComposerEditor = findEditorFromActiveElement(doc, valid);
+      if (activeComposerEditor) return activeComposerEditor;
+      const activeEl = doc.activeElement;
+      if (activeEl && activeEl !== doc.body && activeEl !== doc.documentElement) {
+        const activePaneEditor = findEditorFromNodeContext(activeEl, valid, panes);
+        if (activePaneEditor) return activePaneEditor;
+      }
+      if (route.focusedSlotAmbiguous) {
+        const slotCandidates = valid.filter((ed) => editorMatchesSplitTarget(ed, route.focusedSlot, route.slots));
+        const disambiguated = disambiguateSplitCandidates(doc, slotCandidates, panes, opts);
+        if (disambiguated) return disambiguated;
+        if (slotCandidates.length === 1) return slotCandidates[0];
+      } else if (route.focusedSlot) {
+        return findEditorForSplitTarget(doc, valid, panes, route.focusedSlot, route.targetSlotIndex, route.slots);
+      }
+      const focusedPaneEditor = findEditorInFocusedPane(doc, valid, panes);
+      if (focusedPaneEditor) return focusedPaneEditor;
+      if (opts.preferredEditor && valid.includes(opts.preferredEditor)) {
+        return opts.preferredEditor;
+      }
+    }
+
     if (valid.length === 1) return valid[0];
 
     const preferredPool = valid;
+    const activeComposerEditor = findEditorFromActiveElement(doc, preferredPool);
+    if (activeComposerEditor) return activeComposerEditor;
 
-    const activeEl = doc.activeElement;
-    if (activeEl && activeEl !== doc.body && activeEl !== doc.documentElement) {
-      if (preferredPool.includes(activeEl)) return activeEl;
-      const containingActive = preferredPool.find((ed) => typeof ed.contains === 'function' && ed.contains(activeEl));
-      if (containingActive) return containingActive;
-      const focusedComposer = typeof activeEl.closest === 'function'
-        ? activeEl.closest('.surface-composer, [data-testid="agent-input-box"]')
-        : null;
-      if (focusedComposer) {
-        const inFocused = preferredPool.find((ed) => (
-          (typeof ed.closest === 'function' && ed.closest('.surface-composer, [data-testid="agent-input-box"]') === focusedComposer)
-          || (typeof focusedComposer.contains === 'function' && focusedComposer.contains(ed))
-        ));
-        if (inFocused) return inFocused;
-      }
-    }
+    const focusedPaneEditor = findEditorInFocusedPane(doc, preferredPool, panes);
+    if (focusedPaneEditor) return focusedPaneEditor;
 
     const statusBar = typeof doc.getElementById === 'function' ? doc.getElementById('composer-status-bar') : null;
     if (isVisibleComposerNode(statusBar)) {
       let sib = statusBar.previousElementSibling;
       for (let hops = 0; sib && hops < 3; hops++) {
-        const inSib = preferredPool.find((ed) => ed === sib || (typeof sib.contains === 'function' && sib.contains(ed)));
+        const inSib = preferredPool.find((ed) => ed === sib || nodeContains(sib, ed));
         if (inSib) return inSib;
         sib = sib.previousElementSibling;
       }
@@ -868,7 +1375,7 @@
         if (nearComposer) {
           const inNear = preferredPool.find((ed) => (
             (typeof ed.closest === 'function' && ed.closest('.surface-composer, [data-testid="agent-input-box"]') === nearComposer)
-            || (typeof nearComposer.contains === 'function' && nearComposer.contains(ed))
+            || nodeContains(nearComposer, ed)
           ));
           if (inNear) return inNear;
         }
@@ -1403,7 +1910,8 @@
     let inFlightSendCheckRaf = null;
     let inFlightSendCheckTimer = null;
     const scopeAlignmentTimers = new Set();
-    let cachedConvView = null;
+    const cachedConvViews = new Set();
+    let cachedConvViewsScanAt = 0;
     let projectSelectorObserver = null;
     let projectSelectorObservedRoot = null;
     const firstTurnReconciles = new Map();
@@ -1422,6 +1930,7 @@
     let voiceGuard = null;
     let bannerVoiceObserver = null;
     let bannerLayoutObserver = null;
+    let bannerPortalObserver = null;
     let bannerResizeObserver = null;
     let bannerRepositionHandle = null;
     let bannerRepositionDeferredWhileHidden = false;
@@ -1539,6 +2048,10 @@
         try { bannerLayoutObserver.disconnect(); } catch { }
         bannerLayoutObserver = null;
       }
+      if (bannerPortalObserver) {
+        try { bannerPortalObserver.disconnect(); } catch { }
+        bannerPortalObserver = null;
+      }
       if (bannerResizeObserver) {
         try { bannerResizeObserver.disconnect(); } catch { }
         bannerResizeObserver = null;
@@ -1556,17 +2069,51 @@
       'autoscroll-viewport'
     ]);
 
-    function refreshCachedConvView() {
-      if (cachedConvView && cachedConvView.isConnected) return cachedConvView;
-      cachedConvView = doc?.querySelector?.('[data-testid="conversation-view"]') || null;
-      return cachedConvView;
+    function pruneDisconnectedConvViews() {
+      let pruned = false;
+      for (const view of cachedConvViews) {
+        if (!view || view.isConnected === false) {
+          cachedConvViews.delete(view);
+          pruned = true;
+        }
+      }
+      return pruned;
+    }
+
+    function refreshCachedConvViews(force = false) {
+      const pruned = pruneDisconnectedConvViews();
+      const now = nowFn();
+      const shouldScan = force || pruned || cachedConvViews.size === 0 || (now - cachedConvViewsScanAt) >= 400;
+      if (shouldScan && doc) {
+        cachedConvViewsScanAt = now;
+        try {
+          if (typeof doc.querySelectorAll === 'function') {
+            const list = doc.querySelectorAll('[data-testid="conversation-view"]') || [];
+            for (const view of list) {
+              if (view && view.isConnected !== false) cachedConvViews.add(view);
+            }
+          } else if (typeof doc.querySelector === 'function') {
+            const one = doc.querySelector('[data-testid="conversation-view"]');
+            if (one && one.isConnected !== false) cachedConvViews.add(one);
+          }
+        } catch { }
+      }
+      return cachedConvViews;
+    }
+
+    function getPrimaryCachedConvView() {
+      refreshCachedConvViews();
+      for (const view of cachedConvViews) {
+        if (view && view.isConnected !== false) return view;
+      }
+      return null;
     }
 
     function isChatMessageNodeFast(node) {
       if (!node || node.nodeType !== 1) return false;
       const tid = node.getAttribute?.('data-testid');
       if (tid && CHAT_FLOW_TESTIDS.has(tid)) {
-        if (tid === 'conversation-view' && node.isConnected !== false) cachedConvView = node;
+        if (tid === 'conversation-view' && node.isConnected !== false) cachedConvViews.add(node);
         return true;
       }
       return false;
@@ -1576,24 +2123,28 @@
       if (!target) return false;
       const el = target.nodeType === 1 ? target : (target.parentElement || target.parentNode);
       if (!el || el.nodeType !== 1) return false;
-      if (anchorEl && (el === anchorEl || anchorEl.contains?.(el) || el.contains?.(anchorEl))) {
+      if (anchorEl && (el === anchorEl || nodeContains(anchorEl, el) || nodeContains(el, anchorEl))) {
         return false;
       }
       const directTid = el.getAttribute?.('data-testid');
       if (directTid && CHAT_FLOW_TESTIDS.has(directTid)) {
-        if (directTid === 'conversation-view' && el.isConnected !== false) cachedConvView = el;
+        if (directTid === 'conversation-view' && el.isConnected !== false) cachedConvViews.add(el);
         return true;
       }
-      if (cachedConvView && cachedConvView.isConnected) {
-        if (el === cachedConvView || cachedConvView.contains?.(el)) return true;
+      for (const view of cachedConvViews) {
+        if (!view || view.isConnected === false) {
+          cachedConvViews.delete(view);
+          continue;
+        }
+        if (el === view || nodeContains(view, el)) return true;
       }
       let cur = el.parentElement;
       for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
         if (cur === doc?.body || cur === doc?.documentElement) return false;
-        if (anchorEl && (cur === anchorEl || cur.contains?.(anchorEl))) return false;
+        if (anchorEl && (cur === anchorEl || nodeContains(cur, anchorEl))) return false;
         const tid = cur.getAttribute?.('data-testid');
         if (tid === 'conversation-view') {
-          cachedConvView = cur;
+          cachedConvViews.add(cur);
           return true;
         }
         if (tid && CHAT_FLOW_TESTIDS.has(tid)) return true;
@@ -1617,17 +2168,64 @@
       return false;
     }
 
+    function resolveBannerLayoutObserverRoot(editorEl, anchor) {
+      const fallback = anchor || editorEl || null;
+      if (!fallback || !doc) return fallback;
+      const docBody = doc.body || null;
+      const docEl = doc.documentElement || null;
+      const isDocRoot = (node) => !node || node === doc || node === docBody || node === docEl;
+      const managedEditors = collectManagedComposerEditors(doc);
+      const hasOtherEditor = (container) => {
+        if (!container || managedEditors.length <= 1) return false;
+        for (let i = 0; i < managedEditors.length; i += 1) {
+          const other = managedEditors[i];
+          if (other && other !== editorEl && nodeContains(container, other)) return true;
+        }
+        return false;
+      };
+
+      const splitPanes = collectSplitPaneContainers(doc);
+      if (splitPanes.length >= 2) {
+        const ownPane = splitPanes.find((pane) => !isDocRoot(pane) && nodeContains(pane, fallback) && !hasOtherEditor(pane));
+        if (ownPane) return ownPane;
+      }
+
+      const preferredSelectors = ['[data-pane-id]', '[data-testid="conversation-view"]', '.agy-home'];
+      for (let i = 0; i < preferredSelectors.length; i += 1) {
+        let matched = null;
+        try {
+          matched = fallback.closest?.(preferredSelectors[i]) || editorEl?.closest?.(preferredSelectors[i]) || null;
+        } catch {
+          matched = null;
+        }
+        if (matched && !isDocRoot(matched) && !hasOtherEditor(matched)) {
+          return matched;
+        }
+      }
+
+      let best = fallback;
+      let cur = fallback.parentElement || null;
+      for (let step = 0; step < 3 && cur && !isDocRoot(cur); step += 1) {
+        if (hasOtherEditor(cur)) break;
+        best = cur;
+        cur = cur.parentElement || null;
+      }
+      return best;
+    }
+
     function attachBannerLayoutObservers(editorEl) {
       detachBannerLayoutObservers();
       if (!doc || !bannerHost) return;
+      refreshCachedConvViews(true);
       const anchor = editorEl?.closest?.('.surface-composer, [data-testid="agent-input-box"]') || editorEl;
+      const observeRoot = resolveBannerLayoutObserverRoot(editorEl, anchor);
       const Observer = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
-      if (Observer && doc.body) {
+      if (Observer && observeRoot) {
         try {
           bannerLayoutObserver = new Observer((records) => {
             if (disposed || !started || !bannerHost || !activeBannerWrap || bannerRepositionHandle !== null) return;
             if (!records || records.length === 0) return;
-            refreshCachedConvView();
+            refreshCachedConvViews();
             let overlayChecks = 0;
             for (let i = 0; i < records.length; i += 1) {
               const rec = records[i];
@@ -1681,7 +2279,7 @@
               }
             }
           });
-          bannerLayoutObserver.observe(doc.body, {
+          bannerLayoutObserver.observe(observeRoot, {
             childList: true,
             subtree: true,
             attributes: true,
@@ -1689,6 +2287,42 @@
           });
         } catch {
           bannerLayoutObserver = null;
+        }
+      }
+      if (Observer && doc.body && observeRoot !== doc.body) {
+        try {
+          bannerPortalObserver = new Observer((records) => {
+            if (disposed || !started || !bannerHost || !activeBannerWrap || bannerRepositionHandle !== null) return;
+            if (!records || records.length === 0) return;
+            let overlayChecks = 0;
+            for (let i = 0; i < records.length; i += 1) {
+              const rec = records[i];
+              if (!rec || rec.type !== 'childList') continue;
+              const lists = [rec.addedNodes, rec.removedNodes];
+              for (let k = 0; k < lists.length; k += 1) {
+                const nodes = lists[k];
+                const len = nodes ? nodes.length : 0;
+                for (let j = 0; j < len; j += 1) {
+                  const n = nodes[j];
+                  if (!n || n.nodeType !== 1 || n === bannerHost || bannerHost?.contains?.(n)) continue;
+                  if (n === anchor || n.contains?.(anchor)) {
+                    scheduleBannerReposition();
+                    return;
+                  }
+                  if (overlayChecks < 32) {
+                    overlayChecks += 1;
+                    if (isPotentialOverlayNode(n)) {
+                      scheduleBannerReposition();
+                      return;
+                    }
+                  }
+                }
+              }
+            }
+          });
+          bannerPortalObserver.observe(doc.body, { childList: true });
+        } catch {
+          bannerPortalObserver = null;
         }
       }
       const RO = win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
@@ -1712,6 +2346,7 @@
     function attachBannerVoiceObserver(editorEl) {
       detachBannerVoiceObserver();
       if (!editorEl) return;
+      refreshCachedConvViews(true);
       const Observer = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (!Observer) return;
       const composerRoot = composerFor(editorEl) || editorEl;
@@ -1723,7 +2358,7 @@
             return;
           }
           if (Array.isArray(records) && records.length > 0) {
-            refreshCachedConvView();
+            refreshCachedConvViews();
             let relevant = false;
             for (let i = 0; i < records.length; i += 1) {
               const tgt = records[i]?.target;
@@ -1783,6 +2418,7 @@
         return;
       }
       detachActiveDraftObserver();
+      refreshCachedConvViews(true);
       const Observer = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (!Observer) return;
       try {
@@ -1793,7 +2429,7 @@
           if (!enabled || disposed || !started || isRestoring || isComposing || scopePending || isProgrammaticSubmitNow()) return;
           if (editorEl.isConnected === false || editorEl !== activeEditor) return;
           if (Array.isArray(records) && records.length > 0) {
-            refreshCachedConvView();
+            refreshCachedConvViews();
             let relevant = false;
             for (let i = 0; i < records.length; i += 1) {
               const tgt = records[i]?.target;
@@ -1880,72 +2516,36 @@
       return rawState;
     }
 
-    function extractFocusedScopeFromSearch(searchSource) {
-      if (searchSource == null) return '';
-      if (typeof searchSource === 'string') {
-        const str = searchSource.trim();
-        if (!str) return '';
-        try {
-          const params = new URLSearchParams(str.startsWith('?') ? str.slice(1) : str);
-          return unwrapSearchParamString(params.get('focused'));
-        } catch {
-          return '';
-        }
-      }
-      if (typeof searchSource === 'object') {
-        return unwrapSearchParamString(searchSource.focused);
-      }
-      return '';
-    }
-
-    function readEditorPaneCascadeId(editorEl) {
-      if (!editorEl) return '';
-      try {
-        const ancestorOwner = editorEl.parentElement?.closest?.('[data-cascade-id]');
-        const ancestorId = String(ancestorOwner?.getAttribute?.('data-cascade-id') || '').trim();
-        if (ancestorId) return ancestorId;
-        const pane = editorEl.closest?.('[data-pane-id]');
-        if (pane) {
-          const paneId = String(
-            pane.getAttribute?.('data-cascade-id')
-            || pane.querySelector?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id')
-            || ''
-          ).trim();
-          if (paneId) return paneId;
-        }
-      } catch { }
-      return '';
-    }
-
-    function resolveScopeState(editorEl = findMainComposerEditor(doc)) {
+    function resolveScopeState(editorEl = findMainComposerEditor(doc, { window: win })) {
       let rawScope = '';
       if (typeof options.getScopeKey === 'function') {
         try { rawScope = String(options.getScopeKey(editorEl) || '').trim(); } catch { }
       } else {
         try {
-          const paneCascadeId = readEditorPaneCascadeId(editorEl);
+          const route = parseSplitPaneRoute(win);
+          const paneCascadeId = readEditorPaneCascadeId(editorEl, route.slots);
           if (paneCascadeId) {
             rawScope = paneCascadeId;
-          } else {
-            const routerLoc = getLiveRouterLocation(win);
-            const searchStr = routerLoc
-              ? getLiveRouterSearchString(routerLoc, String(win?.location?.search || ''))
-              : String(win?.location?.search || '');
-            const focusedRaw = extractFocusedScopeFromSearch(routerLoc?.search)
-              || extractFocusedScopeFromSearch(searchStr);
-            if (focusedRaw === '_new') {
+          } else if (route.focusedSlot === '_new' && !route.slots.includes('_new')) {
+            rawScope = '';
+          } else if (route.isSplit && editorEl) {
+            const slotIdx = resolveEditorSplitSlotIndex(doc, editorEl);
+            if (slotIdx >= 0 && slotIdx < route.slots.length) {
+              const slotScope = route.slots[slotIdx];
+              rawScope = slotScope === '_new' ? '' : slotScope;
+            } else if (route.focusedSlot === '_new') {
               rawScope = '';
-            } else if (focusedRaw) {
-              rawScope = focusedRaw;
-            } else {
-              const pathname = String(
-                (routerLoc && typeof routerLoc.pathname === 'string' && routerLoc.pathname)
-                  ? routerLoc.pathname
-                  : (win?.location?.pathname || '')
-              );
-              const m = pathname.match(/\/c\/([^/?#+]+)/i);
-              if (m) rawScope = decodeURIComponent(m[1]);
+            } else if (route.focusedSlot) {
+              rawScope = route.focusedSlot;
+            } else if (route.slots.length > 0) {
+              rawScope = route.slots[0] === '_new' ? '' : route.slots[0];
             }
+          } else if (route.focusedSlot === '_new') {
+            rawScope = '';
+          } else if (route.focusedSlot) {
+            rawScope = route.focusedSlot;
+          } else if (route.slots.length > 0) {
+            rawScope = route.slots[0] === '_new' ? '' : route.slots[0];
           }
         } catch { }
       }
@@ -2004,7 +2604,7 @@
       return { scopeKey: normalizeScopeKey('', resolved.projectId || 'default'), pending: false };
     }
 
-    function resolveCurrentScopeKey(editorEl = findMainComposerEditor(doc)) {
+    function resolveCurrentScopeKey(editorEl = findMainComposerEditor(doc, { window: win })) {
       const st = resolveScopeState(editorEl);
       return st.pending ? '' : st.scopeKey;
     }
@@ -2064,8 +2664,9 @@
         let queued = false;
         projectSelectorObserver = new Observer((records) => {
           if (!enabled || disposed || !started || doc?.hidden === true || !records || records.length === 0) return;
-          refreshCachedConvView();
+          refreshCachedConvViews();
           let relevant = false;
+          let changedTarget = null;
           for (let i = 0; i < records.length; i += 1) {
             const rec = records[i];
             if (!rec) continue;
@@ -2075,6 +2676,7 @@
             if (rec.type === 'attributes') {
               if (t.getAttribute?.('data-testid') === 'project-selector-trigger' || t === trigger) {
                 relevant = true;
+                changedTarget = t;
                 break;
               }
             } else if (rec.type === 'childList') {
@@ -2087,6 +2689,7 @@
                 if (!n || n.nodeType !== 1 || isChatMessageNodeFast(n)) continue;
                 if (n.getAttribute?.('data-testid') === 'project-selector-trigger' || (n.childElementCount > 0 && n.querySelector?.('[data-testid="project-selector-trigger"]'))) {
                   relevant = true;
+                  changedTarget = n;
                   break;
                 }
               }
@@ -2096,6 +2699,7 @@
                 if (!n || n.nodeType !== 1 || isChatMessageNodeFast(n)) continue;
                 if (n.getAttribute?.('data-testid') === 'project-selector-trigger' || (n.childElementCount > 0 && n.querySelector?.('[data-testid="project-selector-trigger"]'))) {
                   relevant = true;
+                  changedTarget = t;
                   break;
                 }
               }
@@ -2107,7 +2711,12 @@
           const run = () => {
             queued = false;
             if (!enabled || disposed || !started) return;
-            syncScope();
+            const targetEd = findEditorFromNodeContext(
+              changedTarget || observeRoot,
+              collectManagedComposerEditors(doc),
+              collectSplitPaneContainers(doc)
+            ) || ((editorEl && editorEl.isConnected !== false) ? editorEl : undefined);
+            syncScope({ editorEl: targetEd, triggerEl: changedTarget || observeRoot });
           };
           if (typeof queueMicrotask === 'function') queueMicrotask(run);
           else Promise.resolve().then(run);
@@ -2195,7 +2804,7 @@
         } catch { root = null; }
       }
       if (!root) {
-        try { root = refreshCachedConvView() || doc; } catch { root = doc; }
+        try { root = getPrimaryCachedConvView() || doc; } catch { root = doc; }
       }
       try {
         const first = root.querySelector?.(USER_MSG_BUBBLE_SELECTOR);
@@ -2285,7 +2894,7 @@
         || !isVisibleComposerNode(outgoing)
         || (readEditorText(outgoing).trim() === '' && !hasNativeFiles(outgoing))
       );
-      const liveEd = currentEditor || findMainComposerEditor(doc);
+      const liveEd = currentEditor || findMainComposerEditor(doc, { window: win });
       const newEditorEmpty = Boolean(
         liveEd
         && liveEd.isConnected !== false
@@ -2553,6 +3162,24 @@
       cancelPendingSendTimer();
     }
 
+    function closeOpenDialogsInRoot(root) {
+      if (!root || typeof root.querySelectorAll !== 'function') return;
+      let dialogs = [];
+      try {
+        dialogs = Array.from(root.querySelectorAll('dialog') || []);
+      } catch {
+        dialogs = [];
+      }
+      for (let i = 0; i < dialogs.length; i += 1) {
+        const dlg = dialogs[i];
+        if (!dlg) continue;
+        const isOpen = dlg.open === true || dlg.hasAttribute?.('open') || dlg.getAttribute?.('open') !== null;
+        if (isOpen && typeof dlg.close === 'function') {
+          try { dlg.close(); } catch { }
+        }
+      }
+    }
+
     function hideRecoveryBanner() {
       detachBannerVoiceObserver();
       detachBannerLayoutObservers();
@@ -2562,9 +3189,17 @@
       activeBannerWrap = null;
       activeBannerPreview = null;
       activeBannerEditor = null;
-      if (bannerHost) {
-        try { bannerHost.remove(); } catch { }
-        bannerHost = null;
+      const hostToRemove = bannerHost;
+      bannerHost = null;
+      if (hostToRemove) {
+        try { hostToRemove.__agBoundEditor = null; } catch { }
+        try {
+          if (hostToRemove.shadowRoot && hostToRemove.shadowRoot !== hostToRemove) {
+            closeOpenDialogsInRoot(hostToRemove.shadowRoot);
+          }
+          closeOpenDialogsInRoot(hostToRemove);
+        } catch { }
+        try { hostToRemove.remove(); } catch { }
       }
     }
 
@@ -2859,6 +3494,8 @@
       bannerHost = doc.createElement('div');
       bannerHost.id = 'ag-composer-drafts-host';
       bannerHost.setAttribute('data-ag-ws-owned', 'true');
+      bannerHost.setAttribute('data-ag-draft-banner', 'true');
+      bannerHost.__agBoundEditor = editorEl;
       markDraftPluginNode(bannerHost);
       const sr = bannerHost.attachShadow ? bannerHost.attachShadow({ mode: 'open' }) : bannerHost;
 
@@ -2908,11 +3545,31 @@
       restoreBtn.setAttribute('data-testid', 'ag-composer-draft-restore');
       restoreBtn.textContent = copy.btnRestore;
       const owner = bannerHost;
+      const matchesSplitRouteFocus = () => {
+        const splitRoute = parseSplitPaneRoute(win);
+        if (!splitRoute.isSplit || !splitRoute.focusedSlot) return true;
+        const targetSlot = splitRoute.focusedSlot;
+        if (targetSlot === '_new') {
+          if (!String(scopeKey || '').startsWith('draft:new:')) return false;
+        } else if (scopeKey !== targetSlot) {
+          return false;
+        }
+        if (splitRoute.targetSlotIndex >= 0) {
+          const uniqueTargetInSlots = splitRoute.slots.filter((s) => s === targetSlot).length === 1;
+          if (uniqueTargetInSlots) {
+            const editorSlotIdx = resolveEditorSplitSlotIndex(doc, editorEl);
+            if (editorSlotIdx >= 0 && editorSlotIdx !== splitRoute.targetSlotIndex) return false;
+          }
+        }
+        return true;
+      };
       const isCurrentBanner = () => {
         if (owner !== bannerHost || disposed || !started || !enabled || clearAllInFlight) return false;
         const focused = resolveEditorFromEventTarget(doc.activeElement);
         if (activeScopeKey !== scopeKey || !isManagedComposerEditor(editorEl)
-            || resolveCurrentScopeKey(editorEl) !== scopeKey || (focused && focused !== editorEl)) {
+            || resolveCurrentScopeKey(editorEl) !== scopeKey
+            || !matchesSplitRouteFocus()
+            || (focused && focused !== editorEl)) {
           hideRecoveryBanner();
           recoverySettledScope = '';
           syncScope();
@@ -3015,16 +3672,33 @@
           actions.appendChild(el);
           return el;
         };
-        const cancel = button('cancel', copy.fileCancel, () => dialog.close());
-        if (draft.text.trim()) button('text', copy.fileTextOnly, () => { dialog.close(); restoreText(); });
+        const returnFocusEl = restoreBtn;
+        let isReattaching = false;
+        let skipReturnFocus = false;
+        const cancel = button('cancel', copy.fileCancel, () => {
+          if (isReattaching) return;
+          dialog.close();
+        });
+        const textOnlyBtn = draft.text.trim()
+          ? button('text', copy.fileTextOnly, () => {
+            if (isReattaching) return;
+            skipReturnFocus = true;
+            dialog.close();
+            restoreText();
+          })
+          : null;
         const confirm = button('confirm', copy.fileRestore, async event => {
-          if (!event.isTrusted || !dialog.open || confirm.disabled || !isCurrentBanner()) return;
+          if (!event.isTrusted || !dialog.open || confirm.disabled || isReattaching || !isCurrentBanner()) return;
+          const files = selected();
+          if (!files.length) return;
+          isReattaching = true;
           confirm.disabled = true;
+          cancel.disabled = true;
+          if (textOnlyBtn) textOnlyBtn.disabled = true;
+          dialog.setAttribute?.('aria-busy', 'true');
           let ok = false;
           let dispatchPhaseEntered = false;
           try {
-            const files = selected();
-            if (!files.length) return;
             all.disabled = true;
             for (const input of choices) input.disabled = true;
             const bytes = files.reduce((n, item) => n + item.size, 0);
@@ -3039,10 +3713,24 @@
                 done += n;
                 total.textContent = fileSize(done) + ' / ' + fileSize(bytes);
               });
-          } catch {  }
+          } catch { } finally {
+            isReattaching = false;
+            dialog.removeAttribute?.('aria-busy');
+          }
           if (!dialog.open && !ok && !dispatchPhaseEntered) return;
+          if (ok || dispatchPhaseEntered) skipReturnFocus = true;
           if (dialog.open) dialog.close();
           emitToast(ok ? copy.fileCheck : copy.fileFailed, ok ? 'info' : 'err');
+        });
+        dialog.addEventListener('cancel', (cancelEv) => {
+          if (isReattaching) {
+            cancelEv.preventDefault?.();
+          }
+        });
+        dialog.addEventListener('keydown', (keyEv) => {
+          if (isReattaching && keyEv?.key === 'Escape') {
+            keyEv.preventDefault?.();
+          }
         });
         function updateSelection() {
           const files = selected();
@@ -3054,7 +3742,14 @@
         }
         updateSelection();
         confirm.classList.add('is-primary');
-        dialog.addEventListener('close', () => dialog.remove(), { once: true });
+        dialog.addEventListener('close', () => {
+          dialog.remove();
+          if (!skipReturnFocus && returnFocusEl && returnFocusEl.isConnected !== false && !returnFocusEl.disabled && owner === bannerHost) {
+            try { returnFocusEl.focus?.({ preventScroll: true }); } catch {
+              try { returnFocusEl.focus?.(); } catch { }
+            }
+          }
+        }, { once: true });
         sr.appendChild(dialog);
         dialog.showModal();
         cancel.focus();
@@ -3142,7 +3837,7 @@
       return normalized[0];
     }
 
-    async function checkRecoveryForScope(scopeKey, editorEl = findMainComposerEditor(doc)) {
+    async function checkRecoveryForScope(scopeKey, editorEl = findMainComposerEditor(doc, { window: win, targetScope: scopeKey })) {
       const safeScope = normalizeStrictScopeKey(scopeKey);
       if (isProgrammaticSubmitNow()) return null;
       if (scopePending) {
@@ -3224,20 +3919,6 @@
         } catch { }
       }
       return localDraft;
-    }
-
-    function nodeContains(ancestor, node) {
-      if (!ancestor || !node) return false;
-      if (ancestor === node) return true;
-      if (typeof ancestor.contains === 'function') {
-        try { if (ancestor.contains(node)) return true; } catch { }
-      }
-      let cur = node.parentElement;
-      for (let hops = 0; cur && hops < 64; hops++) {
-        if (cur === ancestor) return true;
-        cur = cur.parentElement;
-      }
-      return false;
     }
 
     function isInsidePendingSendComposer(target) {
@@ -4386,6 +5067,12 @@
           hideRecoveryBanner();
         }
       }
+      if (targetEl && !targetEl.closest?.('[data-ag-ws-owned="true"]') && targetEl.closest?.('[data-testid="project-selector-trigger"]')) {
+        const triggerEd = findEditorFromNodeContext(targetEl, collectManagedComposerEditors(doc), collectSplitPaneContainers(doc));
+        if (triggerEd && triggerEd !== activeEditor) {
+          syncScope({ editorEl: triggerEd, triggerEl: targetEl });
+        }
+      }
     }
 
     function cancelEditorSample() {
@@ -4539,9 +5226,16 @@
       }
       const btn = el.closest('button, [role="button"]');
       if (!btn) return;
+      if (btn.getAttribute?.('data-testid') === 'project-selector-trigger' || el.closest?.('[data-testid="project-selector-trigger"]')) {
+        const triggerEd = findEditorFromNodeContext(btn, collectManagedComposerEditors(doc), collectSplitPaneContainers(doc));
+        if (triggerEd) {
+          syncScope({ editorEl: triggerEd, triggerEl: btn });
+        }
+        return;
+      }
       if (ev.isTrusted) forgetRemovedAttachment(btn);
       const btnComposer = btn.closest?.('.surface-composer, [data-testid="agent-input-box"]');
-      const editorEl = btnComposer ? findEditorInContainer(btnComposer) : findMainComposerEditor(doc);
+      const editorEl = btnComposer ? findEditorInContainer(btnComposer) : findMainComposerEditor(doc, { window: win, triggerEl: btn });
       if (!editorEl || !isInsideComposerActionArea(btn, editorEl)) return;
       if (isDisabledControl(btn) || !looksLikeSendButton(btn)) return;
       getVoiceGuard().resume(btn);
@@ -4569,18 +5263,57 @@
 
     function syncScope(opts = {}) {
       if (!started || disposed || !enabled) return activeScopeKey;
+      refreshCachedConvViews(true);
       const activeDomEl = doc?.activeElement;
       const focusOnBody = !activeDomEl || activeDomEl === doc?.body || activeDomEl === doc?.documentElement;
+      const focusOnBanner = Boolean(
+        bannerHost
+        && activeDomEl
+        && (activeDomEl === bannerHost || nodeContains(bannerHost, activeDomEl))
+      );
+      const splitRoute = parseSplitPaneRoute(win);
+      const routeFocusedTarget = splitRoute.isSplit ? splitRoute.focusedSlot : '';
+      const currentEditorMatchesRouteFocus = !routeFocusedTarget
+        || (routeFocusedTarget === '_new'
+          ? activeScopeKey.startsWith('draft:new:')
+          : activeScopeKey === routeFocusedTarget);
+      const splitFocusedPaneMismatch = Boolean(
+        splitRoute.isSplit
+        && splitRoute.focusedSlotAmbiguous
+        && focusOnBody
+        && !focusOnBanner
+        && activeEditor
+        && (() => {
+          const curValid = collectManagedComposerEditors(doc);
+          const curPanes = collectSplitPaneContainers(doc);
+          const markedEd = findEditorInFocusedPane(doc, curValid, curPanes);
+          return Boolean(markedEd && markedEd !== activeEditor);
+        })()
+      );
       const keepCurrentEditor = Boolean(
         !opts.editorEl
-        && focusOnBody
+        && !opts.triggerEl
+        && !opts.sourceEl
+        && !opts.paneEl
+        && !splitFocusedPaneMismatch
+        && (focusOnBody || (focusOnBanner && activeBannerEditor && activeEditor === activeBannerEditor))
         && activeScopeKey
         && activeEditor
         && activeEditor.isConnected !== false
         && isManagedComposerEditor(activeEditor)
+        && currentEditorMatchesRouteFocus
         && resolveCurrentScopeKey(activeEditor) === activeScopeKey
       );
-      const ed = opts.editorEl || (keepCurrentEditor ? activeEditor : findMainComposerEditor(doc));
+      const ed = opts.editorEl || (keepCurrentEditor ? activeEditor : findMainComposerEditor(doc, {
+        window: win,
+        triggerEl: opts.triggerEl,
+        sourceEl: opts.sourceEl,
+        paneEl: opts.paneEl,
+        boundEditor: opts.boundEditor || (focusOnBanner ? activeBannerEditor : undefined),
+        preferredEditor: (activeEditor && activeEditor.isConnected !== false && currentEditorMatchesRouteFocus)
+          ? activeEditor
+          : undefined
+      }));
       const scopeState = resolveScopeState(ed);
       if (scopeState.pending) {
         if (!scopePendingSince) scopePendingSince = nowFn();
@@ -4942,7 +5675,8 @@
       }
       if (active && options.enableScopePoll !== false) {
         routePollTimer = setInterval(() => {
-          if (!doc?.hidden) syncScope();
+          if (isBackgroundPollSuspended(doc, win)) return;
+          syncScope();
         }, 900);
         routePollTimer.unref?.();
       }
@@ -4955,7 +5689,8 @@
       syncListeners();
       if (!enabled) return;
       recoverySettledScope = '';
-      activeEditor = findMainComposerEditor(doc);
+      refreshCachedConvViews(true);
+      activeEditor = findMainComposerEditor(doc, { window: win });
       const initScope = resolveScopeState(activeEditor);
       if (initScope.pending) {
         scopePending = true;
@@ -4971,7 +5706,7 @@
       activeScopeKey = initScope.scopeKey;
       lastKnownMessageCount = readCurrentMessageCount(activeScopeKey);
       syncProjectSelectorObserver(activeEditor);
-      void checkRecoveryForScope(activeScopeKey);
+      if (activeEditor) void checkRecoveryForScope(activeScopeKey, activeEditor);
     }
 
     function setConfig(patch = {}) {
@@ -5016,7 +5751,8 @@
           hideRecoveryBanner();
         } else if (started && !disposed) {
           recoverySettledScope = '';
-          activeEditor = findMainComposerEditor(doc);
+          refreshCachedConvViews(true);
+          activeEditor = findMainComposerEditor(doc, { window: win });
           const initScope = resolveScopeState(activeEditor);
           if (initScope.pending) {
             scopePending = true;
@@ -5141,7 +5877,8 @@
       syncListeners();
       resetFileCapture();
       voiceGuard = null;
-      cachedConvView = null;
+      cachedConvViews.clear();
+      cachedConvViewsScanAt = 0;
       hideRecoveryBanner();
     }
 
@@ -5181,7 +5918,13 @@
       reconcileFromHostScan,
       noteProgrammaticSubmit,
       flushPendingDraft,
-      checkRecovery: () => checkRecoveryForScope(activeScopeKey || resolveCurrentScopeKey()),
+      checkRecovery: () => {
+        const targetScope = activeScopeKey || resolveCurrentScopeKey();
+        const targetEditor = activeEditor && activeEditor.isConnected !== false && resolveCurrentScopeKey(activeEditor) === targetScope
+          ? activeEditor
+          : findMainComposerEditor(doc, { window: win, targetScope });
+        return checkRecoveryForScope(targetScope, targetEditor);
+      },
       deleteDraftForScope,
       clearAllLocal,
       clearAllDrafts,
@@ -5206,6 +5949,8 @@
     normalizeStrictScopeKey,
     normalizeScopeKey,
     unwrapSearchParamString,
+    isBackgroundPollSuspended,
+    parseSplitPaneRoute,
     getLiveRouterLocation,
     getLiveRouterSearchString,
     resolveHomeProjectScope,

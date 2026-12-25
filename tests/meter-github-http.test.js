@@ -121,6 +121,15 @@ test('parseCanonicalRepoRedirect handles repository ID and renamed repo paths', 
   const byId = new URL('https://api.github.com/repositories/1079825753/issues');
   const renamed = new URL('https://api.github.com/repos/elvisc06/antigravity-context-viewer/issues');
   const unrelatedOrig = new URL('https://api.github.com/repos/other/repo/issues');
+  const similarOrig = new URL('https://api.github.com/repos/elviscjn-cjn/antigravity-context-viewer-copy/issues');
+  assert.equal(
+    githubHttp.parseCanonicalRepoRedirect(similarOrig, byId, 'elviscjn-cjn', 'antigravity-context-viewer'),
+    null
+  );
+  assert.equal(
+    githubHttp.parseCanonicalRepoRedirect(new URL('https://api.github.com/repos/Elvisc06/Antigravity-Context-Viewer'), byId, 'elvisc06', 'antigravity-context-viewer')?.repoId,
+    1079825753
+  );
 
   assert.deepEqual(
     githubHttp.parseCanonicalRepoRedirect(orig, byId, 'elviscjn-cjn', 'antigravity-context-viewer'),

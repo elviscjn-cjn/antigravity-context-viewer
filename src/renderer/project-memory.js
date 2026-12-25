@@ -104,7 +104,10 @@ function createProjectMemory(deps) {
     return tr('projMem.ioFailed');
   };
 
-  let modal = null, modalScopeKey = '', modalScopeTimer = null, modalVisibilityCleanup = null, modalReturnFocusEl = null, refreshModalLang = null, row = null, rowKey = '', frame = 0, disposed = false, cachedConvView = null, lastFocusedPaneEl = null;
+  let modal = null, modalScopeKey = '', modalScopeTimer = null, modalVisibilityCleanup = null, modalReturnFocusEl = null, refreshModalLang = null, row = null, rowKey = '', frame = 0, disposed = false, lastFocusedPaneEl = null;
+  const cachedConvViews = new Set();
+  let cachedConvViewsScanAt = 0;
+  const CONV_VIEW_ANCESTOR_MAX_DEPTH = 32;
 
   const trackPaneFocus = (ev) => {
     const target = ev?.target;
@@ -115,6 +118,75 @@ function createProjectMemory(deps) {
   };
   document.addEventListener('focusin', trackPaneFocus, true);
   document.addEventListener('pointerdown', trackPaneFocus, true);
+
+  function decodeSplitToken(raw) {
+    try { return decodeURIComponent(String(raw == null ? '' : raw)).trim(); } catch { return String(raw == null ? '' : raw).trim(); }
+  }
+
+  function parseSplitPaneRoute() {
+    const loc = document.defaultView?.location || (typeof window !== 'undefined' ? window.location : null);
+    let pathname = '';
+    let search = '';
+    if (loc) {
+      pathname = typeof loc.pathname === 'string' ? loc.pathname : '';
+      search = typeof loc.search === 'string' ? loc.search : '';
+      if ((!pathname || !search) && typeof loc.href === 'string' && loc.href) {
+        const href = loc.href;
+        const qIdx = href.indexOf('?');
+        const hIdx = href.indexOf('#');
+        if (!search && qIdx >= 0) {
+          const endIdx = hIdx >= 0 && hIdx > qIdx ? hIdx : href.length;
+          search = href.slice(qIdx, endIdx);
+        }
+        if (!pathname) {
+          const pathPart = qIdx >= 0 ? href.slice(0, qIdx) : (hIdx >= 0 ? href.slice(0, hIdx) : href);
+          const schemeIdx = pathPart.indexOf('://');
+          if (schemeIdx >= 0) {
+            const slashIdx = pathPart.indexOf('/', schemeIdx + 3);
+            pathname = slashIdx >= 0 ? pathPart.slice(slashIdx) : '';
+          } else {
+            pathname = pathPart;
+          }
+        }
+      }
+    }
+    let rawSlots = [];
+    const match = pathname.match(/\/c\/([^/?#]+)/);
+    if (match && match[1]) {
+      const seg = decodeSplitToken(match[1]);
+      if (seg.includes('+')) rawSlots = seg.split('+').map(p => p.trim());
+      else if (seg) rawSlots = [seg];
+    }
+    let focusedParam = '';
+    if (search) {
+      try {
+        focusedParam = String(new URLSearchParams(search).get('focused') || '').trim();
+      } catch {
+        const fm = search.match(/[?&]focused=([^&#]*)/i);
+        if (fm && fm[1] !== undefined) focusedParam = decodeSplitToken(fm[1]);
+      }
+    }
+    const focusedSlotIndex = (focusedParam && rawSlots.length > 0)
+      ? rawSlots.findIndex(s => s && s.toLowerCase() === focusedParam.toLowerCase())
+      : -1;
+    return { rawSlots, focusedParam, focusedSlotIndex };
+  }
+
+  function listPrimaryConversationViews() {
+    if (typeof document.querySelectorAll !== 'function') return [];
+    const raw = Array.from(document.querySelectorAll('[data-testid="conversation-view"]') || []);
+    return raw.filter(v => (
+      v
+      && v.isConnected !== false
+      && v.hidden !== true
+      && !v.closest?.('#ag-context-meter')
+      && !v.closest?.('[role="dialog"]')
+      && !v.closest?.('.settings-modal-container')
+      && !v.closest?.('[data-testid="side-question-tab-conversation"]')
+      && !v.closest?.('[data-subagent-id]')
+      && !v.closest?.('[data-testid*="subagent"]')
+    ));
+  }
 
   function pickFocusedProjectTrigger(candidates) {
     if (!candidates || candidates.length === 0) return null;
@@ -136,15 +208,27 @@ function createProjectMemory(deps) {
     const hitExplicit = matchInPane(explicitFocusedPane);
     if (hitExplicit) return hitExplicit;
     try {
-      const search = String(document.defaultView?.location?.search || '');
-      if (search) {
-        const focusedParam = new URLSearchParams(search).get('focused');
-        if (focusedParam) {
-          const paneMatch = candidates.filter((c) => {
-            const p = c.closest?.('[data-pane-id], [data-cascade-id]');
-            return p && (p.getAttribute?.('data-pane-id') === focusedParam || p.getAttribute?.('data-cascade-id') === focusedParam);
-          });
-          if (paneMatch.length === 1) return paneMatch[0];
+      const { rawSlots, focusedParam, focusedSlotIndex } = parseSplitPaneRoute();
+      if (focusedParam) {
+        const focusedLower = focusedParam.toLowerCase();
+        const paneMatch = candidates.filter((c) => {
+          const p = c.closest?.('[data-pane-id], [data-cascade-id], [data-session-id]');
+          if (!p) return false;
+          const pid = String(p.getAttribute?.('data-pane-id') || '').trim().toLowerCase();
+          const cid = String(p.getAttribute?.('data-cascade-id') || '').trim().toLowerCase();
+          const sid = String(p.getAttribute?.('data-session-id') || '').trim().toLowerCase();
+          return pid === focusedLower || cid === focusedLower || sid === focusedLower;
+        });
+        if (paneMatch.length === 1) return paneMatch[0];
+      }
+      if (focusedSlotIndex >= 0) {
+        const views = listPrimaryConversationViews();
+        if (focusedSlotIndex < views.length) {
+          const hitSlotView = matchInPane(views[focusedSlotIndex]);
+          if (hitSlotView) return hitSlotView;
+        }
+        if (views.length === 0 && candidates.length === rawSlots.length && candidates[focusedSlotIndex]) {
+          return candidates[focusedSlotIndex];
         }
       }
     } catch { }
@@ -406,16 +490,27 @@ function createProjectMemory(deps) {
     startScopeProbe();
 
     let lastEscapeExitAt = 0;
+    let isImeComposing = false;
+    let lastImeEscapeAt = 0;
+    const isImeCompositionEvent = (ev) => Boolean(ev && (ev.isComposing || ev.keyCode === 229 || isImeComposing));
     const handleEscapeOrCancel = (ev, fromCancelEvent = false) => {
+      if (fromCancelEvent && (isImeComposing || (Date.now() - lastImeEscapeAt) < 200)) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        return;
+      }
       if (busy) {
         ev.preventDefault?.();
         ev.stopPropagation?.();
+        ev.stopImmediatePropagation?.();
         return;
       }
       if (interactiveState && (interactiveState.mode === 'edit' || interactiveState.mode === 'delete')) {
         ev.preventDefault?.();
         ev.stopPropagation?.();
+        ev.stopImmediatePropagation?.();
         if (!fromCancelEvent) lastEscapeExitAt = Date.now();
+        isImeComposing = false;
         interactiveState = null;
         if (lastData) render(lastData, { forceDetail: true, exitInteractive: true });
         return;
@@ -427,6 +522,18 @@ function createProjectMemory(deps) {
     };
     dialog.addEventListener('cancel', (ev) => handleEscapeOrCancel(ev, true));
     dialog.addEventListener('keydown', (ev) => {
+      if (ev.isComposing || ev.keyCode === 229) {
+        if (ev.key === 'Escape' || ev.keyCode === 229) {
+          lastImeEscapeAt = Date.now();
+          ev.stopPropagation?.();
+        }
+        return;
+      }
+      if (isImeComposing && ev.key === 'Escape') {
+        lastImeEscapeAt = Date.now();
+        ev.stopPropagation?.();
+        return;
+      }
       if (ev.key === 'Escape') {
         if (busy || (interactiveState && (interactiveState.mode === 'edit' || interactiveState.mode === 'delete'))) {
           handleEscapeOrCancel(ev, false);
@@ -501,8 +608,16 @@ function createProjectMemory(deps) {
       if (next.ok) {
         if (next.workspacePath) boundWorkspacePath = next.workspacePath;
         body.querySelector('.ag-ws-error')?.remove();
+        if (action === 'edit' && Array.isArray(next.notes) && params?.id && selected === params.id && !next.notes.some(n => n.id === selected)) {
+          const normalizedEdited = String(params.text ?? '').replace(/\s*[\r\n]+\s*/g, ' ').trim();
+          const matched = next.notes.find(n => n.text === normalizedEdited || n.text === params.text);
+          if (matched) selected = matched.id;
+        }
         const exitInteractive = action === 'edit' || action === 'delete' || action === 'toggle';
-        if (exitInteractive) interactiveState = null;
+        if (exitInteractive) {
+          isImeComposing = false;
+          interactiveState = null;
+        }
         render(next, { forceDetail: exitInteractive, exitInteractive });
       } else {
         let msg = $('.ag-ws-error', body);
@@ -733,8 +848,23 @@ function createProjectMemory(deps) {
           edit.value = current.text;
           edit.maxLength = current.source === 'agent' ? 32768 : 600;
           edit.setAttribute('aria-label', memoryTitle());
+          edit.addEventListener('compositionstart', () => { isImeComposing = true; });
+          edit.addEventListener('compositionend', () => { isImeComposing = false; });
+          edit.addEventListener('keydown', (ev) => {
+            if (ev.isComposing || ev.keyCode === 229 || isImeCompositionEvent(ev)) {
+              if (ev.key === 'Escape' || ev.keyCode === 229) {
+                lastImeEscapeAt = Date.now();
+                ev.stopPropagation?.();
+              }
+              return;
+            }
+            if (ev.key === 'Escape') {
+              handleEscapeOrCancel(ev, false);
+            }
+          });
           const saveBtn = button(tr('projMem.save'), () => change('edit', { id: current.id, previous: current.text, text: edit.value }));
           const cancelBtn = button(tr('projMem.cancel'), () => {
+            isImeComposing = false;
             interactiveState = null;
             render(lastData || data, { forceDetail: true, exitInteractive: true });
           });
@@ -1014,29 +1144,83 @@ function createProjectMemory(deps) {
     'assistant-message',
     'autoscroll-viewport'
   ]);
-  const refreshCachedConvView = () => {
-    if (cachedConvView && cachedConvView.isConnected) return cachedConvView;
-    cachedConvView = document.querySelector?.('[data-testid="conversation-view"]') || null;
-    return cachedConvView;
+  const getPerfNowMs = () => (
+    typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now()
+  );
+  const pruneDisconnectedConvViews = () => {
+    let pruned = false;
+    for (const view of cachedConvViews) {
+      if (!view || view.isConnected === false) {
+        cachedConvViews.delete(view);
+        pruned = true;
+      }
+    }
+    return pruned;
+  };
+  const refreshCachedConvViews = (force = false) => {
+    const pruned = pruneDisconnectedConvViews();
+    const now = getPerfNowMs();
+    if (force || pruned || cachedConvViews.size === 0 || (now - cachedConvViewsScanAt) >= 400) {
+      cachedConvViewsScanAt = now;
+      try {
+        if (typeof document.querySelectorAll === 'function') {
+          const list = document.querySelectorAll('[data-testid="conversation-view"]') || [];
+          for (const view of list) {
+            if (view && view.isConnected !== false) cachedConvViews.add(view);
+          }
+        } else if (typeof document.querySelector === 'function') {
+          const one = document.querySelector('[data-testid="conversation-view"]');
+          if (one && one.isConnected !== false) cachedConvViews.add(one);
+        }
+      } catch { }
+    }
+    return cachedConvViews;
+  };
+  const isSelectorTriggerOrSettingsFast = (el) => {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.id === 'agent-permissions' || el.id === 'ag-ws-memory-setting') return true;
+    const directTid = el.getAttribute?.('data-testid');
+    if (directTid === 'settings-sidebar' || directTid === 'project-selector-trigger' || directTid === 'location-selector-trigger') {
+      return true;
+    }
+    const parent = el.parentElement;
+    if (parent && parent.nodeType === 1) {
+      const parentTid = parent.getAttribute?.('data-testid');
+      if (parentTid === 'project-selector-trigger' || parentTid === 'location-selector-trigger') {
+        return true;
+      }
+    }
+    return false;
   };
   const isInConversationViewFast = (node) => {
     if (!node) return false;
     const el = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
     if (!el || el.nodeType !== 1) return false;
-    if (el.id === 'agent-permissions') return false;
-    if (cachedConvView && cachedConvView.isConnected) {
-      if (el === cachedConvView || cachedConvView.contains?.(el)) return true;
+    if (isSelectorTriggerOrSettingsFast(el)) return false;
+    const directTid = el.getAttribute?.('data-testid');
+    if (directTid && CHAT_CONTAINER_TESTIDS.has(directTid)) {
+      if (directTid === 'conversation-view' && el.isConnected !== false) cachedConvViews.add(el);
+      return true;
     }
-    let cur = el;
-    for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+    for (const view of cachedConvViews) {
+      if (!view || view.isConnected === false) {
+        cachedConvViews.delete(view);
+        continue;
+      }
+      if (el === view || view.contains?.(el)) return true;
+    }
+    let cur = el.parentElement;
+    for (let step = 0; step < CONV_VIEW_ANCESTOR_MAX_DEPTH && cur && cur.nodeType === 1; step += 1) {
       if (cur === document.body || cur === document.documentElement) return false;
-      if (cur.id === 'agent-permissions') return false;
+      if (isSelectorTriggerOrSettingsFast(cur)) return false;
       const tid = cur.getAttribute?.('data-testid');
       if (tid === 'conversation-view') {
-        cachedConvView = cur;
+        if (cur.isConnected !== false) cachedConvViews.add(cur);
         return true;
       }
-      if (tid === 'settings-sidebar') return false;
+      if (tid && CHAT_CONTAINER_TESTIDS.has(tid)) return true;
       cur = cur.parentElement;
     }
     return false;
@@ -1045,12 +1229,28 @@ function createProjectMemory(deps) {
     if (!node || node.nodeType !== 1) return false;
     const tid = node.getAttribute?.('data-testid');
     if (tid && CHAT_CONTAINER_TESTIDS.has(tid)) {
-      if (tid === 'conversation-view' && node.isConnected !== false) cachedConvView = node;
+      if (tid === 'conversation-view' && node.isConnected !== false) cachedConvViews.add(node);
       return true;
     }
     return false;
   };
   const watchedSettingsAndSelectors = '#agent-permissions,[data-testid="project-selector-trigger"],[data-testid="location-selector-trigger"]';
+  const isRelevantSettingOrModalNode = (n, watchModalOrRow) => {
+    if (!n || n.nodeType !== 1) return false;
+    if (n === modal || n === row) return true;
+    if (n.id === 'agent-permissions' || n.id === 'ag-ws-memory-setting') return true;
+    const tid = n.getAttribute?.('data-testid');
+    if (tid === 'settings-sidebar' || tid === 'project-selector-trigger' || tid === 'location-selector-trigger') return true;
+    if (watchModalOrRow && tid === 'conversation-view' && n.hasAttribute?.('data-cascade-id')) return true;
+    if (isHighFreqPluginNode(n) || isChatContainerNodeFast(n)) return false;
+    if (n.childElementCount === 1 && isChatContainerNodeFast(n.firstElementChild)) return false;
+    if (n.matches?.(watchedSettingsAndSelectors)) return true;
+    if (n.childElementCount > 0) {
+      if (n.querySelector?.(watchedSettingsAndSelectors)) return true;
+      if (watchModalOrRow && n.querySelector?.('[data-testid="conversation-view"][data-cascade-id]')) return true;
+    }
+    return false;
+  };
   const observer = new MutationObserver(records => {
     if (disposed || frame || !records || records.length === 0) return;
     const activeEl = document.activeElement;
@@ -1059,7 +1259,7 @@ function createProjectMemory(deps) {
     const watchModalOrRow = Boolean(modal || row?.isConnected);
     if (typing && !watchModalOrRow) return;
 
-    refreshCachedConvView();
+    refreshCachedConvViews();
     let shouldSchedule = false;
     for (let i = 0; i < records.length; i++) {
       const r = records[i];
@@ -1121,25 +1321,32 @@ function createProjectMemory(deps) {
           }
         }
 
-        if (watchModalOrRow) {
-          shouldSchedule = true;
-          break;
-        }
-        if (target.nodeType === 1 && (target.id === 'agent-permissions' || target.closest?.(watchedSettingsAndSelectors))) {
+        if (target.nodeType === 1 && (
+          target.id === 'agent-permissions'
+          || target.closest?.(watchedSettingsAndSelectors)
+          || (watchModalOrRow && (
+            target === modal
+            || target === row
+            || target === row?.parentElement
+            || target.getAttribute?.('data-testid') === 'settings-sidebar'
+          ))
+        )) {
           shouldSchedule = true;
           break;
         }
         for (let j = 0; j < addedLen; j++) {
-          const n = added[j];
-          if (!n || n.nodeType !== 1 || isHighFreqPluginNode(n) || isChatContainerNodeFast(n)) continue;
-          if (n.id === 'agent-permissions') {
+          if (isRelevantSettingOrModalNode(added[j], watchModalOrRow)) {
             shouldSchedule = true;
             break;
           }
-          if (n.childElementCount === 1 && isChatContainerNodeFast(n.firstElementChild)) continue;
-          if (n.matches?.(watchedSettingsAndSelectors) || (n.childElementCount > 0 && n.querySelector?.(watchedSettingsAndSelectors))) {
-            shouldSchedule = true;
-            break;
+        }
+        if (shouldSchedule) break;
+        if (watchModalOrRow) {
+          for (let k = 0; k < removedLen; k++) {
+            if (isRelevantSettingOrModalNode(removed[k], true)) {
+              shouldSchedule = true;
+              break;
+            }
           }
         }
         if (shouldSchedule) break;
@@ -1191,7 +1398,8 @@ function createProjectMemory(deps) {
       row?.remove();
       row = null;
       rowKey = '';
-      cachedConvView = null;
+      cachedConvViews.clear();
+      cachedConvViewsScanAt = 0;
       lastFocusedPaneEl = null;
       refreshModalLang = null;
       style.remove();

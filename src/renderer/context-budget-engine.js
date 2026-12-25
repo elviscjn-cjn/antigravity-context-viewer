@@ -274,6 +274,63 @@
     354: 'google_gemini_example_gemax_sampler'
   };
 
+  const PLACEHOLDER_M_FALLBACK_MAP = Object.freeze({
+    model_placeholder_m556: Object.freeze({ productKey: 'product:google:gemini-helium', productLabel: 'Gemini Helium', label: 'Gemini Helium (High)', effort: 'High' }),
+    model_placeholder_m557: Object.freeze({ productKey: 'product:google:gemini-helium', productLabel: 'Gemini Helium', label: 'Gemini Helium (Medium)', effort: 'Medium' }),
+    model_placeholder_m558: Object.freeze({ productKey: 'product:google:gemini-helium', productLabel: 'Gemini Helium', label: 'Gemini Helium (Low)', effort: 'Low' }),
+    model_placeholder_m559: Object.freeze({ productKey: 'product:google:gemini-helium', productLabel: 'Gemini Helium', label: 'Gemini Helium (XHigh)', effort: 'XHigh' }),
+    model_placeholder_m532: Object.freeze({ productKey: 'product:google:gemini-4-neon', productLabel: 'Gemini 4 Neon', label: 'Gemini 4 Neon (High)', effort: 'High' }),
+    model_placeholder_m533: Object.freeze({ productKey: 'product:google:gemini-4-neon', productLabel: 'Gemini 4 Neon', label: 'Gemini 4 Neon (Medium)', effort: 'Medium' }),
+    model_placeholder_m534: Object.freeze({ productKey: 'product:google:gemini-4-neon', productLabel: 'Gemini 4 Neon', label: 'Gemini 4 Neon (Low)', effort: 'Low' }),
+    model_placeholder_m535: Object.freeze({ productKey: 'product:google:gemini-4-neon', productLabel: 'Gemini 4 Neon', label: 'Gemini 4 Neon (XHigh)', effort: 'XHigh' }),
+    model_placeholder_m537: Object.freeze({ productKey: 'product:google:orchestrator-neon', productLabel: 'Orchestrator (Neon)', label: 'Orchestrator (Neon)', effort: null }),
+    model_placeholder_m525: Object.freeze({ productKey: 'product:google:gemini-4-hydrogen', productLabel: 'Gemini 4 Hydrogen', label: 'Gemini 4 Hydrogen (High)', effort: 'High' }),
+    model_placeholder_m526: Object.freeze({ productKey: 'product:google:gemini-4-hydrogen', productLabel: 'Gemini 4 Hydrogen', label: 'Gemini 4 Hydrogen (Medium)', effort: 'Medium' }),
+    model_placeholder_m527: Object.freeze({ productKey: 'product:google:gemini-4-hydrogen', productLabel: 'Gemini 4 Hydrogen', label: 'Gemini 4 Hydrogen (Low)', effort: 'Low' }),
+    model_placeholder_m528: Object.freeze({ productKey: 'product:google:gemini-4-hydrogen', productLabel: 'Gemini 4 Hydrogen', label: 'Gemini 4 Hydrogen (XHigh)', effort: 'XHigh' }),
+    model_placeholder_m530: Object.freeze({ productKey: 'product:google:gemini-4-hydrogen', productLabel: 'Gemini 4 Hydrogen', label: 'Gemini 4 Hydrogen (High)', effort: 'High' }),
+    model_placeholder_m531: Object.freeze({ productKey: 'product:google:gemini-4-hydrogen', productLabel: 'Gemini 4 Hydrogen', label: 'Gemini 4 Hydrogen (XHigh)', effort: 'XHigh' }),
+    model_placeholder_m578: Object.freeze({ productKey: 'product:google:gemini-4-hydrogen', productLabel: 'Gemini 4 Hydrogen', label: 'Gemini 4 Hydrogen', effort: null }),
+    model_placeholder_m667: Object.freeze({ productKey: 'product:google:orchestrator-carbon', productLabel: 'Orchestrator (Carbon)', label: 'Orchestrator (Carbon)', effort: null }),
+    model_placeholder_m668: Object.freeze({ productKey: 'product:google:orchestrator-argon', productLabel: 'Orchestrator (Argon)', label: 'Orchestrator (Argon)', effort: null }),
+    model_placeholder_m669: Object.freeze({ productKey: 'product:google:gemini-4-hydrogen-orchestrator', productLabel: 'Gemini 4 Hydrogen (Orchestrator)', label: 'Gemini 4 Hydrogen (Orchestrator)', effort: null }),
+    model_placeholder_m670: Object.freeze({ productKey: 'product:google:gemini-4-carbon', productLabel: 'Gemini 4 Carbon', label: 'Gemini 4 Carbon', effort: null }),
+    model_placeholder_m681: Object.freeze({ productKey: 'product:google:orchestrator-argon', productLabel: 'Orchestrator (Argon)', label: 'Orchestrator (Argon)', effort: null }),
+    model_placeholder_m417: Object.freeze({ productKey: 'product:google:gemini-4-argon', productLabel: 'Gemini 4 Argon', label: 'Gemini 4 Argon (High)', effort: 'High' }),
+    model_placeholder_m418: Object.freeze({ productKey: 'product:google:gemini-4-argon', productLabel: 'Gemini 4 Argon', label: 'Gemini 4 Argon (Medium)', effort: 'Medium' }),
+    model_placeholder_m419: Object.freeze({ productKey: 'product:google:gemini-4-argon', productLabel: 'Gemini 4 Argon', label: 'Gemini 4 Argon (Low)', effort: 'Low' }),
+    model_placeholder_m427: Object.freeze({ productKey: 'product:google:gemini-4-carbon', productLabel: 'Gemini 4 Carbon', label: 'Gemini 4 Carbon (High)', effort: 'High' }),
+    model_placeholder_m437: Object.freeze({ productKey: 'product:google:gemini-4-carbon', productLabel: 'Gemini 4 Carbon', label: 'Gemini 4 Carbon (Medium)', effort: 'Medium' }),
+    model_placeholder_m438: Object.freeze({ productKey: 'product:google:gemini-4-carbon', productLabel: 'Gemini 4 Carbon', label: 'Gemini 4 Carbon (Low)', effort: 'Low' }),
+    model_placeholder_m318: Object.freeze({ productKey: 'product:google:gemini-3.8-flash', productLabel: 'Gemini 3.8 Flash', label: 'Gemini 3.8 Flash (High)', effort: 'High' }),
+    model_placeholder_m319: Object.freeze({ productKey: 'product:google:gemini-3.8-flash', productLabel: 'Gemini 3.8 Flash', label: 'Gemini 3.8 Flash (Medium)', effort: 'Medium' }),
+    model_placeholder_m320: Object.freeze({ productKey: 'product:google:gemini-3.8-flash', productLabel: 'Gemini 3.8 Flash', label: 'Gemini 3.8 Flash (Low)', effort: 'Low' }),
+    model_placeholder_m322: Object.freeze({ productKey: 'product:google:gemini-3.8-flash', productLabel: 'Gemini 3.8 Flash', label: 'Gemini 3.8 Flash', effort: null }),
+    model_placeholder_m400: Object.freeze({ productKey: 'product:anthropic:claude-opus-5.5', productLabel: 'Claude Opus 5.5', label: 'Claude Opus 5.5 (Low)', effort: 'Low' }),
+    model_placeholder_m401: Object.freeze({ productKey: 'product:anthropic:claude-opus-5.5', productLabel: 'Claude Opus 5.5', label: 'Claude Opus 5.5 (Medium)', effort: 'Medium' }),
+    model_placeholder_m402: Object.freeze({ productKey: 'product:anthropic:claude-opus-5.5', productLabel: 'Claude Opus 5.5', label: 'Claude Opus 5.5 (High)', effort: 'High' }),
+    model_placeholder_m403: Object.freeze({ productKey: 'product:anthropic:claude-sonnet-5.5', productLabel: 'Claude Sonnet 5.5', label: 'Claude Sonnet 5.5 (Low)', effort: 'Low' }),
+    model_placeholder_m404: Object.freeze({ productKey: 'product:anthropic:claude-sonnet-5.5', productLabel: 'Claude Sonnet 5.5', label: 'Claude Sonnet 5.5 (Medium)', effort: 'Medium' }),
+    model_placeholder_m405: Object.freeze({ productKey: 'product:anthropic:claude-sonnet-5.5', productLabel: 'Claude Sonnet 5.5', label: 'Claude Sonnet 5.5 (High)', effort: 'High' })
+  });
+
+  function resolvePlaceholderFallbackMeta(strippedPlaceholder) {
+    const m = String(strippedPlaceholder || '').trim().match(/^PLACEHOLDER_M(\d+)$/i);
+    if (!m) return null;
+    const rawNum = Number(m[1]);
+    const directKey = `model_placeholder_m${rawNum}`;
+    if (PLACEHOLDER_M_FALLBACK_MAP[directKey]) {
+      return { canonicalId: directKey, meta: PLACEHOLDER_M_FALLBACK_MAP[directKey] };
+    }
+    if (rawNum >= 1000 && rawNum < 2000) {
+      const shiftedKey = `model_placeholder_m${rawNum - 1000}`;
+      if (PLACEHOLDER_M_FALLBACK_MAP[shiftedKey]) {
+        return { canonicalId: shiftedKey, meta: PLACEHOLDER_M_FALLBACK_MAP[shiftedKey] };
+      }
+    }
+    return { canonicalId: directKey, meta: null };
+  }
+
   function stripModelEnumPrefix(raw) {
     if (raw === null || raw === undefined) return '';
     const s = String(raw).trim();
@@ -1482,11 +1539,27 @@
 
     const stripped = stripModelEnumPrefix(strVal);
     if (/^PLACEHOLDER_M\d+$/i.test(stripped)) {
-      const g = groupFn({ modelId: stripped.toLowerCase(), label: stripped.toLowerCase() });
+      const resolvedPh = resolvePlaceholderFallbackMeta(stripped);
+      const canonicalId = resolvedPh?.canonicalId || `model_${stripped.toLowerCase()}`;
+      const fallbackMeta = resolvedPh?.meta || null;
+      const g = groupFn({
+        modelId: canonicalId,
+        label: fallbackMeta?.label || canonicalId,
+        effort: fallbackMeta?.effort || null
+      });
+      const isUnresolvedProductKey = (k) => !k || /^product:other:/i.test(String(k));
+      const isGenericPlaceholderLabel = (l) => !l || /^(?:model[-_])?placeholder[-_]m\d+$/i.test(String(l));
+      const productKey = !isUnresolvedProductKey(g?.productKey)
+        ? g.productKey
+        : (fallbackMeta?.productKey || g?.productKey || `product:other:${canonicalId}`);
+      const productLabel = (!isUnresolvedProductKey(g?.productKey) && !isGenericPlaceholderLabel(g?.productLabel))
+        ? g.productLabel
+        : (fallbackMeta?.productLabel || g?.productLabel || canonicalId);
+      const stableId = resolveStableFn ? resolveStableFn(canonicalId, knownConfigs) : null;
       return {
-        productKey: g?.productKey || `product:other:${stripped.toLowerCase()}`,
-        productLabel: g?.productLabel || stripped.toLowerCase(),
-        modelId: stripped.toLowerCase(),
+        productKey,
+        productLabel,
+        modelId: stableId || canonicalId,
         rawCandidate
       };
     }
@@ -1885,6 +1958,7 @@
 
   function createContextBudgetTracker(options = {}) {
     const confirmTimeoutMs = Number(options.confirmTimeoutMs || DEFAULT_CONFIRM_TIMEOUT_MS);
+    const maxScopeEntries = Math.max(16, Number(options.maxScopeEntries) || 256);
     const nowFn = typeof options.now === 'function' ? options.now : () => Date.now();
     let seqCounter = 0;
 
@@ -1893,6 +1967,26 @@
     const dispatchesByProduct = new Map();
     const observationsByScope = new Map();
     const verifiedConversationBindings = Object.create(null);
+    const bindingOrder = new Map();
+
+    function lruGet(map, key) {
+      if (!map.has(key)) return undefined;
+      const val = map.get(key);
+      map.delete(key);
+      map.set(key, val);
+      return val;
+    }
+
+    function lruSet(map, key, val) {
+      if (map.has(key)) map.delete(key);
+      map.set(key, val);
+      while (map.size > maxScopeEntries) {
+        const oldestKey = map.keys().next().value;
+        if (oldestKey === undefined) break;
+        map.delete(oldestKey);
+      }
+      return val;
+    }
 
     function recordConversationBinding(convoId, binding) {
       if (!convoId || !binding?.productKey) return;
@@ -1902,10 +1996,18 @@
         modelId: binding.modelId || binding.productKey,
         updatedAt: nowFn()
       };
+      if (bindingOrder.has(convoId)) bindingOrder.delete(convoId);
+      bindingOrder.set(convoId, true);
+      while (bindingOrder.size > maxScopeEntries) {
+        const oldestConv = bindingOrder.keys().next().value;
+        if (oldestConv === undefined) break;
+        bindingOrder.delete(oldestConv);
+        delete verifiedConversationBindings[oldestConv];
+      }
     }
 
     function getBaselineForScope(convoId, productKey) {
-      const obs = observationsByScope.get(makeScopeKey(convoId, productKey));
+      const obs = lruGet(observationsByScope, makeScopeKey(convoId, productKey));
       if (!obs) return { callId: null, stepCount: -1, obsTs: 0 };
       return {
         callId: obs.callId || null,
@@ -1966,20 +2068,16 @@
       };
 
       const sKey = makeScopeKey(convoId, productKey);
-      dispatchesByScope.set(sKey, record);
-      dispatchesById.set(dispatchId, record);
-      if (dispatchesById.size > 200) {
-        const oldestKey = dispatchesById.keys().next().value;
-        if (oldestKey) dispatchesById.delete(oldestKey);
-      }
+      lruSet(dispatchesByScope, sKey, record);
+      lruSet(dispatchesById, dispatchId, record);
       if (productKey && productKey !== '__unified__') {
-        dispatchesByProduct.set(productKey, record);
+        lruSet(dispatchesByProduct, productKey, record);
       }
       return record;
     }
 
     function updateDispatchStatus(dispatchId, patch = {}) {
-      const rec = dispatchesById.get(dispatchId);
+      const rec = lruGet(dispatchesById, dispatchId);
       if (!rec) return null;
       Object.assign(rec, patch);
       return rec;
@@ -1991,7 +2089,7 @@
       if (!productKey) return null;
 
       const sKey = makeScopeKey(convoId, productKey);
-      const prev = observationsByScope.get(sKey);
+      const prev = lruGet(observationsByScope, sKey);
       const budget = Number(obsInput.budget || 0);
       const serviceLimit = Number(obsInput.serviceLimit || 0);
       const modelHardLimit = Number(obsInput.modelHardLimit || 0);
@@ -2036,7 +2134,7 @@
         stepCount,
         ts: nextTs
       };
-      observationsByScope.set(sKey, next);
+      lruSet(observationsByScope, sKey, next);
 
       if (convoId && productKey !== '__unified__') {
         recordConversationBinding(convoId, {
@@ -2051,7 +2149,7 @@
     function getScopedObservation(convoId, productKey) {
       if (!productKey) return null;
       if (convoId) {
-        return observationsByScope.get(makeScopeKey(convoId, productKey)) || null;
+        return lruGet(observationsByScope, makeScopeKey(convoId, productKey)) || null;
       }
       let latest = null;
       for (const obs of observationsByScope.values()) {
@@ -2064,16 +2162,16 @@
 
     function getScopedDispatch(convoId, productKey, scopeMode = 'per_model') {
       if (convoId) {
-        const direct = dispatchesByScope.get(makeScopeKey(convoId, productKey));
+        const direct = lruGet(dispatchesByScope, makeScopeKey(convoId, productKey));
         if (direct) return direct;
         if (scopeMode === 'unified') {
-          const unifiedRec = dispatchesByScope.get(makeScopeKey(convoId, '__unified__'));
+          const unifiedRec = lruGet(dispatchesByScope, makeScopeKey(convoId, '__unified__'));
           if (unifiedRec) return unifiedRec;
         }
         return null;
       }
       if (productKey && dispatchesByProduct.has(productKey)) {
-        return dispatchesByProduct.get(productKey);
+        return lruGet(dispatchesByProduct, productKey);
       }
       return null;
     }
@@ -2283,7 +2381,19 @@
       for (const k of Array.from(observationsByScope.keys())) {
         if (k.startsWith(`${convoId}::`)) observationsByScope.delete(k);
       }
+      bindingOrder.delete(convoId);
       delete verifiedConversationBindings[convoId];
+    }
+
+    function getTrackerStats() {
+      return {
+        maxScopeEntries,
+        dispatchesByScopeSize: dispatchesByScope.size,
+        dispatchesByIdSize: dispatchesById.size,
+        dispatchesByProductSize: dispatchesByProduct.size,
+        observationsByScopeSize: observationsByScope.size,
+        verifiedBindingsSize: bindingOrder.size
+      };
     }
 
     function exportAllObservationsByProduct() {
@@ -2330,6 +2440,7 @@
       clearConversation,
       exportAllObservationsByProduct,
       exportDiagnosticTraces,
+      getTrackerStats,
       verifiedConversationBindings
     };
   }
@@ -2340,6 +2451,7 @@
     STOCK_DEFAULT_CLAMP_TOKENS,
     DEFAULT_CONFIRM_TIMEOUT_MS,
     STATIC_MODEL_ENUM_MAP,
+    PLACEHOLDER_M_FALLBACK_MAP,
     stripModelEnumPrefix,
     modelEnumNumberToName,
     isTargetBudgetRpc,
