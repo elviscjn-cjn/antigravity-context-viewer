@@ -1,5 +1,7 @@
 (function initProtoPackC(rootScope) {
   'use strict';
+  const __AGFspPlaceFixedTip = rootScope.__AGFspPlaceFixedTip;
+  const __AGFspScrollGuard = rootScope.__AGFspScrollGuard || { capture: () => null, restore: () => {} };
 
   const PROTO_C_I18N = {
     'zh-CN': {
@@ -469,12 +471,27 @@
 
   function applyTierAndThemeC(el, t, theme) {
     if (!el || !el.classList) return;
-    el.classList.remove('t-XS', 't-C', 't-S', 't-L', 't-M', 't-XL', 't-FS', 'th-dark', 'th-light');
-    el.classList.add('card', 'fsp-card', `t-${t}`, `th-${theme}`);
+    const cl = el.classList;
+    const wantTier = `t-${t}`;
+    const wantTheme = `th-${theme}`;
+    const dropTheme = theme === 'light' ? 'th-dark' : 'th-light';
+    if (!cl.contains('card')) cl.add('card');
+    if (!cl.contains('fsp-card')) cl.add('fsp-card');
+    const tiers = ['t-XS', 't-C', 't-S', 't-L', 't-M', 't-XL', 't-FS'];
+    for (let i = 0; i < tiers.length; i++) {
+      if (tiers[i] !== wantTier && cl.contains(tiers[i])) cl.remove(tiers[i]);
+    }
+    if (!cl.contains(wantTier)) cl.add(wantTier);
+    if (cl.contains(dropTheme)) cl.remove(dropTheme);
+    if (!cl.contains(wantTheme)) cl.add(wantTheme);
   }
 
   function setCardHtmlKeepRzC(el, html, cardId) {
-    if (!el) return;
+    if (!el) return false;
+    if (el._fspLastHtml === html && el.children && el.children.length > 0) {
+      return false;
+    }
+    const scrollSnap = __AGFspScrollGuard.capture(el, { includeRoot: false });
     const preservedRz = [];
     if (el.children) {
       for (let i = 0; i < el.children.length; i++) {
@@ -482,6 +499,7 @@
         if (ch && ch.classList && ch.classList.contains('fsp-rz')) preservedRz.push(ch);
       }
     }
+    el._fspLastHtml = html;
     el.innerHTML = html;
     preservedRz.forEach((rz) => el.appendChild(rz));
     const hd = el.querySelector(':scope > .hd, :scope > .fsp-sumb, :scope > .t12-shell > .t12-main > .hd');
@@ -494,6 +512,8 @@
     el.querySelectorAll('canvas[data-fsp-v]').forEach((cv) => {
       cv.setAttribute('data-fsp-proto', '1');
     });
+    __AGFspScrollGuard.restore(el, scrollSnap);
+    return true;
   }
 
   function detectTheme(el, opts) {
@@ -794,14 +814,30 @@
   function showPcTip(ownerEl, x, y, html, theme) {
     const tip = ensureTipEl(ownerEl);
     if (!tip) return;
+    tip.hidden = false;
     tip.className = `fsp-pc-tip show th-${theme === 'light' ? 'light' : 'dark'}`;
     tip.innerHTML = html;
-    tip.hidden = false;
     tip.setAttribute('aria-hidden', 'false');
+    if (__AGFspPlaceFixedTip) {
+      __AGFspPlaceFixedTip(tip, {
+        mode: 'cursor',
+        anchorEl: ownerEl,
+        clientX: x,
+        clientY: y,
+        gapX: 14,
+        gapY: 14,
+        pad: 8,
+        fallbackW: 264,
+        fallbackH: 110
+      });
+      return;
+    }
     const tw = tip.offsetWidth || 264;
     const th = tip.offsetHeight || 110;
-    const lx = clamp(x + 14 + tw > window.innerWidth - 8 ? x - tw - 14 : x + 14, 8, window.innerWidth - tw - 8);
-    const ly = clamp(y + 14 + th > window.innerHeight - 8 ? y - th - 14 : y + 14, 8, window.innerHeight - th - 8);
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const lx = clamp(x + 14 + tw > vw - 8 ? x - tw - 14 : x + 14, 8, Math.max(8, vw - tw - 8));
+    const ly = clamp(y + 14 + th > vh - 8 ? y - th - 14 : y + 14, 8, Math.max(8, vh - th - 8));
     tip.style.transform = `translate3d(${Math.round(lx)}px,${Math.round(ly)}px,0)`;
   }
   function hidePcTip(ownerEl) {
@@ -1396,10 +1432,13 @@
     const limLab = () => Math.round(state.D.limit / 1000) + 'K';
 
     function getSize() {
+      const optW = Number(options.width || options.w);
+      const optH = Number(options.height || options.h);
+      if (optW > 0 && optH > 0) return { w: Math.round(optW), h: Math.round(optH) };
       const r = el.getBoundingClientRect();
       return {
-        w: Math.round(Number(options.width || options.w) || r.width || options.initialWidth || 960),
-        h: Math.round(Number(options.height || options.h) || r.height || options.initialHeight || 480)
+        w: Math.round(optW || r.width || options.initialWidth || 960),
+        h: Math.round(optH || r.height || options.initialHeight || 480)
       };
     }
 
@@ -1804,17 +1843,28 @@
     }
 
     function drawTreemapView(cv, t, w, h) {
-      const D = state.D, P = c07PaletteOf(el, state.theme);
+      const D = state.D, P = c07PaletteOf(el, state.theme, state.sharedCss);
       const tall = t === 'FS' || (t === 'XL' && h >= 440);
       const nar = t === 'C' || t === 'S';
       const H = tall ? 182 : (t === 'XL' ? 138 : (t === 'M' || t === 'L' ? 116 : 84));
-      cv.style.height = H + 'px';
-      const W = Math.max(140, Math.round(cv.clientWidth || (w - 22)));
+      if (!state.sharedCss || cv.style.height !== (H + 'px')) cv.style.height = H + 'px';
+      let W;
+      if (state.sharedCss && cv._fspCssW > 0) {
+        W = cv._fspCssW;
+      } else {
+        W = Math.max(140, Math.round(cv.clientWidth || (w - 22)));
+        cv._fspCssW = W;
+      }
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      cv.width = Math.round(W * dpr);
-      cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) {
+        cv.width = PW;
+        cv.height = PH;
+      }
       const ctx = cv.getContext('2d');
       if (!ctx) return;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, PW, PH);
 
       const padX = 2, pw = Math.max(60, W - padX * 2);
       const capTextH = nar ? 11 : 13;
@@ -2090,14 +2140,17 @@
     }
 
     function drawFlameView(cv, t, w, h) {
-      const D = state.D, P = c07PaletteOf(el, state.theme);
+      const D = state.D, P = c07PaletteOf(el, state.theme, state.sharedCss);
       const tall = t === 'FS' || (t === 'XL' && h >= 440);
       const nar = t === 'C' || t === 'S';
       const H = tall ? 148 : (t === 'XL' ? 116 : (t === 'M' || t === 'L' ? 100 : 76));
-      cv.style.height = H + 'px';
-      const W = Math.max(120, Math.round(cv.clientWidth || (w - 22)));
+      if (!state.sharedCss || cv.style.height !== (H + 'px')) cv.style.height = H + 'px';
+      let W;
+      if (state.sharedCss && cv._fspCssW > 0) W = cv._fspCssW;
+      else { W = Math.max(120, Math.round(cv.clientWidth || (w - 22))); cv._fspCssW = W; }
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
       const ctx = cv.getContext('2d'); if (!ctx) return;
 
       const padX = 2, pw = Math.max(60, W - padX * 2);
@@ -2194,13 +2247,16 @@
     }
 
     function drawSankeyView(cv, t, w, h) {
-      const D = state.D, P = c07PaletteOf(el, state.theme);
+      const D = state.D, P = c07PaletteOf(el, state.theme, state.sharedCss);
       const tall = t === 'FS' || (t === 'XL' && h >= 440);
       const H = tall ? 156 : (t === 'XL' ? 126 : 108);
-      cv.style.height = H + 'px';
-      const W = Math.max(160, Math.round(cv.clientWidth || (w - 22)));
+      if (!state.sharedCss || cv.style.height !== (H + 'px')) cv.style.height = H + 'px';
+      let W;
+      if (state.sharedCss && cv._fspCssW > 0) W = cv._fspCssW;
+      else { W = Math.max(160, Math.round(cv.clientWidth || (w - 22))); cv._fspCssW = W; }
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
       const ctx = cv.getContext('2d'); if (!ctx) return;
       const G = { kind: 'sankey', cv, W, H, rightNodes: [], labelBoxes: [] };
       cv._geo = G; state.mg = G;
@@ -2285,12 +2341,14 @@
     }
 
     function drawRadialView(cv, t, h) {
-      const D = state.D, P = c07PaletteOf(el, state.theme);
+      const D = state.D, P = c07PaletteOf(el, state.theme, state.sharedCss);
       const tall = t === 'FS' || (t === 'XL' && h >= 440);
       const W = tall ? 154 : (t === 'XL' ? 128 : 104), H = tall ? 142 : (t === 'XL' ? 114 : 98);
-      cv.style.width = W + 'px'; cv.style.height = H + 'px';
+      if (!state.sharedCss || cv.style.width !== (W + 'px')) cv.style.width = W + 'px';
+      if (!state.sharedCss || cv.style.height !== (H + 'px')) cv.style.height = H + 'px';
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
       const ctx = cv.getContext('2d'); if (!ctx) return;
       const cx = W / 2, cy = H / 2, maxR = Math.min(W, H) / 2 - 5;
       const outW = 3.5, rOut = maxR - outW / 2, inW = tall ? 14 : 11, rIn = rOut - outW / 2 - 6 - inW / 2;
@@ -2619,8 +2677,29 @@
       },
       setView(v) { if (C07_VIZ_ORDER.includes(v)) { state.viz = v; render(); } },
       setTheme(th) { state.theme = th === 'light' ? 'light' : 'dark'; render(); },
+      redrawTheme(th, sharedCss) {
+        state.theme = th === 'light' ? 'light' : 'dark';
+        const t = el.dataset.tier || options.tier || 'L';
+        applyTierAndThemeC(el, t, state.theme);
+        const cv = el.querySelector('canvas[data-fsp-v="memmap"]');
+        if (!cv || cv.hidden) return;
+        const { w, h } = getSize();
+        state.sharedCss = sharedCss || null;
+        try {
+          if (state.viz === 'treemap') drawTreemapView(cv, t, w, h);
+          else if (state.viz === 'flame') drawFlameView(cv, t, w, h);
+          else if (state.viz === 'sankey') drawSankeyView(cv, t, w, h);
+          else if (state.viz === 'radial') drawRadialView(cv, t, h);
+        } finally {
+          state.sharedCss = null;
+        }
+      },
       drillTo(path) { state.tmPath = Array.isArray(path) ? path : []; render(); },
-      resize() { render(); },
+      resize(w, h) {
+        if (Number.isFinite(Number(w)) && Number(w) > 0) options.width = Math.round(Number(w));
+        if (Number.isFinite(Number(h)) && Number(h) > 0) options.height = Math.round(Number(h));
+        render();
+      },
       getState() { return { viz: state.viz, theme: state.theme, tmPath: state.tmPath, f: state.f, selRow: state.selRow, pv: state.pv, treemapStats: el.querySelector('canvas[data-fsp-v="memmap"]')?._treemapStats || null }; },
       destroy() {
         const cv = el.querySelector('canvas[data-fsp-v="memmap"]');
@@ -3036,12 +3115,20 @@
     }
 
     function drawTreemapCanvas(cv) {
-      const W = cv.clientWidth || 600, H = cv.clientHeight || 160;
+      let W, H;
+      if (state.sharedCss && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW; H = cv._fspCssH;
+      } else {
+        W = cv.clientWidth || 600; H = cv.clientHeight || 160;
+        cv._fspCssW = W; cv._fspCssH = H;
+      }
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
       const ctx = cv.getContext('2d'); if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-      const cs = getComputedStyle(el), g = k => cs.getPropertyValue(k).trim();
+      const shared = state.sharedCss;
+      const cs = shared ? null : getComputedStyle(el), g = k => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const dark = state.theme !== 'light';
       const files = state.D.files;
       const padX = 7, padY = 5;
@@ -3092,12 +3179,20 @@
     }
 
     function drawMatrixCanvas(cv, t) {
-      const W = cv.clientWidth || 600, H = cv.clientHeight || 120;
+      let W, H;
+      if (state.sharedCss && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW; H = cv._fspCssH;
+      } else {
+        W = cv.clientWidth || 600; H = cv.clientHeight || 120;
+        cv._fspCssW = W; cv._fspCssH = H;
+      }
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
       const ctx = cv.getContext('2d'); if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-      const cs = getComputedStyle(el), g = k => cs.getPropertyValue(k).trim();
+      const shared = state.sharedCss;
+      const cs = shared ? null : getComputedStyle(el), g = k => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const files = state.D.files;
       const RW = 54, LW = 38, plotW = Math.max(24, W - LW - RW - 6);
       const rows = t === 'FS' ? 10 : (t === 'XL' || t === 'M' || t === 'L' ? 7 : 5);
@@ -3505,7 +3600,25 @@
       },
       setView(v) { const nv = normView09(v); if (nv) { state.viz = nv; render(); } },
       setTheme(th) { state.theme = th === 'light' ? 'light' : 'dark'; render(); },
-      resize() { render(); },
+      redrawTheme(th, sharedCss) {
+        state.theme = th === 'light' ? 'light' : 'dark';
+        const t = el.dataset.tier || options.tier || 'L';
+        applyTierAndThemeC(el, t, state.theme);
+        const cv = el.querySelector('canvas[data-fsp-v="fmatrix"]');
+        if (!cv || cv.hidden) return;
+        state.sharedCss = sharedCss || null;
+        try {
+          if (state.viz === 'treemap') drawTreemapCanvas(cv);
+          else if (state.viz === 'matrix') drawMatrixCanvas(cv, t);
+        } finally {
+          state.sharedCss = null;
+        }
+      },
+      resize(w, h) {
+        if (Number.isFinite(Number(w)) && Number(w) > 0) options.width = Math.round(Number(w));
+        if (Number.isFinite(Number(h)) && Number(h) > 0) options.height = Math.round(Number(h));
+        render();
+      },
       getState() { return { viz: state.viz, barDim: state.barDim, selFile: state.selFile, pvOpen: state.pvOpen, fset: state.fset ? Array.from(state.fset) : null, theme: state.theme }; },
       destroy() {
         const cv = el.querySelector('canvas[data-fsp-v="fmatrix"]');
@@ -3674,16 +3787,25 @@
     }
 
     function drawTicksCanvas(cv, t) {
-      const W = Math.round(cv.clientWidth || 600), H = Math.round(cv.clientHeight || 120);
+      if (!cv || typeof cv.getContext !== 'function') return;
+      let W, H;
+      if (state.sharedCss && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW; H = cv._fspCssH;
+      } else {
+        W = Math.round(cv.clientWidth || 600); H = Math.round(cv.clientHeight || 120);
+        if (W > 2 && H > 2) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       if (W <= 2 || H <= 2) return;
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+      if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
       const ctx = cv.getContext('2d'); if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
 
       const basePal = state.theme === 'light' ? C10_P1.light : C10_P1.dark;
-      const csCard = el ? getComputedStyle(el) : null;
-      const gv = k => (csCard ? csCard.getPropertyValue(k).trim() : '');
+      const shared = state.sharedCss;
+      const csCard = shared ? null : (el ? getComputedStyle(el) : null);
+      const gv = k => (shared ? shared.get(k) : (csCard ? csCard.getPropertyValue(k).trim() : ''));
       const pal = {
         ...basePal,
         cardBg: gv('--card') || basePal.cardBg,
@@ -3845,8 +3967,12 @@
         const lSlot = Math.max(28, midL - padX - 8), rSlot = Math.max(36, W - padX - midR - 8);
         const vis = pool.slice(0, Math.max(2, Math.floor((H - topHdr - padB) / 18)));
         const rowH = (H - topHdr - padB) / Math.max(1, vis.length);
-        const maxRev = Math.max(1.6, ...vis.map(c => c.reviewSec || 0.01));
-        const maxExe = Math.max(2, ...vis.map(c => c.execSec || 1.5));
+        let maxRev = 1.6;
+        let maxExe = 2;
+        for (const c of vis) {
+          maxRev = Math.max(maxRev, c.reviewSec || 0.01);
+          maxExe = Math.max(maxExe, c.execSec || 1.5);
+        }
         ctx.font = `450 9.5px ${SANS_FF}`; ctx.textBaseline = 'middle';
         ctx.fillStyle = pal.reviewText; ctx.textAlign = 'right'; ctx.fillText('← 审查等待', midL - 6, 8);
         ctx.fillStyle = pal.exec; ctx.textAlign = 'left'; ctx.fillText('实际执行 →', midR + 6, 8);
@@ -3935,12 +4061,21 @@
         return;
       }
 
-      const isDual = t === 'XL' || t === 'FS', isNarrow = t === 'C' || t === 'S';
+      const isDual = t === 'XL' || t === 'FS', isNarrow = t === 'C' || t === 'S' || w < 460;
       const vzHtml = `<div class="vz" role="group"><div class="vz-ind"></div>${C10_VIZ_ORDER.map(v => `<button type="button" data-vz="${v}" data-fsp-vsw="command-audit:${v}" aria-pressed="${state.viz === v}">${esc(tx(`c10.viz.${v}`, v))}</button>`).join('')}</div>`;
       const fActive = Boolean(state.filter.prog || state.filter.flagFailed || state.filter.step !== null);
       const chip = fActive ? `<button type="button" class="lk" data-act="clr"><span class="lk-tx">${esc(state.filter.prog ? `prog:${state.filter.prog}` : (state.filter.flagFailed ? 'flag:failed' : `S${state.filter.step}`))} · ${matched.length}</span><em>×</em></button>` : '';
       const failCls = cnt.failed > 0 ? 'fail-lnk has-fail' : (cnt.total > 0 ? 'fail-lnk all-ok' : 'fail-lnk');
-      const hdHtml = `<div class="hd"><div class="st"><i class="dot ${dotCls}"></i><span class="st-t">${esc(tx('c10.title', '命令审计'))}</span></div>${isDual ? vzHtml : ''}${chip}<span class="sp-f"></span><button type="button" class="${failCls}${state.filter.flagFailed ? ' on' : ''}" data-act="toggle-failed"><span class="fc-n">${cnt.failed} 失败</span> / ${cnt.total} 命令</button>${isNarrow ? `<div class="vw"><div class="vw-ind"></div><button type="button" data-vw="recent" aria-pressed="${state.narrowTab === 'recent'}">最近</button><button type="button" data-vw="prog" aria-pressed="${state.narrowTab === 'prog'}">程序</button></div>` : ''}<button type="button" class="ib" data-act="rf" aria-label="刷新">${C07_ICO.rf}</button><button type="button" class="ib" data-act="fs" aria-label="最大化">${C07_ICO.fs}</button></div>`;
+      const hdHtml = `<div class="hd"><div class="st"><i class="dot ${dotCls}"></i><span class="st-t">${esc(tx('c10.title', "Command Audit"))}</span></div>${isDual && all.length > 0 ? vzHtml : ''}${chip}<span class="sp-f"></span><button type="button" class="${failCls}${state.filter.flagFailed ? ' on' : ''}" data-act="toggle-failed"><span class="fc-n">${cnt.failed} 失败</span> / ${cnt.total} 命令</button>${isNarrow && all.length > 0 ? `<div class="vw"><div class="vw-ind"></div><button type="button" data-vw="recent" aria-pressed="${state.narrowTab === 'recent'}">最近</button><button type="button" data-vw="prog" aria-pressed="${state.narrowTab === 'prog'}">程序</button></div>` : ''}<button type="button" class="ib" data-act="rf" aria-label="刷新">${C07_ICO.rf}</button><button type="button" class="ib" data-act="fs" aria-label="最大化">${C07_ICO.fs}</button></div>`;
+
+      if (!all.length) {
+        const emptyMsg = esc(tx('c10.empty', 'No terminal commands executed in this session'));
+        const singleEmptyHtml = `<div class="fsp-cmd-empty-state" data-testid="fsp-cmd-single-empty"><b>${emptyMsg}</b></div>`;
+        setCardHtmlKeepRzC(el, hdHtml + singleEmptyHtml, 'command-audit');
+        state.geo = { W: w, H: h, bars: [] };
+        return;
+      }
+
       const vzBar = !isDual ? `<div class="vz-bar">${vzHtml}</div>` : '';
 
       const curDim = state.metricDim;
@@ -4134,7 +4269,20 @@
       setView(v) { if (C10_VIZ_ORDER.includes(v)) { state.viz = v; render(); } },
       setMetricDim(d) { state.metricDim = d === 'all' ? null : d; if (state.metricDim) state.viz = 'bars'; render(); },
       setTheme(th) { state.theme = th === 'light' ? 'light' : 'dark'; render(); },
-      resize() { render(); },
+      redrawTheme(th, sharedCss) {
+        state.theme = th === 'light' ? 'light' : 'dark';
+        const t = el.dataset.tier || options.tier || 'L';
+        applyTierAndThemeC(el, t, state.theme);
+        const cv = el.querySelector('canvas[data-fsp-v="ticks"]');
+        if (!cv) return;
+        state.sharedCss = sharedCss || null;
+        try { drawTicksCanvas(cv, t); } finally { state.sharedCss = null; }
+      },
+      resize(w, h) {
+        if (Number.isFinite(Number(w)) && Number(w) > 0) options.width = Math.round(Number(w));
+        if (Number.isFinite(Number(h)) && Number(h) > 0) options.height = Math.round(Number(h));
+        render();
+      },
       getState() { return { viz: state.viz, metricDim: state.metricDim, selectedCmdId: state.selectedCmdId, filter: { ...state.filter }, theme: state.theme }; },
       destroy() {
         const cv = el.querySelector('canvas[data-fsp-v="ticks"]');
@@ -4310,15 +4458,31 @@
       return { ids: sorted.map(b => b.seq * 2 + b.lane), from, to, spanSec: Math.max(0.1, to - from), items: sorted, ipcPts, renPts, ipcAvg: avg(ipcPts), ipcPeak: peak(ipcPts), renAvg: avg(renPts), renPeak: peak(renPts), spikes, reqIds };
     }
 
-    function drawHeartbeat(hbCv) {
+    function drawHeartbeat(hbCv, hbOpts = null) {
       if (!hbCv) return;
-      const r = hbCv.getBoundingClientRect();
       const d = Math.max(1, window.devicePixelRatio || 1);
-      const w = Math.round((r.width || 70) * d), h = Math.round((r.height || 18) * d);
+      const fastReuse = Boolean(state.sharedCss || hbOpts?.liveTick);
+      let cssW, cssH;
+      if (fastReuse && hbCv._fspCssW > 0 && hbCv._fspCssH > 0) {
+        cssW = hbCv._fspCssW; cssH = hbCv._fspCssH;
+      } else {
+        const r = hbCv.getBoundingClientRect();
+        cssW = r.width || 70; cssH = r.height || 18;
+        hbCv._fspCssW = cssW; hbCv._fspCssH = cssH;
+      }
+      const w = Math.round(cssW * d), h = Math.round(cssH * d);
       if (!w || !h) return;
-      hbCv.width = w; hbCv.height = h;
+      if (hbCv.width !== w || hbCv.height !== h) { hbCv.width = w; hbCv.height = h; }
       const ctx = hbCv.getContext('2d'); if (!ctx) return;
-      const col = getComputedStyle(el).getPropertyValue('--sea').trim() || '#51C4AE';
+      const shared = state.sharedCss;
+      let col;
+      if (hbOpts?.liveTick && state.cachedSeaCol) {
+        col = state.cachedSeaCol;
+      } else {
+        col = (shared ? shared.get('--sea') : getComputedStyle(el).getPropertyValue('--sea').trim()) || '#51C4AE';
+        state.cachedSeaCol = col;
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, w, h);
       ctx.lineWidth = 1.25 * d; ctx.strokeStyle = col; ctx.lineJoin = 'round'; ctx.beginPath();
       for (let x = 0; x <= w; x++) {
@@ -4332,14 +4496,23 @@
 
     function drawPlot(cv) {
       if (!cv) return;
-      const r = cv.getBoundingClientRect();
       const d = Math.max(1, window.devicePixelRatio || 1);
-      const w = Math.round((r.width || 600) * d), h = Math.round((r.height || 110) * d);
+      let cssW, cssH;
+      if (state.sharedCss && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        cssW = cv._fspCssW; cssH = cv._fspCssH;
+      } else {
+        const r = cv.getBoundingClientRect();
+        cssW = r.width || 600; cssH = r.height || 110;
+        cv._fspCssW = cssW; cv._fspCssH = cssH;
+      }
+      const w = Math.round(cssW * d), h = Math.round(cssH * d);
       if (!w || !h) return;
-      cv.width = w; cv.height = h;
+      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
       const ctx = cv.getContext('2d'); if (!ctx) return;
-      const cs = getComputedStyle(el);
-      const C = Object.fromEntries(['ink', 'card', 'soft', 'sea', 'amber', 'red', 'line', 'line-2', 'edge', 'wash'].map(k => [k, cs.getPropertyValue('--' + k).trim()]));
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      const shared = state.sharedCss;
+      const cs = shared ? null : getComputedStyle(el);
+      const C = Object.fromEntries(['ink', 'card', 'soft', 'sea', 'amber', 'red', 'line', 'line-2', 'edge', 'wash'].map(k => [k, shared ? shared.get('--' + k) : cs.getPropertyValue('--' + k).trim()]));
 
       const base = document.createElement('canvas'); base.width = w; base.height = h;
       const g = base.getContext('2d');
@@ -4907,10 +5080,28 @@
       },
       setView(v) { if (C12_VIZ_ORDER.includes(v)) { state.viz = v; render(); } },
       setTheme(th) { state.theme = th === 'light' ? 'light' : 'dark'; render(); },
+      redrawTheme(th, sharedCss) {
+        state.theme = th === 'light' ? 'light' : 'dark';
+        const t = el.dataset.tier || options.tier || 'L';
+        applyTierAndThemeC(el, t, state.theme);
+        state.sharedCss = sharedCss || null;
+        try {
+          const hbCv = el.querySelector('canvas.fsp-hb');
+          if (hbCv) drawHeartbeat(hbCv);
+          const ipclatCv = el.querySelector('canvas[data-fsp-v="ipclat"]');
+          if (ipclatCv && !ipclatCv.hidden && state.expanded) drawPlot(ipclatCv);
+        } finally {
+          state.sharedCss = null;
+        }
+      },
       selectRange,
       openNode(node) { state.node = node; render(); },
       closeDrawer() { state.node = null; render(); },
-      resize() { render(); },
+      resize(w, h) {
+        if (Number.isFinite(Number(w)) && Number(w) > 0) options.width = Math.round(Number(w));
+        if (Number.isFinite(Number(h)) && Number(h) > 0) options.height = Math.round(Number(h));
+        render();
+      },
       getState() { return { viz: state.viz, node: state.node, range: state.range ? { from: state.range.from, to: state.range.to, count: state.range.items.length, spikes: state.range.spikes.length } : null, theme: state.theme }; },
       destroy() {
         if (typeof activePlotCleanup === 'function') {

@@ -1,5 +1,7 @@
 (function (root) {
   'use strict';
+  const __AGFspPlaceFixedTip = root.__AGFspPlaceFixedTip;
+  const __AGFspScrollGuard = root.__AGFspScrollGuard || { capture: () => null, restore: () => {} };
 
   const FF = '"Google Sans Flex","Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif';
   const sum = (a) => a.reduce((x, y) => x + y, 0);
@@ -779,8 +781,9 @@
     return 'dark';
   }
   function applyCardTheme(el, th) {
-    el.classList.toggle('th-light', th === 'light');
-    el.classList.toggle('th-dark', th !== 'light');
+    const isLight = th === 'light';
+    if (el.classList.contains('th-light') !== isLight) el.classList.toggle('th-light', isLight);
+    if (el.classList.contains('th-dark') !== !isLight) el.classList.toggle('th-dark', !isLight);
   }
   function measureContainer(el, opts, defW, defH) {
     const ow = Number(opts && (opts.width ?? opts.w));
@@ -815,7 +818,11 @@
   }
 
   function setCardHtmlKeepRz(el, html, cardId) {
-    if (!el) return;
+    if (!el) return false;
+    if (el._fspLastHtml === html && el.children && el.children.length > 0) {
+      return false;
+    }
+    const scrollSnap = __AGFspScrollGuard.capture(el, { includeRoot: false });
     const preservedRz = [];
     if (el.children) {
       for (let i = 0; i < el.children.length; i++) {
@@ -823,6 +830,7 @@
         if (ch && ch.classList && ch.classList.contains('fsp-rz')) preservedRz.push(ch);
       }
     }
+    el._fspLastHtml = html;
     el.innerHTML = html;
     preservedRz.forEach((rz) => el.appendChild(rz));
     const hd = el.querySelector(':scope > .hd, :scope > .sumb, :scope > .fsp-sumb, :scope > button.summary');
@@ -835,6 +843,8 @@
     el.querySelectorAll('canvas[data-fsp-v]').forEach((cv) => {
       cv.setAttribute('data-fsp-proto', '1');
     });
+    __AGFspScrollGuard.restore(el, scrollSnap);
+    return true;
   }
 
   function resolveLedgerSpanSec(data) {
@@ -1649,9 +1659,12 @@
 
     function kick04() {
       if (inst.raf || inst.destroyed) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') { inst.pausedByHidden = true; return; }
+      if (!inst.el.isConnected || (inst.el.clientWidth === 0 && inst.el.clientHeight === 0)) return;
       inst.raf = requestAnimationFrame((now) => {
         inst.raf = 0;
         if (inst.destroyed) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') { inst.pausedByHidden = true; return; }
         if (inst.zoomAnim) {
           drawLanes(now);
           if (inst.zoomAnim) kick04();
@@ -1665,7 +1678,15 @@
       const cv = inst.el.querySelector('canvas[data-fsp-v="trace"]');
       inst.pg = null;
       if (!cv) return;
-      const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+      const shared = inst.sharedCss;
+      const dpr = window.devicePixelRatio || 1;
+      let W = 0, H = 0;
+      if (shared && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW; H = cv._fspCssH;
+      } else {
+        W = cv.clientWidth; H = cv.clientHeight;
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       if (!W || !H) return;
       const PW = round(W * dpr), PH = round(H * dpr);
       if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
@@ -1674,7 +1695,7 @@
       const x = bg.getContext('2d');
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const cs = getComputedStyle(inst.el), g = (k) => cs.getPropertyValue(k).trim();
+      const cs = shared ? null : getComputedStyle(inst.el), g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const { x0, pw, AXH, laneH, bh, pad, lab } = laneDims(W, H), top0 = AXH + 3, bot = top0 + 4 * laneH;
       const spanSec = inst.D.spanSec || 90;
       cv._axisLeft = x0;
@@ -1955,10 +1976,26 @@
         `<div class="tp-d">点击锁定该段，按住任意方向拖出矩形框选步骤，已锁定区间可拖边缘微调或按住框内平移.</div>`;
       inst.tipEl.hidden = false;
       inst.tipEl.setAttribute('aria-hidden', 'false');
-      const w = inst.tipEl.offsetWidth || 252, h = inst.tipEl.offsetHeight || 160;
-      const X = clamp(px - w / 2, 8, (typeof window !== 'undefined' ? window.innerWidth : 1200) - w - 8);
-      let Y = r.top - h - 10; if (Y < 8) Y = r.bottom + 10;
-      inst.tipEl.style.transform = `translate3d(${round(X)}px,${round(Y)}px,0)`;
+      if (__AGFspPlaceFixedTip) {
+        __AGFspPlaceFixedTip(inst.tipEl, {
+          mode: 'anchor-center',
+          anchorEl: inst.el,
+          clientX: px,
+          rect: r,
+          gapY: 10,
+          pad: 8,
+          fallbackW: 252,
+          fallbackH: 160
+        });
+      } else {
+        const w = inst.tipEl.offsetWidth || 252, h = inst.tipEl.offsetHeight || 160;
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+        const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+        const X = clamp(px - w / 2, 8, Math.max(8, vw - w - 8));
+        let Y = r.top - h - 10; if (Y < 8) Y = r.bottom + 10;
+        Y = clamp(Y, 8, Math.max(8, vh - h - 8));
+        inst.tipEl.style.transform = `translate3d(${round(X)}px,${round(Y)}px,0)`;
+      }
       inst.tipEl.classList.add('show');
     }
     function hideTip04() {
@@ -2057,7 +2094,7 @@
       setCardHtmlKeepRz(inst.el, html, 'execution-trace');
       if (oldCv) {
         const nc = inst.el.querySelector('canvas[data-fsp-v="trace"]');
-        if (nc) { oldCv.className = nc.className; oldCv.style.cursor = ''; oldCv.setAttribute('data-fsp-proto', '1'); nc.replaceWith(oldCv); }
+        if (nc && nc !== oldCv) { oldCv.className = nc.className; oldCv.style.cursor = ''; oldCv.setAttribute('data-fsp-proto', '1'); nc.replaceWith(oldCv); }
       }
       sc.forEach(([k, v]) => { const e = inst.el.querySelector('.' + k); if (e && v) e.scrollTop = v; });
       if (changed) { void inst.el.offsetWidth; inst.el.classList.add('swap'); }
@@ -2377,8 +2414,20 @@
         x.beginPath(); x.arc(fx, fy, 1.6, 0, Math.PI * 2); x.fill();
         x.restore();
       },
-      resize(w, h) { inst.w = Math.max(260, round(w)); inst.h = Math.max(40, round(h)); render(); },
+      resize(w, h) {
+        inst.w = Math.max(260, round(w));
+        inst.h = Math.max(40, round(h));
+        if (inst.opts) { inst.opts.width = inst.w; inst.opts.height = inst.h; inst.opts.w = inst.w; inst.opts.h = inst.h; }
+        render();
+      },
       setTheme(th) { inst.th = th === 'light' ? 'light' : 'dark'; render(); },
+      redrawTheme(th, sharedCss) {
+        if (inst.destroyed) return;
+        inst.th = th === 'light' ? 'light' : 'dark';
+        applyCardTheme(inst.el, inst.th);
+        inst.sharedCss = sharedCss || null;
+        try { drawLanes(); } finally { inst.sharedCss = null; }
+      },
       setState(patch) { Object.assign(inst.st, patch || {}); render(); },
       getState() { return Object.assign({}, inst.st, { tier: inst.tier, w: inst.w, h: inst.h }); },
       getGeo() { return inst.pg; },
@@ -2968,9 +3017,13 @@
 
     function kick05() {
       if (inst.raf || inst.destroyed) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') { inst.pausedByHidden = true; return; }
+      if (!inst.el.isConnected || (inst.el.clientWidth === 0 && inst.el.clientHeight === 0)) return;
       inst.raf = requestAnimationFrame((now) => {
         inst.raf = 0;
-        if (!inst.destroyed && inst.pg && paintChart05(now)) kick05();
+        if (inst.destroyed) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') { inst.pausedByHidden = true; return; }
+        if (inst.pg && paintChart05(now)) kick05();
       });
     }
 
@@ -2978,7 +3031,15 @@
       const cv = inst.el.querySelector('canvas[data-fsp-v="scope"]');
       inst.scG = null;
       if (!cv || inst.tier === 'XS') return;
-      const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+      const shared = inst.sharedCss;
+      const dpr = window.devicePixelRatio || 1;
+      let W = 0, H = 0;
+      if (shared && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW; H = cv._fspCssH;
+      } else {
+        W = cv.clientWidth; H = cv.clientHeight;
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       if (!W || !H) return;
       const PW = round(W * dpr), PH = round(H * dpr);
       if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
@@ -2987,7 +3048,7 @@
       const x = scBg.getContext('2d');
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
-      const cs = getComputedStyle(inst.el), g = (k) => cs.getPropertyValue(k).trim();
+      const cs = shared ? null : getComputedStyle(inst.el), g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const x0 = 40, pw = Math.max(24, W - x0 - 6);
       const spanSec = inst.D.spanSec || 90;
       const channels = [
@@ -3079,7 +3140,15 @@
       const prevModeKey = `${inst.prevTok || ''}|${inst.prevModel || ''}`;
       inst.pg = null;
       if (!cv) return;
-      const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+      const shared = inst.sharedCss;
+      const dpr = window.devicePixelRatio || 1;
+      let W = 0, H = 0;
+      if (shared && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW; H = cv._fspCssH;
+      } else {
+        W = cv.clientWidth; H = cv.clientHeight;
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       if (!W || !H) return;
       const PW = round(W * dpr), PH = round(H * dpr);
       if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
@@ -3089,7 +3158,7 @@
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, W, H);
 
-      const cs = getComputedStyle(inst.el), g = (k) => cs.getPropertyValue(k).trim();
+      const cs = shared ? null : getComputedStyle(inst.el), g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       const list = visibleReqs();
       const tok = inst.st.tok, dim = tok ? C05_DIM[tok] : null;
       const soloModel = !dim && inst.st.model ? inst.st.model : null;
@@ -3508,18 +3577,37 @@
       inst.tipEl.classList.toggle('th-dark', inst.th !== 'light');
       inst.tipEl.textContent = txt;
       inst.tipEl.hidden = false;
-      inst.tipEl.setAttribute('aria-hidden', 'false');
       inst.tipEl.classList.add('on');
+      inst.tipEl.setAttribute('aria-hidden', 'false');
       inst.tipOn = true;
-      const r = inst.tipEl.getBoundingClientRect();
-      const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
-      const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-      const lx = clamp(cx + 12, 8, vw - r.width - 8);
       let baseTopY = cy - 10;
       const cmpEl = anchorEl && anchorEl.closest ? anchorEl.closest('.cmp') : null;
       if (cmpEl) baseTopY = Math.min(baseTopY, cmpEl.getBoundingClientRect().top - 24);
-      const ly = baseTopY - r.height >= 8 ? baseTopY - r.height : clamp(cy + 14, 8, vh - r.height - 8);
-      inst.tipEl.style.transform = `translate3d(${round(lx)}px,${round(ly)}px,0)`;
+      if (__AGFspPlaceFixedTip) {
+        __AGFspPlaceFixedTip(inst.tipEl, {
+          mode: 'cursor',
+          anchorEl: anchorEl || inst.el,
+          clientX: cx,
+          clientY: cy,
+          baseTopY,
+          preferAbove: true,
+          gapX: 12,
+          belowGapY: 14,
+          pad: 8,
+          maxWidthCap: 280,
+          fallbackW: 220,
+          fallbackH: 64
+        });
+      } else {
+        const r = inst.tipEl.getBoundingClientRect();
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+        const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+        const lx = clamp(cx + 12, 8, Math.max(8, vw - r.width - 8));
+        const ly = baseTopY - r.height >= 8
+          ? clamp(baseTopY - r.height, 8, Math.max(8, vh - r.height - 8))
+          : clamp(cy + 14, 8, Math.max(8, vh - r.height - 8));
+        inst.tipEl.style.transform = `translate3d(${round(lx)}px,${round(ly)}px,0)`;
+      }
     }
     function hideTip05() {
       if (!inst.tipEl) return;
@@ -3861,8 +3949,41 @@
           x.restore();
         }
       },
-      resize(w, h) { inst.w = Math.max(260, round(w)); inst.h = Math.max(40, round(h)); render(true); },
+      resize(w, h) {
+        inst.w = Math.max(260, round(w));
+        inst.h = Math.max(40, round(h));
+        if (inst.opts) { inst.opts.width = inst.w; inst.opts.height = inst.h; inst.opts.w = inst.w; inst.opts.h = inst.h; }
+        render(true);
+      },
       setTheme(th) { inst.th = th === 'light' ? 'light' : 'dark'; render(true); },
+      redrawTheme(th, sharedCss) {
+        if (inst.destroyed) return;
+        inst.th = th === 'light' ? 'light' : 'dark';
+        applyCardTheme(inst.el, inst.th);
+        try {
+          const rows = inst.el.querySelectorAll('tr[data-f^="model:"]');
+          for (let i = 0; i < rows.length; i++) {
+            const mName = String(rows[i].dataset.f || '').slice(6);
+            if (!mName) continue;
+            const mc = modelColorOf(mName);
+            rows[i].style.setProperty('--mc', mc);
+            const dot = rows[i].querySelector('.mdt');
+            if (dot) dot.style.setProperty('--mc', mc);
+          }
+          if (inst.st.model) {
+            const lkDot = inst.el.querySelector('.lk .lk-d');
+            if (lkDot) lkDot.style.setProperty('--c', modelColorOf(inst.st.model));
+          }
+        } catch { }
+        inst.noMorph = true;
+        inst.sharedCss = sharedCss || null;
+        try {
+          if (inst.tier !== 'XS') drawScope05();
+          drawChart05();
+        } finally {
+          inst.sharedCss = null;
+        }
+      },
       setState(patch) { Object.assign(inst.st, patch || {}); render(true); },
       getState() { return Object.assign({}, inst.st, { tier: inst.tier, w: inst.w, h: inst.h }); },
       getGeo() { return inst.pg; },
@@ -4215,7 +4336,8 @@
     }
 
     function readCols06() {
-      const cs = getComputedStyle(inst.el), g = (k) => cs.getPropertyValue(k).trim();
+      const shared = inst.sharedCss;
+      const cs = shared ? null : getComputedStyle(inst.el), g = (k) => (shared ? shared.get(k) : cs.getPropertyValue(k).trim());
       return {
         t1: g('--t1'), t2: g('--t2'), t3: g('--t3'), line: g('--line'), line2: g('--line-2'),
         track: g('--track'), hover: g('--hover'), sel: g('--sel'), card: g('--card'),
@@ -4239,9 +4361,12 @@
     }
     function kick06() {
       if (inst.raf || inst.destroyed) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') { inst.pausedByHidden = true; return; }
+      if (!inst.el.isConnected || (inst.el.clientWidth === 0 && inst.el.clientHeight === 0)) return;
       inst.raf = requestAnimationFrame((now) => {
         inst.raf = 0;
         if (inst.destroyed) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') { inst.pausedByHidden = true; return; }
         let more = false;
         if (inst.wfG && paintWfall(now)) more = true;
         if (inst.spG && paintSpdist(now)) more = true;
@@ -4252,8 +4377,15 @@
     function drawWfall() {
       const cv = inst.el.querySelector('canvas[data-fsp-v="wfall"]');
       inst.wfG = null; if (!cv) return;
-      const rc = cv.getBoundingClientRect();
-      const W = rc.width || cv.clientWidth, H = rc.height || cv.clientHeight, dpr = window.devicePixelRatio || 1;
+      const dpr = window.devicePixelRatio || 1;
+      let W = 0, H = 0;
+      if (inst.sharedCss && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW; H = cv._fspCssH;
+      } else {
+        const rc = cv.getBoundingClientRect();
+        W = rc.width || cv.clientWidth; H = rc.height || cv.clientHeight;
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       if (!W || !H) return;
       const PW = round(W * dpr), PH = round(H * dpr);
       if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
@@ -4501,8 +4633,15 @@
     function drawSpdist() {
       const cv = inst.el.querySelector('canvas[data-fsp-v="spdist"]');
       inst.spG = null; if (!cv) return;
-      const rc = cv.getBoundingClientRect();
-      const W = rc.width || cv.clientWidth, H = rc.height || cv.clientHeight, dpr = window.devicePixelRatio || 1;
+      const dpr = window.devicePixelRatio || 1;
+      let W = 0, H = 0;
+      if (inst.sharedCss && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        W = cv._fspCssW; H = cv._fspCssH;
+      } else {
+        const rc = cv.getBoundingClientRect();
+        W = rc.width || cv.clientWidth; H = rc.height || cv.clientHeight;
+        if (W > 0 && H > 0) { cv._fspCssW = W; cv._fspCssH = H; }
+      }
       if (!W || !H) return;
       const PW = round(W * dpr), PH = round(H * dpr);
       if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; }
@@ -4689,13 +4828,30 @@
       inst.tipEl.innerHTML = html;
       inst.tipEl.hidden = false;
       inst.tipEl.setAttribute('aria-hidden', 'false');
-      const r = inst.tipEl.getBoundingClientRect();
-      const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
-      const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-      let xx = ev.clientX + 12, yy = ev.clientY + 12;
-      if (xx + r.width > vw - 8) xx = Math.max(8, ev.clientX - r.width - 12);
-      if (yy + r.height > vh - 8) yy = Math.max(8, ev.clientY - r.height - 12);
-      inst.tipEl.style.transform = `translate3d(${round(xx)}px,${round(yy)}px,0)`;
+      if (__AGFspPlaceFixedTip) {
+        __AGFspPlaceFixedTip(inst.tipEl, {
+          mode: 'cursor',
+          anchorEl: inst.el,
+          clientX: ev.clientX,
+          clientY: ev.clientY,
+          gapX: 12,
+          gapY: 12,
+          pad: 8,
+          maxWidthCap: 250,
+          fallbackW: 210,
+          fallbackH: 110
+        });
+      } else {
+        const r = inst.tipEl.getBoundingClientRect();
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+        const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+        let xx = ev.clientX + 12, yy = ev.clientY + 12;
+        if (xx + r.width > vw - 8) xx = ev.clientX - r.width - 12;
+        if (yy + r.height > vh - 8) yy = ev.clientY - r.height - 12;
+        xx = clamp(xx, 8, Math.max(8, vw - r.width - 8));
+        yy = clamp(yy, 8, Math.max(8, vh - r.height - 8));
+        inst.tipEl.style.transform = `translate3d(${round(xx)}px,${round(yy)}px,0)`;
+      }
     }
     function hideTip06() { if (inst.tipEl && !inst.tipEl.hidden) { inst.tipEl.hidden = true; inst.tipEl.setAttribute('aria-hidden', 'true'); } }
     function reqTip06(r, capped) {
@@ -5126,8 +5282,25 @@
           x.restore();
         }
       },
-      resize(w, h) { inst.w = Math.max(260, round(w)); inst.h = Math.max(40, round(h)); render(); },
+      resize(w, h) {
+        inst.w = Math.max(260, round(w));
+        inst.h = Math.max(40, round(h));
+        if (inst.opts) { inst.opts.width = inst.w; inst.opts.height = inst.h; inst.opts.w = inst.w; inst.opts.h = inst.h; }
+        render();
+      },
       setTheme(th) { inst.th = th === 'light' ? 'light' : 'dark'; render(); },
+      redrawTheme(th, sharedCss) {
+        if (inst.destroyed) return;
+        inst.th = th === 'light' ? 'light' : 'dark';
+        applyCardTheme(inst.el, inst.th);
+        inst.sharedCss = sharedCss || null;
+        try {
+          drawWfall();
+          drawSpdist();
+        } finally {
+          inst.sharedCss = null;
+        }
+      },
       setState(patch) { Object.assign(inst.st, patch || {}); render(); },
       getState() { return Object.assign({}, inst.st, { tier: inst.tier, w: inst.w, h: inst.h }); },
       getGeo() { return { wfall: inst.wfG, spdist: inst.spG }; },
@@ -5382,21 +5555,45 @@
     function tables08() {
       const ldg = inst.el.querySelector('.ledger');
       if (!ldg) return;
-      ldg.innerHTML = table08(false) + (inst.split ? table08(true) : '');
+      const nextHtml = table08(false) + (inst.split ? table08(true) : '');
+      if (ldg._fspLastHtml === nextHtml && ldg.firstChild) return;
+      const sc08 = __AGFspScrollGuard.capture(ldg, { includeRoot: false });
+      ldg._fspLastHtml = nextHtml;
+      ldg.innerHTML = nextHtml;
+      __AGFspScrollGuard.restore(ldg, sc08);
       syncScrollFades(inst.el, '.fsp-bd');
     }
 
     function ctxOf(cv, w, h) {
       const d = window.devicePixelRatio || 1;
-      cv.width = round(w * d); cv.height = round(h * d);
+      const pw = round(w * d), ph = round(h * d);
+      if (cv.width !== pw || cv.height !== ph) {
+        cv.width = pw; cv.height = ph;
+      }
       const ctx = cv.getContext('2d');
       ctx.setTransform(cv.width / w, 0, 0, cv.height / h, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.setLineDash([]);
+      ctx.clearRect(0, 0, w, h);
       return ctx;
     }
     function geometry08() {
       const { cv, mini, ld, zoom, full } = inst;
-      const w = cv.clientWidth, h = cv.clientHeight;
-      const maxStep = Math.max(4, ...ld.asc.map((r) => r.stepIndex), ...ld.steps.map((s) => Number(s.stepId || 0)), ...ld.events.map((e) => e.stepIndex || 0));
+      let w = 0, h = 0;
+      if (inst.themeOnly && cv._fspCssW > 0 && cv._fspCssH > 0) {
+        w = cv._fspCssW; h = cv._fspCssH;
+      } else {
+        w = cv.clientWidth; h = cv.clientHeight;
+        if (w > 0 && h > 0) { cv._fspCssW = w; cv._fspCssH = h; }
+      }
+      const geoKey = `${zoom ? `${zoom[0]}-${zoom[1]}` : ''}|${full ? 1 : 0}|${mini ? 1 : 0}|${w}|${h}`;
+      if (cv._geo && cv._geoLd === ld && cv._geoKey === geoKey) {
+        return cv._geo;
+      }
+      let maxStep = 4;
+      for (let i = 0; i < ld.asc.length; i++) if (ld.asc[i].stepIndex > maxStep) maxStep = ld.asc[i].stepIndex;
+      for (let i = 0; i < ld.steps.length; i++) { const sid = Number(ld.steps[i].stepId || 0); if (sid > maxStep) maxStep = sid; }
+      for (let i = 0; i < ld.events.length; i++) { const esi = ld.events[i].stepIndex || 0; if (esi > maxStep) maxStep = esi; }
       const [lo, hi] = zoom || [1, maxStep];
       const inView = (s) => s >= lo && s <= hi;
       const events = ld.events.filter((e) => inView(e.stepIndex ?? 1));
@@ -5405,8 +5602,13 @@
         const lastBefore = ld.asc.slice().reverse().find((r) => r.stepIndex <= lo) || ld.asc[0];
         asc.push(Object.assign({}, lastBefore, { stepIndex: lo }));
       }
-      const peak = Math.max(1, ...asc.map((r) => r.contextTokens));
-      const low = Math.min(peak, ...asc.map((r) => r.contextTokens));
+      let peak = 1, low = Infinity;
+      for (let i = 0; i < asc.length; i++) {
+        const ct = asc[i].contextTokens;
+        if (ct > peak) peak = ct;
+        if (ct < low) low = ct;
+      }
+      if (!Number.isFinite(low)) low = peak;
       const fixed = full || peak >= 0.85 * ld.compactThreshold || events.some((e) => !e.i);
       const min = !fixed && low / peak > 0.38 ? Math.floor(low * 0.78) : 0;
       const max = fixed ? ld.contextLimit : min + Math.ceil((peak - min) * 1.12 / 100) * 100;
@@ -5437,6 +5639,8 @@
         const topY = drop ? 3 : cy - r, botY = drop ? base : cy + r, half = drop ? (mini ? 2 : 4.5) : r;
         markers.push({ kind: drop ? 'compaction' : 'dot', lane: drop ? -1 : lane, ev, s, cx: x, cy, x: round(x - half), y: topY, w: round(2 * half), h: botY - topY, topY, botY });
       }
+      cv._geoLd = ld;
+      cv._geoKey = geoKey;
       return cv._geo = { w, h, base, top, left, right, wide, peak, max, min, fixed, lo, hi, points, segments, markers, X, Y, threshold: Y(ld.compactThreshold) };
     }
     const ln08 = (ctx, x, y, u, v, col, width = 1) => { ctx.strokeStyle = col; ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(u, v); ctx.stroke(); };
@@ -5449,11 +5653,15 @@
 
     function plot08() {
       const { mini, cv, ld } = inst;
-      if (!cv || !cv.clientWidth || !cv.clientHeight) return;
+      if (!cv) return;
+      if (!inst.themeOnly || !(cv._fspCssW > 0 && cv._fspCssH > 0)) {
+        if (!cv.clientWidth || !cv.clientHeight) return;
+      }
       const g = geometry08();
       const { w, h, left, right, base, wide, points, markers, fixed, Y, threshold, lo, hi } = g;
-      const ctx = ctxOf(cv, w, h), style = getComputedStyle(cv);
-      const color = (k) => style.getPropertyValue('--' + k).trim();
+      const shared = inst.sharedCss;
+      const ctx = ctxOf(cv, w, h), style = shared ? null : getComputedStyle(cv);
+      const color = (k) => (shared ? shared.get('--' + k) : style.getPropertyValue('--' + k).trim());
       const ink = color('ink'), mute = color('t2'), fresh = color('fresh'), bg = color('card'), drop = color('drop'), grid = color('line-2'), ok = color('ok');
       inst.pal = { ink, mute, fresh, bg, drop, grid, ok };
       if (!mini) {
@@ -5566,11 +5774,13 @@
             const txt = c08Change(ev), tw = Math.ceil(ctx.measureText(txt).width) + 9;
             const x = cx + tw + 8 < right ? cx + 6 : cx - 6 - tw;
             const b = clamp(round((((before && before.y) || topY) + y) / 2), 10, base - 9);
-            if (x >= left && !labels.some((l) => Math.abs(l.x - x) < tw + 1)) {
-              ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(x, b - 7, tw, 14, 4); ctx.fill();
+            const yTop08 = b - 7;
+            const overlaps08 = labels.some((l) => !(x + tw + 4 <= l.x || x >= l.x + l.w + 4) && Math.abs(yTop08 - l.y) < 16);
+            if (x >= left && !overlaps08) {
+              ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(x, yTop08, tw, 14, 4); ctx.fill();
               ctx.fillStyle = col + '17'; ctx.fill();
               lab08(ctx, txt, x + tw / 2, b + 3, col, 'center');
-              labels.push({ x, y: b - 7, w: tw, h: 14 });
+              labels.push({ x, y: yTop08, w: tw, h: 14 });
             }
           }
         }
@@ -5578,12 +5788,14 @@
       }
       g.labels = labels;
       if (!mini) {
-        const read = inst.el.querySelector('.read');
-        if (read) {
-          const rightInfo = fixed
-            ? `<i class="scale"></i><strong>${esc(tFn('b.c08.compactLine', '自动压缩线 · 97%'))}</strong>`
-            : (!ld.events.length ? `<span class="calm">${esc(tFn('b.c08.calmSummary', '基线稳定 · 0 次异动'))}</span>` : esc(tFn('b.c08.axisAuto', '自适应')));
-          read.innerHTML = `<span class="wave">${c08Ico('wave')}</span>${esc(tFn('b.c08.levelLabel', '上下文水位'))} <b>${c08K(last.n)}</b> / ${c08K(ld.contextLimit)}<i class="fill"></i>${rightInfo}`;
+        if (!inst.themeOnly) {
+          const read = inst.el.querySelector('.read');
+          if (read) {
+            const rightInfo = fixed
+              ? `<i class="scale"></i><strong>${esc(tFn('b.c08.compactLine', "Auto-Compact · 97%"))}</strong>`
+              : (!ld.events.length ? `<span class="calm">${esc(tFn('b.c08.calmSummary', "Stable Baseline · 0 Events"))}</span>` : esc(tFn('b.c08.axisAuto', "Auto")));
+            read.innerHTML = `<span class="wave">${c08Ico('wave')}</span>${esc(tFn('b.c08.levelLabel', "Context Level"))} <b>${c08K(last.n)}</b> / ${c08K(ld.contextLimit)}<i class="fill"></i>${rightInfo}`;
+          }
         }
         if (inst.range && !inst.zoom && inst.box) {
           if (inst.reproject) {
@@ -5969,8 +6181,21 @@
         ctx.beginPath(); ctx.arc(last.x, last.y, 2.2 + 1.5 * p, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       },
-      resize(w, h) { inst.w = Math.max(260, round(w)); inst.h = Math.max(40, round(h)); render(); },
+      resize(w, h) {
+        inst.w = Math.max(260, round(w));
+        inst.h = Math.max(40, round(h));
+        if (inst.opts) { inst.opts.width = inst.w; inst.opts.height = inst.h; inst.opts.w = inst.w; inst.opts.h = inst.h; }
+        render();
+      },
       setTheme(th) { inst.th = th === 'light' ? 'light' : 'dark'; render(); },
+      redrawTheme(th, sharedCss) {
+        if (inst.destroyed) return;
+        inst.th = th === 'light' ? 'light' : 'dark';
+        applyCardTheme(inst.el, inst.th);
+        inst.sharedCss = sharedCss || null;
+        inst.themeOnly = true;
+        try { plot08(); } finally { inst.sharedCss = null; inst.themeOnly = false; }
+      },
       setState(patch) { Object.assign(inst, patch || {}); render(); },
       getState() { return { tier: inst.t, w: inst.w, h: inst.h, full: inst.full, type: inst.type, range: inst.range, zoom: inst.zoom, pin: inst.pin }; },
       getGeo() { return inst.cv ? inst.cv._geo : null; },
