@@ -461,7 +461,10 @@ test('R29-03.2: 统一 meter-session-batch 与 meter-session-search-index 默认
 
   assert.equal(batchDefaultDir, expectedStandardDir);
   assert.equal(searchDefaultDir, expectedStandardDir);
-  assert.equal(batchDefaultDir.includes('antigravity-context-viewer'), false);
+  // The checkout or the system temp directory may itself contain the repository name.
+  const relativeStateDir = path.relative(sandbox.rootDir, batchDefaultDir);
+  assert.equal(relativeStateDir.split(path.sep).includes('antigravity-context-viewer'), false);
+  assert.notEqual(path.resolve(batchDefaultDir), path.resolve(sandbox.legacyViewerDir));
   assert.equal(path.basename(batchDefaultDir), 'AntigravityContextMeter');
 
   const customEnvStateDir = path.join(sandbox.rootDir, 'env-override-state');
