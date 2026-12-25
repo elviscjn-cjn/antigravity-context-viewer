@@ -18,6 +18,32 @@
   const NAV_SAFE_GUTTER_MARGIN_PX = 16;
   const NAV_HYSTERESIS_ENTER_DELTA = 4;
   const NAV_HYSTERESIS_EXIT_DELTA = 12;
+  const NAV_MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
+  const NAV_TYPING_BURST_WINDOW_MS = 240;
+  const NAV_SETTLE_STEP_DELAYS_MS = [60, 120, 160, 180, 230];
+  const NAV_SETTLE_SHORT_TAIL_DELAYS_MS = [80];
+  const NON_CHAT_ROUTE_RE = /^\/(?:login|signin|sign-in|signup|auth|oauth|verify|verification|onboarding|welcome|__welcome__|plan|plans|choose-plan|pricing|billing|setup)(?:\/|$)/i;
+  const NON_CHAT_BLOCKING_TESTID_RE = /(?:onboarding|plan-select|choose-plan|login|sign-in|auth-gate|account-verification)/i;
+  const NON_CHAT_BLOCKING_CONTAINER_SEL = [
+    '[data-testid*="onboarding" i]',
+    '[data-testid*="plan-select" i]',
+    '[data-testid*="choose-plan" i]',
+    '[data-testid*="login" i]',
+    '[data-testid*="sign-in" i]',
+    '[data-testid*="auth-gate" i]',
+    '[data-testid*="account-verification" i]'
+  ].join(', ');
+  const FALLBACK_CONVERSATION_EVIDENCE_SEL = [
+    '[data-testid="user-message"]',
+    '[data-testid="assistant-message"]',
+    '[data-testid="agent-response"]',
+    '[data-testid="cascade-message"]',
+    '[data-testid="user-input-step"]',
+    '[data-ag-message-role]',
+    '[data-message-author-role]',
+    '[data-ag-step-index]',
+    '.ag-msg-star'
+  ].join(', ');
   const DEFAULT_INCREMENTAL_FRAME_BUDGET_MS = 6;
   const DEFAULT_QUESTION_COUNT_THROTTLE_MS = 200;
   const ENHANCED_PRE_ATTR = 'data-ag-cb-enhanced';
@@ -2465,6 +2491,8 @@
   --ag-cp-hover: rgba(255, 255, 255, 0.08);
   --ag-cp-mark: rgba(79, 140, 255, 0.32);
   --ag-cp-shadow: 0 24px 64px rgba(0, 0, 0, 0.46);
+  --ag-cp-thinking-bg: rgba(24, 26, 31, 0.96);
+  --ag-cp-thinking-border: rgba(255, 255, 255, 0.18);
   font-family: inherit;
   color: var(--ag-cp-text);
 }
@@ -3280,6 +3308,8 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
     --ag-cp-hover: rgba(15, 23, 42, 0.06);
     --ag-cp-mark: rgba(79, 140, 255, 0.2);
     --ag-cp-shadow: 0 20px 48px rgba(15, 23, 42, 0.18);
+    --ag-cp-thinking-bg: rgba(248, 250, 252, 0.97);
+    --ag-cp-thinking-border: rgba(15, 23, 42, 0.16);
   }
   :root:not(.dark):not(.dark-theme):not([data-theme="dark"]):not([data-panel-tone="dark"]):not([data-agy-theme*="dark" i]):not([style*="color-scheme: dark" i]):not([style*="color-scheme:dark" i]):not([data-om-session-tabs-tone="dark"]) body:not(.dark):not(.dark-theme):not([data-theme="dark"]):not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]) .ag-cp-overlay,
   :root:not(.dark):not(.dark-theme):not([data-theme="dark"]):not([data-panel-tone="dark"]):not([data-agy-theme*="dark" i]):not([style*="color-scheme: dark" i]):not([style*="color-scheme:dark" i]):not([data-om-session-tabs-tone="dark"]) > #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]) .ag-cp-overlay {
@@ -3290,6 +3320,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
 #ag-cmdk-nav-root[data-ag-cp-theme="light"]:not(.dark-theme),
 .light-theme:not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]),
 .light:not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]),
+.ag-dynbg-light:not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]),
 [data-theme="light"]:not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]),
 [data-panel-tone="light"] #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]),
 [data-agy-theme*="light" i]:not([data-panel-tone="dark"]) #ag-cmdk-nav-root:not(.dark-theme):not([data-ag-cp-theme="dark"]),
@@ -3304,6 +3335,19 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
   --ag-cp-hover: rgba(15, 23, 42, 0.06);
   --ag-cp-mark: rgba(79, 140, 255, 0.2);
   --ag-cp-shadow: 0 20px 48px rgba(15, 23, 42, 0.18);
+  --ag-cp-thinking-bg: rgba(248, 250, 252, 0.97);
+  --ag-cp-thinking-border: rgba(15, 23, 42, 0.16);
+}
+html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-nav-capsule,
+html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-star-guide-popover,
+html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-nav-toast,
+html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-drawer,
+html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: var(--ag-cp-thinking-bg, rgba(24, 26, 31, 0.96)) !important;
+  border-color: var(--ag-cp-thinking-border, rgba(255, 255, 255, 0.18));
+  color: var(--ag-cp-text);
 }
 #ag-cmdk-nav-root.light-theme:not(.dark-theme):not([data-ag-cp-theme="dark"]) .ag-cp-overlay,
 #ag-cmdk-nav-root[data-ag-cp-theme="light"]:not(.dark-theme) .ag-cp-overlay,
@@ -3803,7 +3847,20 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       navCollapsingTimer: null,
       navHoverCollapseTimer: null,
       navProseSyncTimer: null,
+      navProseTypingDeferTimer: null,
+      navGeoTypingDeferTimer: null,
+      navGeoTypingDeferOpts: null,
+      navIncTypingDeferTimer: null,
+      navSettleTimer: null,
+      navSettleState: null,
       navSettleTimers: null,
+      navPendingGeoWhileHidden: false,
+      navPendingGeoSettleWhileHidden: false,
+      navPendingProseSyncWhileHidden: false,
+      navPendingIncrementalWhileHidden: false,
+      navVisibilityChangeHandler: null,
+      navWinFocusHandler: null,
+      navWinBlurHandler: null,
       navDockAnchor: null,
       navResizeObserver: null,
       navObservedTargets: null,
@@ -5318,7 +5375,46 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       }
     }
 
+    function clearNavProseTypingDeferTimer() {
+      if (dom.navProseTypingDeferTimer != null) {
+        try {
+          if (clearTimer) clearTimer(dom.navProseTypingDeferTimer);
+          else clearTimeout(dom.navProseTypingDeferTimer);
+        } catch { }
+        dom.navProseTypingDeferTimer = null;
+      }
+    }
+
+    function clearNavGeoTypingDeferTimer() {
+      if (dom.navGeoTypingDeferTimer != null) {
+        try {
+          if (clearTimer) clearTimer(dom.navGeoTypingDeferTimer);
+          else clearTimeout(dom.navGeoTypingDeferTimer);
+        } catch { }
+        dom.navGeoTypingDeferTimer = null;
+      }
+      dom.navGeoTypingDeferOpts = null;
+    }
+
+    function clearNavIncTypingDeferTimer() {
+      if (dom.navIncTypingDeferTimer != null) {
+        try {
+          if (clearTimer) clearTimer(dom.navIncTypingDeferTimer);
+          else clearTimeout(dom.navIncTypingDeferTimer);
+        } catch { }
+        dom.navIncTypingDeferTimer = null;
+      }
+    }
+
     function clearNavSettleTimers() {
+      if (dom.navSettleTimer != null) {
+        try {
+          if (clearTimer) clearTimer(dom.navSettleTimer);
+          else clearTimeout(dom.navSettleTimer);
+        } catch { }
+        dom.navSettleTimer = null;
+      }
+      dom.navSettleState = null;
       if (!dom.navSettleTimers) return;
       for (const tid of dom.navSettleTimers) {
         try {
@@ -5327,6 +5423,103 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
         } catch { }
       }
       dom.navSettleTimers.clear();
+    }
+
+    function isNavWindowMinimizedOrHidden(winObj) {
+      if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+      const w = winObj || (doc && doc.defaultView) || navWindow || null;
+      if (!w) return false;
+      try {
+        const coords = [w.screenX, w.screenY, w.screenLeft, w.screenTop];
+        for (let i = 0; i < coords.length; i += 1) {
+          const val = coords[i];
+          if (val !== undefined && val !== null && val !== '') {
+            const n = Number(val);
+            if (Number.isFinite(n) && n <= NAV_MINIMIZED_SCREEN_COORD_THRESHOLD) return true;
+          }
+        }
+      } catch { }
+      return false;
+    }
+
+    function getTypingBurstRemainingMs() {
+      const lastTypingAt = Number(globalThis.__AG_METER_LAST_TYPING_AT__) || 0;
+      if (!(lastTypingAt > 0) || !Number.isFinite(lastTypingAt)) return 0;
+      if (lastTypingAt >= 1e11) {
+        const refNow = typeof options.now === 'function' ? nowFn() : Date.now();
+        const epochNow = refNow >= 1e11 ? refNow : Date.now();
+        const delta = epochNow - lastTypingAt;
+        if (delta >= 0 && delta < NAV_TYPING_BURST_WINDOW_MS) {
+          return Math.max(16, Math.ceil(NAV_TYPING_BURST_WINDOW_MS - delta));
+        }
+        return 0;
+      }
+      const perfDelta = perfNowFn() - lastTypingAt;
+      if (perfDelta >= 0 && perfDelta < NAV_TYPING_BURST_WINDOW_MS) {
+        return Math.max(16, Math.ceil(NAV_TYPING_BURST_WINDOW_MS - perfDelta));
+      }
+      if (typeof options.now === 'function') {
+        const customDelta = nowFn() - lastTypingAt;
+        if (customDelta >= 0 && customDelta < NAV_TYPING_BURST_WINDOW_MS) {
+          return Math.max(16, Math.ceil(NAV_TYPING_BURST_WINDOW_MS - customDelta));
+        }
+      }
+      return 0;
+    }
+
+    function suspendNavInFlightWork() {
+      if (dom.navGeoRaf != null) {
+        try { cancelRafFn(dom.navGeoRaf); } catch { }
+        dom.navGeoRaf = null;
+        dom.navPendingGeoWhileHidden = true;
+      }
+      if (dom.navKeydownRaf != null) {
+        try { cancelRafFn(dom.navKeydownRaf); } catch { }
+        dom.navKeydownRaf = null;
+      }
+      if (dom.navSettleTimer != null || dom.navSettleState != null) {
+        clearNavSettleTimers();
+        dom.navPendingGeoWhileHidden = true;
+        dom.navPendingGeoSettleWhileHidden = true;
+      }
+      if (dom.navGeoTypingDeferTimer != null) {
+        const deferredSettle = Boolean(dom.navGeoTypingDeferOpts && dom.navGeoTypingDeferOpts.settle);
+        clearNavGeoTypingDeferTimer();
+        dom.navPendingGeoWhileHidden = true;
+        if (deferredSettle) dom.navPendingGeoSettleWhileHidden = true;
+      }
+      if (dom.navProseSyncTimer != null || dom.navProseTypingDeferTimer != null) {
+        clearNavProseSyncTimer();
+        clearNavProseTypingDeferTimer();
+        dom.navPendingProseSyncWhileHidden = true;
+      }
+      if (dom.enhanceRaf != null || dom.navIncTypingDeferTimer != null || hasPendingIncrementalWork()) {
+        cancelEnhanceRaf();
+        clearNavIncTypingDeferTimer();
+        if (hasPendingIncrementalWork()) {
+          dom.navPendingIncrementalWhileHidden = true;
+        }
+      }
+    }
+
+    function resumeNavSuspendedWork() {
+      if (controllerDisposed || isNavWindowMinimizedOrHidden()) return;
+      const needGeo = dom.navPendingGeoWhileHidden;
+      const needGeoSettle = dom.navPendingGeoSettleWhileHidden;
+      const needProse = dom.navPendingProseSyncWhileHidden;
+      const needInc = dom.navPendingIncrementalWhileHidden || hasPendingIncrementalWork();
+      dom.navPendingGeoWhileHidden = false;
+      dom.navPendingGeoSettleWhileHidden = false;
+      dom.navPendingProseSyncWhileHidden = false;
+      dom.navPendingIncrementalWhileHidden = false;
+      if (needGeo && isNavCapsuleEnabledNow()) {
+        scheduleNavGeo({ settle: needGeoSettle });
+      } else if (needProse && isNavCapsuleEnabledNow()) {
+        scheduleNavProseSync();
+      }
+      if (needInc && hasPendingIncrementalWork()) {
+        scheduleIncrementalDrain();
+      }
     }
 
     function blurResidualNavFocus() {
@@ -7555,6 +7748,140 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       return dom.observedConvEl;
     }
 
+    function normalizeRoutePathCandidate(raw) {
+      let str = String(raw == null ? '' : raw).trim();
+      if (!str) return '';
+      if (str.startsWith('#')) str = str.slice(1).trim();
+      if (str.startsWith('!')) str = str.slice(1).trim();
+      const qIdx = str.indexOf('?');
+      if (qIdx >= 0) str = str.slice(0, qIdx);
+      const hIdx = str.indexOf('#');
+      if (hIdx >= 0) str = str.slice(0, hIdx);
+      if (!str) return '';
+      if (!str.startsWith('/')) str = `/${str}`;
+      return str;
+    }
+
+    function isNonChatBlockingPageOrRoute(winObj) {
+      const targetWin = winObj || (doc && doc.defaultView) || navWindow || null;
+      try {
+        const loc = targetWin && targetWin.location;
+        if (loc) {
+          const pathCandidate = normalizeRoutePathCandidate(loc.pathname);
+          if (pathCandidate && NON_CHAT_ROUTE_RE.test(pathCandidate)) return true;
+          const hashCandidate = normalizeRoutePathCandidate(loc.hash);
+          if (hashCandidate && NON_CHAT_ROUTE_RE.test(hashCandidate)) return true;
+        }
+      } catch { }
+      if (!doc) return false;
+      const winW = Number(targetWin?.innerWidth || doc.documentElement?.clientWidth || 0) || 0;
+      const winH = Number(targetWin?.innerHeight || doc.documentElement?.clientHeight || 0) || 0;
+      const minCoverW = winW > 0 ? Math.min(360, Math.max(160, Math.round(winW * 0.35))) : 240;
+      const minCoverH = winH > 0 ? Math.min(240, Math.max(140, Math.round(winH * 0.35))) : 180;
+      const candidates = new Set();
+      if (typeof doc.querySelectorAll === 'function') {
+        try {
+          for (const el of Array.from(doc.querySelectorAll(NON_CHAT_BLOCKING_CONTAINER_SEL) || [])) {
+            if (el) candidates.add(el);
+          }
+        } catch { }
+      }
+      if (doc.body && candidates.size === 0) {
+        const queue = [{ node: doc.body, depth: 0 }];
+        let visited = 0;
+        while (queue.length > 0 && visited < 48) {
+          const item = queue.shift();
+          const children = item.node && item.node.children ? item.node.children : [];
+          for (let i = 0; i < children.length && visited < 48; i += 1) {
+            const ch = children[i];
+            if (!isElementLike(ch) || isOwnInjectedUiNode(ch)) continue;
+            visited += 1;
+            const tid = typeof ch.getAttribute === 'function' ? String(ch.getAttribute('data-testid') || '') : '';
+            if (tid && NON_CHAT_BLOCKING_TESTID_RE.test(tid)) {
+              candidates.add(ch);
+              continue;
+            }
+            if (item.depth < 3 && ch.children && ch.children.length > 0) {
+              queue.push({ node: ch, depth: item.depth + 1 });
+            }
+          }
+        }
+      }
+      for (const el of candidates) {
+        if (!el || isOwnInjectedUiNode(el)) continue;
+        if (!isNodePotentiallyVisible(el)) continue;
+        const rect = getVisibleLayoutRect(el, targetWin, winW, winH, {
+          minW: 80,
+          minH: 80,
+          rejectPointerEventsNone: false,
+          rejectClosedSidePanel: false
+        });
+        if (rect) {
+          if (rect.width >= minCoverW && rect.height >= minCoverH) return true;
+          continue;
+        }
+        if (typeof el.getBoundingClientRect !== 'function' && isElementVisibleForOverlay(el, minCoverW, minCoverH)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function hasConnectedChatMessageElement(scopeRoot) {
+      const target = scopeRoot || doc;
+      if (!target) return false;
+      if (typeof target.querySelectorAll === 'function') {
+        let list = [];
+        try {
+          list = Array.from(target.querySelectorAll(FALLBACK_CONVERSATION_EVIDENCE_SEL) || []);
+        } catch {
+          list = [];
+        }
+        for (let i = 0; i < list.length; i += 1) {
+          const node = list[i];
+          if (!node || node.isConnected === false) continue;
+          if (dom.root && typeof dom.root.contains === 'function' && dom.root.contains(node)) continue;
+          if (!isNodePotentiallyVisible(node)) continue;
+          return true;
+        }
+        return false;
+      }
+      if (typeof target.querySelector === 'function') {
+        try {
+          const first = target.querySelector(FALLBACK_CONVERSATION_EVIDENCE_SEL);
+          if (!first || first.isConnected === false) return false;
+          if (dom.root && typeof dom.root.contains === 'function' && dom.root.contains(first)) return false;
+          return isNodePotentiallyVisible(first);
+        } catch {
+          return false;
+        }
+      }
+      return false;
+    }
+
+    function hasFallbackConversationEvidence(winObj) {
+      const targetWin = winObj || (doc && doc.defaultView) || navWindow || null;
+      const routeInfo = extractSplitPaneRouteInfo(targetWin);
+      if (routeInfo && !routeInfo.isFocusedBlank && Boolean(routeInfo.focusedId || routeInfo.fallbackId || routeInfo.parts.length > 0)) {
+        return true;
+      }
+      try {
+        const rawSession = getCurrentSession();
+        if (typeof rawSession === 'string') {
+          const cid = rawSession.trim();
+          if (cid && !isBlankSplitSlotToken(cid) && Boolean(normalizeSingleSessionId(cid, targetWin))) {
+            return true;
+          }
+        } else if (rawSession && typeof rawSession === 'object') {
+          const cid = String(rawSession.cascadeId || rawSession.sessionId || rawSession.id || '').trim();
+          if (cid && !isBlankSplitSlotToken(cid) && Boolean(normalizeSingleSessionId(cid, targetWin))) {
+            return true;
+          }
+        }
+      } catch { }
+      return hasConnectedChatMessageElement(doc);
+    }
+
     function resetNavCollapsingState() {
       clearNavCollapsingTimer();
       state.navCollapsing = false;
@@ -7590,22 +7917,38 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
         return { visible: false, rightPx: 12, reason: 'standalone', collapsed: isNavCapsuleEffectivelyCollapsed(), autoCollapsed: navCapsuleAutoCollapsed, freeGutterPx: state.navFreeGutterPx, freeGutterSource: state.navFreeGutterSource };
       }
 
+      const hideNonChatView = () => {
+        resetNavCollapsingState();
+        if (dom.observedConvEl && dom.observedConvEl.isConnected === false) {
+          rebindNavResizeObserverConvTarget(null);
+        }
+        syncRootNavObscuredAttr(true);
+        cap.hidden = true;
+        cap.setAttribute('data-ag-nav-hidden-reason', 'non-chat-view');
+        destroyBookmarkStarGuide();
+        return { visible: false, rightPx: 12, reason: 'non-chat-view', collapsed: isNavCapsuleEffectivelyCollapsed(), autoCollapsed: navCapsuleAutoCollapsed, freeGutterPx: null, freeGutterSource: 'none' };
+      };
+
       const winObj = doc.defaultView || navWindow || (typeof rootScope !== 'undefined' ? rootScope : null);
+      if (isNonChatBlockingPageOrRoute(winObj)) {
+        return hideNonChatView();
+      }
+
       const winW = Number(winObj?.innerWidth || doc.documentElement?.clientWidth || 0) || 0;
       const winH = Number(winObj?.innerHeight || doc.documentElement?.clientHeight || 0) || 0;
       const convView = resolveActiveConversationView(winObj, winW, winH);
       rebindNavResizeObserverConvTarget(convView);
 
+      const fastSession = resolveActiveSession({ fastOnly: true });
+      if (fastSession && fastSession.isBlank === true && !hasConnectedChatMessageElement(convView || doc)) {
+        return hideNonChatView();
+      }
+
       if (convView && typeof convView.getBoundingClientRect === 'function') {
         const rect = getVisibleLayoutRect(convView, winObj, winW, winH, { minW: 40, minH: 40, rejectPointerEventsNone: false, rejectClosedSidePanel: false }) || convView.getBoundingClientRect();
         if (rect && (rect.width > 0 || rect.height > 0)) {
           if (rect.width < 220 || rect.height < 120) {
-            resetNavCollapsingState();
-            syncRootNavObscuredAttr(true);
-            cap.hidden = true;
-            cap.setAttribute('data-ag-nav-hidden-reason', 'non-chat-view');
-            destroyBookmarkStarGuide();
-            return { visible: false, rightPx: 12, reason: 'non-chat-view', collapsed: isNavCapsuleEffectivelyCollapsed(), autoCollapsed: navCapsuleAutoCollapsed, freeGutterPx: null, freeGutterSource: 'none' };
+            return hideNonChatView();
           }
           const capHeight = 112;
           const capCenterY = winH > 0 ? (winH / 2) : ((rect.top + rect.bottom) / 2);
@@ -7689,13 +8032,8 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
 
       const hasHostShellContext = typeof doc.querySelector === 'function'
         && Boolean(doc.querySelector('.agy-sheet, [data-testid="aux-pane-split"], [data-testid="conversation-view"], [data-testid="chat-pane"]'));
-      if (hasHostShellContext) {
-        resetNavCollapsingState();
-        syncRootNavObscuredAttr(true);
-        cap.hidden = true;
-        cap.setAttribute('data-ag-nav-hidden-reason', 'non-chat-view');
-        destroyBookmarkStarGuide();
-        return { visible: false, rightPx: 12, reason: 'non-chat-view', collapsed: isNavCapsuleEffectivelyCollapsed(), autoCollapsed: navCapsuleAutoCollapsed, freeGutterPx: null, freeGutterSource: 'none' };
+      if (hasHostShellContext || !hasFallbackConversationEvidence(winObj)) {
+        return hideNonChatView();
       }
 
       syncRootNavObscuredAttr(false);
@@ -7792,10 +8130,8 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       const navCapsule = makeEl('div', 'ag-nav-capsule', { 'data-ag-nav-capsule': '1' });
       const navToast = makeEl('div', 'ag-nav-toast', { 'data-ag-nav-toast': '1', role: 'status', 'aria-live': 'polite' });
       if (navToast) navCapsule.appendChild(navToast);
-      if (!isNavCapsuleEnabledNow()) {
-        navCapsule.hidden = true;
-        navCapsule.setAttribute('data-ag-nav-hidden-reason', 'disabled');
-      }
+      navCapsule.hidden = true;
+      navCapsule.setAttribute('data-ag-nav-hidden-reason', isNavCapsuleEnabledNow() ? 'non-chat-view' : 'disabled');
       const navTrack = makeEl('div', 'ag-nav-capsule-track', { 'data-ag-nav-track': '1' });
       const navControls = makeEl('div', 'ag-nav-capsule-controls', { 'data-ag-nav-controls': '1' });
       const collapseBtn = makeEl('button', 'ag-nav-micro-btn', {
@@ -8117,6 +8453,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
           || testId === 'aux-pane-split'
           || testId === 'sidecar-iframe-slot'
           || testId === 'mcp-app-frame-slot'
+          || (testId && NON_CHAT_BLOCKING_TESTID_RE.test(testId))
         ) {
           return true;
         }
@@ -8257,6 +8594,8 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       incQueue.starSet.clear();
       incQueue.fallbackStarStep = 0;
       cancelEnhanceRaf();
+      clearNavIncTypingDeferTimer();
+      dom.navPendingIncrementalWhileHidden = false;
       if (questionCountThrottleTimer != null && clearTimer) {
         try { clearTimer(questionCountThrottleTimer); } catch { }
         questionCountThrottleTimer = null;
@@ -8436,9 +8775,36 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
     }
 
     function scheduleIncrementalDrain() {
-      if (!hasPendingIncrementalWork() || dom.enhanceRaf != null) return;
+      if (controllerDisposed || !hasPendingIncrementalWork()) return;
+      if (isNavWindowMinimizedOrHidden()) {
+        dom.navPendingIncrementalWhileHidden = true;
+        cancelEnhanceRaf();
+        clearNavIncTypingDeferTimer();
+        return;
+      }
+      const typingWaitMs = getTypingBurstRemainingMs();
+      if (typingWaitMs > 0 && setTimer) {
+        if (dom.navIncTypingDeferTimer != null) return;
+        const tid = setTimer(() => {
+          dom.navIncTypingDeferTimer = null;
+          if (!controllerDisposed) scheduleIncrementalDrain();
+        }, typingWaitMs);
+        if (tid && typeof tid.unref === 'function') tid.unref();
+        dom.navIncTypingDeferTimer = tid;
+        return;
+      }
+      if (dom.enhanceRaf != null) return;
       dom.enhanceRaf = requestRafFn(() => {
         dom.enhanceRaf = null;
+        if (controllerDisposed) return;
+        if (isNavWindowMinimizedOrHidden()) {
+          dom.navPendingIncrementalWhileHidden = true;
+          return;
+        }
+        if (getTypingBurstRemainingMs() > 0 && setTimer) {
+          scheduleIncrementalDrain();
+          return;
+        }
         const res = drainIncrementalWorkSlice(frameBudgetMs);
         if (!res.done) scheduleIncrementalDrain();
       });
@@ -8447,6 +8813,8 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
     function flushIncrementalQueue(maxSlices = 10000) {
       let slices = 0;
       cancelEnhanceRaf();
+      clearNavIncTypingDeferTimer();
+      dom.navPendingIncrementalWhileHidden = false;
       while (hasPendingIncrementalWork() && slices < maxSlices) {
         const res = drainIncrementalWorkSlice(frameBudgetMs);
         slices += 1;
@@ -8525,12 +8893,44 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
     }
 
     function scheduleNavGeo(opts = {}) {
+      if (controllerDisposed) return;
       if (doc?.documentElement?.getAttribute?.('data-pane-resizing') === 'true') {
         dom.navTargetsDirty = true;
         return;
       }
-      if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return;
       if (!isNavCapsuleEnabledNow()) return;
+      if (isNavWindowMinimizedOrHidden()) {
+        dom.navPendingGeoWhileHidden = true;
+        if (opts && opts.settle) dom.navPendingGeoSettleWhileHidden = true;
+        if (dom.navGeoRaf != null) {
+          try { cancelRafFn(dom.navGeoRaf); } catch { }
+          dom.navGeoRaf = null;
+        }
+        clearNavSettleTimers();
+        clearNavGeoTypingDeferTimer();
+        return;
+      }
+      const typingWaitMs = getTypingBurstRemainingMs();
+      if (typingWaitMs > 0 && setTimer) {
+        const prevOpts = dom.navGeoTypingDeferOpts || {};
+        const nextSettle = Boolean(prevOpts.settle || (opts && opts.settle));
+        const nextShortTail = Boolean(
+          nextSettle
+          && (prevOpts.settle ? prevOpts.shortTail : true)
+          && (opts && opts.settle ? Boolean(opts.shortTail) : true)
+        );
+        dom.navGeoTypingDeferOpts = { settle: nextSettle, shortTail: nextShortTail };
+        if (dom.navGeoTypingDeferTimer != null) return;
+        const tid = setTimer(() => {
+          const deferredOpts = dom.navGeoTypingDeferOpts || {};
+          dom.navGeoTypingDeferTimer = null;
+          dom.navGeoTypingDeferOpts = null;
+          if (!controllerDisposed) scheduleNavGeo(deferredOpts);
+        }, typingWaitMs);
+        if (tid && typeof tid.unref === 'function') tid.unref();
+        dom.navGeoTypingDeferTimer = tid;
+        return;
+      }
       const needsRebind = Boolean(
         dom.navTargetsDirty
         || !dom.observedConvEl
@@ -8544,32 +8944,127 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       if (dom.navGeoRaf == null) {
         dom.navGeoRaf = requestRafFn(() => {
           dom.navGeoRaf = null;
-          try { syncNavCapsuleGeometry(); } catch { }
+          if (controllerDisposed) return;
+          if (isNavWindowMinimizedOrHidden()) {
+            dom.navPendingGeoWhileHidden = true;
+            return;
+          }
+          if (getTypingBurstRemainingMs() > 0 && setTimer) {
+            scheduleNavGeo({ settle: false });
+            return;
+          }
+          try {
+            const geo = syncNavCapsuleGeometry();
+            if (dom.navSettleState && geo && geo.reason !== 'pane-resizing' && dom.navSettleState.prevRightPx === null) {
+              dom.navSettleState.prevVisible = Boolean(geo.visible);
+              dom.navSettleState.prevRightPx = geo.rightPx;
+              dom.navSettleState.prevCollapsed = Boolean(geo.collapsed);
+            }
+          } catch { }
         });
       }
       if (opts && opts.settle && setTimer) {
         clearNavSettleTimers();
-        if (!dom.navSettleTimers) dom.navSettleTimers = new Set();
-        const delays = opts.shortTail ? [80] : [60, 180, 340, 520, 750];
-        for (const delayMs of delays) {
+        const stepDelays = opts.shortTail ? NAV_SETTLE_SHORT_TAIL_DELAYS_MS : NAV_SETTLE_STEP_DELAYS_MS;
+        const chain = {
+          stepDelays,
+          index: 0,
+          shortTail: Boolean(opts.shortTail),
+          prevVisible: null,
+          prevRightPx: null,
+          prevCollapsed: null
+        };
+        dom.navSettleState = chain;
+        const scheduleNextSettleStep = () => {
+          if (controllerDisposed || dom.navSettleState !== chain) return;
+          if (chain.index >= chain.stepDelays.length) {
+            dom.navSettleTimer = null;
+            dom.navSettleState = null;
+            return;
+          }
+          const delayMs = chain.stepDelays[chain.index];
+          chain.index += 1;
           const tid = setTimer(() => {
-            dom.navSettleTimers?.delete?.(tid);
-            try { syncNavCapsuleGeometry(); } catch { }
+            if (dom.navSettleTimer === tid) dom.navSettleTimer = null;
+            if (controllerDisposed || dom.navSettleState !== chain) return;
+            if (!isNavCapsuleEnabledNow()) {
+              dom.navSettleState = null;
+              return;
+            }
+            if (isNavWindowMinimizedOrHidden()) {
+              dom.navPendingGeoWhileHidden = true;
+              dom.navPendingGeoSettleWhileHidden = true;
+              dom.navSettleState = null;
+              return;
+            }
+            if (getTypingBurstRemainingMs() > 0) {
+              dom.navSettleState = null;
+              scheduleNavGeo({ settle: true, shortTail: chain.shortTail });
+              return;
+            }
+            let geo = null;
+            try { geo = syncNavCapsuleGeometry(); } catch { }
+            if (geo && geo.reason !== 'pane-resizing') {
+              const curVisible = Boolean(geo.visible);
+              const curRightPx = geo.rightPx;
+              const curCollapsed = Boolean(geo.collapsed);
+              if (
+                chain.prevRightPx !== null
+                && curVisible === chain.prevVisible
+                && curRightPx === chain.prevRightPx
+                && curCollapsed === chain.prevCollapsed
+              ) {
+                dom.navSettleState = null;
+                return;
+              }
+              chain.prevVisible = curVisible;
+              chain.prevRightPx = curRightPx;
+              chain.prevCollapsed = curCollapsed;
+            }
+            scheduleNextSettleStep();
           }, delayMs);
           if (tid && typeof tid.unref === 'function') tid.unref();
-          dom.navSettleTimers.add(tid);
-        }
+          dom.navSettleTimer = tid;
+        };
+        scheduleNextSettleStep();
       }
     }
 
     function scheduleNavProseSync() {
-      if (dom.navProseSyncTimer != null || !isNavCapsuleEnabledNow()) return;
+      if (controllerDisposed || !isNavCapsuleEnabledNow()) return;
+      if (isNavWindowMinimizedOrHidden()) {
+        dom.navPendingProseSyncWhileHidden = true;
+        clearNavProseSyncTimer();
+        clearNavProseTypingDeferTimer();
+        return;
+      }
+      const typingWaitMs = getTypingBurstRemainingMs();
+      if (typingWaitMs > 0 && setTimer) {
+        if (dom.navProseTypingDeferTimer != null) return;
+        const tid = setTimer(() => {
+          dom.navProseTypingDeferTimer = null;
+          if (!controllerDisposed) scheduleNavProseSync();
+        }, typingWaitMs);
+        if (tid && typeof tid.unref === 'function') tid.unref();
+        dom.navProseTypingDeferTimer = tid;
+        return;
+      }
+      if (dom.navProseSyncTimer != null) return;
       if (!setTimer) {
         try { syncNavCapsuleGeometry(); } catch { }
         return;
       }
       const tid = setTimer(() => {
         dom.navProseSyncTimer = null;
+        if (controllerDisposed || !isNavCapsuleEnabledNow()) return;
+        if (isNavWindowMinimizedOrHidden()) {
+          dom.navPendingProseSyncWhileHidden = true;
+          return;
+        }
+        if (getTypingBurstRemainingMs() > 0 && setTimer) {
+          scheduleNavProseSync();
+          return;
+        }
         try { syncNavCapsuleGeometry(); } catch { }
       }, 160);
       if (tid && typeof tid.unref === 'function') tid.unref();
@@ -8580,7 +9075,12 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       clearNavHoverCollapseTimer();
       clearNavCollapsingTimer();
       clearNavProseSyncTimer();
+      clearNavProseTypingDeferTimer();
+      clearNavGeoTypingDeferTimer();
       clearNavSettleTimers();
+      dom.navPendingGeoWhileHidden = false;
+      dom.navPendingGeoSettleWhileHidden = false;
+      dom.navPendingProseSyncWhileHidden = false;
       state.navCollapsing = false;
       state.navVisuallyExpanded = false;
       state.navHoverExpanded = false;
@@ -8772,7 +9272,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
             return false;
           };
           const shouldShortCircuitNavKeyGeo = () => {
-            if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+            if (isNavWindowMinimizedOrHidden()) return true;
             if (!isNavCapsuleEnabledNow()) return true;
             if (!dom.navCapsule || dom.navCapsule.hidden === true) return true;
             if (isStandalonePageActiveFast()) return true;
@@ -9014,7 +9514,31 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       void syncNavCapsuleEnabledFromSettings();
       try {
         const winObj = navWindow;
+        if (typeof doc.addEventListener === 'function' && !dom.navVisibilityChangeHandler) {
+          dom.navVisibilityChangeHandler = () => {
+            if (isNavWindowMinimizedOrHidden()) {
+              suspendNavInFlightWork();
+            } else {
+              resumeNavSuspendedWork();
+            }
+          };
+          doc.addEventListener('visibilitychange', dom.navVisibilityChangeHandler);
+        }
         if (winObj && typeof winObj.addEventListener === 'function') {
+          if (!dom.navWinFocusHandler) {
+            dom.navWinFocusHandler = () => {
+              resumeNavSuspendedWork();
+            };
+            winObj.addEventListener('focus', dom.navWinFocusHandler);
+          }
+          if (!dom.navWinBlurHandler) {
+            dom.navWinBlurHandler = () => {
+              if (isNavWindowMinimizedOrHidden()) {
+                suspendNavInFlightWork();
+              }
+            };
+            winObj.addEventListener('blur', dom.navWinBlurHandler);
+          }
           if (!dom.navRouteHandler) {
             dom.navRouteHandler = () => {
               checkSessionRouteChange();
@@ -9211,6 +9735,14 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
       }
       try { clearMessageStars(); } catch { }
       if (navWindow && typeof navWindow.removeEventListener === 'function') {
+        if (dom.navWinFocusHandler) {
+          try { navWindow.removeEventListener('focus', dom.navWinFocusHandler); } catch { }
+          dom.navWinFocusHandler = null;
+        }
+        if (dom.navWinBlurHandler) {
+          try { navWindow.removeEventListener('blur', dom.navWinBlurHandler); } catch { }
+          dom.navWinBlurHandler = null;
+        }
         if (dom.navRouteHandler) {
           try {
             navWindow.removeEventListener('popstate', dom.navRouteHandler);
@@ -9231,9 +9763,15 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
         try { dom.chatObserver.disconnect(); } catch { }
         dom.chatObserver = null;
       }
-      if (typeof doc !== 'undefined' && doc && typeof doc.removeEventListener === 'function' && dom.keydownBound) {
-        doc.removeEventListener('keydown', handleKeyDown, true);
-        dom.keydownBound = false;
+      if (typeof doc !== 'undefined' && doc && typeof doc.removeEventListener === 'function') {
+        if (dom.navVisibilityChangeHandler) {
+          try { doc.removeEventListener('visibilitychange', dom.navVisibilityChangeHandler); } catch { }
+          dom.navVisibilityChangeHandler = null;
+        }
+        if (dom.keydownBound) {
+          doc.removeEventListener('keydown', handleKeyDown, true);
+          dom.keydownBound = false;
+        }
       }
       if (dom.root && dom.root.parentNode && typeof dom.root.parentNode.removeChild === 'function') {
         dom.root.parentNode.removeChild(dom.root);
