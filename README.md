@@ -395,6 +395,30 @@ If this tool helps your workflow, feel free to buy me a coffee via **[Afdian](ht
 | **TRON** (TRC-20) | USDT / TRX | `TJWmxx3BogGUn2Zwgh952q4AmPDau6xVbJ` |
 | **Solana** | USDT / USDC / SOL | `DNDDTgpQ6GAPDQymSY9TnWcfVvavQ5tACHV6Pk1sBDks` |
 
+<details>
+<summary><b>Show Crypto QR Codes (EVM · TRON · Solana)</b></summary>
+<br />
+<table>
+  <tr>
+    <td align="center" width="220">
+      <img src="docs/assets/sponsor-evm-qr.png" width="180" alt="EVM QR Code (BEP-20 / Arbitrum / Base / ERC-20)" /><br />
+      <b>EVM</b><br />
+      <sub>BEP-20 · Arbitrum · Base · ERC-20</sub>
+    </td>
+    <td align="center" width="220">
+      <img src="docs/assets/sponsor-tron-qr.png" width="180" alt="TRON TRC-20 QR Code" /><br />
+      <b>TRON (TRC-20)</b><br />
+      <sub>USDT · TRX</sub>
+    </td>
+    <td align="center" width="220">
+      <img src="docs/assets/sponsor-solana-qr.png" width="180" alt="Solana QR Code" /><br />
+      <b>Solana</b><br />
+      <sub>USDT · USDC · SOL</sub>
+    </td>
+  </tr>
+</table>
+</details>
+
 ---
 
 ## Author

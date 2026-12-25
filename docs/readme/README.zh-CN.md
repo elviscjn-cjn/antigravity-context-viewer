@@ -395,6 +395,30 @@ antigravity-context-viewer/
 | **TRON** (TRC-20) | USDT / TRX | `TJWmxx3BogGUn2Zwgh952q4AmPDau6xVbJ` |
 | **Solana** | USDT / USDC / SOL | `DNDDTgpQ6GAPDQymSY9TnWcfVvavQ5tACHV6Pk1sBDks` |
 
+<details>
+<summary><b>展开加密货币收款二维码（EVM · TRON · Solana）</b></summary>
+<br />
+<table>
+  <tr>
+    <td align="center" width="220">
+      <img src="../assets/sponsor-evm-qr.png" width="180" alt="EVM 收款二维码 (BEP-20 / Arbitrum / Base / ERC-20)" /><br />
+      <b>EVM</b><br />
+      <sub>BEP-20 · Arbitrum · Base · ERC-20</sub>
+    </td>
+    <td align="center" width="220">
+      <img src="../assets/sponsor-tron-qr.png" width="180" alt="TRON TRC-20 收款二维码" /><br />
+      <b>TRON (TRC-20)</b><br />
+      <sub>USDT · TRX</sub>
+    </td>
+    <td align="center" width="220">
+      <img src="../assets/sponsor-solana-qr.png" width="180" alt="Solana 收款二维码" /><br />
+      <b>Solana</b><br />
+      <sub>USDT · USDC · SOL</sub>
+    </td>
+  </tr>
+</table>
+</details>
+
 ---
 
 ## 作者
