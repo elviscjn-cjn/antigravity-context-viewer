@@ -344,6 +344,17 @@
     let pendingHex = null;
     let lastCommittedHex = null;
     let expireTimer = null;
+    let focusCleanupTimer = null;
+    const focusCleanupDelayMs = Number.isFinite(Number(pickerOpts?.focusCleanupDelayMs))
+      ? Math.max(0, Number(pickerOpts.focusCleanupDelayMs))
+      : 300;
+
+    const clearFocusCleanupTimer = () => {
+      if (focusCleanupTimer !== null) {
+        clearTimeout(focusCleanupTimer);
+        focusCleanupTimer = null;
+      }
+    };
 
     const cancelScheduledCommit = () => {
       if (rafId === null) return;
@@ -393,13 +404,24 @@
 
     const onInput = () => {
       if (disposed) return;
+      clearFocusCleanupTimer();
       scheduleFrameCommit();
+    };
+
+    const onWindowFocus = () => {
+      if (disposed) return;
+      clearFocusCleanupTimer();
+      focusCleanupTimer = setTimeout(() => {
+        focusCleanupTimer = null;
+        cleanup();
+      }, focusCleanupDelayMs);
     };
 
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
       cancelScheduledCommit();
+      clearFocusCleanupTimer();
       if (expireTimer !== null) {
         clearTimeout(expireTimer);
         expireTimer = null;
@@ -407,7 +429,9 @@
       try { input.removeEventListener('input', onInput); } catch { }
       try { input.removeEventListener('change', onChange); } catch { }
       try { input.removeEventListener('cancel', onCancel); } catch { }
-      try { input.removeEventListener('blur', onBlur); } catch { }
+      if (typeof ownerWin?.removeEventListener === 'function') {
+        try { ownerWin.removeEventListener('focus', onWindowFocus); } catch { }
+      }
       try { qbRemoveNode(input); } catch { }
       if (activePoolColorPicker && activePoolColorPicker.input === input) {
         activePoolColorPicker = null;
@@ -416,6 +440,7 @@
 
     const onChange = () => {
       if (disposed) return;
+      clearFocusCleanupTimer();
       cancelScheduledCommit();
       pendingHex = null;
       flushCommit(input.value);
@@ -426,14 +451,9 @@
       cleanup();
     };
 
-    const onBlur = () => {
-      cleanup();
-    };
-
     input.addEventListener('input', onInput);
     input.addEventListener('change', onChange);
     input.addEventListener('cancel', onCancel);
-    input.addEventListener('blur', onBlur);
     expireTimer = setTimeout(cleanup, 60000);
 
     activePoolColorPicker = {
@@ -446,6 +466,9 @@
     }
 
     input.click();
+    if (!disposed && typeof ownerWin?.addEventListener === 'function') {
+      try { ownerWin.addEventListener('focus', onWindowFocus); } catch { }
+    }
     return cleanup;
   }
 
@@ -493,6 +516,41 @@
     if (norm === '24h') return '24H';
     if (/^\d+[hdw]$/i.test(clean)) return clean.toUpperCase();
     return clean;
+  }
+
+  function inferPoolDefaultWindowKey(pool) {
+    if (!pool || typeof pool !== 'object') return '5h';
+    const explicitCandidates = [
+      pool.primaryBucket?.windowKey,
+      pool.primaryBucket?.windowShort,
+      pool.windowKey,
+      pool.windowShort,
+      pool.defaultWindowKey,
+      pool.defaultWindow
+    ];
+    for (let i = 0; i < explicitCandidates.length; i += 1) {
+      const tag = qbNormalizeWindowTag(explicitCandidates[i]);
+      if (tag === '7d') return 'weekly';
+      if (tag === '5h') return '5h';
+    }
+    const modelSignals = Array.isArray(pool.models)
+      ? pool.models.map((m) => (typeof m === 'string' ? m : `${m?.modelId || ''} ${m?.productKey || ''} ${m?.label || ''}`)).join(' ')
+      : '';
+    const sig = `${pool.poolKey || ''} ${pool.title || ''} ${pool.primaryBucket?.bucketId || ''} ${pool.unavailabilityReason || ''} ${modelSignals}`.toLowerCase();
+    if (/(?:weekly|7d|7day|7_day|argon|m417|m668|m681|周限|週限|每周|每週)/.test(sig)) return 'weekly';
+    if (/(?:5h|five_hour|five-hour|5hour|5小时|5小時)/.test(sig)) return '5h';
+    return '5h';
+  }
+
+  function qbFormatQuotaWindowTitleSafe(bucketLike, fallbackWinTag = '5h') {
+    if (typeof formatQuotaWindowTitle === 'function') {
+      return formatQuotaWindowTitle(bucketLike);
+    }
+    const norm = qbNormalizeWindowTag(bucketLike?.windowKey || bucketLike?.windowShort || fallbackWinTag);
+    if (norm === '7d') return typeof t === 'function' ? t('quota.win.weekly') : '7D';
+    if (norm === '5h') return typeof t === 'function' ? t('quota.win.5h') : '5H';
+    if (norm === '24h') return typeof t === 'function' ? t('quota.win.daily') : '24H';
+    return qbFormatWindowDisplayTag(bucketLike?.windowShort || bucketLike?.windowKey || fallbackWinTag) || '5H';
   }
 
   function qbClamp(val, min, max) {
@@ -1716,6 +1774,8 @@
       const epGroupId = `extra-${ep.poolKey || epIdx}`;
       const epTitle = qbStripParensForDisplay(ep.title || ep.poolKey || t('quota.board.extraGroupTitle'));
       const epIsShared = Boolean((ep.models || []).length > 1);
+      const fallbackWinKey = inferPoolDefaultWindowKey(ep);
+      const fallbackWinTag = fallbackWinKey === 'weekly' ? '7d' : '5h';
       const sortedBuckets = [...epBuckets].sort((a, b) => {
         const order = bk => {
           const tag = qbNormalizeWindowTag(bk?.windowKey || bk?.windowShort);
@@ -1727,23 +1787,37 @@
         const b = sortedBuckets[bIdx];
         const bTag = qbNormalizeWindowTag(b?.windowKey || b?.windowShort);
         const bidLow = String(b?.bucketId || '').toLowerCase();
-        const isWeekly = bTag === '7d' || bidLow.includes('weekly') || bidLow.includes('7d') || bidLow.includes('7day');
-        const is5h = bTag === '5h' || bidLow.includes('5h') || bidLow.includes('five_hour') || bidLow.includes('five-hour');
-        const winTag = isWeekly ? '7d' : (is5h ? '5h' : (b?.windowShort || '24h'));
+        const hasBucketWin = Boolean(
+          bTag
+          || bidLow.includes('weekly') || bidLow.includes('7d') || bidLow.includes('7day')
+          || bidLow.includes('5h') || bidLow.includes('five_hour') || bidLow.includes('five-hour') || bidLow.includes('5hour')
+        );
+        const isWeekly = hasBucketWin
+          ? (bTag === '7d' || bidLow.includes('weekly') || bidLow.includes('7d') || bidLow.includes('7day'))
+          : (fallbackWinKey === 'weekly');
+        const is5h = hasBucketWin
+          ? (bTag === '5h' || bidLow.includes('5h') || bidLow.includes('five_hour') || bidLow.includes('five-hour') || bidLow.includes('5hour'))
+          : (fallbackWinKey === '5h');
+        const winTag = isWeekly ? '7d' : (is5h ? '5h' : (b?.windowShort || fallbackWinTag));
+        const resolvedWinKey = isWeekly ? 'weekly' : (is5h ? '5h' : (b?.windowKey || fallbackWinKey));
         const rowId = `${epGroupId}-${b?.bucketId || b?.windowKey || bIdx}`;
         const extraPaletteId = resolveExtraPoolPaletteId(ep.poolKey || epGroupId, winTag, epIdx);
+        const winTarget = b || { windowKey: resolvedWinKey, windowShort: winTag };
+        const defaultSec = isWeekly
+          ? 7 * 86400
+          : (is5h ? 5 * 3600 : (bTag === '24h' ? 86400 : (fallbackWinKey === 'weekly' ? 7 * 86400 : 5 * 3600)));
         items.push(buildRowItem({
           rowId,
           paletteId: extraPaletteId,
           groupId: epGroupId,
           groupTitle: epTitle.toUpperCase(),
           groupSubtitle: t('quota.board.extraSub'),
-          title: `${epTitle} · ${formatQuotaWindowTitle(b || { windowKey: isWeekly ? 'weekly' : '5h' })}`,
+          title: `${epTitle} · ${qbFormatQuotaWindowTitleSafe(winTarget, winTag)}`,
           windowTag: winTag,
           isShared: epIsShared,
           pool: ep,
           bucket: b,
-          defaultTotalSec: isWeekly ? 7 * 86400 : (is5h ? 5 * 3600 : 86400),
+          defaultTotalSec: defaultSec,
           isCurrentPool: Boolean(currentPoolKey && ep.poolKey === currentPoolKey)
         }));
       }
