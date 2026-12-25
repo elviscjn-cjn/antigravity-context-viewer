@@ -17,7 +17,7 @@
 
   const CRYSTAL_START_RATIO = 0.58;
   const CRYSTAL_FULL_RATIO = 0.8;
-  const CRYSTAL_INITIAL_BLUR_PX = 2.2;
+  const CRYSTAL_INITIAL_BLUR_PX = 0;
   const HANDOVER_SEC = 0.34;
   const HANDOFF_ALIGN_MS = 190;
   const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
@@ -30,14 +30,14 @@
 .ag-np-ghost-text { transition: opacity 220ms ease; }
 .ag-np-ghost-text.ag-np-particle-pending { opacity: 0; transition: none; } /* 进入组字态时不过渡，避免文字先闪现再淡出；揭示时才淡入 */
 .ag-np-ghost-text.ag-np-composing { opacity: 1; transition: none; }
-.ag-np-ghost-text.ag-np-composing .ag-np-glyph-token { opacity: 0; filter: blur(${CRYSTAL_INITIAL_BLUR_PX}px);
-  transition: opacity 300ms cubic-bezier(.33,.05,.28,1), filter 360ms cubic-bezier(.33,.05,.28,1); }
-.ag-np-ghost-text.ag-np-composing .ag-np-glyph-token.is-crystallizing { opacity: .46; filter: blur(1.05px); }
-.ag-np-ghost-text.ag-np-composing .ag-np-glyph-token.is-crystallized { opacity: 1; filter: blur(0); }
+.ag-np-ghost-text.ag-np-composing .ag-np-glyph-token { opacity: 0;
+  transition: opacity 300ms cubic-bezier(.33,.05,.28,1); }
+.ag-np-ghost-text.ag-np-composing .ag-np-glyph-token.is-crystallizing { opacity: .46; }
+.ag-np-ghost-text.ag-np-composing .ag-np-glyph-token.is-crystallized { opacity: 1; }
 .ag-np-particle-canvas { position: fixed; pointer-events: none; z-index: 2147483000; transition: opacity 200ms cubic-bezier(.33,.05,.28,1); }
 .ag-np-particle-canvas.ag-np-particle-fading { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .ag-np-ghost-text, .ag-np-ghost-text .ag-np-glyph-token { transition: none; filter: none; }
+  .ag-np-ghost-text, .ag-np-ghost-text .ag-np-glyph-token { transition: none; }
   .ag-np-particle-canvas { display: none; }
 }
 `;
@@ -407,29 +407,59 @@
     } catch { }
     const inkCss = (a) => `rgba(${ink[0] | 0}, ${ink[1] | 0}, ${ink[2] | 0}, ${clamp(a, 0, 1).toFixed(3)})`;
 
+    let off = null;
     let offCtx = null;
     try {
-      const off = doc.createElement('canvas');
+      off = doc.createElement('canvas');
       offCtx = off.getContext && off.getContext('2d', { willReadFrequently: true });
     } catch { offCtx = null; }
     const stageRectAbs = { left: stage.left, top: stage.top };
-    const samples = spans.map((sp) => sampleTokenPoints(doc, win, sp, stageRectAbs, offCtx));
+    let samples = [];
+    try {
+      samples = spans.map((sp) => sampleTokenPoints(doc, win, sp, stageRectAbs, offCtx));
+    } finally {
+      const offCanvas = (offCtx && offCtx.canvas) || off;
+      if (offCanvas) {
+        try {
+          offCanvas.width = 0;
+          offCanvas.height = 0;
+        } catch { }
+      }
+      if (off && off !== offCanvas) {
+        try {
+          off.width = 0;
+          off.height = 0;
+        } catch { }
+      }
+      offCtx = null;
+      off = null;
+    }
     if (!samples.some((s) => s.points.length)) { restoreText(); reveal(); return null; }
     const schedule = buildTokenSchedule(spans.map((s) => s.textContent || ''));
 
     const dpr = Math.min(2, (win && win.devicePixelRatio) || 1);
+    const stagePixelW = Math.ceil(stage.width * dpr);
+    const stagePixelH = Math.ceil(stage.height * dpr);
     const canvas = doc.createElement('canvas');
     canvas.className = 'ag-np-particle-canvas';
     canvas.setAttribute('aria-hidden', 'true');
     canvas.setAttribute('data-ag-ws-owned', 'true');
-    canvas.width = Math.ceil(stage.width * dpr);
-    canvas.height = Math.ceil(stage.height * dpr);
+    canvas.width = stagePixelW;
+    canvas.height = stagePixelH;
     canvas.style.left = `${stage.left}px`;
     canvas.style.top = `${stage.top}px`;
     canvas.style.width = `${stage.width}px`;
     canvas.style.height = `${stage.height}px`;
     const ctx = canvas.getContext && canvas.getContext('2d');
-    if (!ctx) { restoreText(); reveal(); return null; }
+    if (!ctx) {
+      try {
+        canvas.width = 0;
+        canvas.height = 0;
+      } catch { }
+      restoreText();
+      reveal();
+      return null;
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     (doc.body || doc.documentElement).appendChild(canvas);
 
@@ -582,6 +612,18 @@
       return tid;
     };
 
+    const releaseCanvasBackingStore = () => {
+      try {
+        canvas.width = 0;
+        canvas.height = 0;
+      } catch { }
+    };
+
+    const releaseAndRemoveCanvas = () => {
+      releaseCanvasBackingStore();
+      try { canvas.remove(); } catch { }
+    };
+
     const releaseTransientParticles = () => {
       particles.length = 0;
       sparks.length = 0;
@@ -597,6 +639,10 @@
       }
       lastTs = null;
       releaseTransientParticles();
+      try {
+        canvas.width = 1;
+        canvas.height = 1;
+      } catch { }
     };
 
     const resumeFromBackground = () => {
@@ -629,6 +675,13 @@
       if (sim.t >= schedule.totalSec || (allTriggered && !reveals.length)) {
         finish(true);
         return;
+      }
+      if (canvas.width !== stagePixelW || canvas.height !== stagePixelH) {
+        try {
+          canvas.width = stagePixelW;
+          canvas.height = stagePixelH;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        } catch { }
       }
       if (!raf) raf = raf_(frame);
     };
@@ -718,7 +771,6 @@
         textEl.style.transition = `color ${HANDOFF_ALIGN_MS}ms cubic-bezier(.33,.05,.28,1), opacity ${HANDOFF_ALIGN_MS}ms cubic-bezier(.33,.05,.28,1)`;
         if (pcs?.fontWeight) textEl.style.fontWeight = pcs.fontWeight;
         if (pcs?.letterSpacing) textEl.style.letterSpacing = pcs.letterSpacing;
-        try { void textEl.offsetWidth; } catch { }
         textEl.style.color = targetColor;
         return true;
       } catch {
@@ -733,6 +785,9 @@
       if (raf) { caf_(raf); raf = 0; }
       cleanupListeners();
       releaseTransientParticles();
+      releaseCanvasBackingStore();
+      samples.length = 0;
+      revealStartByToken.length = 0;
       reveals.length = 0;
       triggered.clear();
       if (finishOpts.restoreEditorHeight === true) {
@@ -745,11 +800,11 @@
       if (!completed) {
         clearManagedTimers();
         if (finishOpts.immediateCanvasRemove === true) {
-          try { canvas.remove(); } catch { }
+          releaseAndRemoveCanvas();
         } else {
           canvas.classList.add('ag-np-particle-fading');
           scheduleManagedTimer(() => {
-            try { canvas.remove(); } catch { }
+            releaseAndRemoveCanvas();
             if (managedTimers.size === 0) detachActiveRegistration();
           }, 210);
         }
@@ -762,7 +817,7 @@
       }
       canvas.classList.add('ag-np-particle-fading');
       scheduleManagedTimer(() => {
-        try { canvas.remove(); } catch { }
+        releaseAndRemoveCanvas();
         if (managedTimers.size === 0) detachActiveRegistration();
       }, 210);
       const handoff = () => {
@@ -788,9 +843,11 @@
       clearManagedTimers();
       cleanupListeners();
       releaseTransientParticles();
+      samples.length = 0;
+      revealStartByToken.length = 0;
       reveals.length = 0;
       triggered.clear();
-      try { canvas.remove(); } catch { }
+      releaseAndRemoveCanvas();
       if (disposeOpts.restoreEditorHeight === true) {
         restoreExpandedEditorMinHeight(resolveAssociatedEditor(opts, ghostEl), win);
       }
@@ -916,7 +973,7 @@
       cancel() {
         clearManagedTimers();
         if (stopped) {
-          try { canvas.remove(); } catch { }
+          releaseAndRemoveCanvas();
           detachActiveRegistration();
           return;
         }

@@ -2119,62 +2119,89 @@
           if (Array.isArray(val.items)) collectStepText(val.items, out, depth + 1);
         };
         const readItemsText = (val) => {
+          if (val === null || val === undefined) return '';
           const acc = [];
           collectStepText(val, acc, 0);
           return acc.join(' ').replace(/\s+/g, ' ').trim();
         };
-        const fromSteps = [];
-        let pendingTools = [];
-        for (const st of rawSteps) {
+        const MAX_RECENT_TURNS = 8;
+        const reversedTurns = [];
+        let openAssistant = null;
+        const finalizeToolSummary = (pendingRev) => pendingRev.slice().reverse().join(' | ').slice(0, 320);
+        const flushOpenAssistant = () => {
+          if (!openAssistant) return;
+          if (!openAssistant.toolsLocked && openAssistant.pendingToolsRev.length > 0) {
+            openAssistant.toolSummary = finalizeToolSummary(openAssistant.pendingToolsRev);
+            openAssistant.toolsLocked = true;
+            openAssistant.pendingToolsRev.length = 0;
+          }
+          reversedTurns.push({
+            role: 'assistant',
+            sourceType: 'assistant',
+            text: openAssistant.textPartsRev.reverse().join('\n').trim(),
+            status: openAssistant.status,
+            ...(openAssistant.toolSummary ? { toolSummary: openAssistant.toolSummary } : {})
+          });
+          openAssistant = null;
+        };
+        for (let idx = rawSteps.length - 1; idx >= 0; idx -= 1) {
+          const st = rawSteps[idx];
           if (!st || typeof st !== 'object') continue;
           const normType = String(st.type || '').trim().toUpperCase().replace(/^CORTEX_STEP_TYPE_/, '');
-          const normStatus = String(st.status || st.metadata?.status || '').trim().toUpperCase().replace(/^CORTEX_STEP_STATUS_/, '');
           const uTxt = (typeof st.userInput?.userResponse === 'string' && st.userInput.userResponse.trim())
             ? st.userInput.userResponse.trim()
-            : (readItemsText(st.userInput?.items)
-              || readItemsText(st.userInput?.parts)
+            : ((st.userInput ? (readItemsText(st.userInput.items) || readItemsText(st.userInput.parts)) : '')
               || (normType === 'USER_INPUT' ? (readItemsText(st.items) || readItemsText(st.parts) || readItemsText(st.content)) : ''));
           if (uTxt) {
-            pendingTools = [];
-            fromSteps.push({ role: 'user', sourceType: 'user', text: uTxt, status: 'completed' });
+            flushOpenAssistant();
+            if (reversedTurns.length >= MAX_RECENT_TURNS) break;
+            reversedTurns.push({ role: 'user', sourceType: 'user', text: uTxt, status: 'completed' });
+            if (reversedTurns.length >= MAX_RECENT_TURNS) break;
             continue;
           }
           if (normType === 'TOOL_RESULT' || normType === 'TOOL_CALL') {
-            const toolTxt = readItemsText(st.content ?? st.output ?? st.items);
-            if (toolTxt) pendingTools.push(toolTxt.slice(0, 120));
+            if (openAssistant && !openAssistant.toolsLocked && openAssistant.pendingToolsRev.length < 3) {
+              const toolTxt = readItemsText(st.content ?? st.output ?? st.items);
+              if (toolTxt) openAssistant.pendingToolsRev.push(toolTxt.slice(0, 120));
+            }
             continue;
           }
           const aTxt = (typeof st.plannerResponse?.modifiedResponse === 'string' && st.plannerResponse.modifiedResponse.trim())
             ? st.plannerResponse.modifiedResponse.trim()
             : ((typeof st.plannerResponse?.response === 'string' && st.plannerResponse.response.trim())
               ? st.plannerResponse.response.trim()
-              : (readItemsText(st.plannerResponse?.items)
-                || readItemsText(st.plannerResponse?.parts)
+              : ((st.plannerResponse ? (readItemsText(st.plannerResponse.items) || readItemsText(st.plannerResponse.parts)) : '')
                 || ((normType === 'PLANNER_RESPONSE' || normType === 'ASSISTANT' || st.role === 'assistant')
                   ? (readItemsText(st.items) || readItemsText(st.parts) || readItemsText(st.content))
                   : '')));
           if (aTxt) {
-            const stStatus = (normStatus === 'RUNNING' || normStatus === 'GENERATING' || normStatus === 'STREAMING' || normStatus === 'PENDING' || normStatus === 'WAITING')
-              ? 'streaming'
-              : ((normStatus === 'ERROR' || normStatus === 'FAILED' || st.error) ? 'error' : 'completed');
-            const toolSummary = pendingTools.slice(-3).join(' | ').slice(0, 320);
-            pendingTools = [];
-            if (fromSteps.length > 0 && fromSteps[fromSteps.length - 1].role === 'assistant') {
-              fromSteps[fromSteps.length - 1].text = `${fromSteps[fromSteps.length - 1].text}\n${aTxt}`.trim();
-              fromSteps[fromSteps.length - 1].status = stStatus;
-              if (toolSummary) fromSteps[fromSteps.length - 1].toolSummary = toolSummary;
+            if (openAssistant) {
+              if (!openAssistant.toolsLocked && openAssistant.pendingToolsRev.length > 0) {
+                openAssistant.toolSummary = finalizeToolSummary(openAssistant.pendingToolsRev);
+                openAssistant.toolsLocked = true;
+                openAssistant.pendingToolsRev.length = 0;
+              }
+              openAssistant.textPartsRev.push(aTxt);
             } else {
-              fromSteps.push({
-                role: 'assistant',
-                sourceType: 'assistant',
-                text: aTxt,
+              const normStatus = String(st.status || st.metadata?.status || '').trim().toUpperCase().replace(/^CORTEX_STEP_STATUS_/, '');
+              const stStatus = (normStatus === 'RUNNING' || normStatus === 'GENERATING' || normStatus === 'STREAMING' || normStatus === 'PENDING' || normStatus === 'WAITING')
+                ? 'streaming'
+                : ((normStatus === 'ERROR' || normStatus === 'FAILED' || st.error) ? 'error' : 'completed');
+              openAssistant = {
+                textPartsRev: [aTxt],
                 status: stStatus,
-                ...(toolSummary ? { toolSummary } : {})
-              });
+                toolSummary: '',
+                pendingToolsRev: [],
+                toolsLocked: false
+              };
             }
           }
         }
-        if (fromSteps.length > 0) return fromSteps.slice(-8);
+        flushOpenAssistant();
+        if (reversedTurns.length > 0) {
+          if (reversedTurns.length > MAX_RECENT_TURNS) reversedTurns.length = MAX_RECENT_TURNS;
+          return reversedTurns.reverse();
+        }
       }
       const timelineTurns = Array.isArray(state.sessionTimeline?.turns) && state.sessionTimeline.turns.length > 0
         ? state.sessionTimeline.turns
