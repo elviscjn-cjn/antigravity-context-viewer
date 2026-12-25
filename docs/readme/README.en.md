@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.69 (2026-12-25)</b> · Eliminates the empty amber warning border under API Value on Accounts &amp; Quota when `[hidden]` is set, prevents the chat prompt/bookmark navigation capsule from leaking onto onboarding, login, and plan-selection screens, aligns canonical repository links to `elvisc06/antigravity-context-viewer`, hardens step-translation placeholder validation and community reaction rollback, and delivers continued 120Hz streaming and thinking-state performance optimizations · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.70 (2026-12-26)</b> · Pinned collapsible Social Media Resets to top of Accounts &amp; Quota with accurate minute/hour relative timestamps (#551); added 4-mode account sorting (Default / Fastest Reset / High Quota / Low Quota), XSS-safe inline account notes with 4 vector tags, and 4-way staggered concurrent Refresh All; unified 11 surfaces onto flicker-free in-place refresh motion with full-turn eased spins and checkmark feedback · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elvisc06/antigravity-context-viewer/releases">Releases</a></b></p>

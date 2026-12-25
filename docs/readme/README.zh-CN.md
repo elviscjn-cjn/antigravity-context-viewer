@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.69 (2026-12-25)</b> · 修复「账号与额度」页顶部在隐藏状态下残留空心黄色提示框的问题、修复非对话引导页与计划选择页悬浮提问导航条穿透显示的问题、统一规范化官方仓库链接至 `elvisc06/antigravity-context-viewer`、加固步骤翻译占位锚点防污染与社区表情回应失败回滚并继续优化 120Hz 流式输出与思考态性能 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.70 (2026-12-26)</b> · 「社交媒体重置」置顶至「账号与额度」顶部可折叠大标题卡片并改用 announcedAt 修复小时级相对时间 (#551)；新增默认 / Gemini 池最快重置优先 (有余量优先且 0% 靠后) / 高余量 / 低余量四档排序、防 XSS 账号备注与 4 种矢量小标签及 4 路微错峰并发刷新；全项目 11 处核心面板统一为持久 DOM 原地微光刷新与满整圈缓动旋转 + 对勾微反馈 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elvisc06/antigravity-context-viewer/releases">下载发行包</a></b></p>
