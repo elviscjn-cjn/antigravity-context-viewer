@@ -371,25 +371,43 @@
         return await Promise.resolve(hostTransport.invoke(cleanRoute, payload));
       }
 
+      const api = (win && win.contextMeterAPI) || (g && g.contextMeterAPI) || (typeof globalThis !== 'undefined' ? globalThis.contextMeterAPI : null);
+      const hasIpcBackupSync = Boolean(api && typeof api.configBackupSync === 'function');
+      const invokeIpcBackupSync = async () => await Promise.resolve(api.configBackupSync(cleanRoute, payload));
+
       const httpInfo = resolveHttpBase();
       if (customFetch && httpInfo.baseUrl) {
         const headers = { 'Content-Type': 'application/json' };
         if (httpInfo.token) headers['X-AG-Context-Token'] = httpInfo.token;
-        const resp = await customFetch(httpInfo.baseUrl + cleanRoute, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(payload)
-        });
-        let data = null;
-        try { data = resp && typeof resp.json === 'function' ? await resp.json() : null; } catch { }
-        if (!resp || !resp.ok) {
-          return {
-            ok: false,
-            httpStatus: resp ? resp.status : 0,
-            error: (data && data.error) || ('HTTP ' + String(resp ? resp.status : 0))
-          };
+        try {
+          const resp = await customFetch(httpInfo.baseUrl + cleanRoute, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(payload)
+          });
+          let data = null;
+          try { data = resp && typeof resp.json === 'function' ? await resp.json() : null; } catch { }
+          if (resp && resp.status === 404 && hasIpcBackupSync) {
+            return await invokeIpcBackupSync();
+          }
+          if (!resp || !resp.ok) {
+            return {
+              ok: false,
+              httpStatus: resp ? resp.status : 0,
+              error: (data && data.error) || ('HTTP ' + String(resp ? resp.status : 0))
+            };
+          }
+          return data || { ok: false, error: 'EMPTY_RESPONSE' };
+        } catch (err) {
+          if (hasIpcBackupSync) {
+            return await invokeIpcBackupSync();
+          }
+          throw err;
         }
-        return data || { ok: false, error: 'EMPTY_RESPONSE' };
+      }
+
+      if (hasIpcBackupSync) {
+        return await invokeIpcBackupSync();
       }
 
       if (typeof postLiveHttpEndpoint === 'function') {
