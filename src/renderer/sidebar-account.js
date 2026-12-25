@@ -147,6 +147,8 @@ function createSidebarAccountController(deps = {}) {
   const POPOVER_Z_INDEX = 2147483646;
   const ORIG_HIDDEN_ATTR = 'data-ag-orig-settings-hidden';
   const ORIG_DISPLAY_ATTR = 'data-ag-orig-settings-display';
+  const THINKING_ACTIVE_ATTR = 'data-ag-thinking-active';
+  const HOST_THINKING_ATTR = 'data-thinking-active';
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   let disposed = false;
@@ -171,8 +173,13 @@ function createSidebarAccountController(deps = {}) {
   let observedPeekSurfaceEl = null;
   let syncTimer = null;
   let closeAnimTimer = null;
+  let closeTransitionCleanup = null;
   let languageCloseTimer = null;
   let quotaCardCloseTimer = null;
+  let quotaCloseTransitionCleanup = null;
+  let thinkingActive = false;
+  let thinkingAttrObserver = null;
+  let thinkingObserverActive = false;
   const switchAutoCloseTimers = new Set();
   let menuOpen = false;
   let menuOpener = null;
@@ -1462,6 +1469,23 @@ function createSidebarAccountController(deps = {}) {
   --ag-flag-rim: rgba(15, 23, 42, 0.22);
   --sa-ring-border: #ffffff;
 }
+:host([data-thinking-active="true"]) {
+  --sa-pop-glass: rgba(24, 24, 28, 0.94);
+  --sa-pop-ring: rgba(255, 255, 255, 0.17);
+  --sa-pop-inner-ring: rgba(255, 255, 255, 0.11);
+  --sa-quota-card-bg: rgba(26, 26, 30, 0.98);
+  --sa-quota-card-border: rgba(255, 255, 255, 0.16);
+  --sa-quota-tip-bg: rgba(30, 30, 35, 0.98);
+}
+:host([data-thinking-active="true"][data-theme="light"]),
+:host([data-thinking-active="true"][data-panel-tone="light"]) {
+  --sa-pop-glass: rgba(255, 255, 255, 0.95);
+  --sa-pop-ring: rgba(9, 9, 11, 0.15);
+  --sa-pop-inner-ring: rgba(255, 255, 255, 0.78);
+  --sa-quota-card-bg: rgba(255, 255, 255, 0.99);
+  --sa-quota-card-border: rgba(9, 9, 11, 0.15);
+  --sa-quota-tip-bg: rgba(255, 255, 255, 0.99);
+}
 *, *::before, *::after { box-sizing: border-box; }
 :host([hidden]) { display: none !important; }
 .sa-anchor { position: relative; width: 100%; -webkit-app-region: no-drag; app-region: no-drag; }
@@ -1923,12 +1947,17 @@ ${sharedTierBadgeCss}
   user-select: none;
   backdrop-filter: blur(16px) saturate(1.3);
   -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  will-change: auto;
+}
+.sa-quota-tip.is-visible {
   will-change: transform, opacity;
   animation: sa-quota-tip-in 160ms var(--sa-ease-spring) both;
 }
-.sa-quota-tip[hidden] { display: none !important; }
+.sa-quota-tip[hidden] {
+  display: none !important;
+  will-change: auto;
+}
 
-/* 双弧额度详情卡（顶层 Portal 渲染，靠近圆环、整行悬停反馈、GPU 合成层弹性展开与收起） */
 .sa-quota-card {
   position: fixed;
   z-index: ${POPOVER_Z_INDEX};
@@ -1949,13 +1978,17 @@ ${sharedTierBadgeCss}
   transform-origin: bottom left;
   opacity: 0;
   transform: translate3d(0, 8px, 0) scale(0.94);
-  will-change: transform, opacity;
+  will-change: auto;
 }
-.sa-quota-card[hidden] { display: none !important; }
+.sa-quota-card[hidden] {
+  display: none !important;
+  will-change: auto;
+}
 .sa-quota-card.is-open {
   opacity: 1;
   pointer-events: auto;
   transform: translate3d(0, 0, 0) scale(1);
+  will-change: transform, opacity;
   transition:
     transform var(--sa-motion-open) var(--sa-ease-spring),
     opacity calc(var(--sa-motion-open) * 0.68) ease-out;
@@ -1964,6 +1997,7 @@ ${sharedTierBadgeCss}
   opacity: 0;
   pointer-events: none;
   transform: translate3d(0, 8px, 0) scale(0.94);
+  will-change: transform, opacity;
   transition:
     transform var(--sa-motion-close) var(--sa-ease-close),
     opacity var(--sa-motion-close) ease-in;
@@ -2164,34 +2198,43 @@ ${sharedTierBadgeCss}
   opacity: 0;
   pointer-events: none;
   transform: translate3d(0, 9px, 0) scale(0.92);
-  filter: blur(4px);
   transform-origin: bottom left;
-  will-change: transform, opacity, filter;
+  will-change: auto;
 }
 .sa-accounts-view[hidden],
 .sa-language-wheel[hidden] {
   display: none !important;
 }
-.sa-popover[hidden] { display: none !important; }
+.sa-popover[hidden] {
+  display: none !important;
+  will-change: auto;
+}
 .sa-popover.is-open {
   opacity: 1;
   pointer-events: auto;
   transform: translate3d(0, 0, 0) scale(1);
-  filter: blur(0px);
+  will-change: transform, opacity;
   transition:
     transform var(--sa-motion-open) var(--sa-ease-spring),
-    opacity calc(var(--sa-motion-open) * 0.65) ease-out,
-    filter calc(var(--sa-motion-open) * 0.7) ease-out;
+    opacity calc(var(--sa-motion-open) * 0.65) ease-out;
 }
 .sa-popover.is-closing {
   opacity: 0;
   pointer-events: none;
   transform: translate3d(0, 9px, 0) scale(0.92);
-  filter: blur(4px);
+  will-change: transform, opacity;
   transition:
     transform var(--sa-motion-close) var(--sa-ease-close),
-    opacity var(--sa-motion-close) ease-in,
-    filter var(--sa-motion-close) ease-in;
+    opacity var(--sa-motion-close) ease-in;
+}
+:host([data-thinking-active="true"]) .sa-popover,
+:host-context(html[data-ag-thinking-active="true"]) .sa-popover,
+:host([data-thinking-active="true"]) .sa-quota-card,
+:host-context(html[data-ag-thinking-active="true"]) .sa-quota-card,
+:host([data-thinking-active="true"]) .sa-quota-tip,
+:host-context(html[data-ag-thinking-active="true"]) .sa-quota-tip {
+  backdrop-filter: blur(10px) saturate(1.18);
+  -webkit-backdrop-filter: blur(10px) saturate(1.18);
 }
 .sa-pop-ring {
   position: absolute;
@@ -2282,7 +2325,10 @@ ${sharedTierBadgeCss}
   pointer-events: none;
   opacity: 0;
   box-sizing: border-box;
-  will-change: transform, width, height, opacity;
+  will-change: auto;
+}
+.sa-popover.is-open .sa-hover-pill {
+  will-change: transform, opacity;
 }
 
 .sa-opt-row {
@@ -2562,7 +2608,7 @@ ${sharedTierBadgeCss}
   opacity: 0;
   transform: translate3d(0, 10px, 0);
   pointer-events: none;
-  will-change: opacity, transform;
+  will-change: auto;
   transition:
     opacity 160ms cubic-bezier(0.22, 1, 0.36, 1),
     transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -2571,11 +2617,13 @@ ${sharedTierBadgeCss}
   opacity: 1;
   transform: translate3d(0, 0, 0);
   pointer-events: auto;
+  will-change: transform, opacity;
 }
 .sa-language-wheel.is-leaving {
   opacity: 0;
   transform: translate3d(0, 8px, 0);
   pointer-events: none;
+  will-change: transform, opacity;
 }
 .sa-language-wheel * {
   -webkit-app-region: no-drag;
@@ -2872,10 +2920,13 @@ ${sharedTierBadgeCss}
   opacity: 0;
   pointer-events: none;
   z-index: 12;
-  will-change: transform, opacity;
+  will-change: auto;
   transition: opacity 140ms ease;
 }
-.sa-lw-touch-dot.is-visible { opacity: 1; }
+.sa-lw-touch-dot.is-visible {
+  opacity: 1;
+  will-change: transform, opacity;
+}
 .sa-lw-footer {
   flex: 0 0 auto;
   padding: 6px 8px;
@@ -3068,6 +3119,7 @@ ${sharedTierBadgeCss}
     transition: none !important;
     animation: none !important;
     filter: none !important;
+    will-change: auto !important;
   }
 }
 `.trim();
@@ -3427,6 +3479,84 @@ ${sharedTierBadgeCss}
     } catch { }
   }
 
+  function clearCloseTransitionListener() {
+    if (closeTransitionCleanup) {
+      try { closeTransitionCleanup(); } catch { }
+      closeTransitionCleanup = null;
+    }
+  }
+
+  function clearQuotaCloseTransitionListener() {
+    if (quotaCloseTransitionCleanup) {
+      try { quotaCloseTransitionCleanup(); } catch { }
+      quotaCloseTransitionCleanup = null;
+    }
+  }
+
+  function readDocThinkingActive() {
+    try {
+      const doc = hostEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+      return doc?.documentElement?.getAttribute?.(THINKING_ACTIVE_ATTR) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  function syncThinkingActive() {
+    const active = readDocThinkingActive();
+    thinkingActive = active;
+    const targets = [hostEl, popoverHostEl, quotaPortalHostEl];
+    for (let i = 0; i < targets.length; i += 1) {
+      const node = targets[i];
+      if (!node) continue;
+      if (active) {
+        setAttrIfChanged(node, HOST_THINKING_ATTR, 'true');
+      } else {
+        removeAttrIfPresent(node, HOST_THINKING_ATTR);
+      }
+    }
+    return active;
+  }
+
+  function syncThinkingObserverState() {
+    const hasOpenOverlay = Boolean(menuOpen || quotaCardOpen || hoveredQuotaArc);
+    if (disposed || !hasOpenOverlay || isDocHidden()) {
+      if (thinkingAttrObserver && thinkingObserverActive) {
+        try { thinkingAttrObserver.disconnect(); } catch { }
+        thinkingObserverActive = false;
+      }
+      return false;
+    }
+    const doc = hostEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const rootEl = doc?.documentElement || null;
+    const MoCtor = doc?.defaultView?.MutationObserver
+      || (typeof window !== 'undefined' ? window.MutationObserver : null)
+      || (typeof MutationObserver === 'function' ? MutationObserver : null);
+    if (!rootEl || typeof MoCtor !== 'function') return false;
+    if (!thinkingAttrObserver) {
+      try {
+        thinkingAttrObserver = new MoCtor(() => {
+          if (disposed || isDocHidden()) return;
+          syncThinkingActive();
+        });
+      } catch {
+        thinkingAttrObserver = null;
+      }
+    }
+    if (thinkingAttrObserver && !thinkingObserverActive) {
+      try {
+        thinkingAttrObserver.observe(rootEl, {
+          attributes: true,
+          attributeFilter: [THINKING_ACTIVE_ATTR]
+        });
+        thinkingObserverActive = true;
+      } catch {
+        thinkingObserverActive = false;
+      }
+    }
+    return thinkingObserverActive;
+  }
+
   function openMenu(anchorOverride = null, openerOverride = null) {
     if (disposed) return false;
     if (!shadowRoot) {
@@ -3435,6 +3565,7 @@ ${sharedTierBadgeCss}
     if (!shadowRoot) return false;
     closeQuotaCard(false, true);
     hideQuotaTooltip();
+    clearCloseTransitionListener();
     if (closeAnimTimer) {
       clearTimeout(closeAnimTimer);
       closeAnimTimer = null;
@@ -3489,11 +3620,13 @@ ${sharedTierBadgeCss}
     if (initialActiveOpt) {
       updateMagneticPill(initialActiveOpt, false);
     }
+    syncThinkingObserverState();
     return true;
   }
 
   function closeMenu(restoreFocus = false, immediate = false) {
     if (!shadowRoot) return;
+    clearCloseTransitionListener();
     if (closeAnimTimer) {
       clearTimeout(closeAnimTimer);
       closeAnimTimer = null;
@@ -3517,6 +3650,11 @@ ${sharedTierBadgeCss}
     if (pill) pill.style.opacity = '0';
 
     const finishHide = () => {
+      clearCloseTransitionListener();
+      if (closeAnimTimer) {
+        clearTimeout(closeAnimTimer);
+        closeAnimTimer = null;
+      }
       isClosing = false;
       if (!menuOpen) {
         teardownLanguageWheelView(false);
@@ -3537,6 +3675,7 @@ ${sharedTierBadgeCss}
         popoverHostEl.style.webkitAppRegion = '';
         popoverHostEl.style.appRegion = '';
       }
+      syncThinkingObserverState();
       if (restoreFocus && menuOpener && typeof menuOpener.focus === 'function') {
         try {
           menuOpener.focus({ preventScroll: true });
@@ -3546,12 +3685,23 @@ ${sharedTierBadgeCss}
       }
     };
 
-    if (immediate || prefersReducedMotion() || !pop || pop.hidden) {
+    if (immediate || prefersReducedMotion() || isDocHidden() || !pop || pop.hidden) {
       finishHide();
     } else {
       isClosing = true;
       pop.classList.remove('is-open');
       pop.classList.add('is-closing');
+      if (typeof pop.addEventListener === 'function') {
+        const onTransitionEnd = (ev) => {
+          if (ev && ev.target && ev.target !== pop) return;
+          if (ev && ev.propertyName && ev.propertyName !== 'opacity' && ev.propertyName !== 'transform') return;
+          finishHide();
+        };
+        pop.addEventListener('transitionend', onTransitionEnd);
+        closeTransitionCleanup = () => {
+          try { pop.removeEventListener?.('transitionend', onTransitionEnd); } catch { }
+        };
+      }
       closeAnimTimer = setTimeout(() => {
         closeAnimTimer = null;
         finishHide();
@@ -3679,6 +3829,7 @@ ${sharedTierBadgeCss}
         try { syncThemeTarget(quotaPortalHostEl); } catch { }
       }
     }
+    syncThinkingActive();
   }
 
   function detectQuotaArcFromEvent(ev, ringBtn) {
@@ -3756,8 +3907,15 @@ ${sharedTierBadgeCss}
     syncTheme();
     tip.textContent = formatQuotaTipText(nextArc);
     tip.setAttribute('data-arc', nextArc);
+    const wasHidden = tip.hidden;
     tip.hidden = false;
+    if (wasHidden) {
+      tip.classList.remove('is-visible');
+      void tip.offsetWidth;
+    }
+    tip.classList.add('is-visible');
     positionQuotaTooltip();
+    syncThinkingObserverState();
   }
 
   function hideQuotaTooltip() {
@@ -3766,14 +3924,16 @@ ${sharedTierBadgeCss}
     ringBtn?.removeAttribute?.('data-hover-arc');
     const tip = getQuotaEl('ag-sa-quota-tooltip');
     if (tip) {
+      tip.classList.remove('is-visible');
       tip.hidden = true;
       tip.removeAttribute?.('data-arc');
     }
-    if (!quotaCardOpen && quotaPortalHostEl) {
+    if (!quotaCardOpen && !quotaCardCloseTimer && quotaPortalHostEl) {
       quotaPortalHostEl.hidden = true;
       quotaPortalHostEl.style.webkitAppRegion = '';
       quotaPortalHostEl.style.appRegion = '';
     }
+    syncThinkingObserverState();
   }
 
   function syncQuotaCardContent() {
@@ -4017,6 +4177,7 @@ ${sharedTierBadgeCss}
     if (!ringBtn || ringBtn.hidden) return false;
     const card = getQuotaEl('ag-sa-quota-card');
     if (!card) return false;
+    clearQuotaCloseTransitionListener();
     if (quotaCardCloseTimer) {
       clearTimeout(quotaCardCloseTimer);
       quotaCardCloseTimer = null;
@@ -4049,10 +4210,12 @@ ${sharedTierBadgeCss}
         try { firstFocusable.focus({ preventScroll: true }); } catch { try { firstFocusable.focus(); } catch { } }
       }
     }
+    syncThinkingObserverState();
     return true;
   }
 
   function closeQuotaCard(restoreFocus = false, immediate = false) {
+    clearQuotaCloseTransitionListener();
     if (quotaCardCloseTimer) {
       clearTimeout(quotaCardCloseTimer);
       quotaCardCloseTimer = null;
@@ -4067,6 +4230,11 @@ ${sharedTierBadgeCss}
     }
     const card = getQuotaEl('ag-sa-quota-card');
     const finishQuotaHide = () => {
+      clearQuotaCloseTransitionListener();
+      if (quotaCardCloseTimer) {
+        clearTimeout(quotaCardCloseTimer);
+        quotaCardCloseTimer = null;
+      }
       if (!quotaCardOpen && card) {
         card.classList.remove('is-open', 'is-closing');
         card.hidden = true;
@@ -4076,12 +4244,24 @@ ${sharedTierBadgeCss}
         quotaPortalHostEl.style.webkitAppRegion = '';
         quotaPortalHostEl.style.appRegion = '';
       }
+      syncThinkingObserverState();
     };
-    if (immediate || prefersReducedMotion() || !card || card.hidden) {
+    if (immediate || prefersReducedMotion() || isDocHidden() || !card || card.hidden) {
       finishQuotaHide();
     } else {
       card.classList.remove('is-open');
       card.classList.add('is-closing');
+      if (typeof card.addEventListener === 'function') {
+        const onQuotaTransitionEnd = (ev) => {
+          if (ev && ev.target && ev.target !== card) return;
+          if (ev && ev.propertyName && ev.propertyName !== 'opacity' && ev.propertyName !== 'transform') return;
+          finishQuotaHide();
+        };
+        card.addEventListener('transitionend', onQuotaTransitionEnd);
+        quotaCloseTransitionCleanup = () => {
+          try { card.removeEventListener?.('transitionend', onQuotaTransitionEnd); } catch { }
+        };
+      }
       quotaCardCloseTimer = setTimeout(() => {
         quotaCardCloseTimer = null;
         finishQuotaHide();
@@ -5966,6 +6146,7 @@ ${sharedTierBadgeCss}
 
     hostEl = node;
     shadowRoot = sr;
+    syncThinkingActive();
     bindShadowEvents();
     return true;
   }
@@ -6201,7 +6382,14 @@ ${sharedTierBadgeCss}
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function' && !visibilityChangeHandler) {
       visibilityChangeHandler = () => {
         if (disposed) return;
-        if (isDocHidden()) return;
+        if (isDocHidden()) {
+          if (isClosing) closeMenu(false, true);
+          if (quotaCardCloseTimer) closeQuotaCard(false, true);
+          syncThinkingObserverState();
+          return;
+        }
+        syncThinkingActive();
+        syncThinkingObserverState();
         const needSync = pendingVisibilitySync || !mountedOk || !isMountAnchorHealthy();
         const needCompact = pendingCompactSync;
         pendingVisibilitySync = false;
@@ -6436,6 +6624,12 @@ ${sharedTierBadgeCss}
     closeMenu(false, true);
     closeQuotaCard(false, true);
     hideQuotaTooltip();
+    clearCloseTransitionListener();
+    clearQuotaCloseTransitionListener();
+    try { thinkingAttrObserver?.disconnect?.(); } catch { }
+    thinkingAttrObserver = null;
+    thinkingObserverActive = false;
+    thinkingActive = false;
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
     if (closeAnimTimer) { clearTimeout(closeAnimTimer); closeAnimTimer = null; }
     if (languageCloseTimer) { clearTimeout(languageCloseTimer); languageCloseTimer = null; }
@@ -6523,6 +6717,7 @@ ${sharedTierBadgeCss}
     syncMount,
     scheduleSync,
     syncTheme,
+    syncThinkingActive,
     render: (force = true) => render(force),
     openMenu,
     closeMenu,
@@ -6563,6 +6758,8 @@ ${sharedTierBadgeCss}
       observerActive: Boolean(observer),
       sidebarStateObserverActive: Boolean(sidebarStateObserver),
       resizeObserverActive: Boolean(resizeObserver),
+      thinkingActive,
+      thinkingObserverActive,
       hasVisibilityListener: Boolean(visibilityChangeHandler),
       hasSyncTimer: Boolean(syncTimer),
       pendingTimerCount: (syncTimer ? 1 : 0)
