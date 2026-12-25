@@ -1984,57 +1984,226 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     relSvg.setAttribute('class', 'om-collab-rel-svg');
     relSvg.setAttribute('data-om-collab-relation-svg', 'true');
 
-    const relTitle = (key) => {
-      const raw = String(key || '').trim();
-      if (!raw || raw === 'main') return snap.nodes[0]?.title || copy.mainAgentFallback;
-      const hit = snap.nodes.find((n) => n.id === raw || n.role === raw || n.title === raw);
-      return hit ? hit.title : raw;
-    };
+    const nodeByKey = new Map();
     const relPos = new Map();
     const relCx = 320;
     const relCy = 172;
-    relPos.set('main', { x: relCx, y: relCy });
+    const mainNode = snap.nodes[0] || null;
+    const mainPt = { x: relCx, y: relCy };
+    relPos.set('main', mainPt);
+    if (mainNode) {
+      nodeByKey.set('main', mainNode);
+      if (mainNode.id) {
+        relPos.set(mainNode.id, mainPt);
+        nodeByKey.set(mainNode.id, mainNode);
+      }
+      if (mainNode.childCid) {
+        relPos.set(mainNode.childCid, mainPt);
+        nodeByKey.set(mainNode.childCid, mainNode);
+      }
+    }
     const relSubs = snap.nodes.slice(1);
-    relSubs.forEach((n, i) => {
+    const subPoints = relSubs.map((n, i) => {
       const ang = -Math.PI / 2 + (i / Math.max(1, relSubs.length)) * Math.PI * 2;
       const pt = { x: relCx + Math.cos(ang) * 228, y: relCy + Math.sin(ang) * 120 };
-      relPos.set(n.id, pt);
-      if (n.role && !relPos.has(n.role)) relPos.set(n.role, pt);
-      if (n.title && !relPos.has(n.title)) relPos.set(n.title, pt);
+      if (n.id) {
+        relPos.set(n.id, pt);
+        nodeByKey.set(n.id, n);
+      }
+      if (n.childCid) {
+        relPos.set(n.childCid, pt);
+        nodeByKey.set(n.childCid, n);
+      }
+      return { node: n, pt };
     });
+    if (mainNode?.title && !relPos.has(mainNode.title)) {
+      relPos.set(mainNode.title, mainPt);
+      nodeByKey.set(mainNode.title, mainNode);
+    }
+    for (const { node: n, pt } of subPoints) {
+      if (n.role && !relPos.has(n.role)) {
+        relPos.set(n.role, pt);
+        nodeByKey.set(n.role, n);
+      }
+      if (n.title && !relPos.has(n.title)) {
+        relPos.set(n.title, pt);
+        nodeByKey.set(n.title, n);
+      }
+    }
+    const resolveNode = (key) => {
+      const raw = String(key || '').trim();
+      if (!raw || raw === 'main') return mainNode;
+      return nodeByKey.get(raw) || null;
+    };
+    const resolveFirstNode = (candidates) => {
+      for (const raw of candidates) {
+        const clean = String(raw || '').trim();
+        if (!clean) continue;
+        const hit = resolveNode(clean);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const relTitle = (key) => {
+      const hit = resolveNode(key);
+      if (hit) return hit.title || hit.id || copy.mainAgentFallback;
+      const raw = String(key || '').trim();
+      return !raw || raw === 'main' ? (mainNode?.title || copy.mainAgentFallback) : raw;
+    };
     const relEdges = new Map();
-    for (const ev of snap.crossEvents) {
-      const fromKey = String(ev.childCid || ev.agentId || ev.from || ev.fromAgent || ev.role || 'main');
-      const toKey = String(ev.toAgentId || ev.to || ev.toAgent || (fromKey === 'main' ? (relSubs[0]?.id || 'main') : 'main'));
-      if (fromKey === toKey) continue;
-      const a = relPos.get(fromKey) || relPos.get(relTitle(fromKey));
-      const b = relPos.get(toKey) || relPos.get(relTitle(toKey));
-      if (!a || !b) continue;
-      const eid = fromKey + '->' + toKey;
+    const taskEventKeys = new Set();
+    const recordDirectedEdge = (fromNode, toNode) => {
+      if (!fromNode || !toNode || fromNode.id === toNode.id) return false;
+      const a = relPos.get(fromNode.id) || (fromNode.childCid ? relPos.get(fromNode.childCid) : null);
+      const b = relPos.get(toNode.id) || (toNode.childCid ? relPos.get(toNode.childCid) : null);
+      if (!a || !b) return false;
+      const eid = fromNode.id + '->' + toNode.id;
       const cur = relEdges.get(eid);
       if (cur) cur.count += 1;
-      else relEdges.set(eid, { a, b, count: 1, from: relTitle(fromKey), to: relTitle(toKey) });
+      else {
+        relEdges.set(eid, {
+          fromId: fromNode.id,
+          toId: toNode.id,
+          a,
+          b,
+          count: 1,
+          from: relTitle(fromNode.id),
+          to: relTitle(toNode.id)
+        });
+      }
+      return true;
+    };
+    const isDispatchEvent = (ev) => {
+      const dir = String(ev?.direction || '').trim().toLowerCase();
+      if (dir === 'outbound' || dir === 'dispatch' || dir === 'main_to_sub') return true;
+      const kind = String(ev?.kind || ev?.type || '').trim().toLowerCase();
+      return kind === 'task_event'
+        || kind.includes('delegate')
+        || kind.includes('spawn')
+        || kind.includes('dispatch')
+        || kind.includes('wake')
+        || kind.includes('invoke')
+        || kind.includes('assign');
+    };
+    const isReportEvent = (ev) => {
+      const dir = String(ev?.direction || '').trim().toLowerCase();
+      if (dir === 'inbound' || dir === 'report' || dir === 'sub_to_main') return true;
+      const kind = String(ev?.kind || ev?.type || '').trim().toLowerCase();
+      return kind === 'subagent_call'
+        || kind.includes('report')
+        || kind.includes('result')
+        || kind.includes('return')
+        || kind.includes('reply')
+        || kind.includes('response');
+    };
+    for (const ev of snap.crossEvents) {
+      if (!ev || typeof ev !== 'object') continue;
+      const explicitFrom = String(ev.fromAgentId || ev.from || ev.fromAgent || '').trim();
+      const explicitTo = String(ev.toAgentId || ev.to || ev.toAgent || '').trim();
+      const evKind = String(ev.kind || ev.type || '').trim().toLowerCase();
+      let fromNode = null;
+      let toNode = null;
+      if (explicitFrom && explicitTo) {
+        fromNode = resolveFirstNode([ev.fromAgentId, ev.from, ev.fromAgent]);
+        toNode = resolveFirstNode([ev.toAgentId, ev.to, ev.toAgent]);
+      } else if (isDispatchEvent(ev)) {
+        fromNode = resolveFirstNode([ev.fromAgentId, ev.from, ev.fromAgent, 'main']);
+        toNode = resolveFirstNode([ev.toAgentId, ev.to, ev.toAgent, ev.childCid, ev.agentId, ev.role, relSubs[0]?.id]);
+      } else if (isReportEvent(ev)) {
+        fromNode = resolveFirstNode([ev.fromAgentId, ev.from, ev.fromAgent, ev.childCid, ev.agentId, ev.role]);
+        toNode = resolveFirstNode([ev.toAgentId, ev.to, ev.toAgent, 'main']);
+      } else if (evKind === 'main_call') {
+        if (explicitTo || ev.childCid) {
+          fromNode = mainNode;
+          toNode = resolveFirstNode([ev.toAgentId, ev.to, ev.toAgent, ev.childCid]);
+        }
+      } else if (explicitFrom) {
+        fromNode = resolveFirstNode([ev.fromAgentId, ev.from, ev.fromAgent]);
+        toNode = resolveFirstNode([ev.toAgentId, ev.to, ev.toAgent, ev.childCid, ev.agentId, ev.role, fromNode?.isMain ? relSubs[0]?.id : 'main']);
+      } else {
+        fromNode = resolveFirstNode([ev.childCid, ev.agentId, ev.role]);
+        toNode = resolveFirstNode([ev.toAgentId, ev.to, ev.toAgent, fromNode?.isMain ? relSubs[0]?.id : 'main']);
+      }
+      if (recordDirectedEdge(fromNode, toNode) && evKind === 'task_event' && ev.stepIndex != null) {
+        taskEventKeys.add(`${ev.stepIndex}|${fromNode.id}->${toNode.id}`);
+      }
     }
+    for (const rc of snap.receipts) {
+      if (!rc || typeof rc !== 'object') continue;
+      const fromRaw = String(rc.fromAgentId || rc.fromAgent || rc.from || '').trim();
+      const toRaw = String(rc.toAgentId || rc.toAgent || rc.to || '').trim();
+      if (!fromRaw && !toRaw) continue;
+      const fromIsMain = !fromRaw || fromRaw === 'main' || Boolean(resolveNode(fromRaw)?.isMain);
+      const toIsMain = !toRaw || toRaw === 'main' || Boolean(resolveNode(toRaw)?.isMain);
+      const fromNode = fromIsMain
+        ? mainNode
+        : resolveFirstNode([rc.fromAgentId, toIsMain ? rc.childCid : '', rc.fromAgent, rc.from, rc.agentId]);
+      const toNode = toIsMain
+        ? mainNode
+        : resolveFirstNode([rc.toAgentId, fromIsMain ? rc.childCid : '', rc.toAgent, rc.to, rc.agentId]);
+      if (!fromNode || !toNode || fromNode.id === toNode.id) continue;
+      if (String(rc.id || '').startsWith('rcpt-task-') && rc.stepIndex != null && taskEventKeys.has(`${rc.stepIndex}|${fromNode.id}->${toNode.id}`)) {
+        continue;
+      }
+      recordDirectedEdge(fromNode, toNode);
+    }
+    const defs = doc.createElementNS(svgNS, 'defs');
+    const arrowId = `${instanceUid}-rel-arrow`;
+    const marker = doc.createElementNS(svgNS, 'marker');
+    marker.setAttribute('id', arrowId);
+    marker.setAttribute('viewBox', '0 0 8 8');
+    marker.setAttribute('refX', '7');
+    marker.setAttribute('refY', '4');
+    marker.setAttribute('markerWidth', '6');
+    marker.setAttribute('markerHeight', '6');
+    marker.setAttribute('orient', 'auto');
+    const arrowPath = doc.createElementNS(svgNS, 'path');
+    arrowPath.setAttribute('d', 'M 0 1 L 7 4 L 0 7 z');
+    arrowPath.setAttribute('fill', 'rgba(148,163,184,0.75)');
+    marker.appendChild(arrowPath);
+    defs.appendChild(marker);
+    relSvg.appendChild(defs);
     for (const e of relEdges.values()) {
+      const dx = e.b.x - e.a.x;
+      const dy = e.b.y - e.a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const hasReverse = relEdges.has(e.toId + '->' + e.fromId);
+      const lineOffset = hasReverse ? 6 : 0;
+      const x1 = e.a.x + nx * lineOffset;
+      const y1 = e.a.y + ny * lineOffset;
+      const x2 = e.b.x + nx * lineOffset;
+      const y2 = e.b.y + ny * lineOffset;
       const line = doc.createElementNS(svgNS, 'line');
-      line.setAttribute('x1', e.a.x.toFixed(1));
-      line.setAttribute('y1', e.a.y.toFixed(1));
-      line.setAttribute('x2', e.b.x.toFixed(1));
-      line.setAttribute('y2', e.b.y.toFixed(1));
+      line.setAttribute('x1', x1.toFixed(1));
+      line.setAttribute('y1', y1.toFixed(1));
+      line.setAttribute('x2', x2.toFixed(1));
+      line.setAttribute('y2', y2.toFixed(1));
       line.setAttribute('stroke', 'rgba(148,163,184,0.5)');
       line.setAttribute('stroke-width', String(1 + Math.min(4, e.count)));
       line.setAttribute('stroke-linecap', 'round');
+      line.setAttribute('marker-end', `url(#${arrowId})`);
+      line.setAttribute('data-om-collab-edge', `${e.fromId}->${e.toId}`);
+      line.setAttribute('data-om-collab-edge-from', e.fromId);
+      line.setAttribute('data-om-collab-edge-to', e.toId);
+      line.setAttribute('data-om-collab-edge-count', String(e.count));
       const tip = doc.createElementNS(svgNS, 'title');
       tip.textContent = e.from + ' → ' + e.to + ' × ' + e.count;
       line.appendChild(tip);
       relSvg.appendChild(line);
       if (e.count > 1) {
+        const labelOffset = hasReverse ? 14 : 0;
+        const lx = (e.a.x + e.b.x) / 2 + nx * labelOffset;
+        const ly = (e.a.y + e.b.y) / 2 + (hasReverse ? ny * labelOffset : -4);
         const cnt = doc.createElementNS(svgNS, 'text');
-        cnt.setAttribute('x', ((e.a.x + e.b.x) / 2).toFixed(1));
-        cnt.setAttribute('y', (((e.a.y + e.b.y) / 2) - 4).toFixed(1));
+        cnt.setAttribute('x', lx.toFixed(1));
+        cnt.setAttribute('y', ly.toFixed(1));
         cnt.setAttribute('text-anchor', 'middle');
+        if (hasReverse) cnt.setAttribute('dominant-baseline', 'central');
         cnt.setAttribute('font-size', '9.5');
         cnt.setAttribute('fill', 'rgba(148,163,184,0.85)');
+        cnt.setAttribute('data-om-collab-edge-label', `${e.fromId}->${e.toId}`);
         cnt.textContent = '×' + e.count;
         relSvg.appendChild(cnt);
       }
