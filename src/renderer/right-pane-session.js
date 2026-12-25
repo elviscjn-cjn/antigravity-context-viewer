@@ -254,6 +254,7 @@
         existing.cacheReadTokens = incoming.cacheReadTokens;
         existing.cacheReadBasis = incoming.cacheReadBasis;
       }
+      if (incoming.cacheWriteTokens !== null) existing.cacheWriteTokens = incoming.cacheWriteTokens;
       if (incoming.outputTokens !== null) existing.outputTokens = incoming.outputTokens;
       if (incoming.totalTokens !== null) existing.totalTokens = incoming.totalTokens;
     } else {
@@ -262,6 +263,7 @@
         existing.cacheReadTokens = incoming.cacheReadTokens;
         existing.cacheReadBasis = incoming.cacheReadBasis;
       }
+      if (existing.cacheWriteTokens === null && incoming.cacheWriteTokens !== null) existing.cacheWriteTokens = incoming.cacheWriteTokens;
       if (existing.outputTokens === null && incoming.outputTokens !== null) existing.outputTokens = incoming.outputTokens;
       if (existing.totalTokens === null && incoming.totalTokens !== null) existing.totalTokens = incoming.totalTokens;
     }
@@ -381,6 +383,33 @@
 
     const inp = toFiniteNonNegNumber(raw.inputTokens);
     const cacheRead = toFiniteNonNegNumber(raw.cacheReadTokens ?? raw.cacheTokens);
+    const pickFiniteNonNeg = (...vals) => {
+      for (const v of vals) {
+        if (typeof v === 'boolean') continue;
+        const n = toFiniteNonNegNumber(v);
+        if (n !== null) return n;
+      }
+      return null;
+    };
+    const cacheWriteDirect = pickFiniteNonNeg(
+      raw.cacheWriteTokens,
+      raw.cacheCreationInputTokens,
+      raw.cacheCreationTokens,
+      raw.cache_creation_input_tokens,
+      raw.cache_write_tokens,
+      raw.cache_creation_tokens
+    );
+    const includedCacheWriteNum = pickFiniteNonNeg(raw.cacheCreationTokensIncluded);
+    const cacheWrite = cacheWriteDirect ?? includedCacheWriteNum;
+    const cacheWriteAlreadyIncluded = raw.freshInputIncludesCacheWrite === true
+      || raw.cacheCreationTokensIncluded === true;
+    const netCacheWrite = cacheWrite === null
+      ? 0
+      : (cacheWriteAlreadyIncluded
+        ? 0
+        : Math.max(0, cacheWrite - (includedCacheWriteNum !== null ? includedCacheWriteNum : 0)));
+    const hasTokenParts = inp !== null || cacheRead !== null || cacheWrite !== null;
+    const tokenSum = (inp || 0) + (cacheRead || 0) + netCacheWrite;
     const ctxDirect = toFiniteNonNegNumber(raw.contextWindowTokens ?? raw.actualTokens);
     const estDirect = toFiniteNonNegNumber(raw.estimatedContextTokens ?? raw.estimateTokens ?? raw.postCompactEstimate ?? raw.estimate);
 
@@ -388,16 +417,16 @@
     let basis = 'unavailable';
 
     if (markedEstimated) {
-      usedTokens = estDirect ?? ctxDirect ?? (inp !== null || cacheRead !== null ? (inp || 0) + (cacheRead || 0) : null);
+      usedTokens = estDirect ?? ctxDirect ?? (hasTokenParts ? tokenSum : null);
       basis = usedTokens !== null ? 'estimated' : 'unavailable';
     } else if (ctxDirect !== null) {
       usedTokens = ctxDirect;
       basis = 'reported';
-    } else if (markedReported && (inp !== null || cacheRead !== null)) {
-      usedTokens = (inp || 0) + (cacheRead || 0);
+    } else if (markedReported && hasTokenParts) {
+      usedTokens = tokenSum;
       basis = 'reported';
-    } else if (inp !== null || cacheRead !== null) {
-      usedTokens = (inp || 0) + (cacheRead || 0);
+    } else if (hasTokenParts) {
+      usedTokens = tokenSum;
       basis = 'reported';
     } else if (estDirect !== null) {
       usedTokens = estDirect;
@@ -437,6 +466,7 @@
       basis,
       inputTokens: inp,
       cacheReadTokens: cacheRead,
+      cacheWriteTokens: cacheWrite,
       cacheReadBasis,
       outputTokens: toFiniteNonNegNumber(raw.outputTokens),
       totalTokens: toFiniteNonNegNumber(raw.totalTokens),
