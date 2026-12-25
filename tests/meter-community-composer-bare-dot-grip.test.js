@@ -91,7 +91,6 @@ test('Chromium E2E：2x5 极简裸点阵结构、向上拉伸 +90px、边界夹�
   const i18nScript = buildI18nBundleScript();
   const loungeSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'community-lounge.js'), 'utf8');
   const htmlFile = path.join(tmp, 'test.html');
-  // Keep the full locale bundle out of --dump-dom output.
   fs.writeFileSync(path.join(tmp, 'fixture-i18n.js'), i18nScript, 'utf8');
   fs.writeFileSync(path.join(tmp, 'community-lounge.js'), loungeSrc, 'utf8');
 

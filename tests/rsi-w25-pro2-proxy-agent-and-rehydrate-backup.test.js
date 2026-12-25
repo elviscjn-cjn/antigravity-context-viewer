@@ -179,7 +179,6 @@ test('R25-03.1: directHttpAgent 在 closeServerOnly 销毁置空并在重启代�
     assert.notEqual(agent2, agent1);
     assert.equal(destroyCounts.get(agent2), 0);
 
-    // syncLs is disabled for this local fixture. Never contact a host language server during teardown.
     await proxy.stop({ restoreUpstream: false });
     assert.equal(destroyCounts.get(agent2), 1);
   } finally {
@@ -271,7 +270,6 @@ test('R25-03.2: directHttpsAgent 在停用重建代理周期中销毁置空并�
     assert.notEqual(httpsAgent2, httpsAgent1);
     assert.equal(destroyCounts.get(httpsAgent2), 0);
 
-    // syncLs is disabled for this local fixture. Never contact a host language server during teardown.
     await proxy.stop({ restoreUpstream: false });
     assert.equal(destroyCounts.get(httpsAgent2), 1);
   } finally {

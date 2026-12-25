@@ -80,7 +80,6 @@ test('post-signing --write-sha256 manifest verifies signed binaries in a non-pub
       fs.writeFileSync(binPath, Buffer.from(`pre-sign-binary-${key}-${spec.triple}`));
 
       if (key.startsWith('darwin-')) {
-        // Record a pre-signing manifest first, then simulate codesign --force mutating the binary.
         writeSha256Manifest(binPath);
         fs.appendFileSync(binPath, Buffer.from('\n__CODESIGN_FORCE_SIGNATURE_BLOB__'));
         assert.throws(
@@ -90,7 +89,6 @@ test('post-signing --write-sha256 manifest verifies signed binaries in a non-pub
         );
       }
 
-      // Recompute final manifest after signing via the CLI entrypoint used by build-native.yml.
       const out = execFileSync(
         process.execPath,
         [path.join(ROOT, 'scripts', 'build-native.js'), '--write-sha256', binPath],
@@ -100,12 +98,10 @@ test('post-signing --write-sha256 manifest verifies signed binaries in a non-pub
       assert.equal(parsed.sha256, sha256File(binPath));
       expectedNativeHashes[key] = parsed.sha256;
 
-      // Verify manifest matches GNU sha256sum -c format ("<hex>  <filename>\n").
       const manifestText = fs.readFileSync(`${binPath}.sha256`, 'utf8');
       assert.equal(manifestText, `${parsed.sha256}  ${spec.exe}\n`);
     }
 
-    // Run a non-publishing package run into the isolated temp directory.
     const results = packageRelease.main({
       distDir: distReleaseDir,
       distNativeDir,

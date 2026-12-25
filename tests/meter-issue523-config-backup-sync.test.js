@@ -1261,7 +1261,6 @@ test('Issue #523: JSON 字面量 null 与非普通文件配置路径在快照创
       }
     };
 
-    // 1. custom_plan_v1.json 为 JSON 字面量 null：创建快照必须拒绝，导入（同步与异步）必须在任何写入前中止
     fs.writeFileSync(settingsPath, 'null', 'utf8');
     const nullSnap = configSync.createRollingSnapshot({ stateDir: workDir });
     assert.equal(nullSnap.ok, false);
@@ -1285,7 +1284,6 @@ test('Issue #523: JSON 字面量 null 与非普通文件配置路径在快照创
     assert.equal(fs.readFileSync(tagsPath, 'utf8'), tagsBefore);
     assert.equal(configSync.listConfigSnapshots({ stateDir: workDir }).snapshots.length, 0);
 
-    // 2. 配置路径为目录（readJsonFileSafe 返回 exists: false, ok: false, readError: ERR_NOT_A_FILE）：同样必须 fail-closed 中止
     fs.unlinkSync(settingsPath);
     fs.mkdirSync(settingsPath);
     const dirSnap = configSync.createRollingSnapshot({ stateDir: workDir });
@@ -1302,7 +1300,6 @@ test('Issue #523: JSON 字面量 null 与非普通文件配置路径在快照创
     assert.equal(fs.readFileSync(tagsPath, 'utf8'), tagsBefore);
     assert.equal(configSync.listConfigSnapshots({ stateDir: workDir }).snapshots.length, 0);
 
-    // 3. 恢复为有效配置文件后，createRollingSnapshot -> restoreConfigSnapshot 往返应成功无损还原
     fs.rmdirSync(settingsPath);
     writeJson(settingsPath, { version: '1.0.0', uiPreferences: { themeMode: 'dark' } });
     const okSnap = configSync.createRollingSnapshot({ stateDir: workDir });

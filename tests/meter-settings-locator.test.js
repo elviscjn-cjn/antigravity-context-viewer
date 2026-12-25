@@ -53,7 +53,6 @@ async function runInRealTimeBrowser(browser, fileUrl, dir, evalExpr) {
     let pageWsUrl = null;
     for (let i = 0; i < 40; i++) {
       const targets = await fetch('http://' + hostPort + '/json/list').then(r => r.json());
-      // Chromium can report a complete about:blank before the fixture navigation commits.
       const page = targets.find(t => t.type === 'page' && t.url === fileUrl && t.webSocketDebuggerUrl);
       if (page) {
         pageWsUrl = page.webSocketDebuggerUrl;

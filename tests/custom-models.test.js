@@ -609,7 +609,6 @@ test('CloudCode proxy rejects non-loopback Host, browser Origin/Sec-Fetch-Site, 
       req.end();
     });
 
-  // 1. Non-loopback Host (DNS rebinding) -> 403
   const badHost = await sendRaw({
     headers: {
       Host: `attacker.example:${proxyPort}`,
@@ -618,7 +617,6 @@ test('CloudCode proxy rejects non-loopback Host, browser Origin/Sec-Fetch-Site, 
   });
   assert.equal(badHost.status, 403);
 
-  // 2. Wrong port on loopback Host -> 403
   const wrongPort = await sendRaw({
     headers: {
       Host: `127.0.0.1:${Number(proxyPort) + 1}`,
@@ -627,7 +625,6 @@ test('CloudCode proxy rejects non-loopback Host, browser Origin/Sec-Fetch-Site, 
   });
   assert.equal(wrongPort.status, 403);
 
-  // 3. Browser Origin header -> 403
   const withOrigin = await sendRaw({
     headers: {
       Host: `127.0.0.1:${proxyPort}`,
@@ -637,7 +634,6 @@ test('CloudCode proxy rejects non-loopback Host, browser Origin/Sec-Fetch-Site, 
   });
   assert.equal(withOrigin.status, 403);
 
-  // 4. Browser Sec-Fetch-Site header -> 403
   for (const fetchSite of ['cross-site', 'same-origin', 'none']) {
     const withFetchSite = await sendRaw({
       headers: {
@@ -649,7 +645,6 @@ test('CloudCode proxy rejects non-loopback Host, browser Origin/Sec-Fetch-Site, 
     assert.equal(withFetchSite.status, 403, `Sec-Fetch-Site: ${fetchSite} must be rejected`);
   }
 
-  // 5. GET requests still enforce Host, Origin, and Sec-Fetch-Site
   const badGetOrigin = await sendRaw({
     method: 'GET',
     path: '/v1beta/models',
@@ -671,7 +666,6 @@ test('CloudCode proxy rejects non-loopback Host, browser Origin/Sec-Fetch-Site, 
   });
   assert.equal(badGetHost.status, 403);
 
-  // 6. Non-JSON Content-Type on POST -> 415
   for (const ct of ['text/plain', 'text/plain; charset=utf-8', 'application/jsonx', '']) {
     const headers = { Host: `127.0.0.1:${proxyPort}` };
     if (ct) headers['Content-Type'] = ct;
@@ -679,7 +673,6 @@ test('CloudCode proxy rejects non-loopback Host, browser Origin/Sec-Fetch-Site, 
     assert.equal(badCt.status, 415, `Content-Type "${ct}" must be rejected with 415`);
   }
 
-  // 7. Combined CSRF / DNS-rebinding attack payload -> 403
   const combined = await sendRaw({
     headers: {
       Host: `attacker.example:${proxyPort}`,
@@ -690,10 +683,8 @@ test('CloudCode proxy rejects non-loopback Host, browser Origin/Sec-Fetch-Site, 
   });
   assert.equal(combined.status, 403);
 
-  // None of the rejected requests may reach the custom LLM upstream
   assert.equal(upstreamHits.length, 0);
 
-  // 8. Legitimate GET without Content-Type succeeds
   const okGet = await sendRaw({
     method: 'GET',
     path: '/v1beta/models',
@@ -704,7 +695,6 @@ test('CloudCode proxy rejects non-loopback Host, browser Origin/Sec-Fetch-Site, 
   });
   assert.equal(okGet.status, 200);
 
-  // 9. Legitimate POST with Application/JSON; charset=utf-8 succeeds
   const okPost = await sendRaw({
     headers: {
       Host: `127.0.0.1:${proxyPort}`,

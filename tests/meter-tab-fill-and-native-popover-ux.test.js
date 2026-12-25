@@ -1001,7 +1001,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 双引擎采纳与外部焦�
         })();
       `);
       assert.equal(res.tabObserved, true, 'missing Tab event in ' + sc);
-      // Both the message (tabindex=0) and toolbar button own their keyboard navigation.
       if (sc !== 'body' && sc !== 'editor') {
         assert.equal(res.defaultPrevented, false, 'native Tab must be preserved in ' + sc);
         assert.equal(res.editorText, '', 'external focus must not insert a suggestion in ' + sc);
@@ -1135,7 +1134,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 双引擎采纳与外部焦�
       `);
       tpResults[sc] = res;
       assert.equal(res.tabObserved, true, 'missing Tab event in ' + sc);
-      // Both the message (tabindex=0) and toolbar button own their keyboard navigation.
       if (sc !== 'body' && sc !== 'editor') {
         assert.equal(res.defaultPrevented, false, 'native Tab must be preserved in ' + sc);
         assert.equal(res.editorText, '', 'external focus must not insert a suggestion in ' + sc);

@@ -1756,7 +1756,6 @@ test('批量影响预览异步元数据遍历：零文件内容读取、忽略�
   });
   const missingSid = 'f3333333-3333-4333-8333-333333333333';
 
-  // Seed atomic temp files that must be ignored during preview
   fs.writeFileSync(path.join(s1.sessionDir, '.workspace.json.deadbeef.tmp'), 'temporary-data-ignored', 'utf8');
   fs.writeFileSync(path.join(s2.sessionDir, '.system_generated', '.transcript.jsonl.0123abcd.tmp'), Buffer.alloc(4096, 0xaa));
 
@@ -1765,7 +1764,6 @@ test('批量影响预览异步元数据遍历：零文件内容读取、忽略�
   const expectedFiles = manifest1.fileCount + manifest2.fileCount;
   const expectedBytes = manifest1.totalBytes + manifest2.totalBytes;
 
-  // Instrument fs to ensure preview never reads file contents or opens session files
   let syncReadCalls = 0;
   let asyncReadCalls = 0;
   let asyncLstatCalls = 0;
@@ -1836,7 +1834,6 @@ test('批量影响预览异步元数据遍历：零文件内容读取、忽略�
   assert.ok(asyncLstatCalls > 0, '异步 preview 必须使用 fs.promises.lstat');
   assert.ok(asyncReaddirCalls > 0, '异步 preview 必须使用 fs.promises.readdir');
 
-  // Verify safe fallback when caller injects a synchronous fs mock without fs.promises
   const syncOnlyFs = {
     existsSync: fs.existsSync.bind(fs),
     lstatSync: fs.lstatSync.bind(fs),
@@ -1850,11 +1847,17 @@ test('批量影响预览异步元数据遍历：零文件内容读取、忽略�
   }, { ...sandbox.opts, fs: syncOnlyFs });
   assert.deepEqual(fallbackPreview, syncPreview, '缺少 fs.promises 的自定义 fs 应安全回退并返回一致结果');
 
-  // Verify symlink child inside a session directory is rejected with SYMLINK_BLOCKED
   const externalTarget = path.join(sandbox.rootDir, 'outside-secret.txt');
   fs.writeFileSync(externalTarget, 'secret', 'utf8');
   const childSymlink = path.join(s1.sessionDir, 'linked-artifact.txt');
-  fs.symlinkSync(externalTarget, childSymlink);
+  let createdRealChildFileSymlink = false;
+  try {
+    fs.symlinkSync(externalTarget, childSymlink);
+    createdRealChildFileSymlink = true;
+  } catch (err) {
+    if (!err || (err.code !== 'EPERM' && err.code !== 'ENOSYS')) throw err;
+    fs.symlinkSync(sandbox.project2Dir, childSymlink, 'junction');
+  }
 
   const childSymlinkRes = await dispatchSessionBatchAction({
     action: 'preview',
@@ -1862,12 +1865,44 @@ test('批量影响预览异步元数据遍历：零文件内容读取、忽略�
   }, sandbox.opts);
   assert.equal(childSymlinkRes.ok, false);
   assert.equal(childSymlinkRes.code, 'SYMLINK_BLOCKED');
-  fs.unlinkSync(childSymlink);
+  if (createdRealChildFileSymlink) {
+    fs.unlinkSync(childSymlink);
+  } else {
+    fs.rmSync(childSymlink, { recursive: true, force: true });
+    fs.writeFileSync(childSymlink, 'placeholder-for-mock-file-symlink', 'utf8');
+    const mockFileSymlinkFs = Object.create(fs);
+    Object.defineProperty(mockFileSymlinkFs, 'promises', {
+      configurable: true,
+      value: {
+        ...fs.promises,
+        lstat: async (targetPath, ...rest) => {
+          const st = await fs.promises.lstat(targetPath, ...rest);
+          if (path.resolve(String(targetPath)) === path.resolve(childSymlink)) {
+            return Object.assign(Object.create(Object.getPrototypeOf(st)), st, {
+              isSymbolicLink: () => true
+            });
+          }
+          return st;
+        }
+      }
+    });
+    const mockChildFileSymlinkRes = await dispatchSessionBatchAction({
+      action: 'preview',
+      sessionIds: [s1.sessionId]
+    }, { ...sandbox.opts, fs: mockFileSymlinkFs });
+    assert.equal(mockChildFileSymlinkRes.ok, false);
+    assert.equal(mockChildFileSymlinkRes.code, 'SYMLINK_BLOCKED');
+    fs.unlinkSync(childSymlink);
+  }
 
-  // Verify symlinked session root directory is rejected with SYMLINK_BLOCKED
   const symlinkSid = 'f4444444-4444-4444-8444-444444444444';
   const symlinkSessionDir = path.join(sandbox.appDataDir, 'brain', symlinkSid);
-  fs.symlinkSync(sandbox.project1Dir, symlinkSessionDir);
+  try {
+    fs.symlinkSync(sandbox.project1Dir, symlinkSessionDir, 'dir');
+  } catch (err) {
+    if (!err || (err.code !== 'EPERM' && err.code !== 'ENOSYS')) throw err;
+    fs.symlinkSync(sandbox.project1Dir, symlinkSessionDir, 'junction');
+  }
 
   const rootSymlinkRes = await dispatchSessionBatchAction({
     action: 'preview',
@@ -1876,7 +1911,6 @@ test('批量影响预览异步元数据遍历：零文件内容读取、忽略�
   assert.equal(rootSymlinkRes.ok, false);
   assert.equal(rootSymlinkRes.code, 'SYMLINK_BLOCKED');
 
-  // Verify non-directory session path is rejected with NOT_A_DIRECTORY
   const fileSid = 'f5555555-5555-4555-8555-555555555555';
   fs.writeFileSync(path.join(sandbox.appDataDir, 'brain', fileSid), 'not-a-dir', 'utf8');
 

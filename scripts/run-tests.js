@@ -291,6 +291,8 @@ const TEST_FILES = [
   'tests/rsi-w4-pro6-vscode-ext-and-ide-bridge.test.js',
   'tests/meter-star-verify-resilience.test.js',
   'tests/meter-orb-ttft-slash-guard.test.js',
+  'tests/meter-v1029-storage-locks-window-and-collector-attribution-guards.test.js',
+  'tests/meter-issue558-single-account-attribution-recovery.test.js',
   'tests/meter-issue557-disk-only-config-backup-ipc.test.js',
   'tests/rsi-w28-pro6-colors-and-community-cache.test.js',
   'tests/rsi-w28-pro5-dynamic-bg-dualpane-120hz.test.js',
@@ -429,8 +431,7 @@ function buildTestChildEnv(baseEnv, tempRoot) {
     if (lower === 'temp' || lower === 'tmp' || lower === 'tmpdir') continue;
     nextEnv[k] = v;
   }
-  // CDP and --dump-dom fixtures historically use different browser overrides.
-  // Respect explicit choices while filling missing aliases for the child suite.
+
   const browser = nextEnv.AG_CM_TEST_BROWSER || nextEnv.AG_TEST_BROWSER_PATH || nextEnv.CHROME_PATH;
   if (browser) {
     nextEnv.AG_CM_TEST_BROWSER ||= browser;

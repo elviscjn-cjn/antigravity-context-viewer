@@ -128,8 +128,7 @@ test('1. loadCodeAssist 完成后若无后续流量则自动重绑，并屏蔽�
 
     const authRes = await sendProxyPost(started.port, '/v1internal:loadCodeAssist');
     assert.equal(authRes.status, 200);
-    // Observe the completed bind before sending its echo. A fixed sleep
-    // can overshoot the cooldown even when the proxy behaves correctly.
+
     const deadline = Date.now() + 2000;
     while (!proxy.getStatus().autoRebindCount && Date.now() < deadline) await sleep(10);
 

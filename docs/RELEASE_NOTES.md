@@ -1,46 +1,64 @@
-# v1.1.57
+# v1.1.58
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.57_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.57_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.57_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.57.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.58_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.58_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.58_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.58.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **修复 --disk-only 改盘安装模式下配置备份与跨设备同步报 LIVE_BRIDGE_UNAVAILABLE (#557)**. 在 `modular-installer` Preload 桥接与 `meter-main` 主进程中补齐 `context-meter:config-backup-sync` 全链路 IPC 处理器, 并让 `config-backup-sync-ui` 在无独立 HTTP `live-host` 服务的 `--disk-only` 改盘注入模式下直接走 Electron IPC 完成配置导出、加密预览、导入、快照回滚与跨设备同步, 同时在 IPC 保存设置或切换模块后联动触发自动同步通知, 继续优化整体流畅性与稳定性.
+- **修复单账号连续使用期间调用被误标为 unattributed 并支持历史窗口幂等恢复 (#558)**. 延续未封口的同账号活跃会话窗口以避免连续对话超 30 分钟被硬切出时间空洞, 在实时入账入口按冷却节流续期活跃账号心跳, 解除 `outside_verified_window` 与 `pending_authoritative_timestamp` 在获得权威时间戳或续期窗口后的重判短路并通过自动纠偏幂等恢复单账号记录 (同时保持多账号切换边界严格不猜归属).
+- **本地代理来源校验、批量会话回滚隔离与公共模块收敛 (#547)**. 为本地 CloudCode 上下文代理增加环回 Host/端口校验并拦截携带浏览器来源头的请求, 为自定义模型 POST 路由校验 JSON 媒体类型; 将会话批量影响预览改为异步并发扫描并在删除中途回滚时仅将仍受损目录纳入恢复清单以保护正常会话; 统一复用路径安全解析、GitHub 请求辅助与 Sidecar 单飞读缓存模块.
+- **签名后原生产物校验与发布证明及 IP 隧道 TLS 身份保留 (#546, #550)**. 在原生构建流水线中于 macOS 签名完成后生成并核对 SHA-256 清单, 拆分只读打包与构建证明发布任务并固定外部 Action 提交哈希; 在经 HTTP CONNECT 隧道连接 IP 地址目标时省略非法 SNI 并保留 `host` 证书身份校验, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
-- 感谢 @VeiZhang 反馈并协助定位 Issue #557.
+- 感谢 @BetterThanAny 详细分析并反馈 Issue #558.
+- 感谢 @creep-crow 提交 PR #546, #547, #550 贡献社区修复与改进.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1157-en">
+<details id="v1158-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.57_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.57_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.57_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.57.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.58_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.58_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.58_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.58.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Electron IPC Bridge for Config Backup & Cross-Device Sync in `--disk-only` Mode (#557)**. Wired `context-meter:config-backup-sync` across `modular-installer` Preload bindings, `meter-main` IPC handlers, and `config-backup-sync-ui` transport resolution so backup export, encrypted bundle preview, import, snapshot rollback, and folder/Gist/WebDAV sync work natively in `--disk-only` ASAR installations without requiring an HTTP `live-host` bridge, while triggering auto-sync notifications on IPC setting updates and delivering continued performance and stability optimizations.
+- **Single-Account Continuous Session Continuity & Window-Verified Attribution Recovery (#558)**. Extended active unsealed same-account sessions without artificial 30-minute hard splits, added throttled active-account heartbeat refreshes on call ingestion, and allowed `outside_verified_window` and `pending_authoritative_timestamp` records to re-evaluate and idempotently recover when authoritative timestamps or contiguous single-account windows cover them while preserving strict non-guessing across multi-account switch boundaries.
+- **Local Proxy Origin Guards, Scoped Session Rollbacks & Shared Helpers (#547)**. Enforced loopback Host/port checks and blocked browser-origin headers on the local CloudCode proxy, required `application/json` on custom-model POST routes, made batch impact previews asynchronous while scoping partial delete rescue manifests strictly to unrecovered sessions, and consolidated shared path, GitHub HTTP, and Sidecar single-flight cache modules.
+- **Post-Signing Artifact Verification, Provenance & IP-Literal TLS Identity (#546, #550)**. Generated and verified native binary SHA-256 manifests after macOS `codesign` with pinned GitHub Actions SHAs and build provenance attestation, and preserved TLS certificate `host` identity without sending invalid SNI on IP-literal CONNECT tunnels, with continued performance and stability optimizations.
 
 ### Credits
 
-- Thanks to @VeiZhang for reporting Issue #557.
+- Thanks to @BetterThanAny for diagnosing and reporting Issue #558.
+- Thanks to @creep-crow for PRs #546, #547, #550.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.58 - 2026-12-25
+
+### 简体中文
+- 修复单账号连续使用期间 30 分钟同号硬切段与 3 分钟静态心跳超窗导致的 `unattributed` 误判, 并支持窗口内与补齐权威时间记录的幂等自动恢复 (#558).
+- 加固本地 CloudCode 代理环回 Host 与非浏览器来源校验, 异步化会话批量预览并在部分回滚时隔离正常会话, 收敛公共路径、GitHub 请求与单飞缓存模块 (#547).
+- 支持 macOS 签名后生成校验原生产物 SHA-256 清单与发布构建证明 (#546), 修复 HTTP CONNECT 隧道访问 IP 目标的 TLS 证书身份保留并增强测试稳定性 (#550), 继续优化.
+
+### English
+- Prevented 30-minute same-account session splits and stale 3-minute heartbeat attribution drops during continuous single-account usage, with idempotent recovery for window-verified ledger records (#558).
+- Guarded local CloudCode proxy loopback/origin headers, made batch previews asynchronous with scoped partial-delete rescue manifests, and consolidated shared path, GitHub HTTP, and Sidecar single-flight modules (#547).
+- Verified post-signing native SHA-256 manifests with release provenance (#546) and preserved IP-literal TLS identity across HTTP CONNECT tunnels (#550), with continued optimizations.
 
 ## v1.1.57 - 2026-12-25
 

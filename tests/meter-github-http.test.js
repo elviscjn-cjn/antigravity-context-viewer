@@ -167,7 +167,6 @@ test('meter-community-submit classifyGithubErrorCategory preserves exact branche
   assert.equal(classify({ ok: false, status: 429 }), 'rate_limited');
   assert.equal(classify({ ok: false, status: 502 }), 'network_offline');
 
-  // hasAuthToken gate on 403 auth errors
   const reqAuthRes = { ok: false, status: 403, headers: {}, data: { message: 'Resource requires authentication' } };
   assert.equal(classify(reqAuthRes, false), null);
   assert.equal(classify(reqAuthRes, true), 'auth_expired');
@@ -176,7 +175,6 @@ test('meter-community-submit classifyGithubErrorCategory preserves exact branche
   assert.equal(classify(badCredsRes, false), null);
   assert.equal(classify(badCredsRes, true), 'auth_expired');
 
-  // api rate limit matches; quota exceeded does not match in community-submit
   assert.equal(
     classify({ ok: false, status: 403, headers: {}, data: { message: 'API rate limit exceeded' } }, false),
     'rate_limited'
@@ -197,7 +195,6 @@ test('meter-star-badge classifyGithubErrorCategory preserves exact branches', ()
   assert.equal(classify({ ok: false, status: 429 }), 'rate_limited');
   assert.equal(classify({ ok: false, status: 503 }), 'network_offline');
 
-  // Unconditional 403 auth-error matching without requires authentication
   assert.equal(
     classify({ ok: false, status: 403, headers: {}, data: { message: 'Bad credentials' } }),
     'auth_expired'
@@ -211,7 +208,6 @@ test('meter-star-badge classifyGithubErrorCategory preserves exact branches', ()
     null
   );
 
-  // quota exceeded matches in star-badge
   assert.equal(
     classify({ ok: false, status: 403, headers: {}, data: { message: 'Quota exceeded for request' } }),
     'rate_limited'

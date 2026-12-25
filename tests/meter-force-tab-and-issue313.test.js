@@ -846,7 +846,6 @@ test('真浏览器 E2E：编辑器 Tab 填入与外部按钮焦点保护 + Issue
       })();
     `);
 
-    // A toolbar control owns its Tab key even with a pending suggestion.
     await cdp.pressTabRealKey();
     const outside = await cdp.evaluate(`(() => {
       const ed = document.getElementById('main-lexical-editor');
