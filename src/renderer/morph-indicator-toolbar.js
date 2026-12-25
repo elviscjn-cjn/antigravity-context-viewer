@@ -11,6 +11,8 @@
   const VALID_STATUS_PIN_MODES = ['auto', 'ttft', 'tok-speed'];
   const VALID_CLI_COLOR_MODES = ['accent', 'mono', 'custom'];
   const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
+  const THINKING_ACTIVE_ATTR = 'data-ag-thinking-active';
+  const HOST_THINKING_ACTIVE_ATTR = 'data-thinking-active';
 
   function isMorphPageHidden(ownerDoc, ownerWin) {
     try {
@@ -1280,7 +1282,7 @@
       border-color: rgba(255, 255, 255, 0.14) !important;
       backdrop-filter: blur(16px) saturate(1.28);
       -webkit-backdrop-filter: blur(16px) saturate(1.28);
-      transition: background-color 280ms ease, border-color 280ms ease, backdrop-filter 280ms ease;
+      transition: background-color 280ms ease, border-color 280ms ease;
     }
     :host([data-theme="light"]:not([data-panel-tone="dark"])[data-dynbg-thinking="true"]) .ag-v2-mtb-root,
     :host([data-panel-tone="light"][data-dynbg-thinking="true"]) .ag-v2-mtb-root,
@@ -1302,6 +1304,83 @@
       backdrop-filter: blur(16px) saturate(1.28);
       -webkit-backdrop-filter: blur(16px) saturate(1.28);
       box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    }
+    html[data-ag-thinking-active="true"] .ag-v2-mtb-root,
+    :host-context(html[data-ag-thinking-active="true"]) .ag-v2-mtb-root,
+    :host([data-ag-thinking-active="true"]) .ag-v2-mtb-root,
+    :host([data-thinking-active="true"]) .ag-v2-mtb-root,
+    :host([data-dynbg-thinking="true"][data-thinking-active="true"]) .ag-v2-mtb-root,
+    .ag-v2-mtb-root[data-thinking-active="true"] {
+      --ag-mtb-surface: color-mix(in srgb, var(--ag-unified-bg, var(--ag-bg-card, #18181c)) 94%, rgba(24, 24, 30, 0.96));
+      --ag-mtb-border: rgba(255, 255, 255, 0.14);
+      --ag-mtb-border-subtle: rgba(255, 255, 255, 0.10);
+      --ag-mtb-tray-bg: rgba(255, 255, 255, 0.06);
+      --ag-mtb-tray-border: rgba(255, 255, 255, 0.11);
+    }
+    html[data-ag-thinking-active="true"] .ag-v2-mtb-shell,
+    :host-context(html[data-ag-thinking-active="true"]) .ag-v2-mtb-shell,
+    :host([data-ag-thinking-active="true"]) .ag-v2-mtb-shell,
+    :host([data-thinking-active="true"]) .ag-v2-mtb-shell,
+    :host([data-dynbg-thinking="true"][data-thinking-active="true"]) .ag-v2-mtb-shell,
+    .ag-v2-mtb-root[data-thinking-active="true"] .ag-v2-mtb-shell,
+    html[data-ag-thinking-active="true"] .ag-v2-mtb-retract-handle,
+    :host-context(html[data-ag-thinking-active="true"]) .ag-v2-mtb-retract-handle,
+    :host([data-ag-thinking-active="true"]) .ag-v2-mtb-retract-handle,
+    :host([data-thinking-active="true"]) .ag-v2-mtb-retract-handle,
+    :host([data-dynbg-thinking="true"][data-thinking-active="true"]) .ag-v2-mtb-retract-handle,
+    .ag-v2-mtb-root[data-thinking-active="true"] .ag-v2-mtb-retract-handle {
+      background: color-mix(in srgb, var(--ag-unified-bg, var(--ag-bg-card, #18181c)) 94%, rgba(24, 24, 30, 0.96)) !important;
+      border-color: rgba(255, 255, 255, 0.14) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    html[data-ag-thinking-active="true"].ag-dynbg-light .ag-v2-mtb-root,
+    html[data-ag-thinking-active="true"] [data-theme="light"] .ag-v2-mtb-root,
+    [data-theme="light"] .ag-v2-mtb-root[data-thinking-active="true"],
+    :host-context(html[data-ag-thinking-active="true"].ag-dynbg-light) .ag-v2-mtb-root,
+    :host-context(html[data-ag-thinking-active="true"]):host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-v2-mtb-root,
+    :host-context(html[data-ag-thinking-active="true"]):host([data-panel-tone="light"]) .ag-v2-mtb-root,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])[data-ag-thinking-active="true"]) .ag-v2-mtb-root,
+    :host([data-panel-tone="light"][data-ag-thinking-active="true"]) .ag-v2-mtb-root,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])[data-thinking-active="true"]) .ag-v2-mtb-root,
+    :host([data-panel-tone="light"][data-thinking-active="true"]) .ag-v2-mtb-root,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])[data-dynbg-thinking="true"][data-thinking-active="true"]) .ag-v2-mtb-root,
+    :host([data-panel-tone="light"][data-dynbg-thinking="true"][data-thinking-active="true"]) .ag-v2-mtb-root {
+      --ag-mtb-surface: color-mix(in srgb, var(--ag-panel-card, var(--ag-host-card, #ffffff)) 96%, rgba(250, 251, 254, 0.98));
+      --ag-mtb-border: var(--ag-host-control-border, rgba(15, 23, 42, 0.14));
+      --ag-mtb-border-subtle: var(--ag-host-border, rgba(15, 23, 42, 0.10));
+      --ag-mtb-tray-bg: color-mix(in srgb, var(--ag-panel-row-bg, var(--ag-panel-card, #ffffff)) 92%, rgba(244, 246, 250, 0.96));
+      --ag-mtb-tray-border: rgba(15, 23, 42, 0.11);
+    }
+    html[data-ag-thinking-active="true"].ag-dynbg-light .ag-v2-mtb-shell,
+    html[data-ag-thinking-active="true"] [data-theme="light"] .ag-v2-mtb-shell,
+    [data-theme="light"] .ag-v2-mtb-root[data-thinking-active="true"] .ag-v2-mtb-shell,
+    :host-context(html[data-ag-thinking-active="true"].ag-dynbg-light) .ag-v2-mtb-shell,
+    :host-context(html[data-ag-thinking-active="true"]):host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-v2-mtb-shell,
+    :host-context(html[data-ag-thinking-active="true"]):host([data-panel-tone="light"]) .ag-v2-mtb-shell,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])[data-ag-thinking-active="true"]) .ag-v2-mtb-shell,
+    :host([data-panel-tone="light"][data-ag-thinking-active="true"]) .ag-v2-mtb-shell,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])[data-thinking-active="true"]) .ag-v2-mtb-shell,
+    :host([data-panel-tone="light"][data-thinking-active="true"]) .ag-v2-mtb-shell,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])[data-dynbg-thinking="true"][data-thinking-active="true"]) .ag-v2-mtb-shell,
+    :host([data-panel-tone="light"][data-dynbg-thinking="true"][data-thinking-active="true"]) .ag-v2-mtb-shell,
+    html[data-ag-thinking-active="true"].ag-dynbg-light .ag-v2-mtb-retract-handle,
+    html[data-ag-thinking-active="true"] [data-theme="light"] .ag-v2-mtb-retract-handle,
+    [data-theme="light"] .ag-v2-mtb-root[data-thinking-active="true"] .ag-v2-mtb-retract-handle,
+    :host-context(html[data-ag-thinking-active="true"].ag-dynbg-light) .ag-v2-mtb-retract-handle,
+    :host-context(html[data-ag-thinking-active="true"]):host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-v2-mtb-retract-handle,
+    :host-context(html[data-ag-thinking-active="true"]):host([data-panel-tone="light"]) .ag-v2-mtb-retract-handle,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])[data-ag-thinking-active="true"]) .ag-v2-mtb-retract-handle,
+    :host([data-panel-tone="light"][data-ag-thinking-active="true"]) .ag-v2-mtb-retract-handle,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])[data-thinking-active="true"]) .ag-v2-mtb-retract-handle,
+    :host([data-panel-tone="light"][data-thinking-active="true"]) .ag-v2-mtb-retract-handle,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])[data-dynbg-thinking="true"][data-thinking-active="true"]) .ag-v2-mtb-retract-handle,
+    :host([data-panel-tone="light"][data-dynbg-thinking="true"][data-thinking-active="true"]) .ag-v2-mtb-retract-handle {
+      background: color-mix(in srgb, var(--ag-panel-card, var(--ag-host-card, #ffffff)) 96%, rgba(250, 251, 254, 0.98)) !important;
+      border-color: var(--ag-host-control-border, rgba(15, 23, 42, 0.14)) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.72);
     }
 
     @media (max-width: 480px) {
@@ -2534,6 +2613,47 @@
         } catch { }
       };
       const outsideEventType = resolveOutsideCloseEventType(ownerWin);
+      let syncedThinkingHost = null;
+      const resolveThinkingHost = () => {
+        try {
+          const rn = typeof st.root?.getRootNode === 'function' ? st.root.getRootNode() : null;
+          if (rn && rn.host) return rn.host;
+        } catch { }
+        return null;
+      };
+      const syncThinkingActive = () => {
+        try {
+          const active = ownerDoc.documentElement?.getAttribute?.(THINKING_ACTIVE_ATTR) === 'true';
+          const shadowHost = resolveThinkingHost();
+          if (syncedThinkingHost && syncedThinkingHost !== shadowHost) {
+            removeAttrIfPresent(syncedThinkingHost, HOST_THINKING_ACTIVE_ATTR);
+          }
+          syncedThinkingHost = shadowHost;
+          if (active) {
+            if (st.root) setAttrIfChanged(st.root, HOST_THINKING_ACTIVE_ATTR, 'true');
+            if (shadowHost) setAttrIfChanged(shadowHost, HOST_THINKING_ACTIVE_ATTR, 'true');
+          } else {
+            if (st.root) removeAttrIfPresent(st.root, HOST_THINKING_ACTIVE_ATTR);
+            if (shadowHost) removeAttrIfPresent(shadowHost, HOST_THINKING_ACTIVE_ATTR);
+          }
+        } catch { }
+      };
+      let thinkingObserver = null;
+      const MutationObserverCtor = ownerWin?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (ownerDoc.documentElement && typeof MutationObserverCtor === 'function') {
+        try {
+          thinkingObserver = new MutationObserverCtor(() => {
+            syncThinkingActive();
+          });
+          thinkingObserver.observe(ownerDoc.documentElement, {
+            attributes: true,
+            attributeFilter: [THINKING_ACTIVE_ATTR]
+          });
+        } catch {
+          thinkingObserver = null;
+        }
+      }
+      syncThinkingActive();
       syncPageHidden();
       ownerDoc.addEventListener('visibilitychange', syncPageHidden);
       ownerWin?.addEventListener?.('resize', syncPageHidden);
@@ -2542,6 +2662,16 @@
       ownerDoc.addEventListener(outsideEventType, handleOutsidePointerDown, true);
       ownerDoc.addEventListener('keydown', handleKeyDown);
       st.cleanupFns.push(() => {
+        if (thinkingObserver) {
+          try { thinkingObserver.disconnect(); } catch { }
+          thinkingObserver = null;
+        }
+        try {
+          if (st.root) removeAttrIfPresent(st.root, HOST_THINKING_ACTIVE_ATTR);
+          const shadowHost = syncedThinkingHost || resolveThinkingHost();
+          if (shadowHost) removeAttrIfPresent(shadowHost, HOST_THINKING_ACTIVE_ATTR);
+          syncedThinkingHost = null;
+        } catch { }
         if (blurSyncTimer) {
           try { clearTimeout(blurSyncTimer); } catch { }
           blurSyncTimer = null;
