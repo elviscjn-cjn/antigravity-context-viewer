@@ -1766,6 +1766,7 @@
       const rectBox = { rect: null };
       if (!isElementVisiblyRendered(shell, win, geoStyleCache, rectBox)) {
         instState.rect = { left: 0, top: 0, width: 0, height: 0, radius: 16 };
+        instState.lastIntRect = { left: 0, top: 0, width: 0, height: 0, radius: 16, dpr: 0 };
         instState.geometryDirty = false;
         instState.lastGeoSyncAt = now;
         hideLayersImmediate();
@@ -1802,9 +1803,11 @@
       if (sameIntGeometry && intWidth > 0 && intHeight > 0) {
         const expectedPw = Math.max(1, Math.round((intWidth + COMPOSER_GLOW_PAD_CSS * 2) * dpr));
         const expectedPh = Math.max(1, Math.round((intHeight + COMPOSER_GLOW_PAD_CSS * 2) * dpr));
-        const canvasReady = !canvas || (canvas.width === expectedPw && canvas.height === expectedPh);
+        const canvasReady = canvas
+          ? (canvas.width === expectedPw && canvas.height === expectedPh)
+          : Boolean(fallbackEl && instState.lastFallbackW === `${intWidth}px` && instState.lastFallbackH === `${intHeight}px`);
         if (canvasReady) {
-          return true;
+          return false;
         }
       }
 
@@ -1985,6 +1988,9 @@
     function onFocusIn() {
       instState.isFocused = true;
       instState.dirtyStaticFrame = true;
+      if (instState.geometryDirty) {
+        syncGeometry(false);
+      }
       if (!landmarksBound && isVisibleOrActivating()) {
         rebindLayoutResizeObservers();
       }
@@ -3230,21 +3236,55 @@
       });
     }
 
-    function onWindowResizeOrScroll() {
-      if (disposed || instances.size === 0 || !config.enabled || isHostOverlayBlocking() || isDocumentHidden()) return;
-      let anySynced = false;
-      for (const inst of instances.values()) {
-        if (inst.syncGeometry(false)) anySynced = true;
+    const CAPTURE_PASSIVE_SCROLL_OPTS = { capture: true, passive: true };
+
+    function doesElementContainAnyComposerShell(el) {
+      if (!el || instances.size === 0) return false;
+      for (const shell of instances.keys()) {
+        if (el === shell || (typeof el.contains === 'function' && el.contains(shell))) {
+          return true;
+        }
       }
-      if (anySynced) {
+      return false;
+    }
+
+    function onWindowResizeOrScroll(ev) {
+      if (disposed || instances.size === 0 || !config.enabled || isHostOverlayBlocking() || isDocumentHidden()) return;
+      if (ev && ev.type === 'scroll') {
+        const scrollTarget = ev.target;
+        const isElementTarget = Boolean(
+          scrollTarget
+          && scrollTarget !== doc
+          && scrollTarget !== win
+          && (scrollTarget.nodeType === 1 || typeof scrollTarget.tagName === 'string')
+        );
+        if (isElementTarget && !doesElementContainAnyComposerShell(scrollTarget)) {
+          return;
+        }
+      }
+      let anyVisibleGeometryChanged = false;
+      for (const inst of instances.values()) {
+        if (!inst.isVisibleOrActivating()) {
+          inst.syncGeometry(false);
+          continue;
+        }
+        if (inst.syncGeometry(false)) {
+          anyVisibleGeometryChanged = true;
+        }
+      }
+      if (anyVisibleGeometryChanged) {
         startLayoutFollowPulse('viewport_change');
         wake('viewport_change');
       }
     }
 
+    let wasDocumentHidden = isDocumentHidden();
+
     function onVisibilityChange() {
       if (disposed) return;
-      if (isDocumentHidden()) {
+      const hiddenNow = isDocumentHidden();
+      wasDocumentHidden = hiddenNow;
+      if (hiddenNow) {
         enterIdleSleep();
         for (const inst of instances.values()) inst.forceStopAndHide();
       } else {
@@ -3257,6 +3297,14 @@
         syncTargets();
         for (const inst of instances.values()) inst.markDirtyAndSync();
         wake('visibility_visible');
+      }
+    }
+
+    function onWindowResizeVisibilityCheck() {
+      if (disposed) return;
+      const hiddenNow = isDocumentHidden();
+      if (hiddenNow || hiddenNow !== wasDocumentHidden) {
+        onVisibilityChange();
       }
     }
 
@@ -3298,10 +3346,10 @@
       if (disposed || !started || globalListenersAttached || !doc || !win) return;
       globalListenersAttached = true;
       win.addEventListener?.('resize', onWindowResizeOrScroll, { passive: true });
-      win.addEventListener?.('resize', onVisibilityChange, { passive: true });
+      win.addEventListener?.('resize', onWindowResizeVisibilityCheck, { passive: true });
       win.addEventListener?.('focus', onVisibilityChange);
       win.addEventListener?.('blur', onWinBlurHiddenCheck);
-      win.addEventListener?.('scroll', onWindowResizeOrScroll, true);
+      win.addEventListener?.('scroll', onWindowResizeOrScroll, CAPTURE_PASSIVE_SCROLL_OPTS);
       doc.addEventListener?.('visibilitychange', onVisibilityChange);
       doc.addEventListener?.('click', onNativeSettingsClickCapture, true);
       doc.addEventListener?.('click', onUserActivityWake, true);
@@ -3318,10 +3366,10 @@
       globalListenersAttached = false;
       try {
         win?.removeEventListener?.('resize', onWindowResizeOrScroll);
-        win?.removeEventListener?.('resize', onVisibilityChange);
+        win?.removeEventListener?.('resize', onWindowResizeVisibilityCheck);
         win?.removeEventListener?.('focus', onVisibilityChange);
         win?.removeEventListener?.('blur', onWinBlurHiddenCheck);
-        win?.removeEventListener?.('scroll', onWindowResizeOrScroll, true);
+        win?.removeEventListener?.('scroll', onWindowResizeOrScroll, CAPTURE_PASSIVE_SCROLL_OPTS);
         doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
         doc?.removeEventListener?.('click', onNativeSettingsClickCapture, true);
         doc?.removeEventListener?.('click', onUserActivityWake, true);

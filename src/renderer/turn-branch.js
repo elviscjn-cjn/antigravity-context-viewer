@@ -1308,18 +1308,126 @@
       return mounted;
     }
 
+    const NON_TOOLBAR_INLINE_OR_LEAF_TAGS = new Set([
+      'SPAN', 'CODE', 'PRE', 'P', 'BR', 'WBR', 'HR',
+      'STRONG', 'EM', 'B', 'I', 'U', 'S', 'DEL', 'INS',
+      'SMALL', 'SUB', 'SUP', 'MARK', 'KBD', 'SAMP', 'VAR',
+      'ABBR', 'CITE', 'DFN', 'Q', 'TIME', 'IMG',
+      'SVG', 'PATH', 'CIRCLE', 'RECT', 'LINE', 'POLYLINE', 'POLYGON', 'G', 'DEFS', 'USE',
+      'STYLE', 'SCRIPT', 'LINK', 'META'
+    ]);
+
+    function isToolbarElement(node) {
+      if (!node || node.nodeType !== 1) return false;
+      if (typeof node.getAttribute === 'function') {
+        return node.getAttribute('data-testid') === 'cascade-system-message-toolbar';
+      }
+      return Boolean(node.matches?.(TOOLBAR_SEL));
+    }
+
+    function isCodeBlockSubtreeNode(node) {
+      if (!node) return false;
+      let cur = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
+      let hops = 0;
+      while (cur && hops < 24) {
+        if (cur.nodeType === 1) {
+          const tag = String(cur.tagName || '').toUpperCase();
+          if (tag === 'BODY' || tag === 'HTML') return false;
+          if (isToolbarElement(cur)) return false;
+          if (tag === 'PRE' || tag === 'CODE') return true;
+        }
+        cur = cur.parentElement || cur.parentNode;
+        hops += 1;
+      }
+      return false;
+    }
+
+    function isPluginOwnedElementSelf(el) {
+      if (!el || el.nodeType !== 1) return false;
+      const id = el.id;
+      if (id && (
+        PLUGIN_OWNED_ROOT_IDS.has(id)
+        || id.startsWith('ag-sidebar-account-')
+        || id.startsWith('ag-sidebar-quota-')
+        || id.startsWith('ag-cm-host-')
+      )) {
+        return true;
+      }
+      if (typeof el.getAttribute === 'function') {
+        if (el.getAttribute('data-ag-ws-owned') === 'true') return true;
+        const meterUi = el.getAttribute('data-ag-meter-ui');
+        if (meterUi !== null && meterUi !== undefined && meterUi !== 'false') return true;
+        const pluginI18n = el.getAttribute('data-ag-plugin-i18n');
+        if (pluginI18n !== null && pluginI18n !== undefined && pluginI18n !== 'false') return true;
+      }
+      return false;
+    }
+
+    function findEnclosingToolbarFast(node) {
+      if (!node) return null;
+      let cur = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
+      let hops = 0;
+      while (cur && hops < 16) {
+        if (cur.nodeType === 1) {
+          const tag = String(cur.tagName || '').toUpperCase();
+          if (tag === 'BODY' || tag === 'HTML' || tag === 'PRE' || tag === 'CODE') return null;
+          if (isToolbarElement(cur)) return cur;
+        }
+        cur = cur.parentElement || cur.parentNode;
+        hops += 1;
+      }
+      if (cur && node.nodeType === 1 && typeof node.closest === 'function') {
+        return node.closest(TOOLBAR_SEL) || null;
+      }
+      return null;
+    }
+
+    function hasZeroElementChildren(node) {
+      if (!node || node.nodeType !== 1) return false;
+      if (typeof node.childElementCount === 'number') return node.childElementCount === 0;
+      const ch = node.children;
+      if (Array.isArray(ch) || (ch && typeof ch.length === 'number')) return ch.length === 0;
+      if ('firstElementChild' in node) return !node.firstElementChild;
+      return false;
+    }
+
+    function shouldSkipNonToolbarMutationNode(node, assumeOutsideToolbar, assumeOutsideCodeBlock) {
+      if (!node || node.nodeType !== 1) return true;
+      if (isToolbarElement(node)) return false;
+      const tag = String(node.tagName || '').toUpperCase();
+      if (tag === 'PRE' || tag === 'CODE') return true;
+      if (!assumeOutsideCodeBlock && isCodeBlockSubtreeNode(node)) return true;
+      if (!assumeOutsideToolbar && findEnclosingToolbarFast(node)) return false;
+      if (hasZeroElementChildren(node)) return true;
+      if (NON_TOOLBAR_INLINE_OR_LEAF_TAGS.has(tag)) {
+        const ch = node.children;
+        if (ch && typeof ch.length === 'number' && ch.length <= 16) {
+          for (let i = 0; i < ch.length; i += 1) {
+            const child = ch[i];
+            if (!child || isToolbarElement(child) || !hasZeroElementChildren(child)) {
+              return false;
+            }
+          }
+          return true;
+        }
+      }
+      return false;
+    }
+
     function collectToolbarsInSubtree(node, outSet) {
       if (!node || node.nodeType !== 1 || node.isConnected === false) return;
       if (isPluginOwnedSubtreeNode(node)) return;
-      if (node.matches?.(TOOLBAR_SEL)) {
+      if (isToolbarElement(node)) {
         outSet.add(node);
         return;
       }
-      const ancestorTb = node.closest?.(TOOLBAR_SEL);
+      if (isCodeBlockSubtreeNode(node)) return;
+      const ancestorTb = findEnclosingToolbarFast(node);
       if (ancestorTb) {
         outSet.add(ancestorTb);
         return;
       }
+      if (shouldSkipNonToolbarMutationNode(node, true, true)) return;
       if (typeof node.querySelectorAll === 'function') {
         const nested = node.querySelectorAll(TOOLBAR_SEL);
         for (let i = 0; i < nested.length; i++) outSet.add(nested[i]);
@@ -1389,6 +1497,7 @@
       if (routeEpoch !== epochAtStart || checkRouteChangedAndDiscard()) return;
 
       let processedAny = false;
+      let processedCount = 0;
       while (pendingToolbarQueue.length > 0) {
         const tb = pendingToolbarQueue.shift();
         pendingToolbarSet.delete(tb);
@@ -1398,9 +1507,10 @@
           } else {
             ensureButtonOnToolbar(tb);
             processedAny = true;
+            processedCount += 1;
           }
         }
-        if ((nowPerfMs() - sliceStart) >= SLICE_BUDGET_MS) break;
+        if (processedCount >= 32 && (nowPerfMs() - sliceStart) >= SLICE_BUDGET_MS) break;
       }
 
       if (activeMenuAnchor && activeMenuAnchor.isConnected === false) {
@@ -1425,17 +1535,32 @@
         const list = Array.isArray(dirtyNodes) ? dirtyNodes : [dirtyNodes];
         for (let i = 0; i < list.length; i++) {
           const n = list[i];
-          if (n && n.nodeType === 1 && !isPluginOwnedSubtreeNode(n)) {
-            if (pendingDirtyNodes.size < MAX_PENDING_DIRTY_NODES) {
-              pendingDirtyNodes.add(n);
-            } else {
-              pendingFullSync = true;
-            }
+          if (!n || n.nodeType !== 1 || isPluginOwnedSubtreeNode(n)) continue;
+          if (isToolbarElement(n)) {
+            if (getToolbarReadyState(n) === 'mounted' && n.__agTurnMoreBtn?.isConnected !== false) continue;
+            enqueueToolbarForSlice(n);
+            continue;
+          }
+          if (isCodeBlockSubtreeNode(n)) continue;
+          const enclosingTb = findEnclosingToolbarFast(n);
+          if (enclosingTb) {
+            enqueueToolbarForSlice(enclosingTb);
+            continue;
+          }
+          if (shouldSkipNonToolbarMutationNode(n, true, true)) continue;
+          if (pendingDirtyNodes.size < MAX_PENDING_DIRTY_NODES) {
+            pendingDirtyNodes.add(n);
+          } else {
+            pendingFullSync = true;
           }
         }
-        if (pendingDirtyNodes.size === 0 && !pendingFullSync) return;
+        if (pendingDirtyNodes.size === 0 && pendingToolbarQueue.length === 0 && !pendingFullSync) return;
       }
       if (isDocHidden()) {
+        if (syncRafHandle) {
+          cancelFrame(syncRafHandle);
+          syncRafHandle = null;
+        }
         pendingWhileHidden = true;
         return;
       }
@@ -1451,7 +1576,8 @@
       }
       const targetRoot = rootContainer || doc?.body || doc?.documentElement;
       if (!targetRoot || typeof win?.MutationObserver !== 'function') return null;
-      lastKnownHref = readCurrentHref();
+      lastKnownRouteSnap = readCurrentRouteSnapshot();
+      lastKnownHref = lastKnownRouteSnap.href;
       domObserver = new win.MutationObserver((records) => {
         if (disposed || !Array.isArray(records) || records.length === 0) return;
         if (checkRouteChangedAndDiscard()) return;
@@ -1459,32 +1585,56 @@
         for (let i = 0; i < records.length; i++) {
           const rec = records[i];
           if (rec.type !== 'childList') continue;
-          if (isPluginOwnedSubtreeNode(rec.target)) continue;
+          const target = rec.target;
+          if (isPluginOwnedSubtreeNode(target) || isCodeBlockSubtreeNode(target)) continue;
+          const targetToolbar = (target && target.nodeType === 1) ? findEnclosingToolbarFast(target) : null;
+          if (targetToolbar) {
+            const addedInTb = rec.addedNodes || [];
+            let hasNonPluginChange = Boolean(rec.removedNodes && rec.removedNodes.length > 0);
+            if (!hasNonPluginChange) {
+              for (let j = 0; j < addedInTb.length; j++) {
+                const an = addedInTb[j];
+                if (an && an.nodeType === 1 && !isPluginOwnedElementSelf(an)) {
+                  hasNonPluginChange = true;
+                  break;
+                }
+              }
+            }
+            if (hasNonPluginChange) {
+              enqueueToolbarForSlice(targetToolbar);
+              dirtyCount += 1;
+            }
+            continue;
+          }
+          if (pendingFullSync) continue;
           const added = rec.addedNodes || [];
           for (let j = 0; j < added.length; j++) {
             const an = added[j];
             if (!an || an.nodeType !== 1) continue;
-            if (isPluginOwnedSubtreeNode(an)) continue;
-            if (getToolbarReadyState(an) === 'mounted' && an.__agTurnMoreBtn?.isConnected !== false) continue;
+            if (isPluginOwnedElementSelf(an)) continue;
+            if (isToolbarElement(an)) {
+              if (getToolbarReadyState(an) === 'mounted' && an.__agTurnMoreBtn?.isConnected !== false) continue;
+              enqueueToolbarForSlice(an);
+              dirtyCount += 1;
+              continue;
+            }
+            if (shouldSkipNonToolbarMutationNode(an, true, true)) continue;
             if (pendingDirtyNodes.size < MAX_PENDING_DIRTY_NODES) {
               pendingDirtyNodes.add(an);
+              dirtyCount += 1;
             } else {
               pendingFullSync = true;
-            }
-            dirtyCount += 1;
-          }
-          if (rec.target && rec.target.nodeType === 1 && rec.removedNodes?.length) {
-            if (rec.target.getAttribute?.('data-testid') === 'cascade-system-message-toolbar') {
-              if (pendingDirtyNodes.size < MAX_PENDING_DIRTY_NODES) pendingDirtyNodes.add(rec.target);
               dirtyCount += 1;
-            } else if (rec.target.parentElement?.getAttribute?.('data-testid') === 'cascade-system-message-toolbar') {
-              if (pendingDirtyNodes.size < MAX_PENDING_DIRTY_NODES) pendingDirtyNodes.add(rec.target.parentElement);
-              dirtyCount += 1;
+              break;
             }
           }
         }
         if (dirtyCount > 0) {
           if (isDocHidden()) {
+            if (syncRafHandle) {
+              cancelFrame(syncRafHandle);
+              syncRafHandle = null;
+            }
             pendingWhileHidden = true;
             return;
           }
@@ -1502,7 +1652,10 @@
     }
 
     function bindGlobalListeners() {
-      if (listenersBound || !doc || typeof doc.addEventListener !== 'function') return;
+      if (listenersBound) return;
+      const canBindDoc = Boolean(doc && typeof doc.addEventListener === 'function');
+      const canBindWin = Boolean(win && typeof win.addEventListener === 'function');
+      if (!canBindDoc && !canBindWin) return;
       listenersBound = true;
       const onClick = (ev) => {
         if (disposed) return;
@@ -1558,23 +1711,15 @@
         const inMenu = target === menuEl || Boolean(menuEl.contains?.(target));
         if (!inMenu) closeMenu({ restoreFocus: false });
       };
-      const onScrollOrResize = (ev) => {
-        if (!menuEl || menuEl.hidden) return;
-        if (ev && ev.type === 'scroll') {
-          if (Date.now() - menuOpenedAtMs < 240) return;
-          if (ev.target === menuEl || menuEl.contains?.(ev.target)) return;
-        }
-        closeMenu({ restoreFocus: false });
-      };
       const onVisibilityChange = () => {
         if (disposed) return;
         if (isDocHidden()) {
           if (syncRafHandle) {
             cancelFrame(syncRafHandle);
             syncRafHandle = null;
-            if (pendingFullSync || pendingDirtyNodes.size > 0 || pendingToolbarQueue.length > 0) {
-              pendingWhileHidden = true;
-            }
+          }
+          if (pendingFullSync || pendingDirtyNodes.size > 0 || pendingToolbarQueue.length > 0) {
+            pendingWhileHidden = true;
           }
           return;
         }
@@ -1585,24 +1730,43 @@
           }
         }
       };
-      doc.addEventListener('pointerdown', onPointerDown, true);
-      doc.addEventListener('click', onClick, true);
-      doc.addEventListener('contextmenu', onContextMenu, true);
-      doc.addEventListener('keydown', onKeyDown, true);
-      win?.addEventListener?.('resize', onScrollOrResize);
-      win?.addEventListener?.('focus', onVisibilityChange);
-      doc.addEventListener('scroll', onScrollOrResize, { capture: true, passive: true });
-      doc.addEventListener('visibilitychange', onVisibilityChange);
+      const onScrollOrResize = (ev) => {
+        if (ev && ev.type === 'resize') {
+          onVisibilityChange();
+        }
+        if (!menuEl || menuEl.hidden) return;
+        if (ev && ev.type === 'scroll') {
+          if (Date.now() - menuOpenedAtMs < 240) return;
+          if (ev.target === menuEl || menuEl.contains?.(ev.target)) return;
+        }
+        closeMenu({ restoreFocus: false });
+      };
+      if (canBindDoc) {
+        doc.addEventListener('pointerdown', onPointerDown, true);
+        doc.addEventListener('click', onClick, true);
+        doc.addEventListener('contextmenu', onContextMenu, true);
+        doc.addEventListener('keydown', onKeyDown, true);
+        doc.addEventListener('scroll', onScrollOrResize, { capture: true, passive: true });
+        doc.addEventListener('visibilitychange', onVisibilityChange);
+      }
+      if (canBindWin) {
+        win.addEventListener('resize', onScrollOrResize);
+        win.addEventListener('focus', onVisibilityChange);
+      }
       disposers.push(() => {
         listenersBound = false;
-        doc.removeEventListener?.('pointerdown', onPointerDown, true);
-        doc.removeEventListener?.('click', onClick, true);
-        doc.removeEventListener?.('contextmenu', onContextMenu, true);
-        doc.removeEventListener?.('keydown', onKeyDown, true);
-        win?.removeEventListener?.('resize', onScrollOrResize);
-        win?.removeEventListener?.('focus', onVisibilityChange);
-        doc.removeEventListener?.('scroll', onScrollOrResize, { capture: true });
-        doc.removeEventListener?.('visibilitychange', onVisibilityChange);
+        if (canBindDoc) {
+          doc.removeEventListener?.('pointerdown', onPointerDown, true);
+          doc.removeEventListener?.('click', onClick, true);
+          doc.removeEventListener?.('contextmenu', onContextMenu, true);
+          doc.removeEventListener?.('keydown', onKeyDown, true);
+          doc.removeEventListener?.('scroll', onScrollOrResize, { capture: true });
+          doc.removeEventListener?.('visibilitychange', onVisibilityChange);
+        }
+        if (canBindWin) {
+          win.removeEventListener?.('resize', onScrollOrResize);
+          win.removeEventListener?.('focus', onVisibilityChange);
+        }
       });
     }
 
@@ -1653,6 +1817,8 @@
         listenersBound,
         pendingDirtyCount: pendingDirtyNodes.size,
         pendingToolbarCount: pendingToolbarQueue.length,
+        pendingFullSync,
+        pendingWhileHidden,
         routeEpoch,
         pendingNavRecord: pendingNavRecord ? { newCascadeId: pendingNavRecord.newCascadeId, sourceCascadeId: pendingNavRecord.sourceCascadeId } : null
       }),
