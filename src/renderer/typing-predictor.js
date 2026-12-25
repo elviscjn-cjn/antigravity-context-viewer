@@ -28,6 +28,8 @@
   const LOCAL_PREDICT_TAIL_WINDOW_CHARS = 768;
   const LOCAL_PREFIX_CACHE_LIMIT = 128;
   const SESSION_TOKEN_TURN_SCAN_CHARS = 4096;
+  const MODAL_OVERLAY_CACHE_TTL_MS = 80;
+  const SCOPE_TURNS_CACHE_TTL_MS = 1500;
 
   function sliceBoundedTailWindow(raw, maxChars = LOCAL_PREDICT_TAIL_WINDOW_CHARS) {
     const s = String(raw || '');
@@ -431,6 +433,8 @@
 
   let lastSessionTokensKey = '';
   let lastSessionTokensList = null;
+  let turnsWindowFpByRef = typeof WeakMap === 'function' ? new WeakMap() : null;
+  let sessionTokensByTurnsRef = typeof WeakMap === 'function' ? new WeakMap() : null;
   let localPrefixCache = null;
   const localPrefixCacheStats = { hits: 0, misses: 0 };
 
@@ -454,6 +458,12 @@
     if (localPrefixCache) localPrefixCache.clear();
     localPrefixCacheStats.hits = 0;
     localPrefixCacheStats.misses = 0;
+    lastSessionTokensKey = '';
+    lastSessionTokensList = null;
+    if (typeof WeakMap === 'function') {
+      turnsWindowFpByRef = new WeakMap();
+      sessionTokensByTurnsRef = new WeakMap();
+    }
   }
 
   function buildTurnsFingerprint(recent) {
@@ -466,10 +476,37 @@
     return key;
   }
 
-  function extractSessionTokensFromTurns(turns = []) {
-    const recent = Array.isArray(turns) ? turns.slice(-6) : [];
+  function getTurnsRecentWindowAndFingerprint(turns) {
+    if (!Array.isArray(turns) || turns.length === 0) {
+      return { recent: [], fp: '0' };
+    }
+    if (turnsWindowFpByRef) {
+      const cached = turnsWindowFpByRef.get(turns);
+      if (cached && cached.sourceLen === turns.length) {
+        return cached;
+      }
+    }
+    const recent = turns.length <= 6 ? turns : turns.slice(-6);
     const fp = buildTurnsFingerprint(recent);
+    const entry = { sourceLen: turns.length, recent, fp };
+    if (turnsWindowFpByRef) {
+      turnsWindowFpByRef.set(turns, entry);
+    }
+    return entry;
+  }
+
+  function extractSessionTokensFromTurns(turns = []) {
+    const { recent, fp } = getTurnsRecentWindowAndFingerprint(turns);
+    if (Array.isArray(turns) && sessionTokensByTurnsRef) {
+      const refHit = sessionTokensByTurnsRef.get(turns);
+      if (refHit && refHit.fp === fp) {
+        return refHit.tokens;
+      }
+    }
     if (lastSessionTokensList && fp === lastSessionTokensKey) {
+      if (Array.isArray(turns) && sessionTokensByTurnsRef) {
+        sessionTokensByTurnsRef.set(turns, { fp, tokens: lastSessionTokensList });
+      }
       return lastSessionTokensList;
     }
 
@@ -505,6 +542,9 @@
     }
     lastSessionTokensKey = fp;
     lastSessionTokensList = out;
+    if (Array.isArray(turns) && sessionTokensByTurnsRef) {
+      sessionTokensByTurnsRef.set(turns, { fp, tokens: out });
+    }
     return out;
   }
 
@@ -514,8 +554,7 @@
     const trimmedStart = activeTail.trimStart();
     if (!trimmedStart) return null;
 
-    const recent = Array.isArray(turns) ? turns.slice(-6) : [];
-    const turnsFp = buildTurnsFingerprint(recent);
+    const { recent, fp: turnsFp } = getTurnsRecentWindowAndFingerprint(turns);
     const lruKey = `${turnsFp}|${activeTail}`;
     const lru = ensureLocalPrefixCache();
     if (lru.has(lruKey)) {
@@ -532,7 +571,7 @@
     if (tailMatch) {
       const tail = tailMatch[1];
       const tailLower = tail.toLowerCase();
-      const sessionTokens = extractSessionTokensFromTurns(recent);
+      const sessionTokens = extractSessionTokensFromTurns(Array.isArray(turns) ? turns : recent);
       for (const tok of sessionTokens) {
         if (tok.length > tail.length && tok.toLowerCase().startsWith(tailLower)) {
           const suffix = tok.slice(tail.length);
@@ -550,7 +589,7 @@
       if (cmdTailMatch) {
         const tail = cmdTailMatch[1];
         const tailLower = tail.toLowerCase();
-        const sessionTokens = extractSessionTokensFromTurns(recent);
+        const sessionTokens = extractSessionTokensFromTurns(Array.isArray(turns) ? turns : recent);
         for (const tok of sessionTokens) {
           if (tok.length > tail.length && tok.toLowerCase().startsWith(tailLower)) {
             const suffix = tok.slice(tail.length);
@@ -1019,7 +1058,75 @@
     return true;
   }
 
-  function hasVisibleBlockingModalOverlay(doc, win) {
+  const modalOverlayCacheByDoc = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+  function readModalCandidateInlineState(el) {
+    if (!el || el.nodeType !== 1) return '0';
+    const st = el.style;
+    return [
+      el.isConnected === false ? '0' : '1',
+      el.hidden === true ? '1' : '0',
+      el.getAttribute?.('aria-hidden') || '',
+      el.getAttribute?.('open') || '',
+      el.getAttribute?.('data-dock') || '',
+      el.getAttribute?.('data-state') || '',
+      el.getAttribute?.('data-studio-stage-overlay') || '',
+      el.getAttribute?.('data-settings-modal-open') || '',
+      el.className || '',
+      st?.display || '',
+      st?.visibility || '',
+      st?.opacity || ''
+    ].join('|');
+  }
+
+  function snapshotBodyDirectChildren(bodyEl) {
+    if (!bodyEl) return null;
+    const raw = bodyEl.childNodes || bodyEl.children;
+    if (!raw || typeof raw.length !== 'number') return null;
+    const len = raw.length;
+    if (len <= 48) {
+      const copy = new Array(len);
+      for (let i = 0; i < len; i += 1) copy[i] = raw[i];
+      return { len, full: copy, head: null, tail: null };
+    }
+    const head = new Array(8);
+    const tail = new Array(16);
+    for (let i = 0; i < 8; i += 1) head[i] = raw[i];
+    for (let i = 0; i < 16; i += 1) tail[i] = raw[len - 16 + i];
+    return { len, full: null, head, tail };
+  }
+
+  function isSameBodyDirectChildren(bodyEl, snap) {
+    if (!bodyEl || !snap) return !bodyEl && !snap;
+    const raw = bodyEl.childNodes || bodyEl.children;
+    if (!raw || raw.length !== snap.len) return false;
+    if (snap.full) {
+      for (let i = 0; i < snap.len; i += 1) {
+        if (raw[i] !== snap.full[i]) return false;
+      }
+      return true;
+    }
+    for (let i = 0; i < 8; i += 1) {
+      if (raw[i] !== snap.head[i]) return false;
+    }
+    for (let i = 0; i < 16; i += 1) {
+      if (raw[snap.len - 16 + i] !== snap.tail[i]) return false;
+    }
+    return true;
+  }
+
+  function findDirectChildById(bodyEl, targetId) {
+    if (!bodyEl) return null;
+    const raw = bodyEl.childNodes || bodyEl.children;
+    if (!raw || typeof raw.length !== 'number') return null;
+    for (let i = 0; i < raw.length; i += 1) {
+      const node = raw[i];
+      if (node && node.nodeType === 1 && node.id === targetId) return node;
+    }
+    return null;
+  }
+
+  function hasVisibleBlockingModalOverlay(doc, win, nowOverride) {
     try {
       if (!doc) return false;
       const docEl = doc.documentElement;
@@ -1031,11 +1138,66 @@
         }
       }
       if (typeof doc.querySelectorAll !== 'function') return false;
-      const modals = Array.from(doc.querySelectorAll(TP_BLOCKING_MODAL_OVERLAY_SELECTOR) || []);
-      for (const m of modals) {
-        if (m === docEl || m === bodyEl) continue;
-        if (isElementVisiblyShown(m, win)) return true;
+
+      const now = (typeof nowOverride === 'number' && Number.isFinite(nowOverride))
+        ? nowOverride
+        : (typeof win?.performance?.now === 'function' ? win.performance.now() : Date.now());
+      const docAttrState = `${docEl?.className || ''}|${bodyEl?.className || ''}`;
+
+      const cached = modalOverlayCacheByDoc ? modalOverlayCacheByDoc.get(doc) : null;
+      if (
+        cached
+        && (now - cached.at) >= 0
+        && (now - cached.at) <= MODAL_OVERLAY_CACHE_TTL_MS
+        && cached.activeEl === doc.activeElement
+        && cached.docAttrState === docAttrState
+        && isSameBodyDirectChildren(bodyEl, cached.bodySnap)
+        && (!cached.meterEl || readModalCandidateInlineState(cached.meterEl) === cached.meterState)
+        && (!cached.stageEl || readModalCandidateInlineState(cached.stageEl) === cached.stageState)
+      ) {
+        let candidatesUnchanged = true;
+        const cands = cached.candidates;
+        for (let i = 0; i < cands.length; i += 1) {
+          if (readModalCandidateInlineState(cands[i].el) !== cands[i].state) {
+            candidatesUnchanged = false;
+            break;
+          }
+        }
+        if (candidatesUnchanged) {
+          return cached.result;
+        }
       }
+
+      const modals = Array.from(doc.querySelectorAll(TP_BLOCKING_MODAL_OVERLAY_SELECTOR) || []);
+      const candidates = [];
+      let blocked = false;
+      for (let i = 0; i < modals.length; i += 1) {
+        const m = modals[i];
+        if (!m || m === docEl || m === bodyEl || m.getAttribute?.('data-lexical-editor') === 'true') continue;
+        candidates.push({ el: m, state: readModalCandidateInlineState(m) });
+        if (!blocked && isElementVisiblyShown(m, win)) {
+          blocked = true;
+          break;
+        }
+      }
+
+      if (modalOverlayCacheByDoc) {
+        const meterEl = findDirectChildById(bodyEl, 'ag-context-meter');
+        const stageEl = findDirectChildById(bodyEl, 'ag-om-session-views-stage');
+        modalOverlayCacheByDoc.set(doc, {
+          at: now,
+          activeEl: doc.activeElement,
+          docAttrState,
+          bodySnap: snapshotBodyDirectChildren(bodyEl),
+          meterEl,
+          meterState: meterEl ? readModalCandidateInlineState(meterEl) : '',
+          stageEl,
+          stageState: stageEl ? readModalCandidateInlineState(stageEl) : '',
+          candidates,
+          result: blocked
+        });
+      }
+      return blocked;
     } catch { }
     return false;
   }
@@ -1140,7 +1302,7 @@
     if (isInteractiveControlOutsideEditor(evTarget, targetEl, doc)) return false;
     if (isInteractiveControlOutsideEditor(rawActiveEl, targetEl, doc)) return false;
     if (isInteractiveControlOutsideEditor(deepActiveEl, targetEl, doc)) return false;
-    if (hasVisibleBlockingModalOverlay(doc, win)) return false;
+    if (hasVisibleBlockingModalOverlay(doc, win, opts.now)) return false;
     if (isNativeCompletionMenuOpen(targetEl, doc, win)) return false;
     if (opts.mode !== 'followup' && readEditorText(targetEl).trim() !== '') {
       const composerShell = targetEl.closest?.('.surface-composer, [data-testid="agent-input-box"]') || null;
@@ -1543,15 +1705,24 @@
 
   function createVoiceGuard() {
     const sessions = new WeakSet();
+    let hasRecordedSession = false;
     return {
       press(target) {
         const button = target?.closest?.(VOICE_BUTTON);
         const composer = isVoiceButton(button) && voiceComposer(button);
-        if (composer) sessions.add(composer);
+        if (composer) {
+          sessions.add(composer);
+          hasRecordedSession = true;
+        }
         return composer;
       },
       resume(target) {
-        sessions.delete(voiceComposer(target));
+        if (!hasRecordedSession) return;
+        const comp = voiceComposer(target);
+        if (comp) sessions.delete(comp);
+      },
+      hasSession() {
+        return hasRecordedSession;
       },
       active(editor) {
         const composer = voiceComposer(editor);
@@ -1605,6 +1776,13 @@
     const getRouteId = typeof options.getRouteId === 'function' ? options.getRouteId : () => null;
     const getProjectKey = typeof options.getProjectKey === 'function' ? options.getProjectKey : () => '';
     const getRecentTurns = typeof options.getRecentTurns === 'function' ? options.getRecentTurns : () => [];
+    const getTurnEpoch = typeof options.getTurnEpoch === 'function'
+      ? options.getTurnEpoch
+      : (typeof options.getTurnCount === 'function' ? options.getTurnCount : null);
+    const scopeTurnsCacheTtlMs = Math.max(
+      100,
+      Math.min(10000, Number(options.scopeTurnsCacheTtlMs ?? SCOPE_TURNS_CACHE_TTL_MS) || SCOPE_TURNS_CACHE_TTL_MS)
+    );
     const getModelAlias = typeof options.getModelAlias === 'function' ? options.getModelAlias : () => undefined;
     const isHostBusy = typeof options.isHostBusy === 'function' ? options.isHostBusy : () => false;
     const getFxController = typeof options.getFxController === 'function' ? options.getFxController : () => null;
@@ -1863,6 +2041,100 @@
     const voiceGuard = createVoiceGuard();
     const keyboardEdits = new WeakMap();
     const lastTurnHintByRoute = new Map();
+    let turnScopeEpoch = 0;
+    let lastHostBusySeen = false;
+    let editorScopeCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+    const recentTurnsCache = new Map();
+
+    function invalidateScopeAndTurnsCache() {
+      turnScopeEpoch += 1;
+      if (typeof WeakMap === 'function') {
+        editorScopeCache = new WeakMap();
+      }
+      recentTurnsCache.clear();
+    }
+
+    function readLocationCacheToken() {
+      const loc = readActiveLocation();
+      if (!loc) return '';
+      const pathname = typeof loc.pathname === 'string' ? loc.pathname : '';
+      const search = typeof loc.search === 'string' ? loc.search : '';
+      const href = (!pathname && !search && typeof loc.href === 'string') ? loc.href : '';
+      return `${pathname}|${search}|${href}`;
+    }
+
+    function peekLastTurnHint(routeKey) {
+      const k = String(routeKey || '').trim().toLowerCase();
+      if (!k || !lastTurnHintByRoute.has(k)) return '';
+      return lastTurnHintByRoute.get(k) || '';
+    }
+
+    function resolveTurnEpochToken(routeId) {
+      const ext = getTurnEpoch ? String(getTurnEpoch(routeId) ?? '') : '';
+      const hint = routeId ? peekLastTurnHint(routeId) : '';
+      return `${turnScopeEpoch}:${ext}:${hint}`;
+    }
+
+    function getCachedEditorScope(editorEl) {
+      if (!editorEl || !editorScopeCache) return resolveEditorScope(editorEl);
+      const busyNow = Boolean(isHostBusy());
+      if (lastHostBusySeen && !busyNow) {
+        invalidateScopeAndTurnsCache();
+      }
+      lastHostBusySeen = busyNow;
+      const now = nowFn();
+      const locTok = readLocationCacheToken();
+      const hit = editorScopeCache.get(editorEl);
+      if (
+        hit
+        && hit.epoch === turnScopeEpoch
+        && hit.locTok === locTok
+        && (now - hit.at) >= 0
+        && (now - hit.at) < scopeTurnsCacheTtlMs
+      ) {
+        return hit.scope;
+      }
+      const scope = resolveEditorScope(editorEl);
+      editorScopeCache.set(editorEl, {
+        epoch: turnScopeEpoch,
+        locTok,
+        at: now,
+        scope
+      });
+      return scope;
+    }
+
+    function getCachedRecentTurns(editorEl, scopeOpt = null) {
+      const scope = scopeOpt || getCachedEditorScope(editorEl);
+      const now = nowFn();
+      const edId = getEditorInstanceId(editorEl);
+      const routeKey = String(scope?.routeId || scope?.scopeKey || '');
+      const epochTok = resolveTurnEpochToken(scope?.routeId || null);
+      const cacheKey = `${edId}|${routeKey}|${epochTok}`;
+      const hit = recentTurnsCache.get(cacheKey);
+      if (
+        hit
+        && hit.editorEl === editorEl
+        && (now - hit.at) >= 0
+        && (now - hit.at) < scopeTurnsCacheTtlMs
+      ) {
+        return hit.turns;
+      }
+      const rawTurns = getRecentTurns(editorEl);
+      const turns = Array.isArray(rawTurns) ? rawTurns : [];
+      if (recentTurnsCache.size >= 16) {
+        const oldestKey = recentTurnsCache.keys().next().value;
+        if (oldestKey !== undefined) recentTurnsCache.delete(oldestKey);
+      }
+      recentTurnsCache.set(cacheKey, {
+        at: now,
+        editorEl,
+        routeKey,
+        epochTok,
+        turns
+      });
+      return turns;
+    }
 
     function setLastTurnHint(routeKey, hint) {
       const k = String(routeKey || '').trim().toLowerCase();
@@ -2061,11 +2333,11 @@
         if (isOtherEditableInputEl(activeEl, editorEl) && !isInsideBlockingOverlayEl(activeEl)) {
           return { ok: false, reason: 'editor_not_focused' };
         }
-        if (isInsideBlockingOverlayEl(activeEl) || hasVisibleBlockingModalOverlay(doc, win)) {
+        if (isInsideBlockingOverlayEl(activeEl) || hasVisibleBlockingModalOverlay(doc, win, nowFn())) {
           return { ok: false, reason: 'blocking_overlay' };
         }
       } else {
-        if (isInsideBlockingOverlayEl(activeEl) || hasVisibleBlockingModalOverlay(doc, win)) {
+        if (isInsideBlockingOverlayEl(activeEl) || hasVisibleBlockingModalOverlay(doc, win, nowFn())) {
           return { ok: false, reason: 'blocking_overlay' };
         }
         if (doc?.activeElement && doc.activeElement !== editorEl && !editorEl.contains?.(doc.activeElement)) {
@@ -2345,7 +2617,7 @@
         return { ok: false, skipped: true, reason: 'draft_non_empty' };
       }
 
-      const scope = resolveEditorScope(editorEl);
+      const scope = getCachedEditorScope(editorEl);
       const normReqRoute = normalizeSingleRoute(reqMeta?.routeId);
       const fallbackRoute = (!scope.routeId && !scope.isSubagent && !scope.hasExplicitBlankSlot && !scope.isSplitPane && isValidSessionRouteId(normReqRoute))
         ? normReqRoute
@@ -2357,7 +2629,7 @@
       if (isValidSessionRouteId(routeId) && reqMeta?.turnHint) {
         setLastTurnHint(routeId, reqMeta.turnHint);
       }
-      const turns = getRecentTurns(editorEl) || [];
+      const turns = getCachedRecentTurns(editorEl, scope);
       const contextSummary = buildMinimalContextSummary({ turns, maxChars: DEFAULT_MAX_CONTEXT_CHARS });
       const validBackendRoute = isValidSessionRouteId(routeId);
       const canUseBackendTimelineForFollowup = Boolean(
@@ -2482,7 +2754,7 @@
             || (postActiveEl !== doc.body && (isOtherEditableInputEl(postActiveEl, editorEl) || isInsideBlockingOverlayEl(postActiveEl)))
           )
         );
-        if (!editorEl.isConnected || focusElsewhereBlocked || hasVisibleBlockingModalOverlay(doc, win)) {
+        if (!editorEl.isConnected || focusElsewhereBlocked || hasVisibleBlockingModalOverlay(doc, win, nowFn())) {
           clearActiveSuggestion({ abort: false, cancelTimer: false });
           pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'editor_changed', latencyMs });
           return { ok: false, stale: true, reason: 'editor_changed' };
@@ -2611,12 +2883,17 @@
     function scheduleInlinePrediction(editorEl, triggerSource = 'typing') {
       cancelDebounce();
       if (disposed || !started || !enabled) return;
+      const hostBusyNow = Boolean(isHostBusy());
+      if (lastHostBusySeen && !hostBusyNow) {
+        invalidateScopeAndTurnsCache();
+      }
+      lastHostBusySeen = hostBusyNow;
       if (
         isWindowHiddenOrMinimized(doc, win)
         || isComposing
-        || isHostBusy()
+        || hostBusyNow
         || isVoiceDictationActive(editorEl)
-        || hasVisibleBlockingModalOverlay(doc, win)
+        || hasVisibleBlockingModalOverlay(doc, win, nowFn())
         || isInsideBlockingOverlayEl(getDeepActiveElement(doc))
       ) {
         cancelPendingBeforeInputTimer();
@@ -2636,7 +2913,7 @@
         }
         debounceTimer = setTimeoutFn(() => {
           debounceTimer = null;
-          if (disposed || !started || !enabled || isWindowHiddenOrMinimized(doc, win) || hasVisibleBlockingModalOverlay(doc, win)) {
+          if (disposed || !started || !enabled || isWindowHiddenOrMinimized(doc, win) || hasVisibleBlockingModalOverlay(doc, win, nowFn())) {
             clearActiveSuggestion({ abort: true, cancelTimer: false, reason: 'blocked_state' });
             return;
           }
@@ -2680,8 +2957,8 @@
       if (lastLine.trim().length < 2) return;
 
       const tLocalStart = nowFn();
-      const scope = resolveEditorScope(editorEl);
-      const turns = getRecentTurns(editorEl) || [];
+      const scope = getCachedEditorScope(editorEl);
+      const turns = getCachedRecentTurns(editorEl, scope);
       const localHit = predictLocalPrefixCompletion(lastLine, turns);
       if (localHit && localHit.suggestion) {
         metrics.localHitCount += 1;
@@ -2710,7 +2987,7 @@
       const snapshotDraft = draft;
       debounceTimer = setTimeoutFn(() => {
         debounceTimer = null;
-        if (disposed || !started || !enabled || isWindowHiddenOrMinimized(doc, win) || hasVisibleBlockingModalOverlay(doc, win)) {
+        if (disposed || !started || !enabled || isWindowHiddenOrMinimized(doc, win) || hasVisibleBlockingModalOverlay(doc, win, nowFn())) {
           clearActiveSuggestion({ abort: true, cancelTimer: false, reason: 'blocked_state' });
           return;
         }
@@ -2750,7 +3027,7 @@
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'visibility_hidden' });
         return { ok: false, reason: 'document_hidden' };
       }
-      if (hasVisibleBlockingModalOverlay(doc, win) || isInsideBlockingOverlayEl(getDeepActiveElement(doc))) {
+      if (hasVisibleBlockingModalOverlay(doc, win, nowFn()) || isInsideBlockingOverlayEl(getDeepActiveElement(doc))) {
         cancelPendingBeforeInputTimer();
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'blocking_overlay' });
         return { ok: false, reason: 'blocking_overlay' };
@@ -2822,6 +3099,16 @@
 
     const onInput = (e) => {
       if (disposed || !started || !enabled) return;
+      if (!activeState.suggestion && isHostBusy()) {
+        lastHostBusySeen = true;
+        if (voiceGuard.hasSession()) voiceGuard.resume(e?.target);
+        if (observedEditorEl) keyboardEdits.delete(observedEditorEl);
+        if (inFlightController || debounceTimer !== null || pendingBeforeInputTimer !== null) {
+          cancelPendingBeforeInputTimer();
+          clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'host_busy' });
+        }
+        return;
+      }
       const ed = resolveEditorFromEvent(e);
       if (!ed) return;
       activeEditorEl = ed;
@@ -2837,7 +3124,17 @@
 
     const onBeforeInput = (e) => {
       if (disposed || !started || !enabled) return;
-      if (isWindowHiddenOrMinimized(doc, win) || hasVisibleBlockingModalOverlay(doc, win)) {
+      if (!activeState.suggestion && isHostBusy()) {
+        lastHostBusySeen = true;
+        if (voiceGuard.hasSession()) voiceGuard.resume(e?.target);
+        if (observedEditorEl) keyboardEdits.set(observedEditorEl, nowFn());
+        if (inFlightController || debounceTimer !== null || pendingBeforeInputTimer !== null) {
+          cancelPendingBeforeInputTimer();
+          clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'host_busy' });
+        }
+        return;
+      }
+      if (isWindowHiddenOrMinimized(doc, win) || hasVisibleBlockingModalOverlay(doc, win, nowFn())) {
         cancelPendingBeforeInputTimer();
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'blocked_state' });
         return;
@@ -2853,7 +3150,12 @@
       pendingBeforeInputTimer = setTimeoutFn(() => {
         pendingBeforeInputTimer = null;
         if (disposed || !started || !enabled || isComposing) return;
-        if (isWindowHiddenOrMinimized(doc, win) || hasVisibleBlockingModalOverlay(doc, win)) {
+        if (!activeState.suggestion && isHostBusy()) {
+          lastHostBusySeen = true;
+          clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'host_busy' });
+          return;
+        }
+        if (isWindowHiddenOrMinimized(doc, win) || hasVisibleBlockingModalOverlay(doc, win, nowFn())) {
           clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'blocked_state' });
           return;
         }
@@ -2868,7 +3170,7 @@
     };
 
     const onFocusIn = (e) => {
-      if (isWindowHiddenOrMinimized(doc, win) || hasVisibleBlockingModalOverlay(doc, win)) {
+      if (isWindowHiddenOrMinimized(doc, win) || hasVisibleBlockingModalOverlay(doc, win, nowFn())) {
         cancelPendingBeforeInputTimer();
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'focus_other_input_or_overlay' });
         return;
@@ -2936,6 +3238,18 @@
 
     const onKeyDown = (e) => {
       if (disposed || !started || !enabled) return;
+      if (!activeState.suggestion && isHostBusy()) {
+        lastHostBusySeen = true;
+        if (voiceGuard.hasSession()) voiceGuard.resume(e?.target);
+        if (observedEditorEl && !e?.ctrlKey && !e?.altKey && !e?.metaKey && (e?.key?.length === 1 || e?.key === 'Backspace' || e?.key === 'Delete')) {
+          keyboardEdits.set(observedEditorEl, nowFn());
+        }
+        if (inFlightController || debounceTimer !== null || pendingBeforeInputTimer !== null) {
+          cancelPendingBeforeInputTimer();
+          clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'host_busy' });
+        }
+        return;
+      }
       if (isWindowHiddenOrMinimized(doc, win)) {
         if (activeState.suggestion || inFlightController || debounceTimer !== null || pendingBeforeInputTimer !== null) {
           cancelPendingBeforeInputTimer();
@@ -2947,7 +3261,7 @@
       const rawActiveEl = doc?.activeElement && doc.activeElement.nodeType === 1 ? doc.activeElement : null;
       const deepActiveEl = getDeepActiveElement(doc);
       if (
-        hasVisibleBlockingModalOverlay(doc, win)
+        hasVisibleBlockingModalOverlay(doc, win, nowFn())
         || isInsideBlockingOverlayEl(evTarget)
         || isInsideBlockingOverlayEl(rawActiveEl)
         || isInsideBlockingOverlayEl(deepActiveEl)
@@ -3000,7 +3314,7 @@
         if (!targetEl) return;
         const modeNow = (activeState.mode === 'followup' || readEditorText(targetEl).trim() === '') ? 'followup' : 'inline';
         if (e.key === 'Escape') {
-          if (!canSafelyInterceptGlobalKey(e, targetEl, doc, win, { mode: modeNow })) return;
+          if (!canSafelyInterceptGlobalKey(e, targetEl, doc, win, { mode: modeNow, now: nowFn() })) return;
           e.preventDefault?.();
           e.stopPropagation?.();
           clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'escape' });
@@ -3013,7 +3327,7 @@
           && !e.ctrlKey
           && !e.altKey
           && !e.metaKey
-          && canSafelyInterceptGlobalKey(e, targetEl, doc, win, { mode: modeNow })
+          && canSafelyInterceptGlobalKey(e, targetEl, doc, win, { mode: modeNow, now: nowFn() })
         ) {
           e.preventDefault?.();
           e.stopPropagation?.();
@@ -3055,7 +3369,7 @@
         && (activeState.editorEl === ed || activeState.editorEl?.isConnected === false)
         && (isEmptyTarget || isCaretAtEnd(ed, doc, win))
         && !isNativeCompletionMenuOpen(ed, doc, win)
-        && !hasVisibleBlockingModalOverlay(doc, win)
+        && !hasVisibleBlockingModalOverlay(doc, win, nowFn())
         && !isInteractiveControlOutsideEditor(deepActiveEl, ed, doc)
       ) {
         if (activeState.editorEl !== ed) activeState.editorEl = ed;
@@ -3153,6 +3467,7 @@
       cachedConvViews.clear();
       cachedConvViewsScanAt = 0;
       lastTurnHintByRoute.clear();
+      invalidateScopeAndTurnsCache();
     }
 
     function setEnabled(nextEnabled) {
@@ -3162,6 +3477,7 @@
       if (!enabled) {
         isComposing = false;
         detachEditorObserver();
+        invalidateScopeAndTurnsCache();
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'toggled_off' });
         if (lastFailureReason || lastFailureAt) {
           lastFailureReason = '';
@@ -3174,6 +3490,7 @@
 
     function resetPredictionCache() {
       cache.clear();
+      invalidateScopeAndTurnsCache();
       cooldownUntil = 0;
       lastFailureReason = '';
       lastFailureAt = 0;
@@ -3187,6 +3504,7 @@
       const cur = resolvePredictBackend();
       if (cur !== prev) {
         cache.clear();
+        invalidateScopeAndTurnsCache();
         cooldownUntil = 0;
         if (lastFailureReason || lastFailureAt) {
           lastFailureReason = '';
@@ -3205,6 +3523,8 @@
     }
 
     function notifyTurnCompleted(opts = {}) {
+      invalidateScopeAndTurnsCache();
+      lastHostBusySeen = false;
       if (disposed || !started || !enabled) return Promise.resolve({ skipped: true, reason: 'disabled' });
       if (resolvePredictBackend() === 'local_only') return Promise.resolve({ ok: true, skipped: true, reason: 'local_only_mode' });
       if (isWindowHiddenOrMinimized(doc, win)) {
@@ -3212,7 +3532,7 @@
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'visibility_hidden' });
         return Promise.resolve({ skipped: true, reason: 'busy_or_hidden' });
       }
-      if (hasVisibleBlockingModalOverlay(doc, win) || isInsideBlockingOverlayEl(getDeepActiveElement(doc))) {
+      if (hasVisibleBlockingModalOverlay(doc, win, nowFn()) || isInsideBlockingOverlayEl(getDeepActiveElement(doc))) {
         cancelPendingBeforeInputTimer();
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'blocking_overlay' });
         return Promise.resolve({ skipped: true, reason: 'blocking_overlay' });
@@ -3246,12 +3566,15 @@
     }
 
     function notifyHostStreamingStart() {
+      invalidateScopeAndTurnsCache();
+      lastHostBusySeen = true;
       clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'host_streaming' });
     }
 
     function notifyRouteChanged() {
       isComposing = false;
       activeEditorEl = null;
+      invalidateScopeAndTurnsCache();
       clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'route_changed' });
       if (observedEditorEl && observedEditorEl.isConnected === false) {
         detachEditorObserver();
@@ -3320,6 +3643,7 @@
         cache.clear();
         clearLocalPrefixCache();
         lastTurnHintByRoute.clear();
+        invalidateScopeAndTurnsCache();
       }
     };
   }
@@ -3330,6 +3654,8 @@
     DEFAULT_CACHE_LIMIT,
     LOCAL_PREDICT_TAIL_WINDOW_CHARS,
     LOCAL_PREFIX_CACHE_LIMIT,
+    MODAL_OVERLAY_CACHE_TTL_MS,
+    SCOPE_TURNS_CACHE_TTL_MS,
     ASSISTANT_PERSONA_LEAK_RE,
     BUILTIN_DEV_PHRASES_ZH,
     BUILTIN_DEV_PHRASES_EN,
