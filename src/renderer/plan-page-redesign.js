@@ -371,11 +371,48 @@
       .trim();
   }
 
+  const REGION_DISPLAY_NAMES_CACHE = new Map();
+
+  function resolveIntlRegionLocale(lang) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.getPanelDateLocale === 'function') {
+      try {
+        const loc = globalThis.getPanelDateLocale(lang);
+        if (loc) return loc;
+      } catch { }
+    }
+    const raw = String(lang || '').trim();
+    return raw ? raw.replace(/_/g, '-') : 'en';
+  }
+
+  function getIntlLocalizedRegionName(code, lang) {
+    try {
+      if (typeof Intl === 'undefined' || typeof Intl.DisplayNames !== 'function') return '';
+      const rawCode = String(code || '').trim().toUpperCase();
+      if (!/^[A-Z]{2}$/.test(rawCode)) return '';
+      const isoCode = rawCode === 'UK' ? 'GB' : rawCode;
+      const loc = resolveIntlRegionLocale(lang);
+      let dn = REGION_DISPLAY_NAMES_CACHE.get(loc);
+      if (!dn) {
+        dn = new Intl.DisplayNames([loc], { type: 'region' });
+        REGION_DISPLAY_NAMES_CACHE.set(loc, dn);
+      }
+      const resolved = dn.of(isoCode);
+      return (resolved && resolved !== isoCode && resolved !== rawCode) ? resolved : '';
+    } catch {
+      return '';
+    }
+  }
+
   function getLocalizedRegionName(item, lang) {
     if (!item) return '';
     const norm = String(lang || 'zh-CN');
     if (norm === 'zh-TW') return item.tw || item.zh;
     if (norm === 'zh-CN') return item.zh;
+    if (norm === 'en' || /^en[-_]/i.test(norm)) return item.en || item.zh;
+    if (item.code && item.code !== 'AUTO') {
+      const intlName = getIntlLocalizedRegionName(item.code, norm);
+      if (intlName) return intlName;
+    }
     return item.en || item.zh;
   }
 
@@ -5365,7 +5402,11 @@
         onConfirm: (item) => {
           cancelInlinePriceEdit();
           if (target === 'account') {
-            const val = item.code === 'AUTO' ? '未知' : `${item.code} ${item.zh}`;
+            const activeLang = getLang();
+            const localizedName = getLocalizedRegionName(item, activeLang);
+            const val = item.code === 'AUTO'
+              ? '\u672a\u77e5'
+              : (localizedName ? `${item.code} ${localizedName}` : item.code);
             closeWheel({ restoreFocus: true });
             onSelectAccountRegion(val, item);
             return;
@@ -5496,11 +5537,13 @@
             openWheel(target, trig);
           });
           trig.addEventListener('keydown', (e) => {
+            if (!e || e.isComposing || e.keyCode === 229 || activeWheel?.isImeKeySuppressed?.(e)) return;
             if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault?.();
               openWheel(target, trig);
             } else if (e.key === 'Escape' && activeWheel) {
               e.preventDefault?.();
+              e.stopPropagation?.();
               closeWheel({ restoreFocus: true });
             }
           });
@@ -5559,6 +5602,8 @@
         docKeydownHandler = (e) => {
           if (!e || e.isComposing || e.keyCode === 229 || activeWheel?.isImeKeySuppressed?.(e)) return;
           if (e.key === 'Escape' && activeWheel) {
+            e.preventDefault?.();
+            e.stopPropagation?.();
             closeWheel({ restoreFocus: true });
           }
         };
