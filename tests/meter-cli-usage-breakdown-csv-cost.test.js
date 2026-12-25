@@ -341,6 +341,23 @@ test('--today, --week, and --model queries populate granular USD costs, cache sa
   }
 });
 
+test('CLI CSV treats account and model text as literals and preserves numeric columns', () => {
+  const model = { label: '  =SUM(1,2)', inputTokens: 1, costUSD: -0.125 };
+  for (const mode of ['daily', 'monthly', 'summary']) {
+    const csv = cliMonitor.formatCliUsageCsv({
+      ok: true, mode, accountEmail: '\t+account', models: [model],
+      rows: [{ date: '2026-12-24', month: '2026-12', models: [model] }]
+    });
+    const cols = parseCsvLine(csv.split('\n')[1]);
+    assert.equal(cols[1], "'\t+account");
+    assert.equal(cols[2], "'  =SUM(1,2)");
+    assert.equal(cols[9], '-0.125000');
+    assert.equal(model.label, '  =SUM(1,2)');
+  }
+  const filtered = cliMonitor.formatCliUsageCsv({ ok: true, modelFilter: '@model', account: '-account' });
+  assert.deepEqual(parseCsvLine(filtered.split('\n')[1]).slice(1, 3), ["'-account", "'@model"]);
+});
+
 test('CSV export produces valid RFC 4180 CSV with no banners/ANSI and rejects --json + --csv', async () => {
   const fx = createUsageFixture();
   try {
