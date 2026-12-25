@@ -48,8 +48,7 @@ function createSharedPageCdpBus(origin) {
         if (closed) throw new Error('CDP closed');
         if (method === 'Runtime.addBinding' && params?.name === '__agMeterCdpSend') {
           pageWindow.__agMeterCdpSend = (payloadStr) => {
-            // Mirror Chromium CDP: every CDP session that registered the binding
-            // receives Runtime.bindingCalled for the shared window binding.
+
             for (const rec of clientRecords) {
               if (rec.closed) continue;
               for (const fn of Array.from(rec.eventListeners)) {
@@ -131,14 +130,11 @@ test('CDP Bridge: 双后端共挂同一页面时，非目标 bridgeId 静默忽�
     assert.notEqual(resA.bridgeId, resB.bridgeId);
     assert.equal(bus.pageWindow.__agMeterCdpBridgeId, resA.bridgeId);
 
-    // 1. Valid invoke targeting Bridge A succeeds even though Bridge B sees the event first
     const quotaRes = await bus.pageWindow.__AGContextMeterHostTransport.invoke('/quota', {});
     assert.deepEqual(JSON.parse(JSON.stringify(quotaRes)), { owner: 'A', routePath: '/quota' });
     assert.equal(bridgeAForwarded, 1);
     assert.equal(bridgeBForwarded, 0);
 
-    // 2. Legacy payload without explicit bridgeId (only ag_cdp_* reqId prefix) targeting Bridge A
-    //    must also be ignored by Bridge B and handled cleanly by Bridge A
     const legacyResp = await new Promise((resolve, reject) => {
       const legacyReqId = `${resA.bridgeId}:999`;
       const timer = setTimeout(() => reject(new Error('legacy_timeout')), 2000);
@@ -159,7 +155,6 @@ test('CDP Bridge: 双后端共挂同一页面时，非目标 bridgeId 静默忽�
     assert.equal(bridgeAForwarded, 2);
     assert.equal(bridgeBForwarded, 0);
 
-    // 3. Security invariant: wrong token targeting Bridge A STILL gets 403 Forbidden
     await assert.rejects(
       () => new Promise((resolve, reject) => {
         const forgedReqId = `${resA.bridgeId}:1000`;
@@ -181,7 +176,6 @@ test('CDP Bridge: 双后端共挂同一页面时，非目标 bridgeId 静默忽�
       (err) => err && err.httpStatus === 403 && /Forbidden/i.test(err.message)
     );
 
-    // 4. Security invariant: unprefixed reqId with wrong token STILL gets 403 Forbidden
     await assert.rejects(
       () => new Promise((resolve, reject) => {
         const rawReqId = 'unprefixed-req-1';
@@ -202,7 +196,6 @@ test('CDP Bridge: 双后端共挂同一页面时，非目标 bridgeId 静默忽�
       (err) => err && err.httpStatus === 403 && /Forbidden/i.test(err.message)
     );
 
-    // 5. detachPage cleanly closes only the target bridge and removes origin mapping
     assert.equal(bridgeB.getActiveCount(), 1);
     assert.equal(bridgeB.detachPage(page.id), true);
     assert.equal(bridgeB.getActiveCount(), 0);
@@ -301,16 +294,13 @@ test('sidecar runDualModePollCycle: 检测到 ownedByAnother 时主动 detachPag
   });
 
   try {
-    // Poll 1: page not yet classified -> syncPages runs, then reinject detects ownedByAnother and detaches
     await rt.runDualModePollCycle();
     assert.deepEqual(syncPagesCalls[0], ['win-1']);
     assert.deepEqual(detachedPageIds, ['win-1']);
 
-    // Poll 2: page is known ownedByAnother -> syncPages skips it instead of rebinding/ping-ponging
     await rt.runDualModePollCycle();
     assert.deepEqual(syncPagesCalls[1], []);
 
-    // Peer exits -> Poll 3 takes over and immediately re-syncs the newly owned page in the same cycle
     peerOwnsPage = false;
     await rt.runDualModePollCycle();
     assert.deepEqual(syncPagesCalls[2], []);

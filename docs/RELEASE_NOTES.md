@@ -1,50 +1,64 @@
-# v1.1.63
+# v1.1.64
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.63_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.63_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.63_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.63.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.64_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.64_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.64_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.64.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **账本导出与请求明细表 IDE 三端来源筛选及缓存口径统一**. 为 `meter-ledger-export` 与 `requests-table` 补齐 `ide` 来源识别与过滤, 并在导出、费用重算、上下文检视器回退汇总及右栏会话水位中统一扣减 `inputIncludesCache` 与 `cacheCreationTokensIncluded` 已含缓存部分, 消除重复累加与缓存命中率偏差.
-- **IDE 桥接沙箱目录全链路隔离与本地媒体预览升级**. 为 `createIdeBridge` 全部路由与后台配额定时器透传隔离 `stateDir / homeDir` 并阻断外部请求载荷覆盖锁定状态目录; 支持 `vscode-webview` 与 IPv6 `[::1]` 本地视频流票据签发拉流, 并改用 Node 原生异步目录流加 `lstat` 重解析点校验替代 Windows `cmd.exe` 枚举以支持超长路径.
-- **跨设备云端加密备份新机凭据恢复与总墙钟超时保护**. 支持新机首次带有效口令 `pull` 远端加密凭据包时直接恢复账号与外部模型凭据, 为非凭据包导入补齐 `settings` 深层敏感字段与鉴权 URL 递归本地回填, 并为云同步 HTTP 请求增加硬性总墙钟截止超时防止自动同步锁挂起.
-- **工作步骤翻译器 TreeWalker 整子树剪枝、2.43.1 分屏对齐与最小化静默**. 将浏览器 `TreeWalker` 升级为元素与文本联合 `FILTER_REJECT` 整棵代码块子树 O(1) 剪枝, 修复 `Antigravity 2.43.1` `/c/_new+<uuid>` 单侧欢迎页分屏槽位映射与状态胶囊多栏作用域隔离, 并在翻译器、状态胶囊与上下文检视器中统一补齐 Windows 离屏最小化休眠与焦点唤醒, 继续优化整体流畅性与稳定性.
+- **上下文占用阈值与空闲时长双条件自动压缩 (#161)**. 支持同时按「上下文占用比例 >= X% (50–99%)」与「会话空闲等待时长 >= Y 分钟 (0–180 分钟, 默认 5 分钟避开热缓存期, 0 为立即触发)」双条件在桌面端自动触发官方 `/compact`; 默认关闭, 内置零抢夺输入焦点守卫、生成态跳过、单会话 10 分钟冷却与回落解锁防循环压缩及进度提示.
+- **预算告警双周期投递、解锁 Worker 环境隔离与缓存写入口径收敛**. 为 Webhook 费用预算去重键纳入 `daily / monthly` 周期维度, 在代理隧道模式下将 DNS 预检升级为失败拦截并遮罩自建 Bark 短密钥; 为上下文解锁常驻 Worker 补齐状态目录环境变量快照同步与清理; 在 SQLite 账本合并与 Profile 热力图中统一收敛缓存写入别名与已含缓存扣除.
+- **未开设置弹窗 120Hz 消息流快跳、双后端 CDP 403 抢答修复与 2.43.1 非焦点分栏分享**. 修复未打开设置弹窗时流式输出每帧误调度全文档查询的热路径开销, 消除双后端共挂同一页面时的 CDP 绑定 `403 Forbidden` 跨实例抢答与重绑竞争 (#561), 过滤代码块高亮叶子节点突变与聊天区滚动重测, 支持 `Antigravity 2.43.1` 非焦点第二分栏虚拟滚动挂载分享按钮, 并补齐 Windows 最小化恢复同尺寸窗口时的 `focus` 唤醒刷新, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
+- 感谢 @a212075116 在社区留言板提出占用比例与空闲等待时长双条件自动压缩上下文的建议 (#161).
+- 感谢 @liujunchao-nju 提交 PR #561 贡献社区修复与改进.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1163-en">
+<details id="v1164-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.63_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.63_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.63_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.63.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.64_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.64_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.64_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.64.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **IDE Source Filtering & Cached-Input Accounting Consistency**. Preserved `ide` source attribution and filtering across `meter-ledger-export` and `requests-table`, and normalized `inputIncludesCache` / `cacheCreationTokensIncluded` deductions across exports, cost calculations, Context Inspector fallbacks, and right-pane session watermarks.
-- **Strict IDE Bridge Sandbox Isolation & Local Media Streaming Hardening**. Propagated isolated `stateDir / homeDir` contexts across all `createIdeBridge` routes and background timers while rejecting payload state-dir overrides; added `vscode-webview` and IPv6 `[::1]` video ticket support and replaced Windows `cmd.exe` directory enumeration with native async `fs` + `lstat` reparse guards supporting long paths.
-- **Fresh-Device Encrypted Cloud Pull Credential Recovery & Hard HTTP Timeouts**. Allowed fresh-device `pull` with a valid passphrase to restore credentials from encrypted credential bundles, recursively preserved deep local sensitive settings and authenticated URLs on non-credential imports, and enforced hard wall-clock HTTP deadlines to prevent sync-lock stalls.
-- **O(1) TreeWalker Subtree Pruning, 2.43.1 Split-Pane Mapping & Minimized Sleep**. Upgraded `work-steps-translator` `TreeWalker` with `FILTER_REJECT` O(1) subtree pruning on code blocks, aligned `2.43.1` `/c/_new+<uuid>` split-pane view mapping and scoped status-pill hosts, and unified Windows minimized sleep/focus wakeups across translator, status-pill, and Context Inspector modules with continued performance and stability optimizations.
+- **Dual-Condition Context Auto-Compaction (#161)**. Added optional desktop auto-compaction triggered only when both context usage (`>= X%`, 50–99%) and session idle duration (`>= Y minutes`, 0–180 min, default 5 min to preserve warm prompt caches; 0 for immediate) are satisfied, with strict zero-focus-stealing input guards, active-generation skips, per-session 10-minute anti-loop cooldowns, and progress notifications.
+- **Per-Period Budget Webhooks, Worker Env Isolation & Cache-Write Reconciliation**. Scoped webhook budget deduplication by `daily / monthly` period with fail-closed proxy DNS SSRF checks and custom Bark short-key masking; synchronized isolated state env vars in the persistent context-unlock worker; and unified cache-write alias merging and Profile heatmap cached-input accounting.
+- **120Hz Closed-Settings Fast-Skip, Dual-Backend CDP 403 Race Fix & 2.43.1 Split-Pane Share**. Eliminated per-frame document scans during 120Hz chat streaming when Settings is closed, prevented cross-instance CDP binding `403 Forbidden` races and rebind ping-pong when peer backends share a page (#561), skipped syntax-highlight leaf mutations and non-composer scroll reflows, mounted share buttons on unfocused `2.43.1` virtualized split panes, and wired Windows minimized `focus` wakeups with continued performance and stability optimizations.
 
 ### Credits
 
+- Thanks to @a212075116 for suggesting dual-condition idle auto-compaction in #161.
+- Thanks to @liujunchao-nju for PR #561.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.64 - 2026-12-25
+
+### 简体中文
+- 新增「上下文占用比例 >= X%」且「空闲等待时长 >= Y 分钟」双条件桌面端自动压缩功能 (默认关闭, 含零抢输入焦点守卫、生成态跳过与 10 分钟防循环冷却, #161).
+- 分离 Webhook 日/月预算告警去重键并加固代理隧道 DNS 失败拦截与自建 Bark 短密钥遮罩, 补齐上下文解锁 Worker 路径隔离环境变量同步及 SQLite/Profile 热力图缓存写入口径对齐.
+- 修复未打开设置弹窗时 120Hz 流式输出误触发全文档查询的热路径泄漏, 过滤代码块高亮叶子突变与非输入区滚动重测, 支持 `2.43.1` 非焦点分栏虚拟滚动挂载分享按钮并补齐最小化 `focus` 唤醒以继续优化.
+
+### English
+- Added dual-condition desktop auto-compaction combining context usage threshold (`>= X%`) and idle wait minutes (`>= Y min`, off by default, with zero focus stealing and 10-minute anti-loop cooldowns, #161).
+- Scoped webhook budget deduplication by `daily / monthly` period with fail-closed proxy DNS checks and Bark short-key masking, isolated context-unlock worker state env vars, and reconciled SQLite/Profile heatmap cache-write accounting.
+- Short-circuited 120Hz chat mutations when Settings is closed, filtered code-highlight leaf mutations and non-composer scroll reflows, mounted share buttons across unfocused `2.43.1` virtualized split panes, and wired minimized `focus` wakeups with continued optimizations.
 
 ## v1.1.63 - 2026-12-25
 
