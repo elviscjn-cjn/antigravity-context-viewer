@@ -21,6 +21,47 @@
   const MAX_BAR_MAP_ENTRIES = 600;
   const MAX_PENDING_ADDED_NODES = 1200;
   const MAX_PRES_PER_SLICE_BATCH = 24;
+  const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
+
+  function isWindowMinimizedOffscreen(winObj) {
+    if (!winObj) return false;
+    try {
+      const sx = winObj.screenX;
+      if (sx !== undefined && sx !== null && sx !== '') {
+        const n = Number(sx);
+        if (Number.isFinite(n) && n <= MINIMIZED_SCREEN_COORD_THRESHOLD) return true;
+      }
+      const sy = winObj.screenY;
+      if (sy !== undefined && sy !== null && sy !== '') {
+        const n = Number(sy);
+        if (Number.isFinite(n) && n <= MINIMIZED_SCREEN_COORD_THRESHOLD) return true;
+      }
+    } catch { }
+    return false;
+  }
+
+  function readLiveRouterLocation(winObj) {
+    if (!winObj || typeof winObj !== 'object') return null;
+    try {
+      const routers = [winObj.__TSR_ROUTER__, winObj.__TANSTACK_ROUTER__];
+      for (let i = 0; i < routers.length; i += 1) {
+        const router = routers[i];
+        if (!router || typeof router !== 'object') continue;
+        const st = (router.state && typeof router.state === 'object') ? router.state : null;
+        const loc = st?.pendingBuiltLocation
+          || router.pendingBuiltLocation
+          || st?.pendingLocation
+          || st?.location
+          || st?.resolvedLocation
+          || null;
+        if (loc && typeof loc === 'object') return loc;
+      }
+      if (winObj.__agRouterLocation && typeof winObj.__agRouterLocation === 'object') {
+        return winObj.__agRouterLocation;
+      }
+    } catch { }
+    return null;
+  }
 
   const CHAT_CONTAINER_SELECTORS = [
     '[data-testid="conversation-view"]',
@@ -941,7 +982,7 @@
 
   function getExpectedSplitSlotCount(winObj) {
     if (!winObj) return 1;
-    const routerLoc = winObj.__TANSTACK_ROUTER__?.state?.location || winObj.__agRouterLocation || null;
+    const routerLoc = readLiveRouterLocation(winObj);
     const pathCandidates = [];
     if (routerLoc) {
       const rp = normalizeRoutePathname(routerLoc);
@@ -966,7 +1007,7 @@
 
   function createCodeBlockCollapseController(deps = {}) {
     const doc = deps.document || (typeof document !== 'undefined' ? document : null);
-    const win = deps.window || (typeof window !== 'undefined' ? window : null);
+    const win = deps.window || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
     const externalT = typeof deps.t === 'function' ? deps.t : null;
     const externalIsHidden = typeof deps.isHidden === 'function' ? deps.isHidden : null;
 
@@ -988,6 +1029,8 @@
     let ownDomMutationDepth = 0;
     let lastScanFinishedAt = 0;
     let visibilityListener = null;
+    let windowFocusListener = null;
+    let focusListenerTarget = null;
     let routeEpoch = 0;
     let lastKnownRoutePath = '';
 
@@ -1056,6 +1099,11 @@
 
     function readCurrentRoutePath() {
       try {
+        const routerLoc = readLiveRouterLocation(win);
+        if (routerLoc) {
+          const rp = normalizeRoutePathname(routerLoc);
+          if (rp) return rp;
+        }
         return normalizeRoutePathname(win?.location);
       } catch {
         return '';
@@ -1162,6 +1210,8 @@
         if (externalIsHidden && externalIsHidden()) return true;
       } catch { }
       if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+      const targetWin = win || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+      if (isWindowMinimizedOffscreen(targetWin)) return true;
       return false;
     }
 
@@ -2058,25 +2108,35 @@
         pendingWhileHidden = true;
       }
       bindObserverToBestRoot();
+      const handleVisibilityOrFocusWake = () => {
+        if (!started || !prefs.enabled) return;
+        if (isPageHidden()) {
+          if (scanTimer || scanRafId !== null || sliceRafId !== null || sliceTimerId !== null || hasPendingSliceWork()) {
+            pendingWhileHidden = true;
+          }
+          if (scanTimer) {
+            clearTimeout(scanTimer);
+            scanTimer = null;
+          }
+          cancelPendingScanRaf();
+          return;
+        }
+        const rootsChanged = bindObserverToBestRoot();
+        if (rootsChanged || pendingWhileHidden || hasPendingSliceWork()) {
+          pendingWhileHidden = false;
+          needsFullScan = true;
+          scheduleScan(false);
+        }
+      };
       if (typeof doc.addEventListener === 'function' && !visibilityListener) {
-        visibilityListener = () => {
-          if (!started || !prefs.enabled) return;
-          if (isPageHidden()) {
-            if (scanTimer) {
-              clearTimeout(scanTimer);
-              scanTimer = null;
-            }
-            cancelPendingScanRaf();
-            return;
-          }
-          const rootsChanged = bindObserverToBestRoot();
-          if (rootsChanged || pendingWhileHidden || hasPendingSliceWork()) {
-            pendingWhileHidden = false;
-            needsFullScan = true;
-            scheduleScan(false);
-          }
-        };
+        visibilityListener = handleVisibilityOrFocusWake;
         doc.addEventListener('visibilitychange', visibilityListener);
+      }
+      const focusWin = win || doc?.defaultView || null;
+      if (focusWin && typeof focusWin.addEventListener === 'function' && !windowFocusListener) {
+        windowFocusListener = handleVisibilityOrFocusWake;
+        focusListenerTarget = focusWin;
+        focusWin.addEventListener('focus', windowFocusListener);
       }
     }
 
@@ -2211,6 +2271,11 @@
         try { doc.removeEventListener('visibilitychange', visibilityListener); } catch { }
       }
       visibilityListener = null;
+      if (focusListenerTarget && windowFocusListener && typeof focusListenerTarget.removeEventListener === 'function') {
+        try { focusListenerTarget.removeEventListener('focus', windowFocusListener); } catch { }
+      }
+      windowFocusListener = null;
+      focusListenerTarget = null;
       clearAllCopyFeedbackTimers();
       for (const preEl of Array.from(barMap.keys())) {
         detachBar(preEl);
@@ -2240,6 +2305,7 @@
         copyFeedbackTimerCount: copyFeedbackTimers.size,
         pendingAddedCount: pendingAddedNodes.size,
         pendingPreQueueLength: pendingPreQueue.length,
+        pendingHiddenSync: pendingWhileHidden,
         routeEpoch
       }),
       dispose

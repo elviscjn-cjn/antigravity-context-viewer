@@ -44,6 +44,24 @@
   const ROW_SIG_ATTR = 'data-ag-sb-st-sig';
   const ROW_SIG_DATA_KEY = 'agSbStSig';
   const STORAGE_KEY_DEFAULT = 'ag_session_status_map_v1';
+  const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
+
+  function isWindowMinimizedOffscreen(winObj) {
+    if (!winObj) return false;
+    try {
+      const sx = winObj.screenX;
+      if (sx !== undefined && sx !== null && sx !== '') {
+        const n = Number(sx);
+        if (Number.isFinite(n) && n <= MINIMIZED_SCREEN_COORD_THRESHOLD) return true;
+      }
+      const sy = winObj.screenY;
+      if (sy !== undefined && sy !== null && sy !== '') {
+        const n = Number(sy);
+        if (Number.isFinite(n) && n <= MINIMIZED_SCREEN_COORD_THRESHOLD) return true;
+      }
+    } catch { }
+    return false;
+  }
 
   function readNodeData(el, dataKey, attrName) {
     if (!el) return '';
@@ -1868,7 +1886,7 @@
 
   function createSidebarStatusController(options = {}) {
     const doc = options.document || (typeof document !== 'undefined' ? document : null);
-    const win = options.window || (typeof window !== 'undefined' ? window : null);
+    const win = options.window || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
     const storage = options.storage || (typeof localStorage !== 'undefined' ? localStorage : null);
 
     let iconEnabled = options.iconEnabled !== false;
@@ -2435,7 +2453,14 @@
     }
 
     function isPageHiddenNow() {
-      try { return Boolean(doc && (doc.hidden === true || doc.visibilityState === 'hidden')); } catch { return false; }
+      try {
+        if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+        const targetWin = win || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+        if (isWindowMinimizedOffscreen(targetWin)) return true;
+        return false;
+      } catch {
+        return false;
+      }
     }
 
     function isReducedMotionNow() {
@@ -2567,7 +2592,80 @@
       rowIconCache.set(row, { el: badge, kind: 'icon' });
     }
 
-    function applyFilterToRows(rows, statusMap, hostCtx = null) {
+    function computeNonOverlayFilterSelection(rows, statusMap, hostCtx = null) {
+      const matchedRaw = [];
+      for (let idx = 0; idx < rows.length; idx += 1) {
+        const row = rows[idx];
+        const sid = extractRowSessionIdCached(row);
+        const entry = getExplicitStatusEntryFromMap(statusMap, sid);
+        if (entry && activeStatuses.has(entry.status)) {
+          matchedRaw.push({ row, sid, entry, idx });
+        }
+      }
+
+      const needsRecentTruncate = recentFilterTruncateActive && matchedRaw.length > recentLimit;
+      if (!needsRecentTruncate) {
+        const matchedEntries = matchedRaw.map((m) => ({
+          row: m.row,
+          sid: m.sid,
+          status: m.entry.status,
+          updatedAt: m.entry.updatedAt || 0,
+          lastActiveMs: Number(m.entry.updatedAt || 0),
+          createdAtMs: Number(m.entry.updatedAt || 0),
+          idx: m.idx
+        }));
+        return { matchedEntries, allowedRows: null };
+      }
+
+      const collectorMetaMap = typeof options.getCollectorSessionMeta === 'function'
+        ? options.getCollectorSessionMeta()
+        : null;
+      const nowMs = Date.now();
+      const matchedEntries = matchedRaw.map((m) => {
+        const normSid = normalizeSessionIdKey(m.sid);
+        const hostMeta = hostCtx?.metaById?.get?.(normSid) || null;
+        const colMeta = collectorMetaMap instanceof Map
+          ? collectorMetaMap.get(normSid)
+          : (collectorMetaMap && typeof collectorMetaMap === 'object' ? collectorMetaMap[normSid] : null);
+        const timeEl = m.row.querySelector?.('[data-ag-row-time="true"], .agy-row-status, time');
+        const domRelTs = parseRelativeTimeToMs(timeEl?.textContent || '', nowMs);
+        const lastActiveMs = Math.max(
+          Number(hostMeta?.lastActiveMs || 0),
+          parseTimestampMs(colMeta?.updatedAt || colMeta?.lastActiveMs || 0),
+          domRelTs,
+          Number(m.entry.updatedAt || 0)
+        );
+        const createdAtMs = parseTimestampMs(hostMeta?.createdAtMs || colMeta?.createdAt || colMeta?.firstTimestamp || 0) || lastActiveMs;
+        return {
+          row: m.row,
+          sid: m.sid,
+          status: m.entry.status,
+          updatedAt: m.entry.updatedAt || 0,
+          lastActiveMs,
+          createdAtMs,
+          idx: m.idx
+        };
+      });
+
+      const statusPriorityRank = (st) => (st === 'blocked' ? 3 : (st === 'in_review' ? 2 : (st === 'in_progress' ? 1 : 0)));
+      const sortedMatched = matchedEntries.slice().sort((a, b) => {
+        if (recentSortBy === 'status_priority') {
+          const pDiff = statusPriorityRank(b.status) - statusPriorityRank(a.status);
+          if (pDiff !== 0) return pDiff;
+        }
+        if (recentSortBy === 'created_at') {
+          const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
+          if (cDiff !== 0) return cDiff;
+        }
+        const tDiff = Number(b.lastActiveMs || 0) - Number(a.lastActiveMs || 0);
+        if (tDiff !== 0) return tDiff;
+        return a.idx - b.idx;
+      });
+      const allowedRows = new Set(sortedMatched.slice(0, recentLimit).map((m) => m.row));
+      return { matchedEntries, allowedRows };
+    }
+
+    function applyFilterToRows(rows, statusMap, hostCtx = null, precomputedSelection = null) {
       const hasFilter = filterBarEnabled && activeStatuses.size > 0;
       let visibleCount = 0;
       if (!hasFilter) {
@@ -2590,62 +2688,16 @@
         return { visibleCount, totalCount: rows.length };
       }
 
-      const collectorMetaMap = typeof options.getCollectorSessionMeta === 'function'
-        ? options.getCollectorSessionMeta()
-        : null;
-      const nowMs = Date.now();
-      const matchedEntries = [];
+      const selection = precomputedSelection || computeNonOverlayFilterSelection(rows, statusMap, hostCtx);
+      const matchedEntries = selection.matchedEntries;
+      const allowedRows = selection.allowedRows;
+      const matchedRowSet = new Set(matchedEntries.map((m) => m.row));
+
       for (let idx = 0; idx < rows.length; idx += 1) {
         const row = rows[idx];
-        const sid = extractRowSessionId(row);
-        const normSid = normalizeSessionIdKey(sid);
-        const entry = getExplicitStatusEntryFromMap(statusMap, sid);
-        const matched = Boolean(entry && activeStatuses.has(entry.status));
-        if (matched) {
-          const hostMeta = hostCtx?.metaById?.get?.(normSid) || null;
-          const colMeta = collectorMetaMap instanceof Map
-            ? collectorMetaMap.get(normSid)
-            : (collectorMetaMap && typeof collectorMetaMap === 'object' ? collectorMetaMap[normSid] : null);
-          const timeEl = row.querySelector?.('[data-ag-row-time="true"], .agy-row-status, time');
-          const domRelTs = parseRelativeTimeToMs(timeEl?.textContent || '', nowMs);
-          const lastActiveMs = Math.max(
-            Number(hostMeta?.lastActiveMs || 0),
-            parseTimestampMs(colMeta?.updatedAt || colMeta?.lastActiveMs || 0),
-            domRelTs,
-            Number(entry.updatedAt || 0)
-          );
-          const createdAtMs = parseTimestampMs(hostMeta?.createdAtMs || colMeta?.createdAt || colMeta?.firstTimestamp || 0) || lastActiveMs;
-          matchedEntries.push({
-            row,
-            sid,
-            status: entry.status,
-            updatedAt: entry.updatedAt || 0,
-            lastActiveMs,
-            createdAtMs,
-            idx
-          });
-        } else if (row.getAttribute?.('data-ag-sb-filtered-out') !== 'true') {
+        if (!matchedRowSet.has(row) && row.getAttribute?.('data-ag-sb-filtered-out') !== 'true') {
           row.setAttribute('data-ag-sb-filtered-out', 'true');
         }
-      }
-
-      let allowedRows = null;
-      if (recentFilterTruncateActive && matchedEntries.length > recentLimit) {
-        const statusPriorityRank = (st) => (st === 'blocked' ? 3 : (st === 'in_review' ? 2 : (st === 'in_progress' ? 1 : 0)));
-        const sortedMatched = matchedEntries.slice().sort((a, b) => {
-          if (recentSortBy === 'status_priority') {
-            const pDiff = statusPriorityRank(b.status) - statusPriorityRank(a.status);
-            if (pDiff !== 0) return pDiff;
-          }
-          if (recentSortBy === 'created_at') {
-            const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
-            if (cDiff !== 0) return cDiff;
-          }
-          const tDiff = Number(b.lastActiveMs || 0) - Number(a.lastActiveMs || 0);
-          if (tDiff !== 0) return tDiff;
-          return a.idx - b.idx;
-        });
-        allowedRows = new Set(sortedMatched.slice(0, recentLimit).map((m) => m.row));
       }
 
       const visibleIds = [];
@@ -3115,6 +3167,10 @@
       const useOverlay = shouldUseOverlayFilterResults(doc, hostCtx);
       const hasFilter = filterBarEnabled && activeStatuses.size > 0;
       const activeRouteNorm = (useOverlay && hasFilter) ? resolveCurrentActiveRouteId() : '';
+      const nonOverlayFilterSelection = (!useOverlay && hasFilter)
+        ? computeNonOverlayFilterSelection(rows, statusMap, hostCtx)
+        : null;
+      const nonOverlayAllowedRows = nonOverlayFilterSelection ? nonOverlayFilterSelection.allowedRows : null;
 
       let allRowsClean = true;
       const rowParts = new Array(rows.length);
@@ -3146,7 +3202,8 @@
             if (isFilteredOut) allRowsClean = false;
           } else {
             const matched = Boolean(st && activeStatuses.has(st));
-            if (isFilteredOut !== !matched) allRowsClean = false;
+            const expectedFilteredOut = !matched || Boolean(nonOverlayAllowedRows && !nonOverlayAllowedRows.has(row));
+            if (isFilteredOut !== expectedFilteredOut) allRowsClean = false;
           }
         }
       }
@@ -3225,7 +3282,7 @@
         syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed, hostCtx, countRes);
       } else {
         clearOverlayResultsPanel({ clearHostMarks: true });
-        filterStats = applyFilterToRows(rows, statusMap, hostCtx);
+        filterStats = applyFilterToRows(rows, statusMap, hostCtx, nonOverlayFilterSelection);
         syncFilterBar(rows, statusMap, filterStats, pageHidden, motionAllowed, hostCtx, countRes);
       }
       lastSidebarSnapshotSig = nextSnapshotSig;
@@ -3339,7 +3396,21 @@
 
     function onWindowFocus(ev) {
       if (!disposed && started) {
-        syncAll();
+        if (isPageHiddenNow()) {
+          if (pendingHiddenSync || pendingFullSync || pendingRows.size > 0) {
+            pendingHiddenSync = true;
+          }
+          suspendObserverAndTimersForHidden();
+        } else {
+          resumeObserverFromHidden();
+          if (pendingHiddenSync) {
+            pendingHiddenSync = false;
+            pendingFullSync = false;
+            pendingRows.clear();
+            perfStats.hiddenResumeFlushCount += 1;
+          }
+          syncAll();
+        }
         healStuckShortcutBadgesIfNeeded(true, ev || null, 'focus');
       }
     }
