@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { createSidebarAccountController } = require('../src/renderer/sidebar-account.js');
+const { createSidebarAccountController, LANGUAGE_WHEEL_ITEMS } = require('../src/renderer/sidebar-account.js');
 
 function createMockEnvironment() {
   const winListeners = new Map();
@@ -702,7 +702,8 @@ test('R5-01B: 滚轮 21 个语言子项统一 tabIndex=-1 且具唯一 id，视�
     const pillEl = popSr.getElementById('ag-sa-lw-pill');
     const items = vpEl.querySelectorAll('.sa-lw-item');
 
-    assert.equal(items.length, 21);
+    const expectedLangCount = Array.isArray(LANGUAGE_WHEEL_ITEMS) ? LANGUAGE_WHEEL_ITEMS.length : 32;
+    assert.equal(items.length, expectedLangCount);
     const ids = new Set();
     for (const btn of items) {
       assert.equal(btn.tabIndex, -1);

@@ -157,9 +157,14 @@ function slimIdeJsSource(source) {
   let lastToken = null;
   let i = 0;
 
-  const flushSpace = () => {
+  const SAFE_NO_SPACE_DELIMS = new Set(['{', '}', '(', ')', '[', ']', ',', ';', ':']);
+  const flushSpace = (nextTokFirstChar = '') => {
     if (pendingSpace) {
-      out.push(' ');
+      const prevWasSafeDelim = Boolean(lastToken && lastToken.type === 'punct' && SAFE_NO_SPACE_DELIMS.has(lastToken.value));
+      const nextIsSafeDelim = Boolean(nextTokFirstChar && SAFE_NO_SPACE_DELIMS.has(nextTokFirstChar));
+      if (!prevWasSafeDelim && !nextIsSafeDelim) {
+        out.push(' ');
+      }
       pendingSpace = false;
     }
   };
@@ -358,7 +363,7 @@ function slimIdeJsSource(source) {
       if (templateBraceStack.length > 0) {
         templateBraceStack[templateBraceStack.length - 1] += 1;
       }
-      flushSpace();
+      flushSpace('{');
       out.push('{');
       i += 1;
       atLineStart = false;
@@ -378,7 +383,7 @@ function slimIdeJsSource(source) {
         }
         templateBraceStack[templateBraceStack.length - 1] -= 1;
       }
-      flushSpace();
+      flushSpace('}');
       out.push('}');
       i += 1;
       atLineStart = false;
@@ -389,7 +394,7 @@ function slimIdeJsSource(source) {
     if (ch === 40) {
       const allowsRegexAfter = Boolean(lastToken && lastToken.type === 'keyword' && IDE_PAREN_REGEX_KEYWORDS.has(lastToken.value));
       parenAllowsRegexStack.push(allowsRegexAfter);
-      flushSpace();
+      flushSpace('(');
       out.push('(');
       i += 1;
       atLineStart = false;
@@ -398,7 +403,7 @@ function slimIdeJsSource(source) {
     }
     if (ch === 41) {
       const allowsRegexAfter = parenAllowsRegexStack.length > 0 ? parenAllowsRegexStack.pop() : false;
-      flushSpace();
+      flushSpace(')');
       out.push(')');
       i += 1;
       atLineStart = false;
@@ -406,22 +411,25 @@ function slimIdeJsSource(source) {
       continue;
     }
 
-    flushSpace();
     if (ch === 46 && i + 2 < len && src.charCodeAt(i + 1) === 46 && src.charCodeAt(i + 2) === 46) {
+      flushSpace('.');
       out.push('...');
       i += 3;
       lastToken = { type: 'punct', value: '...' };
     } else if (ch === 63 && i + 1 < len && src.charCodeAt(i + 1) === 46 && !(i + 2 < len && src.charCodeAt(i + 2) >= 48 && src.charCodeAt(i + 2) <= 57)) {
+      flushSpace('?');
       out.push('?.');
       i += 2;
       lastToken = { type: 'punct', value: '?.' };
     } else if ((ch === 43 && i + 1 < len && src.charCodeAt(i + 1) === 43) || (ch === 45 && i + 1 < len && src.charCodeAt(i + 1) === 45)) {
-      const op = src.slice(i, i + 2);
+      flushSpace(src[i]);
+      const op = src.slice(i, 2 + i);
       out.push(op);
       i += 2;
       lastToken = { type: 'punct', value: op };
     } else {
       const s = src[i];
+      flushSpace(s);
       out.push(s);
       i += 1;
       lastToken = { type: 'punct', value: s };

@@ -617,6 +617,9 @@
     if (testIdLower.includes('terminal') || testIdLower.includes('code-block')) {
       return ANCESTRY_FLAG_HARD_FORBIDDEN;
     }
+    if (OFFICIAL_RESPONSE_TESTIDS.has(testId) || OFFICIAL_RESPONSE_TESTIDS.has(testIdLower)) {
+      return ANCESTRY_FLAG_HARD_FORBIDDEN;
+    }
     if (MARKDOWN_TESTIDS.has(testId) || MARKDOWN_TESTIDS.has(testIdLower)) {
       flags |= ANCESTRY_FLAG_MARKDOWN_BODY;
     }

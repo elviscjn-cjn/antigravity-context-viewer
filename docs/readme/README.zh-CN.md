@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.67 (2026-12-25)</b> · 大幅降低思考态下动态光学背景、输入框流光与打字预测光效同时开启时的 GPU 与内存占用 (新增均衡省电 / 超低功耗 / 原生高刷三档渲染策略与极光硬件平滑上采样、脱离与空闲画布即时归零回收显存、单帧单次光标测量与键入期毛玻璃合成隔离根除打字掉帧)、增强完整面板多轮压缩标记聚合与存储清理失败原子回滚 (#559)、隔离 Antigravity 2.43.1 启动底板壳 CDP 注入以继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.68 (2026-12-25)</b> · 修复 Antigravity 2.43.1 展开后的思考摘要正文兄弟折叠结构未翻译与超长思考段落键值映射问题并严格隔离同级正式回复 (#563)、修复 `/compact` 压缩完成后发送新消息进入 `PreInvocation` 时上一轮末尾压缩旋转提示滞留不消失的问题、继续优化思考态毛玻璃合成层回收与高频打字零同步回流 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

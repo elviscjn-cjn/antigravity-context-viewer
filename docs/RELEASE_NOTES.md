@@ -1,54 +1,62 @@
-# v1.1.67
+# v1.1.68
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.67_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.67_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.67_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.67.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.68_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.68_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.68_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.68.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **大幅降低思考态动态光学背景与输入框流光的 GPU 及显存占用**. 在完整保留全窗口沉浸穿透、环境玻璃染色、半透明毛玻璃气泡与迎接彩色 Logo 视觉效果的前提下, 为动态光学背景新增「均衡省电 / 超低功耗 / 原生高刷」三档渲染能效策略 (默认均衡省电对开场点阵保持高锐度, 对思考态低频极光启用硬件平滑缩放, 像素填充量降低 75% 以上), 移除 WebGL 双缓冲保留与 `backdrop-filter` 过渡重建, 并将输入框流光与打字光效 DPR 上限收敛至 `1.5` 及低功耗优先加上框内空白区着色器早退.
-- **思考结束后即时归零回收离屏画布内存**. 在动态光学背景完成退场以及输入框流光、打字预测光效进入空闲隐藏态后, 主动将离屏 WebGL 与 2D Canvas 缓冲区归零或收缩至 `1x1` 并裁剪历史会话状态缓存, 避免思考结束后高分辨率帧缓冲纹理长期滞留内存.
-- **根除模型思考期间输入框打字卡顿掉帧**. 将打字预测光效的 `input`、`selectionchange` 与 `keyup` 合并为单帧单次 `requestAnimationFrame` 光标几何测量, 移除输入框流光击键栈内的同步布局读取, 并在用户打字与输入法组合窗口期内自动暂停根级极光变量广播、放宽背景重绘间隔并以高对比半实色临时接管历史气泡毛玻璃重采样.
-- **完整面板多轮压缩标记聚合、存储清理失败回滚与继续优化 (#559)**. 集成完整面板图表相邻压缩事件 `×N` 聚合标注与本地化提示、存储清理清单写入失败时的备份校验原子回滚、分栏拖拽期间悬浮导航条布局避让与分割线热区保护、Windows 隐藏媒体属性过滤, 以及 Antigravity 2.43.1 非工作台启动底板层 CDP 跳过与单目标超时隔离以继续优化.
+- **修复 Antigravity 2.43.1 展开后的思考摘要正文翻译 (#563)**. 完整适配 Antigravity 2.43.1 中 `thinking-collapsible-trigger` 与 `thinking-collapsible-content` 兄弟节点结构及无标记外层容器, 支持历史思考展开零等待秒译、活跃流式思考静默聚合与完结即时冲刷, 扩展超长思考段落完整键值映射, 并对同级正式回答容器 (`planner-response-text`) 建立硬隔离保护防止误译.
+- **修复压缩完成后轮次末尾压缩提示滞留问题**. 当 `/compact` 压缩已完成、出现压缩完成横幅或用户已发出下一条新消息进入新一轮请求 (`PreInvocation` / 新步骤开始) 时, 立即核销压缩过渡态并移除上一轮末尾的旋转提示行, 无需等待新一轮模型流式正文输出才消除, 同时区分手动压缩与自动压缩提示文案.
+- **继续优化思考态 GPU 合成开销与打字输入响应流畅度**. 宿主忙碌与思考期间打字预测器直接 O(1) 短路跳过同步几何与样式读取, 实时工作步骤翻译在用户高频键入窗口主动延后 DOM 扫描与写回, 顶栏与侧栏浮层在思考期自动收敛嵌套毛玻璃并按需回收空闲合成层与隐藏画布, 同时将下一问粒子画布即时归零、长会话历史改为尾部逆序扫描并将折叠态右侧精简面板巡检改为有界退避休眠以继续优化.
 
 ### 致谢
 
-- 感谢 @Xiao11wa 在社区留言板详细反馈全开光学特效时思考态 GPU / 内存占用与输入框打字掉帧场景 (#161).
-- 感谢 @creep-crow 贡献完整面板压缩标记布局、存储清理失败回滚与分栏导航分割线保护修复 (#559).
+- 感谢 @Aemilia-Lia 深入反馈并协助复核 Antigravity 2.43.1 展开思考摘要 DOM 结构线索 (#563).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1167-en">
+<details id="v1168-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.67_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.67_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.67_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.67.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.68_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.68_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.68_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.68.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Lower Thinking-State GPU & VRAM Footprint Across All Optical Effects**. Preserved every visual effect (full-window optical aurora, ambient glass tinting, translucent user bubbles, Composer Glow, Typing Prediction FX, and welcome color logo) while adding a `Balanced / Eco Power / Native High-Refresh` rendering efficiency policy (hardware-upsampling low-frequency thinking aurora to cut pixel throughput by 75%+), disabling `preserveDrawingBuffer` and `backdrop-filter` transitions, switching Composer Glow to `low-power` WebGL with interior fragment early-exit, and capping glow/beam DPR at `1.5`.
-- **Immediate Post-Thinking Offscreen Buffer Reclamation**. Explicitly zeroes detached WebGL canvases (`0x0`) when thinking finishes and shrinks idle hidden Composer Glow and Typing Prediction FX buffers to `1x1` with bounded session-state pruning so high-resolution framebuffers never linger in memory.
-- **Zero-Jank Composer Typing During Active Reasoning**. Coalesced `input`, `selectionchange`, and `keyup` caret measurements into at most one `requestAnimationFrame` read per frame, removed synchronous `getBoundingClientRect` calls from Composer Glow keystrokes, and added a `480ms` typing/IME burst yield window that pauses root CSS variable broadcasts, relaxes background aurora cadence, and isolates historical bubble blur resampling.
-- **Full Panel Compaction Marker Aggregation, Storage Rollback & Continued Optimizations (#559)**. Integrated aggregated `×N` multi-compaction chart markers with localized tooltips in Full Panel, atomic backup-verified file rollback on unpublished storage-reclaim failures, splitter-safe turn-navigation capsule deferral during pane resizing, Windows hidden/system media filtering, and Antigravity 2.43.1 non-workbench CDP backdrop target filtering with per-target timeout isolation and continued optimizations.
+- **Expanded Thinking Summary Translation on Antigravity 2.43.1 (#563)**. Added full recognition for Antigravity 2.43.1 `thinking-collapsible-trigger` / `thinking-collapsible-content` sibling layouts and unmarked outer wrappers with zero-delay translation on historical thoughts, quiet streaming debounce with immediate completion flush, full request-key mapping for long thought paragraphs, and strict hard-forbidden isolation for sibling formal assistant responses (`planner-response-text`).
+- **Immediate Turn-Footer Compacting Indicator Cleanup**. Reconciles compaction state and clears the turn-footer compacting spinner immediately when compaction completes, a compaction banner appears, or a new user prompt enters `PreInvocation` / next-turn processing without waiting for streaming output tokens, while distinguishing manual `/compact` from automatic compaction labels.
+- **Continued Thinking-State GPU, Compositor & Keystroke Fluency Optimizations**. Short-circuited busy-host typing predictor keystrokes to zero synchronous layout/style reads, yielded work-steps translation DOM walks during active typing bursts, downgraded nested topbar/sidebar backdrop-filter layers during active thinking with automatic idle compositor and `1x1` / `0x0` canvas reclamation, switched long-session turn extraction to O(1) reverse tail scanning, and replaced folded right-pane polling with bounded backoff sleep.
 
 ### Credits
 
-- Thanks to @Xiao11wa for reporting the all-effects thinking-state GPU/memory load and typing frame-drop scenario (#161).
-- Thanks to @creep-crow for contributing Full Panel compaction marker aggregation, storage-reclaim rollback safety, and splitter-safe navigation guards (#559).
+- Thanks to @Aemilia-Lia for detailed Antigravity 2.43.1 expanded thinking DOM feedback (#563).
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.68 - 2026-12-25
+
+### 简体中文
+- 适配 Antigravity 2.43.1 `thinking-collapsible-trigger` / `thinking-collapsible-content` 兄弟折叠结构与超长思考段落完整键值映射, 修复展开后的思考摘要正文未翻译问题并严格隔离 `planner-response-text` 正式回答 (#563).
+- 修复 `/compact` 压缩完成后发送新消息进入 `PreInvocation` 或出现完成横幅时上一轮末尾压缩旋转提示滞留不消失的问题, 并区分手动压缩与自动压缩状态文案.
+- 实现忙碌期打字预测 O(1) 零回流短路、实时翻译打字突发让路、顶栏与侧栏浮层思考期毛玻璃降耗及空闲合成层/隐藏画布回收、长会话尾部逆序扫描与折叠精简面板退避休眠以继续优化.
+
+### English
+- Added Antigravity 2.43.1 sibling `thinking-collapsible-trigger` / `thinking-collapsible-content` recognition and long-paragraph key preservation for expanded thinking summary translation while strictly isolating `planner-response-text` formal replies (#563).
+- Cleared the turn-footer compacting indicator immediately upon compaction completion or next-turn `PreInvocation` / user prompt advancement without waiting for streaming tokens, and differentiated manual vs. auto-compaction labels.
+- Delivered busy-host zero-reflow typing predictor short-circuits, typing-burst translation yields, thinking-state topbar/sidebar glass fallbacks with idle compositor and `0x0`/`1x1` canvas reclamation, O(1) reverse turn scanning, and folded right-pane backoff sleep with continued optimizations.
 
 ## v1.1.67 - 2026-12-25
 
