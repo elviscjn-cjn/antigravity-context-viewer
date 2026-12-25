@@ -131,12 +131,40 @@
   function getNextPromptVoice() {
     return nextPromptVoice ??= globalThis.AGTypingPredictor?.createVoiceGuard?.();
   }
+  const NEXT_PROMPT_MINIMIZED_COORD_THRESHOLD = -30000;
   let nextPromptObserver = null;
+  let nextPromptResizeObserver = null;
+  let nextPromptResizeRafId = null;
+  let nextPromptResizeTimerIsTimeout = false;
   const cachedNextPromptConvViews = new Set();
   let cachedNextPromptConvViewsScanAt = 0;
   const NEXT_PROMPT_CONV_ANCESTOR_MAX_DEPTH = 32;
   const NEXT_PROMPT_TURN_KEY_MAX = 256;
   let unbindNextPromptListeners = null;
+
+  function isNextPromptWindowHiddenOrMinimized() {
+    try {
+      if (typeof document !== 'undefined' && document && (document.hidden === true || document.visibilityState === 'hidden')) {
+        return true;
+      }
+      const winObj = typeof window !== 'undefined'
+        ? window
+        : (typeof document !== 'undefined' ? document?.defaultView : null);
+      if (winObj) {
+        const sx = Number(winObj.screenX);
+        const sy = Number(winObj.screenY);
+        if ((Number.isFinite(sx) && sx <= NEXT_PROMPT_MINIMIZED_COORD_THRESHOLD) || (Number.isFinite(sy) && sy <= NEXT_PROMPT_MINIMIZED_COORD_THRESHOLD)) {
+          return true;
+        }
+        const sl = Number(winObj.screenLeft);
+        const st = Number(winObj.screenTop);
+        if ((Number.isFinite(sl) && sl <= NEXT_PROMPT_MINIMIZED_COORD_THRESHOLD) || (Number.isFinite(st) && st <= NEXT_PROMPT_MINIMIZED_COORD_THRESHOLD)) {
+          return true;
+        }
+      }
+    } catch { }
+    return false;
+  }
 
   function addBoundedSetEntry(set, key, maxSize = NEXT_PROMPT_TURN_KEY_MAX) {
     if (!set || key === undefined || key === null || key === '') return;
@@ -163,6 +191,10 @@
     ghostTextEl: null,
     anchorHostEl: null,
     enterRafId: null,
+    resizeObserver: null,
+    resizeRafId: null,
+    pendingWakePrediction: null,
+    pendingWakeByRoute: new Map(),
     isComposing: false,
     attemptedTurnKeys: new Set(),
     _retriedTurnKeys: new Set(),
@@ -662,15 +694,24 @@
       ));
     if (!composers.length) return null;
 
-    const activeEl = document.activeElement;
-    if (activeEl) {
-      const focusedComp = activeEl.closest?.('.surface-composer') || composers.find(c => c.contains?.(activeEl));
-      if (focusedComp && composers.includes(focusedComp)) return focusedComp;
-    }
-
     const routeInfo = parseSplitPaneRouteInfo();
     const views = listPrimaryConversationViews();
-    const desiredRoute = normalizeSingleRouteForNextPrompt(targetRoute, routeInfo) || routeInfo.focusedId || '';
+    const explicitTargetRoute = normalizeSingleRouteForNextPrompt(targetRoute, routeInfo);
+    const desiredRoute = explicitTargetRoute || routeInfo.focusedId || '';
+
+    const activeEl = getNextPromptDeepActiveElement() || document.activeElement;
+    if (activeEl) {
+      const focusedComp = activeEl.closest?.('.surface-composer') || composers.find(c => c.contains?.(activeEl));
+      if (focusedComp && composers.includes(focusedComp)) {
+        if (!explicitTargetRoute || composers.length <= 1) {
+          return focusedComp;
+        }
+        const focusedScope = resolveComposerSessionScope(focusedComp, null);
+        if (!focusedScope?.routeId || sameRouteId(focusedScope.routeId, explicitTargetRoute)) {
+          return focusedComp;
+        }
+      }
+    }
 
     const matchComposerInView = (view) => {
       if (!view) return null;
@@ -721,6 +762,34 @@
 
     if (composers.length === 1) return composers[0];
     return null;
+  }
+
+  function isOtherSplitPaneActivelyDrafting(targetComposer, targetRouteId = null) {
+    try {
+      if (typeof document === 'undefined') return false;
+      const activeEl = getNextPromptDeepActiveElement() || document.activeElement;
+      if (!activeEl || activeEl === document.body || activeEl === document.documentElement) return false;
+      const focusedComp = activeEl.closest?.('.surface-composer') || null;
+      if (!focusedComp || focusedComp.isConnected === false) return false;
+      if (focusedComp.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container')) return false;
+      if (isInlineConversationToolCardInput(focusedComp)) return false;
+      if (targetComposer && focusedComp === targetComposer) return false;
+      const focusedEditor = resolveComposerEditorEl(focusedComp);
+      if (!focusedEditor || focusedEditor.isConnected === false) return false;
+      if (targetRouteId) {
+        const focusedScope = resolveComposerSessionScope(focusedEditor || focusedComp, null);
+        if (focusedScope?.routeId && sameRouteId(focusedScope.routeId, targetRouteId)) return false;
+      }
+      if (!targetComposer && !targetRouteId) return false;
+      const hasDraft = readEditorDraftText(focusedEditor).trim() !== '';
+      const hasIme = Boolean(
+        nextPromptState.isComposing
+        && (nextPromptState.composerEl === focusedComp || nextPromptState.editorEl === focusedEditor)
+      );
+      return hasDraft || hasIme;
+    } catch {
+      return false;
+    }
   }
 
   const NEXT_PROMPT_STOP_BTN_SELECTOR = 'button[data-testid="input-cancel-button"], button[data-testid="stop-button"], button[aria-label^="Stop"], button[aria-label^="Cancel"]';
@@ -978,7 +1047,113 @@
     getNextPromptVoice()?.observe(nextPromptObserver, editor);
   }
 
+  function cancelNextPromptGhostResizeRaf() {
+    if (nextPromptResizeRafId === null || nextPromptResizeRafId === undefined) return;
+    const id = nextPromptResizeRafId;
+    const isTimeout = nextPromptResizeTimerIsTimeout;
+    nextPromptResizeRafId = null;
+    nextPromptResizeTimerIsTimeout = false;
+    nextPromptState.resizeRafId = null;
+    try {
+      if (isTimeout) {
+        clearTimeout(id);
+      } else if (typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(id);
+      } else if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(id);
+      } else {
+        clearTimeout(id);
+      }
+    } catch { }
+  }
+
+  function disconnectNextPromptGhostResizeObserver() {
+    cancelNextPromptGhostResizeRaf();
+    if (nextPromptResizeObserver) {
+      try { nextPromptResizeObserver.disconnect(); } catch { }
+      nextPromptResizeObserver = null;
+    }
+    nextPromptState.resizeObserver = null;
+  }
+
+  function scheduleNextPromptGhostGeometrySync() {
+    if ((typeof state !== 'undefined' && state?.disposed) || !nextPromptState.suggestion) {
+      disconnectNextPromptGhostResizeObserver();
+      return;
+    }
+    const ghost = nextPromptState.ghostEl;
+    if (!ghost || ghost.hidden) return;
+    if (isNextPromptWindowHiddenOrMinimized()) return;
+    if (nextPromptResizeRafId !== null && nextPromptResizeRafId !== undefined) return;
+    const runSync = () => {
+      nextPromptResizeRafId = null;
+      nextPromptResizeTimerIsTimeout = false;
+      nextPromptState.resizeRafId = null;
+      if ((typeof state !== 'undefined' && state?.disposed) || !nextPromptState.suggestion) {
+        disconnectNextPromptGhostResizeObserver();
+        return;
+      }
+      if (isNextPromptWindowHiddenOrMinimized()) return;
+      const curGhost = nextPromptState.ghostEl;
+      if (!curGhost || curGhost.hidden) return;
+      const curEditor = nextPromptState.editorEl;
+      const curComp = nextPromptState.composerEl;
+      if (!curEditor || curEditor.isConnected === false || !curComp || curComp.isConnected === false) {
+        const reboundComp = findActiveVisibleComposer(nextPromptState.routeId || state.route || null);
+        const reboundEditor = reboundComp ? resolveComposerEditorEl(reboundComp) : null;
+        if (reboundComp && reboundEditor && readEditorDraftText(reboundEditor).trim() === '') {
+          renderNextPromptGhost(reboundComp, nextPromptState.suggestion);
+          return;
+        }
+        disconnectNextPromptGhostResizeObserver();
+        return;
+      }
+      const curAnchor = nextPromptState.anchorHostEl || curEditor.parentElement || curComp;
+      if (curAnchor && curGhost.parentElement !== curAnchor) {
+        renderNextPromptGhost(curComp, nextPromptState.suggestion);
+        return;
+      }
+      syncInlineGhostGeometry(curGhost, curEditor, curAnchor);
+    };
+    const rafFn = (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function')
+      ? window.requestAnimationFrame.bind(window)
+      : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+    if (rafFn) {
+      nextPromptResizeTimerIsTimeout = false;
+      nextPromptResizeRafId = rafFn(runSync);
+    } else {
+      nextPromptResizeTimerIsTimeout = true;
+      nextPromptResizeRafId = setTimeout(runSync, 16);
+    }
+    nextPromptState.resizeRafId = nextPromptResizeRafId;
+  }
+
+  function watchNextPromptGhostResize(ghost, editor, anchorParent) {
+    cancelNextPromptGhostResizeRaf();
+    if (!ghost || ghost.hidden || !editor) {
+      disconnectNextPromptGhostResizeObserver();
+      return;
+    }
+    const ResizeObserverCtor = (typeof window !== 'undefined' && typeof window.ResizeObserver === 'function')
+      ? window.ResizeObserver
+      : (typeof ResizeObserver === 'function' ? ResizeObserver : globalThis.ResizeObserver);
+    if (typeof ResizeObserverCtor !== 'function') return;
+    if (!nextPromptResizeObserver) {
+      nextPromptResizeObserver = new ResizeObserverCtor(() => {
+        scheduleNextPromptGhostGeometrySync();
+      });
+    } else {
+      try { nextPromptResizeObserver.disconnect(); } catch { }
+    }
+    nextPromptState.resizeObserver = nextPromptResizeObserver;
+    try { nextPromptResizeObserver.observe(editor); } catch { }
+    if (anchorParent && anchorParent !== editor) {
+      try { nextPromptResizeObserver.observe(anchorParent); } catch { }
+    }
+  }
+
   function dismissNextPromptSuggestion(invalidateInFlight = false, opts = {}) {
+    disconnectNextPromptGhostResizeObserver();
     nextPromptObserver?.disconnect();
     nextPromptObserver = null;
     if (nextPromptState.enterRafId !== null && nextPromptState.enterRafId !== undefined) {
@@ -1455,6 +1630,9 @@
       dismissNextPromptSuggestion(false);
       return;
     }
+    if (isOtherSplitPaneActivelyDrafting(composer, nextPromptState.routeId)) {
+      return;
+    }
     try {
       if (typeof typingPredictorCtrl !== 'undefined' && typingPredictorCtrl && typeof typingPredictorCtrl.dismiss === 'function') {
         typingPredictorCtrl.dismiss('legacy_next_prompt_shown');
@@ -1543,6 +1721,7 @@
     nextPromptState.editorEl = editor;
     nextPromptState.suggestion = suggestionText;
     watchNextPromptDraft(editor);
+    watchNextPromptGhostResize(ghost, editor, anchorParent);
     nextPromptState.metrics.shownCount += 1;
     try {
       const guardRoot = typeof window !== 'undefined' ? window : globalThis;
@@ -2042,6 +2221,99 @@
     return out;
   }
 
+  function recordPendingWakePrediction(routeId, opts = {}) {
+    bindNextPromptComposerListeners();
+    const cleanRoute = normalizeSingleRouteForNextPrompt(routeId)
+      || String(routeId || state.route || '').trim()
+      || null;
+    const key = String(cleanRoute || '__default__').toLowerCase();
+    const entry = {
+      routeId: cleanRoute,
+      turnKey: opts.turnKey || null,
+      turns: Array.isArray(opts.turns) ? opts.turns.slice(-8) : undefined,
+      taskMarkdown: opts.taskMarkdown,
+      model: opts.model,
+      language: opts.language,
+      accountKey: opts.accountKey || opts.accountScopeKey || opts.accountEmail || '',
+      source: opts.source || 'deferred-wake',
+      at: Date.now()
+    };
+    if (nextPromptState.pendingWakeByRoute.has(key)) {
+      nextPromptState.pendingWakeByRoute.delete(key);
+    }
+    nextPromptState.pendingWakeByRoute.set(key, entry);
+    while (nextPromptState.pendingWakeByRoute.size > 16) {
+      const oldestKey = nextPromptState.pendingWakeByRoute.keys().next().value;
+      if (oldestKey === undefined) break;
+      nextPromptState.pendingWakeByRoute.delete(oldestKey);
+    }
+    nextPromptState.pendingWakePrediction = entry;
+    return entry;
+  }
+
+  function clearPendingWakePrediction(routeId = null) {
+    if (!routeId) {
+      nextPromptState.pendingWakeByRoute.clear();
+      nextPromptState.pendingWakePrediction = null;
+      return;
+    }
+    const key = String(routeId).trim().toLowerCase();
+    nextPromptState.pendingWakeByRoute.delete(key);
+    nextPromptState.pendingWakeByRoute.delete('__default__');
+    const remaining = Array.from(nextPromptState.pendingWakeByRoute.values());
+    nextPromptState.pendingWakePrediction = remaining.length > 0 ? remaining[remaining.length - 1] : null;
+  }
+
+  function maybeFlushPendingWakePrediction(candidateComposer = null) {
+    if ((typeof state !== 'undefined' && state?.disposed) || !nextPromptEnabled) return false;
+    if (!nextPromptState.pendingWakeByRoute || nextPromptState.pendingWakeByRoute.size === 0) return false;
+    if (isNextPromptWindowHiddenOrMinimized()) return false;
+    if (nextPromptState.inFlight) return false;
+
+    const activeEl = getNextPromptDeepActiveElement()
+      || (typeof document !== 'undefined' ? document.activeElement : null);
+    const focusedComp = candidateComposer
+      || (activeEl && activeEl !== document?.body && activeEl !== document?.documentElement
+        ? activeEl.closest?.('.surface-composer')
+        : null);
+    if (!focusedComp || focusedComp.isConnected === false) return false;
+    if (focusedComp.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container')) return false;
+    if (isInlineConversationToolCardInput(focusedComp)) return false;
+
+    const editor = resolveComposerEditorEl(focusedComp);
+    if (!editor || editor.isConnected === false || editor.disabled || editor.getAttribute?.('aria-disabled') === 'true') {
+      return false;
+    }
+    if (nextPromptState.isComposing || getNextPromptVoice()?.active(editor)) return false;
+    if (readEditorDraftText(editor).trim() !== '') return false;
+
+    const scope = resolveComposerSessionScope(editor || focusedComp, null);
+    const scopeRoute = scope?.routeId || resolveFocusedTargetRouteId(state.route || null) || '';
+    const routeKey = scopeRoute ? String(scopeRoute).trim().toLowerCase() : '';
+    const matched = (routeKey && nextPromptState.pendingWakeByRoute.get(routeKey))
+      || nextPromptState.pendingWakeByRoute.get('__default__')
+      || null;
+    if (!matched) return false;
+    if (matched.routeId && scopeRoute && !sameRouteId(matched.routeId, scopeRoute)) {
+      return false;
+    }
+
+    clearPendingWakePrediction(matched.routeId || scopeRoute);
+    const replayOpts = {
+      routeId: scopeRoute || matched.routeId || undefined,
+      composer: focusedComp,
+      ...(matched.turnKey ? { turnKey: matched.turnKey } : {}),
+      ...(Array.isArray(matched.turns) ? { turns: matched.turns } : {}),
+      ...(matched.taskMarkdown !== undefined ? { taskMarkdown: matched.taskMarkdown } : {}),
+      ...(matched.model ? { model: matched.model } : {}),
+      ...(matched.language ? { language: matched.language } : {}),
+      ...(matched.accountKey ? { accountKey: matched.accountKey } : {}),
+      source: 'wake-focus'
+    };
+    void maybeRequestNextPromptPrediction(replayOpts);
+    return true;
+  }
+
   function bindNextPromptComposerListeners() {
     if (unbindNextPromptListeners) return;
     if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
@@ -2087,6 +2359,7 @@
       );
       if (!shouldHide) return;
       if (nextPromptState.ghostEl) nextPromptState.ghostEl.hidden = true;
+      disconnectNextPromptGhostResizeObserver();
       if (nextPromptState.anchorHostEl) {
         nextPromptState.anchorHostEl.classList?.remove?.('ag-np-has-suggestion');
         toggleHostNativePlaceholderNodes(nextPromptState.anchorHostEl, nextPromptState.editorEl, false);
@@ -2102,12 +2375,17 @@
         );
         if (remountedOrSwitched) nextPromptState.isComposing = false;
       }
-      if (!nextPromptState.suggestion || !nextPromptState.composerEl) return;
+      if (!nextPromptState.suggestion || !nextPromptState.composerEl) {
+        if (comp) maybeFlushPendingWakePrediction(comp);
+        return;
+      }
       if (comp && comp === nextPromptState.composerEl) {
         const editor = resolveComposerEditorEl(comp);
         if (editor && readEditorDraftText(editor).trim() === '' && nextPromptState.ghostEl) {
-          syncInlineGhostGeometry(nextPromptState.ghostEl, editor, editor.parentElement || comp);
+          const hostAnchor = nextPromptState.anchorHostEl || editor.parentElement || comp;
+          syncInlineGhostGeometry(nextPromptState.ghostEl, editor, hostAnchor);
           nextPromptState.ghostEl.hidden = false;
+          watchNextPromptGhostResize(nextPromptState.ghostEl, editor, hostAnchor);
           if (nextPromptState.anchorHostEl) {
             nextPromptState.anchorHostEl.classList?.add?.('ag-np-has-suggestion');
             toggleHostNativePlaceholderNodes(nextPromptState.anchorHostEl, editor, true);
@@ -2122,11 +2400,13 @@
       );
       if (shouldHide && nextPromptState.ghostEl) {
         nextPromptState.ghostEl.hidden = true;
+        disconnectNextPromptGhostResizeObserver();
         if (nextPromptState.anchorHostEl) {
           nextPromptState.anchorHostEl.classList?.remove?.('ag-np-has-suggestion');
           toggleHostNativePlaceholderNodes(nextPromptState.anchorHostEl, nextPromptState.editorEl, false);
         }
       }
+      if (comp) maybeFlushPendingWakePrediction(comp);
     };
     const onKeyResume = (e) => getNextPromptVoice()?.resume(e.target);
     const onBeforeInput = (e) => {
@@ -2208,7 +2488,15 @@
         nextPromptState.metrics.lastAcceptedText = '';
       }
     };
-    const keyTarget = (typeof window !== 'undefined' && typeof window.addEventListener === 'function') ? window : document;
+    const onWindowOrVisibilityWake = () => {
+      if (isNextPromptWindowHiddenOrMinimized()) return;
+      if (nextPromptState.suggestion && nextPromptState.ghostEl && !nextPromptState.ghostEl.hidden) {
+        scheduleNextPromptGhostGeometrySync();
+      }
+      maybeFlushPendingWakePrediction(null);
+    };
+    const winTarget = (typeof window !== 'undefined' && typeof window.addEventListener === 'function') ? window : null;
+    const keyTarget = winTarget || document;
     document.addEventListener('compositionstart', onCompStart, true);
     document.addEventListener('compositionend', onCompEnd, true);
     document.addEventListener('input', onInput, true);
@@ -2218,6 +2506,8 @@
     document.addEventListener('click', onClickSend, true);
     document.addEventListener('pointerdown', onVoicePress, true);
     document.addEventListener('beforeinput', onBeforeInput, true);
+    document.addEventListener('visibilitychange', onWindowOrVisibilityWake);
+    winTarget?.addEventListener('focus', onWindowOrVisibilityWake);
     unbindNextPromptListeners = () => {
       activeDisposers.delete(unbindNextPromptListeners);
       unbindNextPromptListeners = null;
@@ -2231,6 +2521,8 @@
         document.removeEventListener('click', onClickSend, true);
         document.removeEventListener('pointerdown', onVoicePress, true);
         document.removeEventListener('beforeinput', onBeforeInput, true);
+        document.removeEventListener('visibilitychange', onWindowOrVisibilityWake);
+        winTarget?.removeEventListener?.('focus', onWindowOrVisibilityWake);
       } catch { }
     };
     activeDisposers.add(unbindNextPromptListeners);
@@ -2271,6 +2563,27 @@
     if (activePredictBackend === 'local_only' && opts.force !== true) {
       return { ok: true, skipped: true, reason: 'local_only_mode' };
     }
+    if (opts.force !== true && isNextPromptWindowHiddenOrMinimized()) {
+      const deferredRoute = normalizeSingleRouteForNextPrompt(opts.routeId)
+        || resolveFocusedTargetRouteId(opts.routeId || state.route || null)
+        || opts.routeId
+        || state.route
+        || null;
+      recordPendingWakePrediction(deferredRoute, opts);
+      nextPromptState.lastDiagnostics = {
+        at: Date.now(),
+        routeId: deferredRoute,
+        stage: 'deferred',
+        reason: 'window_hidden_or_minimized'
+      };
+      recordNextPromptDiag({
+        source: opts.source,
+        routeId: deferredRoute,
+        stage: 'deferred',
+        reason: 'window_hidden_or_minimized'
+      });
+      return { skipped: true, deferred: true, reason: 'window_hidden_or_minimized' };
+    }
     const initialRoute = resolveFocusedTargetRouteId(opts.routeId || state.route || null);
     const composer = opts.composer || findActiveVisibleComposer(initialRoute);
     if (!composer) return { skipped: true, reason: 'no_composer' };
@@ -2278,6 +2591,22 @@
     const scope = resolveComposerSessionScope(editor || composer, opts.routeId || null);
     const routeId = scope.routeId || null;
     if (!routeId) return { skipped: true, reason: 'no_route' };
+    if (opts.force !== true && isOtherSplitPaneActivelyDrafting(composer, routeId)) {
+      recordPendingWakePrediction(routeId, opts);
+      nextPromptState.lastDiagnostics = {
+        at: Date.now(),
+        routeId,
+        stage: 'skipped',
+        reason: 'other_pane_draft_active'
+      };
+      recordNextPromptDiag({
+        source: opts.source,
+        routeId,
+        stage: 'skipped',
+        reason: 'other_pane_draft_active'
+      });
+      return { skipped: true, reason: 'other_pane_draft_active' };
+    }
     if (
       nextPromptState.isComposing
       && (
@@ -2348,6 +2677,8 @@
         })
       : '';
     const canUseLru = Boolean(contextSig && opts.bypassCache !== true);
+
+    clearPendingWakePrediction(routeId);
 
     if (canUseLru) {
       const cached = readRendererNextPromptLru(contextSig);
@@ -2503,6 +2834,31 @@
         dismissNextPromptSuggestion(false);
         return { skipped: true, stale: true, reason: 'response_route_mismatch' };
       }
+      const inflightSug = String(res?.suggestion || '').trim();
+      if (opts.force !== true && isNextPromptWindowHiddenOrMinimized()) {
+        nextPromptState.inFlight = false;
+        if (res?.ok && inflightSug && canUseLru) {
+          writeRendererNextPromptLru(contextSig, { suggestion: inflightSug, model: res.model || null });
+        }
+        nextPromptState.attemptedTurnKeys.delete(turnKey);
+        recordPendingWakePrediction(routeId, opts);
+        return { skipped: true, deferred: true, stale: true, reason: 'window_hidden_or_minimized' };
+      }
+      if (opts.force !== true && isOtherSplitPaneActivelyDrafting(composer, routeId)) {
+        nextPromptState.inFlight = false;
+        if (res?.ok && inflightSug && canUseLru) {
+          writeRendererNextPromptLru(contextSig, { suggestion: inflightSug, model: res.model || null });
+        }
+        nextPromptState.attemptedTurnKeys.delete(turnKey);
+        recordPendingWakePrediction(routeId, opts);
+        const curActiveEl = getNextPromptDeepActiveElement() || (typeof document !== 'undefined' ? document.activeElement : null);
+        const curFocusedComp = curActiveEl?.closest?.('.surface-composer') || null;
+        if (nextPromptState.ghostEl && !nextPromptState.ghostEl.hidden && (!curFocusedComp || nextPromptState.composerEl !== curFocusedComp)) {
+          nextPromptState.ghostEl.hidden = true;
+          disconnectNextPromptGhostResizeObserver();
+        }
+        return { skipped: true, stale: true, reason: 'other_pane_draft_active' };
+      }
       const postScope = resolveComposerSessionScope(editor || composer, null);
       const activeElNow = typeof document !== 'undefined' ? document.activeElement : null;
       const activeComposerNow = activeElNow?.closest?.('.surface-composer') || null;
@@ -2582,6 +2938,8 @@
   }
 
   function disposeNextPrompt() {
+    disconnectNextPromptGhostResizeObserver();
+    clearPendingWakePrediction();
     unbindNextPromptListeners?.();
     nextPromptVoice = null;
     dismissNextPromptSuggestion(true);
