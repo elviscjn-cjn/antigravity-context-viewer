@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.59 (2026-12-25)</b> · 支持请求明细账本与套餐用量按筛选条件导出 CSV / JSON、额度新鲜度标识及每日与每月费用上限 Webhook 预警 (#549), 支持 CLI 按日/按月与 CSV 用量统计及 21 语抗断连 CLI 看板 (#548), 继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.60 (2026-12-25)</b> · 修复 Live Host 带查询参数 POST 路由匹配与 IPv6 <code>[::1]</code> 探活接管、支持 Antigravity 2.43.1 结构化会话全文索引并统一标签存储目录、防止回退额度池并发重复记账并优先遵守隔离 ASAR 状态目录、保持窗口最小化期间工具栏休眠且隔离 2.43.1 双栏辅助标签作用域、支持五额度池占比聚合与多语言地区滚轮并缓存 Swarm 看板磁盘指纹以继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

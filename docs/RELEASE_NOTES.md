@@ -1,50 +1,64 @@
-# v1.1.59
+# v1.1.60
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.59_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.59_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.59_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.59.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.60_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.60_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.60_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.60.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **请求明细账本与套餐用量过滤导出、额度新鲜度标识与费用上限预警 (#549)**. 支持在请求明细账本与套餐用量中心按当前筛选条件跨热库与冷归档导出完整 CSV / JSON (内置电子表格公式注入防护与账号脱敏); 在 VS Code 状态栏、侧栏额度浮卡及账号管理页统一展示缓存、过期与账号不一致新鲜度标识及冷归档部分历史提示; 新增并发账号额度刷新池、每日与每月 USD 费用上限 Webhook 预警 (新增 Slack 模板) 以及顶栏支持者提示胶囊一键隐藏开关.
-- **CLI 按日 / 按月 / CSV 过滤用量报表与多语言抗断连 CLI 看板 (#548)**. 为 `cli.js usage` 新增 `--daily`、`--monthly`、`--since`、`--until` 与 `--format csv` 报表能力并聚合逐日按模型参考费用与完整会话转录 Token; 为独立 CLI 浏览器看板补齐 21 国语言切换、离线/重连状态横幅与最近同步快照保留、无障碍焦点恢复及非阻塞 Toast 提示, 继续优化整体流畅性与稳定性.
+- **Live Host 查询串路由匹配与 IPv6 双栈探活隔离**. 将 `live-host` 全部 POST 写路由与缓存失效判断统一改为基于剥离查询参数后的 `routePath`, 避免带查询串的保存设置或记账请求误入默认扫描分支; 支持 `probeLiveHostOwnerHealth` 与 Sidecar 关停握手按真实回环主机连接 `::1` 并为 `/api/custom-models` 透传隔离 `stateDir`.
+- **Antigravity 2.43.1 结构化会话全文检索与会话标签目录统一**. 为 `meter-session-search-index` 补齐 `CORTEX_STEP_TYPE_USER_INPUT` 与 `CORTEX_STEP_TYPE_PLANNER_RESPONSE` 等嵌套消息解析及 WSL 只读目录发现; 统一 `meter-session-batch` 与全文检索的默认 `stateDir` 并透明回退读取旧目录历史标签.
+- **回退额度池并发去重与 ASAR 隔离状态目录优先级**. 在 `meter-task-quota` 中记录实际命中的 `effectivePoolKey` 以识别回退主池的并发重叠并在切换账号时用有界快照封口旧分段; 在 `asar-engine` 中使显式隔离 `stateDir` 优先于当前宿主路径、阻断异地备份混入线上 `.unpacked` 并增加打包重命名重试.
+- **最小化休眠防动画复燃、2.43.1 双栏辅助面板作用域收敛与 Swarm 指纹缓存**. 在 `morph-indicator-toolbar` 后台渲染中统一识别 Windows 离屏最小化坐标并保持动画暂停, 将 `aux-quick-switch` 隐藏浮动输入框的样式收敛至当前 `.agy-sheet` 分屏以保护兄弟分屏输入框; 为 `quota-activity` 补齐五额度池其余项聚合与套餐页折叠浮层清理及多语言地区名解析; 为 `swarm-native-bridge` 建立 `(mtimeMs, size)` 增量缓存并为 `theme-tri-switch` 补齐过渡期尾随主题同步, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
-- 感谢 @creep-crow 提交 PR #548 贡献社区功能与改进.
-- 感谢 @creep-crow 提交 PR #549 贡献社区功能与改进.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details>
+<details id="v1160-en">
 <summary><b>English</b></summary>
 
-### Available Packages
+### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.59_plugin.zip`. Cross-platform package that extracts to `context-viewer`, ready to place under `~/.gemini/config/plugins/` and enable from Customizations / Plugins in Antigravity.
-- **Legacy Auto-Update Compatibility Package** `antigravity-context-viewer_1.1.59_native-plugin.zip`. Provided for in-app auto-updates on older installations still using the `context-meter` folder name. For manual plugin installation, prefer `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.59_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.59.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.60_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.60_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.60_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.60.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Filtered Ledger & Usage Exports, Quota Freshness Badges & Spend-Cap Alerts (#549)**. Added filtered CSV and JSON exports across hot and cold SQLite archives for both Request Ledger and Usage Billing (with formula-injection neutralization and account masking), surfaced quota freshness and partial cold-archive indicators across VS Code, sidebar cards, and account views, introduced bounded concurrent account refreshes, added daily and monthly USD spend-cap webhook alerts with Slack support, and added a persistent dismiss toggle for the header star pill.
-- **Filtered CLI Usage Breakdowns & Resilient Localized CLI Dashboard (#548)**. Extended `cli.js usage` with `--daily`, `--monthly`, `--since`, `--until`, and `--format csv` reports backed by daily per-model cost maps and full transcript token totals, and upgraded the browser CLI Dashboard with 21-language localization, live/reconnecting/offline sync banners, modal focus management, and non-blocking toast notifications, with continued performance and stability optimizations.
+- **Query-Safe Live Host Routing & IPv6 Loopback Handshakes**. Matched all `live-host` POST routes and cache-invalidation checks against query-stripped `routePath` values so parameterized writes never fall through to `/scan`, connected `probeLiveHostOwnerHealth` and Sidecar shutdown handshakes to actual `127.0.0.1` / `::1` loopback hosts, and propagated `effectiveStateDir` in Sidecar `/api/custom-models`.
+- **Antigravity 2.43.1 Structured Session Search & Unified Tag Directories**. Indexed `CORTEX_STEP_TYPE_USER_INPUT` and `CORTEX_STEP_TYPE_PLANNER_RESPONSE` nested message structures with read-only WSL root discovery in `meter-session-search-index`, and aligned default `stateDir` resolution between `meter-session-batch` and search indexing with transparent legacy tag fallback.
+- **Fallback-Pool Quota Overlap Detection & ASAR State Isolation**. Tracked `effectivePoolKey` in `meter-task-quota` to prevent double-counting concurrent fallback-pool drops and sealed prior segments on account switches; prioritized explicit `options.stateDir` targets over self-host paths and prevented cross-directory `.unpacked` mixing in `asar-engine`.
+- **Minimized Toolbar Sleep, Per-Sheet 2.43.1 Aux Scoping & Swarm Disk Caching**. Preserved `data-page-hidden="true"` during minimized background renders in `morph-indicator-toolbar`, scoped `aux-quick-switch` floating-composer hiding to the active `.agy-sheet` split pane, aggregated 5+ quota pools to 100% with full dropdown/wheel teardown and localized region labels, and added `(mtimeMs, size)` incremental line caching in `swarm-native-bridge` plus trailing `pendingSyncMode` convergence in `theme-tri-switch` with continued performance and stability optimizations.
 
 ### Credits
 
-- Thanks to @creep-crow for PR #548.
-- Thanks to @creep-crow for PR #549.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.60 - 2026-12-25
+
+### 简体中文
+- 修复 `live-host` 带查询参数的 POST 路由匹配与热缓存失效, 支持 `[::1]` 回环探活接管及 Sidecar 自定义模型 `stateDir` 隔离.
+- 支持 Antigravity 2.43.1 `CORTEX_STEP_TYPE_*` 结构化消息全文检索与 WSL 只读发现, 统一批量管理与检索的默认标签状态目录.
+- 记录任务额度实际命中池 `effectivePoolKey` 防止回退主池并发重复记账, 使 `asar-engine` 显式 `stateDir` 优先于宿主自身路径并隔离异地备份 `.unpacked`.
+- 保持窗口离屏最小化时 `morph-indicator-toolbar` 动画暂停并收敛 `2.43.1` 双栏辅助标签样式作用域, 支持五额度池其余项聚合、套餐折叠浮层关闭与多语言地区名及 Swarm 看板增量缓存并继续优化.
+
+### English
+- Matched query-parameterized `live-host` POST routes via `routePath`, enabled IPv6 `[::1]` loopback health/shutdown probes, and isolated Sidecar custom-model `stateDir`.
+- Indexed Antigravity 2.43.1 `CORTEX_STEP_TYPE_*` structured messages with read-only WSL discovery and unified default tag `stateDir` across batch and search modules.
+- Tracked `effectivePoolKey` in `meter-task-quota` to prevent fallback-pool double billing and honored isolated `options.stateDir` targets in `asar-engine`.
+- Kept minimized `morph-indicator-toolbar` animations paused, scoped `2.43.1` aux-tab styles per `.agy-sheet`, aggregated 5+ quota pools with localized plan region wheels, and cached Swarm JSONL fingerprints with continued optimizations.
 
 ## v1.1.59 - 2026-12-25
 
