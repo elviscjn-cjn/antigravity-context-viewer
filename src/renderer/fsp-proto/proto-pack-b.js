@@ -1072,12 +1072,23 @@
       }
 
       const ttftMs = Math.max(80, Math.round((Number(r.ttftSec) || 0.8) * 1000));
-      const hitRatio = r.cacheHitPct != null ? clamp(Number(r.cacheHitPct) / 100, 0, 1) : 0.85;
+      const rawFresh = Math.max(0, Number(r.freshInputTokens ?? r.fresh ?? r.neu ?? r.newInputTokens ?? 0));
+      const cacheRead = Math.max(0, Number(r.cacheReadTokens ?? r.cache ?? r.read ?? 0));
+      const cacheWrite = Math.max(0, Number(r.cacheWriteTokens ?? r.wr ?? r.unc ?? r.cacheCreationInputTokens ?? 0));
+      const fresh = r.freshInputIncludesCacheWrite ? Math.max(0, rawFresh - cacheWrite) : rawFresh;
+      const totalInput = fresh + cacheRead + cacheWrite;
+      const explicitCtx = Number(r.contextTokens ?? r.ctx ?? r.inp ?? 0);
+      const ttftCtx = explicitCtx > 0 ? explicitCtx : totalInput;
+      const hitRatio = r.cacheHitPct != null
+        ? clamp(Number(r.cacheHitPct) / 100, 0, 1)
+        : (r.hit != null
+          ? clamp(Number(r.hit) > 1 ? Number(r.hit) / 100 : Number(r.hit), 0, 1)
+          : (totalInput > 0 ? clamp(cacheRead / totalInput, 0, 1) : 0.85));
       if (ttftMs > 3000 || hitRatio < 0.5) hasWarn = true;
       add('ttft', t, ttftMs, {
         g,
         name: hitRatio < 0.5 ? 'TTFT 首包等待 · 缓存失效' : 'TTFT 首包等待',
-        ctx: Number(r.contextTokens || r.freshInputTokens || 0),
+        ctx: ttftCtx,
         hit: hitRatio,
         model: r.model
       });
@@ -1973,14 +1984,25 @@
       inst.pill = { x: xx, w, v: inst.st.view };
     }
 
+    let isComposingQ = false;
+
     function render() {
       if (inst.destroyed) return;
       const t = inst.opts.tier || tierOf04(inst.w, inst.h);
       const changed = inst.tier && inst.tier !== t;
       const sc = [...inst.el.querySelectorAll('.tb,.tv,.dw')].map((e) => [e.className.split(' ')[0], e.scrollTop]);
-      const a = document.activeElement;
+      const rootNode = typeof inst.el.getRootNode === 'function' ? inst.el.getRootNode() : document;
+      const a = (rootNode && rootNode.activeElement) || document.activeElement;
+      const activeSearchInput = inst.el.querySelector('input[data-q]');
+      const preserveSearchInput = Boolean(
+        activeSearchInput
+        && activeSearchInput.isConnected
+        && (t === 'XL' || t === 'FS')
+        && inst.tier === t
+        && (isComposingQ || a === activeSearchInput)
+      );
       let fk = null;
-      if (a && inst.el.contains(a)) {
+      if (a && inst.el.contains(a) && !preserveSearchInput) {
         const at = ['data-a', 'data-vw', 'data-ly', 'data-sid', 'data-tg', 'data-q', 'data-tr'].find((k) => a.hasAttribute(k));
         if (at) fk = { sel: at === 'data-tr' ? 'canvas[data-fsp-v="trace"]' : at === 'data-q' ? 'input[data-q]' : `${a.tagName.toLowerCase()}[${at}="${a.getAttribute(at)}"]`, caret: at === 'data-q' ? a.selectionStart : null };
       }
@@ -1990,6 +2012,43 @@
       applyCardTheme(inst.el, inst.th);
       inst.el.setAttribute('data-fsp-id', 'execution-trace');
       inst.el.setAttribute('data-tier', t);
+
+      if (preserveSearchInput) {
+        const ldgEl = inst.el.querySelector('.ldg');
+        const oldPane = ldgEl && ldgEl.firstElementChild;
+        if (ldgEl && oldPane && oldPane.contains(activeSearchInput)) {
+          const tmp = document.createElement('div');
+          tmp.innerHTML = ledgerHTML();
+          const nextLdg = tmp.firstElementChild;
+          if (nextLdg) {
+            ldgEl.className = nextLdg.className;
+            const nextPane = nextLdg.firstElementChild;
+            if (nextPane) {
+              const oldSub = oldPane.querySelector('.phdr > span');
+              const nextSub = nextPane.querySelector('.phdr > span');
+              if (oldSub && nextSub) oldSub.textContent = nextSub.textContent;
+              const qxBtn = oldPane.querySelector('button[data-a="qx"]');
+              if (qxBtn) qxBtn.hidden = !inst.st.q;
+              if (!isComposingQ && !inst.st.q && activeSearchInput.value) {
+                activeSearchInput.value = '';
+              }
+              const oldTb = oldPane.querySelector('.tb');
+              const nextTb = nextPane.querySelector('.tb');
+              if (oldTb && nextTb) oldTb.replaceWith(nextTb);
+            }
+            const oldInsp = ldgEl.querySelector('[data-c04-inspector]');
+            const nextInsp = nextLdg.querySelector('[data-c04-inspector]');
+            if (oldInsp && nextInsp) oldInsp.replaceWith(nextInsp);
+            else if (oldInsp && !nextInsp) oldInsp.remove();
+            else if (!oldInsp && nextInsp) ldgEl.appendChild(nextInsp);
+          }
+          sc.forEach(([k, v]) => { const e = inst.el.querySelector('.' + k); if (e && v) e.scrollTop = v; });
+          if (inst.st.view === 'lanes') drawLanes(); else inst.pg = null;
+          placePill04();
+          syncScrollFades(inst.el, '.tb');
+          return;
+        }
+      }
 
       const oldCv = inst.el.querySelector('canvas[data-fsp-v="trace"]');
       const html = t === 'XS'
@@ -2043,18 +2102,27 @@
       if (inst.st.hov != null) { inst.st.hov = null; hideTip04(); redraw04(); }
       if (!cv && inst.hz) { inst.hz = null; redraw04(); }
     };
-    const onElMouseMove04 = (e) => {
-      if (inst.st.brush) return;
-      const cv = e.target.closest && e.target.closest('canvas[data-fsp-v="trace"]');
-      if (!cv || !inst.pg) return;
-      const k = barAt04(e.clientX, e.clientY);
-      cv._hit = k >= 0 ? `step:${inst.pg.bars[k].s.id}` : null;
-      cv.style.cursor = k >= 0 ? 'pointer' : 'grab';
+    const resetBrush04 = (expectedPid) => {
+      const B = inst.st.brush;
+      if (!B) return;
+      if (expectedPid != null && B.pid !== expectedPid) return;
+      try { B.el.releasePointerCapture(B.pid); } catch (_) {}
+      B.el.style.cursor = '';
+      hideTip04();
+      inst.st.hov = null;
+      inst.st.brush = null;
+      render();
     };
     const onElPointerLeave = () => {
       if (inst.st.brush) return;
       if (inst.st.hov != null) { inst.st.hov = null; hideTip04(); redraw04(); }
       if (inst.hz) { inst.hz = null; redraw04(); }
+    };
+    const onElLostPointerCapture = (e) => {
+      resetBrush04(e && e.pointerId != null ? e.pointerId : null);
+    };
+    const onWinBlur04 = () => {
+      resetBrush04(null);
     };
     const onElPointerDown = (e) => {
       if (e.button !== 0) return;
@@ -2079,6 +2147,10 @@
     const onWinPointerMove = (e) => {
       const B = inst.st.brush;
       if (!B || e.pointerId !== B.pid || !inst.pg) return;
+      if (e.isTrusted !== false && e.pointerType === 'mouse' && e.buttons === 0) {
+        resetBrush04(e.pointerId);
+        return;
+      }
       const G = inst.pg, r = B.rect, now = performance.now();
       const xx = canvasX04(G, r, e.clientX), yy = (e.clientY - r.top) * (G.H / Math.max(1, r.height));
       if (B.mode === 'new') { B.xb = xx; B.yb = yy; if (!B.moved && Math.hypot(xx - B.xa, yy - B.ya) > 3) B.moved = true; }
@@ -2165,12 +2237,37 @@
       if (hasTextSel04()) return;
       act04(e.target);
     };
+    const onElCompositionStart = (e) => {
+      if (e.target && e.target.matches && e.target.matches('input[data-q]')) {
+        isComposingQ = true;
+      }
+    };
+    const onElCompositionEnd = (e) => {
+      if (e.target && e.target.matches && e.target.matches('input[data-q]')) {
+        isComposingQ = false;
+        inst.st.q = e.target.value.trim();
+        render();
+      }
+    };
     const onElInput = (e) => {
-      if (e.target.matches && e.target.matches('input[data-q]')) { inst.st.q = e.target.value.trim(); render(); }
+      if (e.target && e.target.matches && e.target.matches('input[data-q]')) {
+        if (e.isComposing || isComposingQ) return;
+        inst.st.q = e.target.value.trim();
+        render();
+      }
     };
     const onElKeyDown = (e) => {
       if (inst.ptr) { inst.ptr = false; inst.el.querySelectorAll('canvas.pf').forEach((v) => v.classList.remove('pf')); }
-      if (e.target.matches && e.target.matches('input[data-q]')) { if (e.key === 'Escape' && inst.st.q) { e.preventDefault(); inst.st.q = ''; render(); } return; }
+      if (e.target.matches && e.target.matches('input[data-q]')) {
+        if (e.isComposing || e.keyCode === 229 || isComposingQ) return;
+        if (e.key === 'Escape' && inst.st.q) {
+          e.preventDefault();
+          e.target.value = '';
+          inst.st.q = '';
+          render();
+        }
+        return;
+      }
       if (e.target.closest && e.target.closest('.tw[data-tg], [data-c04-inspector], .dw')) return;
       const row = e.target.closest && e.target.closest('tr.r, .tn.c');
       const cv = e.target.closest && e.target.closest('canvas[data-fsp-v="trace"]');
@@ -2229,15 +2326,18 @@
     };
 
     inst.el.addEventListener('pointermove', onElPointerMove);
-    inst.el.addEventListener('mousemove', onElMouseMove04);
     inst.el.addEventListener('pointerleave', onElPointerLeave);
     inst.el.addEventListener('pointerdown', onElPointerDown);
+    inst.el.addEventListener('lostpointercapture', onElLostPointerCapture);
     inst.el.addEventListener('click', onElClick);
+    inst.el.addEventListener('compositionstart', onElCompositionStart);
+    inst.el.addEventListener('compositionend', onElCompositionEnd);
     inst.el.addEventListener('input', onElInput);
     inst.el.addEventListener('keydown', onElKeyDown);
     window?.addEventListener?.('pointermove', onWinPointerMove);
     window.addEventListener('pointerup', endBrush04);
     window.addEventListener('pointercancel', endBrush04);
+    window?.addEventListener?.('blur', onWinBlur04);
 
     if (!opts.disableResizeObserver) {
       inst.ro = attachResizeObserver(inst.el, (nw, nh) => {
@@ -2287,15 +2387,18 @@
         if (inst.raf) { cancelAnimationFrame(inst.raf); inst.raf = 0; }
         if (inst.ro) { inst.ro.disconnect(); inst.ro = null; }
         inst.el.removeEventListener('pointermove', onElPointerMove);
-        inst.el.removeEventListener('mousemove', onElMouseMove04);
         inst.el.removeEventListener('pointerleave', onElPointerLeave);
         inst.el.removeEventListener('pointerdown', onElPointerDown);
+        inst.el.removeEventListener('lostpointercapture', onElLostPointerCapture);
         inst.el.removeEventListener('click', onElClick);
+        inst.el.removeEventListener('compositionstart', onElCompositionStart);
+        inst.el.removeEventListener('compositionend', onElCompositionEnd);
         inst.el.removeEventListener('input', onElInput);
         inst.el.removeEventListener('keydown', onElKeyDown);
         window?.removeEventListener?.('pointermove', onWinPointerMove);
         window.removeEventListener('pointerup', endBrush04);
         window.removeEventListener('pointercancel', endBrush04);
+        window?.removeEventListener?.('blur', onWinBlur04);
         if (inst.tipEl && inst.tipEl.parentNode) inst.tipEl.parentNode.removeChild(inst.tipEl);
         delete inst.el._agpB04;
       }
@@ -3452,10 +3555,24 @@
         inst.st.brush = { pid: e.pointerId, el: cv, rect, mode, x0: xx, y0: yy, xa, xb, ya, yb, vy, spanW, anchorOff, moved: false };
         inst.snap = null; inst.fade = null;
       });
+      const cancelBrush05 = (expectedPid) => {
+        const B = inst.st.brush;
+        if (!B) return;
+        if (expectedPid != null && B.pid !== expectedPid) return;
+        inst.st.brush = null;
+        document.body.classList.remove('agp-b-dragging');
+        try { B.el.releasePointerCapture(B.pid); } catch (_) {}
+        if (paintChart05()) kick05();
+      };
+      inst._cancelBrush05 = () => cancelBrush05(null);
       cv.addEventListener('pointermove', (e) => {
         const G = inst.pg; if (!G || !G.bars.length) return;
         const B = inst.st.brush;
         if (B && B.pid === e.pointerId) {
+          if (e.isTrusted !== false && e.pointerType === 'mouse' && e.buttons === 0) {
+            cancelBrush05(e.pointerId);
+            return;
+          }
           const [xx, yy] = cvPt05(G, B.rect, e.clientX, e.clientY);
           if (!B.moved) {
             if (Math.hypot(xx - B.x0, yy - B.y0) <= 3) return;
@@ -3516,7 +3633,8 @@
         }
       };
       cv.addEventListener('pointerup', finishBrush);
-      cv.addEventListener('pointercancel', finishBrush);
+      cv.addEventListener('pointercancel', (e) => cancelBrush05(e.pointerId));
+      cv.addEventListener('lostpointercapture', (e) => cancelBrush05(e.pointerId));
       cv.addEventListener('pointerleave', () => {
         if (inst.st.brush) return;
         hideTip05();
@@ -3688,11 +3806,13 @@
       }
     };
 
+    const onWinBlur05 = () => { if (typeof inst._cancelBrush05 === 'function') inst._cancelBrush05(); };
     inst.el.addEventListener('click', onElClick);
     inst.el.addEventListener('keydown', onElKeyDown);
     inst.el.addEventListener('pointerover', onElPointerOver);
     inst.el.addEventListener('pointermove', onElPointerMove);
     inst.el.addEventListener('pointerout', onElPointerOut);
+    window?.addEventListener?.('blur', onWinBlur05);
 
     if (!opts.disableResizeObserver) {
       inst.ro = attachResizeObserver(inst.el, (nw, nh) => {
@@ -3755,6 +3875,8 @@
         inst.el.removeEventListener('pointerover', onElPointerOver);
         inst.el.removeEventListener('pointermove', onElPointerMove);
         inst.el.removeEventListener('pointerout', onElPointerOut);
+        window?.removeEventListener?.('blur', onWinBlur05);
+        if (typeof inst._cancelBrush05 === 'function') inst._cancelBrush05();
         if (inst.tipEl && inst.tipEl.parentNode) inst.tipEl.parentNode.removeChild(inst.tipEl);
         delete inst.el._agpB05;
       }
@@ -4429,7 +4551,11 @@
       let yMin = 0, yMax = 300;
       if (spReqs.length) {
         const vals = spReqs.map((r) => r.tps);
-        let lo = Math.min(...vals), hi = Math.max(...vals);
+        let lo = Infinity, hi = -Infinity;
+        for (let vi = 0; vi < vals.length; vi++) {
+          if (vals[vi] < lo) lo = vals[vi];
+          if (vals[vi] > hi) hi = vals[vi];
+        }
         if (hi - lo < 10) { lo = Math.max(0, lo - 5); hi += 5; }
         yMin = Math.max(0, Math.floor(lo * 0.92)); yMax = Math.ceil(hi * 1.08);
         if (yMax <= yMin) yMax = yMin + 10;
@@ -4651,8 +4777,33 @@
       return [(ev.clientX - r.left) * (cv.clientWidth / Math.max(1, r.width)), (ev.clientY - r.top) * (cv.clientHeight / Math.max(1, r.height))];
     }
     function startDrag06(cv) {
+      if (typeof inst._cancelDrag06 === 'function') inst._cancelDrag06();
+      const cleanup = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onCancel);
+        window.removeEventListener('blur', onCancel);
+        cv.removeEventListener('lostpointercapture', onCancel);
+        document.body.classList.remove('agp-b-dragging');
+        inst._cancelDrag06 = null;
+      };
+      const onCancel = () => {
+        const B = inst.st.brush;
+        cleanup();
+        inst.st.brush = null;
+        if (B && B.pid != null) {
+          try { cv.releasePointerCapture(B.pid); } catch (_) {}
+        }
+        if (B) {
+          if (B.kind === 'wfall') paintWfall(); else paintSpdist();
+        }
+      };
       const onMove = (ev) => {
         const B = inst.st.brush; if (!B) return;
+        if (ev.isTrusted !== false && ev.pointerType === 'mouse' && ev.buttons === 0) {
+          onCancel();
+          return;
+        }
         const [mx, my] = cvPt06(cv, ev); B.xb = mx; B.yb = my;
         if (!B.moved) {
           if (Math.hypot(mx - B.xa, my - B.ya) <= 3) return;
@@ -4663,11 +4814,12 @@
         if (B.kind === 'wfall') paintWfall(); else paintSpdist();
       };
       const onUp = () => {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        window.removeEventListener('pointercancel', onUp);
-        document.body.classList.remove('agp-b-dragging');
-        const B = inst.st.brush; inst.st.brush = null;
+        const B = inst.st.brush;
+        cleanup();
+        inst.st.brush = null;
+        if (B && B.pid != null) {
+          try { cv.releasePointerCapture(B.pid); } catch (_) {}
+        }
         if (!B) return;
         if (!B.moved) { if (B.hitReq != null) selectReq06(B.hitReq); return; }
         const G = B.kind === 'wfall' ? inst.wfG : inst.spG;
@@ -4684,9 +4836,12 @@
         }
         setFilter06({ k: 'range', a, b }, { force: true });
       };
+      inst._cancelDrag06 = onCancel;
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
-      window.addEventListener('pointercancel', onUp);
+      window.addEventListener('pointercancel', onCancel);
+      window.addEventListener('blur', onCancel);
+      cv.addEventListener('lostpointercapture', onCancel);
     }
 
     function bindCanvases06() {
@@ -4729,7 +4884,8 @@
             const [mx, my] = cvPt06(wf, ev);
             if (mx < G.LW - 2 || my < G.topH - 2 || my > G.botY + 2) return;
             const hit = G.rows.find((o) => my >= o.rowTop && my <= o.rowTop + o.rowH);
-            inst.st.brush = { kind: 'wfall', cv: wf, xa: mx, ya: my, xb: mx, yb: my, moved: false, hitReq: hit ? hit.reqNum : null, hits: [] };
+            try { wf.setPointerCapture(ev.pointerId); } catch (_) {}
+            inst.st.brush = { kind: 'wfall', pid: ev.pointerId, cv: wf, xa: mx, ya: my, xb: mx, yb: my, moved: false, hitReq: hit ? hit.reqNum : null, hits: [] };
             startDrag06(wf);
           };
         }
@@ -4801,7 +4957,8 @@
           let best = null, bd = 14;
           G.pts.forEach((p) => { const d = Math.hypot(p.x - mx, p.y - my); if (d < bd) { bd = d; best = p; } });
           if (G.pts.length === 1) { if (best) selectReq06(best.reqNum); return; }
-          inst.st.brush = { kind: 'spdist', cv: sp, xa: mx, ya: my, xb: mx, yb: my, moved: false, hitReq: best ? best.reqNum : null, hits: [] };
+          try { sp.setPointerCapture(ev.pointerId); } catch (_) {}
+          inst.st.brush = { kind: 'spdist', pid: ev.pointerId, cv: sp, xa: mx, ya: my, xb: mx, yb: my, moved: false, hitReq: best ? best.reqNum : null, hits: [] };
           startDrag06(sp);
         };
       }
@@ -4976,6 +5133,7 @@
       getGeo() { return { wfall: inst.wfG, spdist: inst.spG }; },
       destroy() {
         inst.destroyed = true;
+        if (typeof inst._cancelDrag06 === 'function') inst._cancelDrag06();
         if (inst.raf) { cancelAnimationFrame(inst.raf); inst.raf = 0; }
         if (inst.ro) { inst.ro.disconnect(); inst.ro = null; }
         inst.el.removeEventListener('click', onElClick);
@@ -5563,9 +5721,22 @@
         try { cv.setPointerCapture(e.pointerId); } catch (_) {}
         inst.drag = { x, y, id: e.pointerId, bounds: cv.getBoundingClientRect() }; hot = null; highlight08();
       };
+      const cancelDrag08 = () => {
+        if (!inst.drag) return;
+        const pid = inst.drag.id;
+        inst.drag = null;
+        document.body.classList.remove('agp-b-dragging');
+        if (pid != null) { try { cv.releasePointerCapture(pid); } catch (_) {} }
+        render();
+      };
+      inst._cancelDrag08 = cancelDrag08;
       cv.onpointermove = (e) => {
         const d = inst.drag;
         if (d && e.pointerId !== d.id) return;
+        if (d && e.isTrusted !== false && e.pointerType === 'mouse' && e.buttons === 0) {
+          cancelDrag08();
+          return;
+        }
         const [x, y] = pos(e);
         if (!d) {
           const m = nearest08(g, x, y);
@@ -5598,9 +5769,8 @@
         }
         inst.drag = null; document.body.classList.remove('agp-b-dragging');
       };
-      cv.onpointercancel = cv.onlostpointercapture = () => {
-        if (inst.drag) { inst.drag = null; document.body.classList.remove('agp-b-dragging'); render(); }
-      };
+      cv.onpointercancel = cancelDrag08;
+      cv.addEventListener('lostpointercapture', cancelDrag08);
       cv.onpointerleave = () => { if (!inst.drag) { hot = null; highlight08(); } };
       cv.onkeydown = (e) => {
         const a = g.markers; if (!a.length) return;
@@ -5756,8 +5926,10 @@
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const nx = e.key === 'ArrowDown' ? r.nextElementSibling : r.previousElementSibling; if (nx) nx.focus(); }
     };
 
+    const onWinBlur08 = () => { if (typeof inst._cancelDrag08 === 'function') inst._cancelDrag08(); };
     inst.el.addEventListener('click', onElClick);
     inst.el.addEventListener('keydown', onElKeyDown);
+    window?.addEventListener?.('blur', onWinBlur08);
 
     if (!opts.disableResizeObserver) {
       inst.ro = attachResizeObserver(inst.el, (nw, nh) => {
@@ -5807,6 +5979,8 @@
         if (inst.ro) { inst.ro.disconnect(); inst.ro = null; }
         inst.el.removeEventListener('click', onElClick);
         inst.el.removeEventListener('keydown', onElKeyDown);
+        window?.removeEventListener?.('blur', onWinBlur08);
+        if (typeof inst._cancelDrag08 === 'function') inst._cancelDrag08();
         delete inst.el._agpB08;
       }
     };

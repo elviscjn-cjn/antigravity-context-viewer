@@ -697,11 +697,13 @@
     let cumEv = 0;
     const calls = rawCalls.map((r, idx) => {
       const n = Number(r.n || (idx + 1));
-      const fresh = Math.max(0, Number(r.freshInputTokens ?? r.fresh ?? r.neu ?? r.newInputTokens ?? 0));
+      const rawFresh = Math.max(0, Number(r.freshInputTokens ?? r.fresh ?? r.neu ?? r.newInputTokens ?? 0));
       const cache = Math.max(0, Number(r.cacheReadTokens ?? r.cache ?? r.read ?? 0));
       const wr = Math.max(0, Number(r.cacheWriteTokens ?? r.wr ?? r.unc ?? r.cacheCreationInputTokens ?? 0));
+      const fresh = r.freshInputIncludesCacheWrite ? Math.max(0, rawFresh - wr) : rawFresh;
+      const totalInput = fresh + cache + wr;
       const explicitCtx = Number(r.contextTokens ?? r.ctx ?? r.inp ?? 0);
-      const inp = explicitCtx > 0 ? explicitCtx : (fresh + cache);
+      const inp = explicitCtx > 0 ? explicitCtx : totalInput;
       const ctxTok = inp;
       const out = Math.max(0, Number(r.outputTokens ?? r.out ?? 0));
       const think = Math.max(0, Number(r.thinkingTokens ?? r.think ?? 0));
@@ -715,7 +717,7 @@
       const retry = Boolean((r.retryCount || 0) > 0 || r.retry || (Array.isArray(r.flags) && r.flags.includes('retry')));
       const comp = Boolean(r.compactedFrom > 0 || r.comp || r.isCompaction);
       const live = Boolean(r.isStreaming || r.live);
-      const hit = r.cacheHitPct != null ? Number(r.cacheHitPct) : (r.hit != null ? Number(r.hit) : (fresh + cache > 0 ? (cache / (fresh + cache)) * 100 : null));
+      const hit = r.cacheHitPct != null ? Number(r.cacheHitPct) : (r.hit != null ? Number(r.hit) : (totalInput > 0 ? (cache / totalInput) * 100 : null));
       const cost = Math.max(0, Number(r.costUSD ?? r.cost ?? 0));
       const saved = Math.max(0, Number(r.cacheSavingsUSD ?? r.saved ?? (cache * 2.7e-6)));
       const steps = Math.max(0, Number(r.steps ?? r.stepCount ?? 1));
@@ -1348,6 +1350,7 @@
       const spdMean = spdArr.length ? sum(spdArr) / spdArr.length : 0;
       const spdLast = last.spd || spdMean;
       const lastCtxK = last.ctx / 1000;
+      const totalIn = read + neu + unc;
       return {
         empty: false,
         rs: list,
@@ -1361,10 +1364,10 @@
         unc,
         out,
         think,
-        tok: read + neu + unc + out + think,
+        tok: totalIn + out + think,
         cost: S('cost'),
         saved: S('saved'),
-        hit: (read + neu) > 0 ? read / (read + neu) : 0,
+        hit: totalIn > 0 ? read / totalIn : 0,
         spdLast,
         spdMean,
         n: list.length,
@@ -2567,13 +2570,16 @@
     function aggStats(list) {
       const fresh = sum(list.map((r) => r.fresh));
       const cache = sum(list.map((r) => r.cache));
+      const wr = sum(list.map((r) => r.wr));
+      const totalInput = fresh + cache + wr;
       const tt = list.filter((r) => r.ttft != null).map((r) => r.ttft);
       return {
         n: list.length,
         fresh,
         cache,
-        tot: fresh + cache + sum(list.map((r) => r.wr + r.out + r.think)),
-        hit: fresh + cache > 0 ? (cache / (fresh + cache)) * 100 : null,
+        wr,
+        tot: totalInput + sum(list.map((r) => r.out + r.think)),
+        hit: totalInput > 0 ? (cache / totalInput) * 100 : null,
         p50: quantArr(tt, 0.5),
         p95: quantArr(tt, 0.95),
         cost: sum(list.map((r) => r.cost)),
@@ -2654,7 +2660,8 @@
       const [a, b, c] = segs(r);
       const tot = Math.max(0.1, a + b + c);
       const cp = w < 560;
-      const inp = Math.max(1, r.fresh + r.cache);
+      const totalInput = r.fresh + r.cache + r.wr;
+      const inp = Math.max(1, totalInput);
       const fl = flagsOf(r);
       if (r.ttft != null && r.ttft > 6) fl.push([t('fsp.c02.fSlow'), '--lv3']);
       if (r.hit != null && r.hit < 85 && !r.brk) fl.push([t('fsp.c02.fLow'), '--lv3']);
@@ -2662,10 +2669,10 @@
         `<div class="dx-h"><b><span class="sk" style="--c:var(--lv${r.stage || 1})"></span>R${r.n}</b><span>S${r.step} · P${r.p}</span><span class="md">${escHtml(r.model)}${cp ? '' : ` · ${escHtml(r.agent)} · ${clockUTC(r.ts)}`}</span>${tagHTML(fl.slice(0, cp ? 1 : 3))}<span class="sp-f"></span>` +
         `<span class="dx-nav"><button type="button" data-a="prev" ${prev ? '' : 'disabled'}>‹${cp ? '' : ' 上一次'}</button><button type="button" data-a="next" ${next ? '' : 'disabled'}>${cp ? '' : '下一次 '}›</button><button type="button" data-a="close">×</button></span></div>` +
         `<div class="dx-g">` +
-        `<div class="dx-b"><div class="dx-l">Token 对照<b>输入 ${tk(r.fresh + r.cache)}</b></div><div class="dx-k">` +
+        `<div class="dx-b"><div class="dx-l">Token 对照<b>输入 ${tk(totalInput)}</b></div><div class="dx-k">` +
         `<div><span><i style="--c:var(--t2)"></i>${escHtml(t('fsp.c02.colFresh'))}</span><b>${tk(r.fresh)}</b></div><div><span><i style="--c:var(--lv2)"></i>${escHtml(t('fsp.c02.colCache'))}</span><b>${tk(r.cache)}</b></div>` +
         `<div><span><i style="--c:var(--d-out)"></i>${escHtml(t('fsp.c02.colOut'))}</span><b>${r.fail ? '—' : tk(r.out)}</b></div><div><span><i style="--c:var(--d-ttft)"></i>${escHtml(t('fsp.c02.colThink'))}</span><b>${r.fail ? '—' : tk(r.think)}</b></div></div>` +
-        `<div class="dx-bar"><i style="width:${((r.cache / inp) * 100).toFixed(1)}%;background:var(--lv2)"></i><i style="width:${((r.fresh / inp) * 100).toFixed(1)}%;background:var(--t2)"></i></div></div>` +
+        `<div class="dx-bar"><i style="width:${((r.cache / inp) * 100).toFixed(1)}%;background:var(--lv2)"></i><i style="width:${((r.wr / inp) * 100).toFixed(1)}%;background:var(--lv3)"></i><i style="width:${((r.fresh / inp) * 100).toFixed(1)}%;background:var(--t2)"></i></div></div>` +
         `<div class="dx-b"><div class="dx-l">耗时拆解<b>总 ${sec(r.dur)}</b></div><div class="dx-bar">${barHTML(r, tot, false)}</div>` +
         `<div class="dx-s"><span><i style="--c:var(--d-ttft)"></i>${escHtml(t('fsp.c02.colTtft'))} <b>${r.ttft == null ? '—' : sec(a)}</b></span><span><i style="--c:var(--d-out)"></i>流式 <b>${sec(b)}</b></span><span><i style="--c:var(--d-tool)"></i>${escHtml(t('fsp.c02.colTool'))} <b>${c > 0.05 ? sec(c) : '—'}</b></span></div></div>` +
         `<div class="dx-b"><div class="dx-l">费用与省费<b class="${hitCls(r.hit)}">${escHtml(t('fsp.c02.colHit'))} ${r.hit == null ? '—' : r.hit.toFixed(1) + '%'}</b></div>` +
@@ -3412,8 +3419,13 @@
       const thr = THR();
       const mode = singleDim ? 'auto' : st.yAxis;
       if (!n) return { mode, full: !singleDim, singleDim: Boolean(singleDim), yMin: 0, yMax: lim, dataMin: 0, dataMax: 0 };
-      const dMax = Math.max(...vals);
-      const dMin = Math.min(...vals);
+      let dMax = -Infinity;
+      let dMin = Infinity;
+      for (let i = 0; i < n; i++) {
+        const v = vals[i];
+        if (v > dMax) dMax = v;
+        if (v < dMin) dMin = v;
+      }
       if (!singleDim && (mode === 'full' || dMax >= thr * 0.85)) {
         return { mode, full: true, singleDim: false, yMin: 0, yMax: lim, dataMin: dMin, dataMax: dMax };
       }

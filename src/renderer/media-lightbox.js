@@ -2582,9 +2582,17 @@
       videoTools.hidden = vbar.hidden = true;
     }
 
+    let onWindowBlur = null;
+
     function dispose() {
       if (disposed) return;
       disposed = true;
+      if (onWindowBlur && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('blur', onWindowBlur);
+        onWindowBlur = null;
+      }
+      drag = null;
+      stage.style.cursor = '';
       clearUpgradeRetry();
       if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
       revision++;
@@ -3337,7 +3345,7 @@
     dialog.onclose = dispose;
     dialog.addEventListener('keydown', event => {
       wakeChrome(true);
-      if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing || event.keyCode === 229) return;
       if (!rateMenu.hidden) {
         if (event.key === 'Escape') {
           event.preventDefault();
@@ -3413,17 +3421,31 @@
       const factor = computeWheelZoomFactor(event.deltaY, Boolean(event.ctrlKey), event.deltaMode);
       transform(factor, { clientX: event.clientX, clientY: event.clientY });
     }, { passive: false });
+    const endDrag = () => {
+      if (!drag) return;
+      const activePointerId = drag.pointerId;
+      drag = null;
+      stage.style.cursor = '';
+      if (media) media.style.cursor = scale > 1 ? 'grab' : '';
+      if (activePointerId != null && typeof stage.releasePointerCapture === 'function') {
+        try { stage.releasePointerCapture(activePointerId); } catch { }
+      }
+    };
     stage.onpointerdown = event => {
       wakeChrome(true);
       if (scale <= 1 || event.button !== 0 || event.target !== media) return;
       suppressNextVideoClick = false;
-      drag = { x: event.clientX - x, y: event.clientY - y, startX: event.clientX, startY: event.clientY };
+      drag = { pointerId: event.pointerId, x: event.clientX - x, y: event.clientY - y, startX: event.clientX, startY: event.clientY };
       stage.style.cursor = 'grabbing';
       if (media) media.style.cursor = 'grabbing';
       try { stage.setPointerCapture(event.pointerId); } catch { }
     };
     stage.onpointermove = event => {
       if (!drag || !media) return;
+      if (event.isTrusted !== false && event.pointerType === 'mouse' && event.buttons === 0) {
+        endDrag();
+        return;
+      }
       if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 4) {
         suppressNextVideoClick = true;
       }
@@ -3431,13 +3453,13 @@
       y = event.clientY - drag.y;
       transform();
     };
-    const endDrag = () => {
-      if (!drag) return;
-      drag = null;
-      stage.style.cursor = '';
-      if (media) media.style.cursor = scale > 1 ? 'grab' : '';
-    };
-    stage.onpointerup = stage.onpointercancel = stage.onlostpointercapture = endDrag;
+    stage.addEventListener('pointerup', endDrag);
+    stage.addEventListener('pointercancel', endDrag);
+    stage.addEventListener('lostpointercapture', endDrag);
+    onWindowBlur = () => endDrag();
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('blur', onWindowBlur);
+    }
 
     dialog.showModal();
     stage.focus({ preventScroll: true });
@@ -5098,6 +5120,7 @@
           };
           more.onclick = expand;
           more.onkeydown = ev => {
+            if (ev.isComposing || ev.keyCode === 229) return;
             if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); expand(); }
           };
           strip.append(more);
@@ -5459,9 +5482,70 @@
       pruneDisconnectedScrollRootObservers();
     }
 
-    function notifyRouteChange() {
+    function extractSplitPaneSessionSetKey(href) {
+      const raw = String(href || '').trim();
+      if (!raw) return '';
+      let pathname = '';
+      try {
+        pathname = new URL(raw, 'http://local.invalid').pathname || '';
+      } catch {
+        pathname = raw.split(/[?#]/)[0] || '';
+      }
+      const match = pathname.match(/\/(c|conversation|cascade)\/([^/]+)\/?$/i);
+      if (!match || !match[2] || !match[2].includes('+')) return '';
+      const rawIds = match[2].split('+');
+      const ids = [];
+      for (let i = 0; i < rawIds.length; i++) {
+        let part = rawIds[i];
+        try { part = decodeURIComponent(part); } catch { }
+        part = String(part || '').trim().toLowerCase();
+        if (part) ids.push(part);
+      }
+      const uniqueIds = Array.from(new Set(ids)).sort();
+      if (uniqueIds.length < 2) return '';
+      return match[1].toLowerCase() + ':' + uniqueIds.join('+');
+    }
+
+    function isSameSplitPaneSessionSet(prevHref, nextHref) {
+      if (!prevHref || !nextHref || prevHref === nextHref) return false;
+      const prevKey = extractSplitPaneSessionSetKey(prevHref);
+      if (!prevKey) return false;
+      return prevKey === extractSplitPaneSessionSetKey(nextHref);
+    }
+
+    function pruneDisconnectedPendingQueues() {
+      for (const node of Array.from(pendingAddedNodes)) {
+        if (!node || node.isConnected === false) pendingAddedNodes.delete(node);
+      }
+      if (pendingAttrRecords.length > 0) {
+        let writeIdx = 0;
+        for (let i = 0; i < pendingAttrRecords.length; i++) {
+          const rec = pendingAttrRecords[i];
+          if (rec?.target && rec.target.isConnected !== false) {
+            pendingAttrRecords[writeIdx++] = rec;
+          }
+        }
+        pendingAttrRecords.length = writeIdx;
+      }
+      for (const block of Array.from(pendingBlockSet)) {
+        if (!block || block.isConnected === false) pendingBlockSet.delete(block);
+      }
+      for (const panel of Array.from(pendingPanelSet)) {
+        if (!panel || panel.isConnected === false) pendingPanelSet.delete(panel);
+      }
+      pruneDisconnectedMediaRefs();
+    }
+
+    function notifyRouteChange(nextHref) {
+      const prevHref = lastKnownHref;
+      const curHref = typeof nextHref === 'string' && nextHref ? nextHref : readCurrentHref();
+      if (curHref) lastKnownHref = curHref;
+      if (isSameSplitPaneSessionSet(prevHref, curHref)) {
+        pruneDisconnectedPendingQueues();
+        if (hasPendingMutationWork()) scheduleMutationSlice();
+        return false;
+      }
       routeEpoch += 1;
-      lastKnownHref = readCurrentHref();
       cancelPendingMutationSlice();
       pendingMutationRecords = [];
       pendingRemovalCleanup = false;
@@ -5470,13 +5554,13 @@
       pendingBlockSet.clear();
       pendingPanelSet.clear();
       pruneDisconnectedMediaRefs();
+      return true;
     }
 
     function checkRouteChangedAndDiscard() {
       const curHref = readCurrentHref();
       if (curHref && lastKnownHref && curHref !== lastKnownHref) {
-        notifyRouteChange();
-        return true;
+        return Boolean(notifyRouteChange(curHref));
       }
       if (curHref) lastKnownHref = curHref;
       return false;
