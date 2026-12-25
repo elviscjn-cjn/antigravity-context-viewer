@@ -13,6 +13,42 @@ function createMockDomWithGeometry({ withGeometry = true } = {}) {
   const docListeners = new Map();
   const winListeners = new Map();
 
+  // Cache only the selector syntax, never the result. Avoid reparsing a selector for
+  // every mock node while timing a tab switch, and still see every DOM mutation.
+  const selectors = new Map();
+  function selectorFor(sel) {
+    if (selectors.has(sel)) return selectors.get(sel);
+    const parts = String(sel).split(',').map(s => s.trim()).filter(Boolean).map(part => {
+      const attrs = [];
+      const classes = [];
+      let id;
+      const tag = part
+        .replace(/\[([^\]=*^]+)(?:(\^?=|\*=)"([^"]+)")?\]/g, (_, key, op, value) => {
+          attrs.push({ key, op, value });
+          return '';
+        })
+        .replace(/#([\w-]+)/, (_, name) => { id = name; return ''; })
+        .replace(/\.([\w-]+)/g, (_, name) => { classes.push(name); return ''; })
+        .trim().toUpperCase();
+      return el => {
+        if (tag && tag !== '*' && el.tagName !== tag) return false;
+        if (id && el.id !== id) return false;
+        for (const { key, op, value } of attrs) {
+          const actual = el.getAttribute(key);
+          if (actual === null) return false;
+          if (op === '=' && actual !== value) return false;
+          if (op === '^=' && !actual.startsWith(value)) return false;
+          if (op === '*=' && !actual.includes(value)) return false;
+        }
+        for (const name of classes) if (!el.classList.contains(name)) return false;
+        return true;
+      };
+    });
+    const predicate = el => parts.some(matches => matches(el));
+    selectors.set(sel, predicate);
+    return predicate;
+  }
+
   function mkEl(tag) {
     const attrs = new Map();
     const listeners = new Map();
@@ -134,32 +170,7 @@ function createMockDomWithGeometry({ withGeometry = true } = {}) {
       },
       remove() { if (el.parentElement) el.parentElement.removeChild(el); },
       contains(node) { return node === el || el.children.some((c) => c.contains(node)); },
-      matches(sel) {
-        return String(sel).split(',').map((s) => s.trim()).filter(Boolean).some((part) => {
-          if (part === '*') return true;
-          let r = part;
-          const attrRe = /\[([^\]=*^]+)(?:(\^?=|\*=)"([^"]+)")?\]/g;
-          let m;
-          while ((m = attrRe.exec(part)) !== null) {
-            const [, k, op, val] = m;
-            const actual = el.getAttribute(k);
-            if (actual === null) return false;
-            if (op === '=' && actual !== val) return false;
-            if (op === '^=' && !actual.startsWith(val)) return false;
-            if (op === '*=' && !actual.includes(val)) return false;
-            r = r.replace(m[0], '');
-          }
-          const idM = r.match(/#([\w-]+)/);
-          if (idM) { if (el.id !== idM[1]) return false; r = r.replace(idM[0], ''); }
-          for (const cm of [...r.matchAll(/\.([\w-]+)/g)]) {
-            if (!el.classList.contains(cm[1])) return false;
-            r = r.replace(cm[0], '');
-          }
-          const tagPart = r.trim();
-          if (tagPart && el.tagName.toLowerCase() !== tagPart.toLowerCase()) return false;
-          return true;
-        });
-      },
+      matches(sel) { return selectorFor(sel)(el); },
       closest(sel) {
         let cur = el;
         while (cur) { if (cur.matches(sel)) return cur; cur = cur.parentElement; }
