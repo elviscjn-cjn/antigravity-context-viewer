@@ -3611,7 +3611,6 @@ function omQuotaActivityStyles() {
       outline:1.5px solid var(--om-hm-ctrl-focus-ring); outline-offset:2px; position:relative; z-index:1
     }
 
-    /* 定制周额度池下拉触发器与主题浮层菜单 */
     .om-qa-dropdown, .om-qa-date-wrap {
       position:relative; display:inline-flex; align-items:center; max-width:100%
     }
@@ -3673,7 +3672,6 @@ function omQuotaActivityStyles() {
     .om-qa-pool-check { font-size:11px; opacity:0; color:var(--om-hm-text); flex-shrink:0 }
     .om-qa-pool-option.is-selected .om-qa-pool-check { opacity:1 }
 
-    /* 定制分时段折线日历浮层 Popover (248px) */
     .om-qa-cal-popover {
       position:absolute; top:calc(100% + 6px); right:0; width:248px; padding:10px;
       border-radius:10px; background:var(--om-hm-popover-bg);
@@ -3767,7 +3765,6 @@ function omQuotaActivityStyles() {
       to { opacity:1; transform:translate3d(0, 0, 0) scale(1) }
     }
 
-    /* 分时段折线：干净竖线准星 + 节点高亮 + 悬浮详情小卡 */
     .om-qa-chart-stage {
       position:relative; width:100%; min-width:0; overflow:visible
     }

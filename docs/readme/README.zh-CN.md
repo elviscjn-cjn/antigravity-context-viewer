@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.70 (2026-12-26)</b> · 「社交媒体重置」置顶至「账号与额度」顶部可折叠大标题卡片并改用 announcedAt 修复小时级相对时间 (#551)；新增默认 / Gemini 池最快重置优先 (有余量优先且 0% 靠后) / 高余量 / 低余量四档排序、防 XSS 账号备注与 4 种矢量小标签及 4 路微错峰并发刷新；全项目 11 处核心面板统一为持久 DOM 原地微光刷新与满整圈缓动旋转 + 对勾微反馈 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.71 (2026-12-26)</b> · 修复同时开启右侧内置浏览器时图片预览灯箱与设置弹窗被压盖的问题. 接入宿主 `wcvBrowser.setPortalOverlayOpen` 顶层避让与 `setOverlayActive` 兜底及切图防闪断, 并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elvisc06/antigravity-context-viewer/releases">下载发行包</a></b></p>

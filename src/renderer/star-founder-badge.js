@@ -434,7 +434,6 @@
 
   function buildStarBadgeCss() {
     return `
-/* === 5K 纪念赛博铭牌与 24K 流光黑金外观 === */
 @keyframes agFounderGoldSweep {
   0%   { transform: translate3d(-120%, 0, 0) skewX(-22deg); opacity: 0; }
   22%  { opacity: 0.42; }
@@ -457,7 +456,6 @@
   vertical-align: middle;
 }
 
-/* 顶栏紧凑显眼胶囊 */
 .ag-star-corner-pill {
   position: relative;
   display: inline-flex;
@@ -501,7 +499,6 @@
   font-weight: 500;
 }
 
-/* 常态静止零扫光空转，仅在鼠标悬停或键盘聚焦时单次扫光 (#515) */
 .ag-star-corner-pill.is-founder::after {
   content: '';
   position: absolute;
@@ -611,7 +608,6 @@
   }
 }
 
-/* 右侧 aux 单排顶栏三档宽度自适应精简（绝不换行） */
 #dock-aux-context-bar[data-aux-bar-density="compact"] .ag-star-corner-pill {
   padding: 0 6px;
   gap: 3px;
@@ -646,7 +642,6 @@
   display: inline !important;
 }
 
-/* 面板顶部极克制内联铸造条 / 赛博铭牌卡（绝无全屏弹窗） */
 .ag-star-inline-bar {
   position: relative;
   margin: 6px 10px 4px;
@@ -833,7 +828,6 @@
   background: rgba(251, 191, 36, 0.08);
 }
 
-/* 横版黑金拉丝赛博金属铭牌（已绑定永久封存态） */
 .ag-star-cyber-nameplate {
   position: relative;
   display: flex;
@@ -858,7 +852,6 @@
   color: #d6f1ff;
 }
 
-/* 铭牌常态无循环扫光，仅在悬停或键盘聚焦时单次流光掠过 (#515) */
 .ag-star-cyber-nameplate.is-founder::after {
   content: '';
   position: absolute;
@@ -941,7 +934,6 @@
   opacity: 0.8;
 }
 
-/* 设置页内联卡片与可见锁定主题行 */
 .ag-star-settings-card {
   position: relative;
   margin-top: 12px;
@@ -1001,7 +993,6 @@
   color: #f3cf7a !important;
 }
 
-/* 精简右栏显眼胶囊 */
 .ag-cp-star-wrap {
   position: relative;
   display: inline-flex;
@@ -1017,7 +1008,6 @@
   max-width: 245px;
 }
 
-/* === 24K 流光黑金 (Founders Gold) 专属外观主题 === */
 :host([data-founder-gold-theme="true"]),
 [data-founder-gold-theme="true"] {
   --ag-founder-gold-border: rgba(245, 196, 81, 0.40);
@@ -1048,7 +1038,6 @@
   overflow: hidden;
 }
 
-/* 24K 流光黑金顶栏与卡片常态静谧无扫光空转，仅在悬停或聚焦时单次流光掠过 (#515) */
 :host([data-founder-gold-theme="true"]) .panel-header-bar::after,
 [data-founder-gold-theme="true"] .panel-header-bar::after,
 :host([data-founder-gold-theme="true"]) .ag-ns-card::after,
@@ -1106,7 +1095,6 @@
   margin-top: 8px;
 }
 
-/* === 浅色模式：赛博铭牌、顶栏胶囊与内联铸造条高对比暖金体系 === */
 :host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-star-corner-pill,
 :host([data-panel-tone="light"]) .ag-star-corner-pill,
 [data-theme="light"]:not([data-panel-tone="dark"]) .ag-star-corner-pill,
@@ -1468,7 +1456,6 @@
   background: rgba(245, 196, 81, 0.15);
 }
 
-/* === 浅色模式 + 创始流光金专属外观：暖金羊皮纸与深琥珀古铜高可读体系 === */
 :host([data-theme="light"]:not([data-panel-tone="dark"])[data-founder-gold-theme="true"]),
 :host([data-panel-tone="light"][data-founder-gold-theme="true"]),
 [data-theme="light"]:not([data-panel-tone="dark"])[data-founder-gold-theme="true"],
@@ -1493,7 +1480,6 @@
   --ag-founder-gold-ink-faint: #6E614C;
 }
 
-/* 1. 浅色流光扫光降为柔和低透香槟微光，零泛白零糊字 */
 :host([data-theme="light"]:not([data-panel-tone="dark"])[data-founder-gold-theme="true"]) .panel-header-bar::after,
 :host([data-panel-tone="light"][data-founder-gold-theme="true"]) .panel-header-bar::after,
 [data-theme="light"]:not([data-panel-tone="dark"])[data-founder-gold-theme="true"] .panel-header-bar::after,
@@ -1505,7 +1491,6 @@
   background: linear-gradient(90deg, transparent, rgba(183, 121, 15, 0.08), transparent);
 }
 
-/* 2. 完整面板外壳、顶栏与内置请求表继承变量 (Light + Founder Gold) */
 :host([data-theme="light"]:not([data-panel-tone="dark"])[data-founder-gold-theme="true"]),
 :host([data-panel-tone="light"][data-founder-gold-theme="true"]) {
   --ag-unified-bg: #FAF7F0;
@@ -1577,7 +1562,6 @@
   color: #181510;
 }
 
-/* 3. 完整面板 12 卡工作台与弹出层 (Light + Founder Gold) */
 :host([data-theme="light"]:not([data-panel-tone="dark"])[data-founder-gold-theme="true"]) #fsp-root,
 :host([data-panel-tone="light"][data-founder-gold-theme="true"]) #fsp-root,
 :host([data-theme="light"]:not([data-panel-tone="dark"])[data-founder-gold-theme="true"]) .fsp-root,
@@ -1625,7 +1609,6 @@
   color: #6B4300;
 }
 
-/* 4. 精简模式右栏与原生概览融合区 (Light + Founder Gold) */
 [data-ag-compact-overview="true"][data-ag-theme="light"][data-founder-gold-theme="true"] {
   background-color: #FAF7F0;
   color: #181510;
@@ -1712,7 +1695,6 @@
   color: #181510;
 }
 
-/* 5. 宿主设置页与分段滑块激活态高对比古铜金文字 (Light + Founder Gold) */
 :is(
   #ag-cm-host-settings-page,
   #ag-cm-host-compact-page,
@@ -1796,7 +1778,6 @@
   --ag-ns-switch-on-border: rgba(138, 90, 0, 0.34);
 }
 
-/* 6. 个人主页与跨会话统计页 (Light + Founder Gold) */
 #ag-profile-home-page[data-ag-page-theme="light"][data-founder-gold-theme="true"],
 #ag-context-insights-page[data-ag-page-theme="light"][data-founder-gold-theme="true"] {
   --ag-si-page-bg: #FAF7F0;
@@ -1835,7 +1816,6 @@
   border-color: rgba(154, 100, 12, 0.22);
 }
 
-/* 后台不可见与减弱动效时零 CPU 消耗暂停并解除动画合成层 */
 [data-founder-gold-paused="true"] .panel-header-bar::after,
 [data-founder-gold-paused="true"] .ag-ns-card::after,
 [data-founder-gold-paused="true"] .ag-star-corner-pill.is-founder::after,

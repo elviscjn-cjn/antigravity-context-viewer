@@ -1496,8 +1496,6 @@ function createSidebarAccountController(deps = {}) {
 :host([hidden]) { display: none !important; }
 .sa-anchor { position: relative; width: 100%; -webkit-app-region: no-drag; app-region: no-drag; }
 
-/* 1. 胶囊触发器手感（保持原尺寸形状 + 按压缩放 + 展开聚焦环 + 双箭头张开） */
-/* 单行胶囊外观由 .sa-row 承担；头像按钮与"其余整块"是并列的两个独立按钮 */
 .sa-row {
   width: 100%;
   min-width: 0;
@@ -1825,7 +1823,6 @@ ${sharedTierBadgeCss}
 }
 .sa-plan.ag-plan-tier-badge.is-ultra::before { opacity: 0.48; }
 .sa-name-row .sa-quota-ring-btn { margin-inline-start: 3px; }
-/* 双弧模型额度圆环按钮（展开态紧贴套餐徽章右侧，折叠态位于头像上方） */
 .sa-quota-ring-btn {
   appearance: none;
   flex: 0 0 auto;
@@ -1921,7 +1918,6 @@ ${sharedTierBadgeCss}
   fill: var(--sa-quota-diamond-active);
 }
 
-/* 自绘单行分弧短提示（顶层 Portal 渲染，脱离侧栏 overflow 裁切） */
 @keyframes sa-quota-tip-in {
   from {
     opacity: 0;
@@ -2185,7 +2181,6 @@ ${sharedTierBadgeCss}
   transform: translateY(1.5px);
 }
 
-/* 2. 毛玻璃上拉菜单弹簧展开 / 收起 */
 .sa-popover {
   position: fixed;
   width: 274px;
@@ -2294,7 +2289,6 @@ ${sharedTierBadgeCss}
   line-height: 1.35;
 }
 
-/* 列表独立滑动高亮胶囊：约束在可滚动列表容器内，避免遮挡顶部标题或底部操作区 */
 .sa-menu-surface {
   position: relative;
   z-index: 10;
@@ -2594,7 +2588,6 @@ ${sharedTierBadgeCss}
   border: 0;
 }
 
-/* 严格锁死在 #ag-sa-popover 原卡片边界内 100% 填满式 21 国圆形国旗 3D 景深滚屏 */
 .sa-language-wheel,
 .sa-language-wheel-overlay {
   position: absolute;
@@ -3063,7 +3056,6 @@ ${sharedTierBadgeCss}
   animation: sa-subtle-breathe 960ms cubic-bezier(0.22, 1, 0.36, 1) 2;
 }
 
-/* 核心微动效 @keyframes */
 @keyframes sa-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }

@@ -1726,7 +1726,6 @@ function createHostSettingsController(deps = {}) {
         -webkit-user-select: none;
         pointer-events: none;
       }
-      /* 宿主原生搜索激活时隐藏插件一级侧栏导航与专属分类小标题，防止无关词搜索时残留导航项 */
       [data-ag-hs-search-active="true"] [${NAV_GROUP_SECTION_ATTR}="true"],
       [data-ag-hs-search-active="true"] [${NAV_GROUP_LIST_ATTR}="true"],
       [data-ag-hs-search-active="true"] #${NAV_GROUP_HEADER_ID},
@@ -1744,7 +1743,6 @@ function createHostSettingsController(deps = {}) {
       [data-ag-hs-search-active="true"] #${NAV_GLOW_ID} {
         display: none !important;
       }
-      /* 命中插件设置时展开宿主原生结果列表并隐藏原生空提示，不破坏 React 节点 */
       [data-testid="settings-search-results"][data-ag-has-plugin-results="true"],
       ul[data-ag-search-fallback-list="true"] {
         display: flex !important;

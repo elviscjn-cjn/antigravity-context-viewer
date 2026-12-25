@@ -173,7 +173,6 @@
 
   function buildQuickPinStyleSheet() {
     return `
-      /* 键盘焦点进入任意会话行时，稳定展开行内动作区以便聚焦图钉 */
       ${ROW_SELECTOR} .agy-row-actions {
         transition: opacity 130ms ease;
       }
@@ -181,7 +180,6 @@
       ${ROW_SELECTOR}:hover .agy-row-actions {
         opacity: 1 !important;
       }
-      /* 未悬停/未聚焦时完整保留原生 .agy-row-status（相对时间）与 .agy-row-shortcut-badge（Ctrl+1~5）的自然宽度预留和左向渐隐遮罩，绝不挤压遮挡 */
       ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"] > [${QUICK_PIN_WRAP_ATTR}="true"] {
         transition: min-inline-size 130ms ease;
         flex-shrink: 0;
@@ -269,7 +267,6 @@
         outline-offset: 1px;
         box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.22);
       }
-      /* 已置顶会话样式：非悬停且无键盘焦点时不常显图钉，悬停或聚焦时展示填充图钉以便取消置顶 */
       ${ROW_SELECTOR}[data-pinned="true"]:not(:hover):not(:focus-within) .agy-row-actions {
         opacity: 0 !important;
         pointer-events: none !important;
@@ -279,7 +276,6 @@
         opacity: 1 !important;
         pointer-events: auto !important;
       }
-      /* 思考/极光沉浸毛玻璃期间透明化行动作区底色，避免出现实心黑灰贴片 */
       html.ag-dynbg-active.ag-dynbg-thinking ${ROW_SELECTOR} .agy-row-actions,
       html.ag-dynbg-active.ag-dynbg-thinking ${ROW_SELECTOR}[data-pinned="true"] .agy-row-actions,
       html.ag-dynbg-active.ag-dynbg-full-immersive ${ROW_SELECTOR} .agy-row-actions,

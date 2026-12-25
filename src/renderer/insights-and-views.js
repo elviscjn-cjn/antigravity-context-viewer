@@ -998,7 +998,6 @@
       --border: var(--ag-ci-line);
       --input: var(--ag-ci-inset);
     }
-    /* 浅色宿主适配：整页级变量重映射，所有按钮/分段/卡片统一走主题引擎令牌，严禁泄漏残留暗色原生 --secondary/--background */
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"],
     #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] {
       --ag-ci-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, #ffffff));
@@ -1731,7 +1730,6 @@
       background: var(--ag-heat-lvl-4, var(--primary, var(--ag-host-accent, #3274f6)));
     }
 
-    /* 个人 Token 用量主页（居中极简布局，自适应深浅主题，支持容器查询防窄屏裁切） */
     #${PROFILE_HOME_PAGE_ID} [hidden] {
       display: none !important;
     }
@@ -2523,7 +2521,6 @@
         animation: none !important;
       }
     }
-    /* 套餐价格卡：迁入个人用量主页的真实订阅价（地区参考价矩阵 + 实付覆盖） */
     #${PROFILE_HOME_PAGE_ID} .ag-ph-plan-price-row {
       display: flex;
       align-items: baseline;
@@ -2639,7 +2636,6 @@
       font-weight: 450;
       background: rgba(50, 116, 246, 0.1);
     }
-    /* 详细上下文页 · 当前会话上下文卡（分类组成 / 事件 / 最近条目） */
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sess-ctx-sub {
       font-size: 11.5px;
       color: var(--muted-foreground, #9898a6);
@@ -2769,7 +2765,6 @@
       font-size: 11px;
       font-variant-numeric: tabular-nums;
     }
-    /* Overview layout layer. Keep selectors scoped to the detailed page. */
     #${INSIGHTS_FULLPAGE_ID} {
       --ag-ci-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--ag-host-theme-bg, var(--ag-si-page-bg, #151518))));
       --ag-ci-surface: var(--ag-host-card, var(--ag-host-surface, var(--ag-panel-card, #1a1a1d)));
@@ -3391,9 +3386,7 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-search { height: 28px; min-width: 180px; flex: 1 1 210px; max-width: 320px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--ag-host-control-border, var(--ag-ci-line, rgba(255,255,255,.16))); background: var(--ag-panel-row-bg, var(--ag-ci-surface-2, #202024)); color: var(--ag-host-fg, var(--ag-ci-text, #f2f2f4)); font-family: inherit; font-size: 11px; outline: none; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-search::placeholder { color: var(--ag-host-placeholder, var(--ag-host-fg-muted, #9b9ba6)); opacity: 1; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-search:focus-visible { outline: none; box-shadow: none; border-color: var(--ag-host-control-border, var(--ag-ci-line, rgba(255,255,255,.24))); }
-    /* 个人用量主页与详细上下文页都只保留页面自身操作，不显示会话顶栏胶囊；使用 html[data-om-fullpage-active="true"] 避免在 body 上触发全文档样式失效。 */
     html[data-om-fullpage-active="true"] #ag-om-main-capsule-host { display: none !important; }
-    /* 独立页面（上下文汇总 / 个人主页 / 社区讨论）激活时，建立全方位隔离屏障，彻底隐藏所有会话级浮层、80%圆球、底部状态栏、顶栏控件与右侧精简栏 */
     html[data-om-fullpage-active="true"] #ag-context-meter-radial-host,
     html[data-om-fullpage-active="true"] #ag-context-meter-csb-float-host,
     html[data-om-fullpage-active="true"] #ctx-radial-orb,
@@ -3423,13 +3416,11 @@
       visibility: hidden !important;
       pointer-events: none !important;
     }
-    /* 独立页面激活时隐藏宿主旧会话顶栏工具区（面包屑、打开 IDE、分栏、Context Viewer 会话标签） */
     html[data-om-fullpage-active="true"] [class*="@container/titlebar"],
     html[data-om-fullpage-active="true"] [data-testid="pane-titlebar-toolbar"] {
       visibility: hidden !important;
       pointer-events: none !important;
     }
-    /* 独立页面激活时彻底隐藏右上角原生会话侧边栏、概览面板、打开编辑器与更多操作按钮，保留系统窗口三键 */
     html[data-om-fullpage-active="true"] [data-testid="toggle-aux-sidebar"],
     html[data-om-fullpage-active="true"] [data-testid="toggle-overview-panel"],
     html[data-om-fullpage-active="true"] [data-testid="open-editor-empty"],
@@ -3438,7 +3429,6 @@
       visibility: hidden !important;
       pointer-events: none !important;
     }
-    /* 独立页原生顶栏遮罩带：仅覆写中间旧会话顶栏，保留左上全局按钮与右上窗口控制按钮，保持原生可拖拽 */
     #${STANDALONE_TITLEBAR_MASK_ID} {
       position: fixed !important;
       top: 0 !important;
@@ -3460,7 +3450,6 @@
       box-shadow: none !important;
       pointer-events: none !important;
     }
-    /* macOS/2.37+ 左上角原生折叠救援按钮宿主：容器自身永不渲染不透明黑底或焦点黑框 */
     .agy-inset-shell > div.absolute.left-0.top-0 {
       background: transparent !important;
       background-color: transparent !important;
@@ -3472,7 +3461,6 @@
       outline: none !important;
       box-shadow: none !important;
     }
-    /* 独立页面激活时彻底压灭左侧栏旧会话项选中背景，保证仅当前独立页导航项高亮 */
     html[data-om-fullpage-active="true"] aside [data-session-id],
     html[data-om-fullpage-active="true"] aside [data-cascade-id],
     html[data-om-fullpage-active="true"] aside [data-testid*="conversation"],
@@ -4049,7 +4037,6 @@
       }
     }
 
-    /* Orchestrator 两位小机器人编排可视化 */
     .ag-orch-card {
       display: flex;
       flex-direction: column;

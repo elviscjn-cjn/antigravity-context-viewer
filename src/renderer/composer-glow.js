@@ -454,33 +454,31 @@
   const FRAG_SRC = `
     precision highp float;
 
-    uniform vec2  uResolution;      // Canvas 物理像素尺寸
-    uniform vec2  uBoxSize;         // 输入框物理像素尺寸
-    uniform float uDpr;             // 实际设备像素比
-    uniform float uRadius;          // 圆角半径（物理像素）
-    uniform float uPhase;           // 当前流动相位 [0, 1)
-    uniform float uArcFrac;         // 光带周长占比 (0.15..0.85)
-    uniform float uMode;            // 0=comet 流光彗星, 1=ring 整圈流光, 2=breathe 轻呼吸光晕
-    uniform float uCoreWidth;       // 灯丝线宽（物理像素）
-    uniform float uBloomIntensity;  // 外晕强度系数
-    uniform float uBrightness;      // 核心细线与贴边高光亮度 (0.50..2.20)
-    uniform float uSharpness;       // 边缘锐利度 (0.00..1.00)
-    uniform float uVisibility;      // 整体可见度 [0, 1]
-    uniform float uIsLight;         // 0=深色, 1=浅色
-    uniform float uReducedMotion;   // 0=正常动效, 1=减弱动效静态柔和微光
-    uniform float uEdgeFadeCss;     // 画布边缘归零缓冲带（真实框 48 CSS px，预览框按外扩自适应）
-    uniform float uFoundersGold;    // 0=标准四色光谱, 1=创始流光金 24K 黑金香槟光谱
-    uniform vec4  uWeights;         // (wBlue, wGreen, wYellow, wRed) 归一化总和=1
+    uniform vec2  uResolution;
+    uniform vec2  uBoxSize;
+    uniform float uDpr;
+    uniform float uRadius;
+    uniform float uPhase;
+    uniform float uArcFrac;
+    uniform float uMode;
+    uniform float uCoreWidth;
+    uniform float uBloomIntensity;
+    uniform float uBrightness;
+    uniform float uSharpness;
+    uniform float uVisibility;
+    uniform float uIsLight;
+    uniform float uReducedMotion;
+    uniform float uEdgeFadeCss;
+    uniform float uFoundersGold;
+    uniform vec4  uWeights;
 
     const float PI = 3.14159265359;
 
-    // 1. 圆角矩形有向距离场（外正内负）
     float sdRoundedBox(vec2 p, vec2 b, float r) {
       vec2 q = abs(p) - (b - vec2(r));
       return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
     }
 
-    // 2. 连续 8 段顺时针等弧长周长参数 s in [0, 1)
     float boxArcParam(vec2 p, vec2 b, float r) {
       float hx = max(0.001, b.x - r);
       float hy = max(0.001, b.y - r);
@@ -524,22 +522,19 @@
       return fract(s / perim);
     }
 
-    // sRGB <-> Linear RGB
     vec3 toLinear(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
     vec3 toSRGB(vec3 c)   { return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)); }
 
-    // 圆周有符号最短距离 cd(u, b) in [-0.5, 0.5)
     float circDist(float u, float b) {
       return fract(u - b + 0.5) - 0.5;
     }
 
-    // 3. C1 连续周期四色光谱 (Red -> Yellow -> Green -> Blue -> Red)
     vec3 sampleGooglePeriodic(float u) {
-      vec3 cRed    = toLinear(vec3(0.918, 0.263, 0.208)); // #EA4335
-      vec3 cYellow = toLinear(vec3(0.984, 0.737, 0.020)); // #FBBC05
-      vec3 cGreen  = toLinear(vec3(0.204, 0.659, 0.325)); // #34A853
-      vec3 cBlue   = toLinear(vec3(0.259, 0.522, 0.957)); // #4285F4
-      vec3 cBlueHi = toLinear(vec3(0.365, 0.608, 1.000)); // #5D9BFF
+      vec3 cRed    = toLinear(vec3(0.918, 0.263, 0.208));
+      vec3 cYellow = toLinear(vec3(0.984, 0.737, 0.020));
+      vec3 cGreen  = toLinear(vec3(0.204, 0.659, 0.325));
+      vec3 cBlue   = toLinear(vec3(0.259, 0.522, 0.957));
+      vec3 cBlueHi = toLinear(vec3(0.365, 0.608, 1.000));
 
       float wB = max(0.0, uWeights.x);
       float wG = max(0.0, uWeights.y);
@@ -573,12 +568,11 @@
       return mRed * cRed + mYellow * cYellow + mGreen * cGreen + mBlue * blueTone;
     }
 
-    // 3b. 创始流光金 (Founders Gold) 24K 鎏金香槟连续光谱
     vec3 sampleFoundersGoldPeriodic(float u) {
-      vec3 cBronze    = toLinear(vec3(0.659, 0.420, 0.078)); // #A86B14
-      vec3 cAmber     = toLinear(vec3(0.847, 0.588, 0.141)); // #D89624
-      vec3 cGold      = toLinear(vec3(0.961, 0.769, 0.318)); // #F5C451
-      vec3 cChampagne = toLinear(vec3(1.000, 0.949, 0.784)); // #FFF2C8
+      vec3 cBronze    = toLinear(vec3(0.659, 0.420, 0.078));
+      vec3 cAmber     = toLinear(vec3(0.847, 0.588, 0.141));
+      vec3 cGold      = toLinear(vec3(0.961, 0.769, 0.318));
+      vec3 cChampagne = toLinear(vec3(1.000, 0.949, 0.784));
       float wave = 0.5 + 0.5 * cos(u * 2.0 * PI);
       float sheen = exp(-pow(circDist(u, 0.25) / 0.14, 2.0));
       vec3 baseGold = mix(cBronze, cAmber, smoothstep(0.05, 0.55, wave));
@@ -586,7 +580,6 @@
       return mix(baseGold, cChampagne, 0.62 * sheen);
     }
 
-    // 4. 双端平滑彗星包络
     float smoothCometEnvelope(float s, float center, float arcFrac) {
       float halfArc = clamp(arcFrac * 0.5, 0.075, 0.5);
       float delta = abs(circDist(s, center));
@@ -600,19 +593,15 @@
       float colorU = fract(s - uPhase);
 
       if (uReducedMotion > 0.5) {
-        // 减弱动效：静态柔和四色微光
         env = 0.72;
         colorU = fract(s - uPhase);
       } else if (uMode < 0.5) {
-        // comet: 流光彗星
         env = smoothCometEnvelope(s, uPhase, uArcFrac);
         colorU = fract(s - uPhase + 0.5);
       } else if (uMode < 1.5) {
-        // ring: 整圈流光
         env = 0.80 + 0.20 * cos(circDist(s, uPhase) * 2.0 * PI);
         colorU = fract(s - uPhase);
       } else {
-        // breathe: 轻呼吸光晕
         float breathWave = 0.54 + 0.32 * (0.5 + 0.5 * sin(uPhase * 2.0 * PI));
         float ringShimmer = 0.90 + 0.10 * cos(circDist(s, uPhase) * 2.0 * PI);
         env = clamp(breathWave * ringShimmer, 0.0, 1.0);
@@ -623,7 +612,6 @@
       return vec4(col * env, env);
     }
 
-    // 5. 9-Tap 随距离扩散的二维各向同性高斯外晕（随锐利度收紧切向扩散）
     vec4 sampleDiffusedLight(float s, float outerSdfCss, float sharpNorm) {
       float tangScale = mix(1.05, 0.44, sharpNorm);
       float sigma = (0.005 + max(outerSdfCss, 0.0) * 0.00145) * tangScale;
@@ -640,7 +628,6 @@
       return acc / wSum;
     }
 
-    // 轻微三角抖动 (±0.5/255)
     float triDither(vec2 uv) {
       float n1 = fract(sin(dot(uv, vec2(12.9898, 78.233))) * 43758.5453);
       float n2 = fract(sin(dot(uv, vec2(39.3468, 11.135))) * 24634.6345);
@@ -661,7 +648,6 @@
       }
       float s = boxArcParam(p, halfBox, safeR);
 
-      // 画布边缘平滑归零（真实输入框默认最后 48 CSS px）
       float edgeDistCss = min(
         min(fragPx.x, uResolution.x - fragPx.x),
         min(fragPx.y, uResolution.y - fragPx.y)
@@ -683,13 +669,11 @@
 
       float absD = abs(dCss);
 
-      // Layer 1: 平顶抗锯齿高光灯丝芯（高锐利度清晰利落、无锯齿、转角连续、无双线）
       float baseLineCss = uCoreWidth / uDpr;
       float coreHalf = clamp(baseLineCss * mix(0.68, 0.40, sharpNorm), 0.38, 2.4);
       float aaEdge = max(0.58 / uDpr, mix(1.65, 0.34, sharpNorm));
       float core = 1.0 - smoothstep(max(0.0, coreHalf - aaEdge * 0.35), coreHalf + aaEdge, absD);
 
-      // Layer 1.5: 贴边高光带（从 dCss=0 单调向外衰减，紧贴灯丝芯且不照亮输入框内部）
       float rimSpread = mix(3.4, 0.95, sharpNorm);
       float rimInnerSpread = mix(1.4, 0.45, sharpNorm);
       float rim = (dCss >= 0.0)
@@ -697,7 +681,6 @@
         : exp(dCss / rimInnerSpread) * (uIsLight > 0.5 ? 0.14 : 0.22);
       rim *= (0.42 + 0.16 * sharpNorm);
 
-      // Layer 2 & 3: 紧致外晕与宽幅柔晕（随锐利度与外晕强度同步收紧，保证 d>=0 单调递减无暗沟）
       float tightHalo = 0.0;
       float wideBloom = 0.0;
       float wideGain = 0.0;
@@ -723,13 +706,10 @@
         wideGain = pow(ratioClamped, 1.45) * max(1.0, haloRatio) * 0.92 * mix(1.28, 0.20, sharpNorm);
       }
 
-      // 高亮保色：限制混白比例并随亮度收紧，防止高亮度整圈发白
       float whiteMix = mix(0.10, 0.035, clamp((bright - 1.0) / 1.2, 0.0, 1.0)) * core;
       vec3 coreLin = mix(sharp.rgb, vec3(sharp.a), whiteMix);
 
       if (uIsLight < 0.5) {
-        // 深色主题：光学加色 + 等比例标量色调映射，提亮同时严格保留红黄绿蓝色相纯度
-        // 黑底上的微弱加色也很显眼，只让外晕在边缘外的前 12 CSS px 内渐隐（兼容亮度与锐利度调节）
         float nearEdge = 1.0 - smoothstep(0.0, 12.0, max(0.0, dCss));
         float coreGain = (1.35 + 0.22 * sharpNorm) * bright;
         float rimGain = 0.54 * bright * (0.72 + 0.28 * clamp(haloGain, 0.0, 1.0));
@@ -756,7 +736,6 @@
         }
         gl_FragColor = vec4(srgb / alpha, alpha);
       } else {
-        // 浅色主题：洁净高饱和透明混合，清晰鲜艳且无暗色底板
         float tightW = tightHalo * 0.26 * haloGain;
         float wideW = wideBloom * 0.12 * wideGain;
         float coreAlphaGain = clamp(0.76 + 0.22 * bright + 0.06 * sharpNorm, 0.60, 1.0);
@@ -773,7 +752,6 @@
         float haloMix = tightHalo * 0.40 * haloGain + wideBloom * 0.24 * wideGain;
         vec3 colLin = (sharp.rgb * coreWeight + diffused.rgb * haloMix)
           / max(0.001, coreWeight * sharp.a + haloMix * diffused.a);
-        // 浅色底轻微保色增强，避免高亮度发灰发白
         vec3 vividLin = mix(colLin, pow(max(colLin, vec3(0.0)), vec3(0.92)), clamp((bright - 0.8) * 0.32, 0.0, 0.38));
         vec3 srgb = toSRGB(vividLin) + triDither(gl_FragCoord.xy) * smoothstep(0.003, 0.03, alpha);
         gl_FragColor = vec4(clamp(srgb, 0.0, 1.0), alpha);

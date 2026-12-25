@@ -372,7 +372,6 @@
 
   function buildSessionStorageCss() {
     return `
-      /* === 1. 左侧会话列表极简轻量存储微标 === */
       span[${SIDEBAR_BADGE_ATTR}="true"] {
         --ag-sb-storage-fg: rgba(161, 161, 170, 0.72);
         --ag-sb-storage-warn-fg: #fbbf24;
@@ -416,7 +415,6 @@
         background: var(--ag-sb-storage-warn-bg);
         border-color: var(--ag-sb-storage-warn-border);
       }
-      /* 悬停或键盘聚焦会话行时平滑退让给行内归档/置顶/菜单按钮，不挤压长标题 */
       ${SIDEBAR_ROW_SELECTOR}:hover span[${SIDEBAR_BADGE_ATTR}="true"],
       ${SIDEBAR_ROW_SELECTOR}:focus-within span[${SIDEBAR_BADGE_ATTR}="true"] {
         opacity: 0;
@@ -428,7 +426,6 @@
         overflow: hidden;
       }
 
-      /* === 2. 顶栏完整磁盘占用胶囊 + 脱离顶栏裁剪的视口自适应悬浮四分类明细卡 === */
       #${TOPBAR_WRAP_ID},
       #${TOPBAR_POPOVER_ID} {
         --ag-st-bg: rgba(24, 25, 30, 0.97);
@@ -697,7 +694,6 @@
         transform: scale(0.97);
       }
 
-      /* === 3. 存储清理中心模态抽屉 (Storage Cleanup Center) === */
       #${CLEANUP_MODAL_ID} {
         --ag-scc-bg: #18191e;
         --ag-scc-surface: #202229;

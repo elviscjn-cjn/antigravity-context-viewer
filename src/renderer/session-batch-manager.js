@@ -703,7 +703,6 @@
         padding: 0 4px;
       }
 
-      /* 会话行左侧原生圆角复选框 */
       .ag-sbm-row-checkbox {
         appearance: none;
         position: relative;
@@ -770,7 +769,6 @@
         margin-right: 6px;
       }
 
-      /* 对话主区居中、聊天输入框上方防碰撞单行批量操作动作坞（纯 transform + opacity GPU 动画） */
       .ag-sbm-dock {
         position: fixed;
         left: 50%;
@@ -859,7 +857,6 @@
         color: #dc2626;
       }
 
-      /* 动作坞内联二级面板（打 #tag / 导出格式选择） */
       .ag-sbm-subpanel {
         display: flex;
         align-items: center;
@@ -1060,7 +1057,6 @@
         border-color: rgba(128, 128, 128, 0.35);
       }
 
-      /* 二次确认安全对话框（跨项目迁移 / 批量删除） */
       .ag-sbm-modal-backdrop {
         position: fixed;
         inset: 0;
@@ -1224,7 +1220,6 @@
         cursor: not-allowed;
       }
 
-      /* 「已自动备份 · 一键撤销」安全横条与历史备份列表 */
       .ag-sbm-undo-banner {
         position: fixed;
         right: 16px;

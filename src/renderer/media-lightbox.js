@@ -1959,7 +1959,6 @@
       border:1px solid var(--media-border); background:var(--media-row) }
     [data-hd-badge="hd"] { border-color:var(--media-accent-border);
       background:var(--media-accent-soft-bg); color:var(--media-accent-on-soft) }
-    /* 三段式全屏锁死骨架：中央主媒体舞台严格占据剩余弹性高度，切换任何宽高比图片底部栏零位移 */
     [data-stage] {
       flex:1 1 0%; min-height:0; width:100%; height:100%; overflow:hidden;
       display:flex; align-items:center; justify-content:center; position:relative
@@ -4106,14 +4105,23 @@
       }
     };
 
+    let switchingDialog = false;
+
     function open(items, index, opener, siblings = true) {
-      currentDialog?.dispose();
-      currentDialog = createDialog(options, items, index, opener, siblings, lang, thumbCache, () => {
-        currentDialog = null;
-        trimInlineDataUrls();
-        options.onVisibilityChange?.(false);
-      }, dialogHelpers);
-      options.onVisibilityChange?.(true);
+      const wasOpen = Boolean(currentDialog);
+      switchingDialog = wasOpen;
+      try {
+        currentDialog?.dispose();
+        currentDialog = createDialog(options, items, index, opener, siblings, lang, thumbCache, () => {
+          currentDialog = null;
+          trimInlineDataUrls();
+          if (!switchingDialog) options.onVisibilityChange?.(false);
+        }, dialogHelpers);
+      } finally {
+        switchingDialog = false;
+      }
+      if (!wasOpen && currentDialog) options.onVisibilityChange?.(true);
+      else if (wasOpen && !currentDialog) options.onVisibilityChange?.(false);
     }
 
     function canPreview(path) {

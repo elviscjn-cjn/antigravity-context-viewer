@@ -2442,7 +2442,6 @@
     return `
       ${tokenCss}
       ${animCss}
-      /* 共享外层弹性布局（不触碰虚拟滚动列表内部） */
       [data-ag-sb-host-wrap="true"] {
         display: flex !important;
         flex-direction: column !important;
@@ -2454,7 +2453,6 @@
         min-height: 0 !important;
       }
 
-      /* Recent Sessions container: keep Issue #500 zero backdrop-filter, stay below native sticky headers (z-10), and cap height to preserve native Pinned controls */
       .ag-sbr-section {
         display: flex;
         flex-direction: column;
@@ -2578,7 +2576,6 @@
         outline-offset: 1px;
       }
 
-      /* 列表容器与单行会话项（严格适配 256px 窄侧栏，单行不折行） */
       .ag-sbr-list {
         display: flex;
         flex-direction: column;
@@ -2867,7 +2864,6 @@
         pointer-events: none;
       }
 
-      /* Issue #500 动态背景激活期禁止冗余 GPU 合成层提升 */
       html.ag-dynbg-active.ag-dynbg-full-immersive .ag-sbr-section,
       html.ag-dynbg-active.ag-dynbg-full-immersive .ag-sbr-row,
       html.ag-dynbg-active.ag-dynbg-full-immersive .ag-sbr-row .ag-sb-status-icon,
@@ -2879,7 +2875,6 @@
         backface-visibility: visible;
       }
 
-      /* 注入至原生自定义菜单中的顶层入口项（复刻原生菜单项尺寸与悬停态） */
       .ag-sbr-menu-entry {
         display: flex;
         align-items: center;
@@ -2941,7 +2936,6 @@
         font-size: 12px;
       }
 
-      /* 原生风配置子菜单浮层 */
       .ag-sbr-submenu {
         position: fixed;
         z-index: 2147483646;

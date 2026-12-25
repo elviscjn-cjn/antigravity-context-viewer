@@ -1326,8 +1326,6 @@
     return `
       ${tokenCss}
       ${animCss}
-      /* 左侧会话标题正左侧 14px 常驻动态状态图标（独立 GPU 合成层隔离，避免与思考极光毛玻璃层冲突频闪） */
-      /* 同时保护右侧原生 .agy-row-status（相对时间）与 .agy-row-shortcut-badge（Ctrl+1~5）不被左侧标题压缩 */
       ${ROW_SELECTOR} .agy-row-status,
       ${ROW_SELECTOR} .agy-row-shortcut-badge,
       ${ROW_SELECTOR} [data-testid="sidebar-row-shortcut-badge"] {
@@ -1356,7 +1354,6 @@
         transform: translateZ(0);
         shape-rendering: geometricPrecision;
       }
-      /* 全窗口动态背景激活期取消虚拟滚动行内部冗余 GPU 层提升，避免与外层透明侧栏滚动叠加产生残影 */
       html.ag-dynbg-active.ag-dynbg-full-immersive .ag-sb-status-icon,
       html.ag-dynbg-active.ag-dynbg-full-immersive .ag-sb-status-icon .ag-status-pill-svg {
         transform: none;
@@ -1371,12 +1368,10 @@
         flex-shrink: 0;
         pointer-events: none;
       }
-      /* 传统非虚拟分组 DOM 的筛选隐藏规则 */
       ${ROW_SELECTOR}[data-ag-sb-filtered-out="true"],
       [data-ag-sb-group-empty="true"] {
         display: none !important;
       }
-      /* 宿主虚拟列表容器隔离布局：筛选条置顶固定，原虚拟滚动列表保持原有尺寸结构不被压缩或重测 */
       [data-ag-sb-host-wrap="true"] {
         display: flex !important;
         flex-direction: column !important;
@@ -1400,7 +1395,6 @@
       [data-ag-sb-covered-child="true"] {
         display: none !important;
       }
-      /* 独立筛选结果面板（不修改宿主虚拟列表，避免虚拟项尺寸坍塌或吸顶索引越界崩溃） */
       .ag-sb-filter-results {
         flex: 1 1 0%;
         min-height: 0;
@@ -1502,7 +1496,6 @@
       .ag-sb-filter-results[data-theme="light"] .ag-sb-result-group {
         color: var(--muted-foreground, rgba(82, 82, 91, 0.78));
       }
-      /* 侧栏状态筛选胶囊条（位于「已置顶」上方，紧凑原生风，横向平滑滚动不折行） */
       .ag-sb-filter-wrap {
         padding: 4px 8px 6px;
         display: flex;
@@ -1605,7 +1598,6 @@
         box-shadow: 0 0 0 1px var(--ag-status-pill-accent, #60a5fa);
         font-weight: 450;
       }
-      /* 思考极光毛玻璃期间：纯 CSS 稳定透明毛玻璃并保留各状态原色微光，避免动态属性增删引起的乒乓频闪 */
       html.ag-dynbg-active.ag-dynbg-thinking .ag-sb-filter-chip {
         background-color: color-mix(in srgb, var(--ag-status-pill-bg, rgba(255, 255, 255, 0.08)) 48%, rgba(255, 255, 255, 0.06)) !important;
         border-color: color-mix(in srgb, var(--ag-status-pill-border, rgba(255, 255, 255, 0.14)) 68%, rgba(255, 255, 255, 0.16)) !important;

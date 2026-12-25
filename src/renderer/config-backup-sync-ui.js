@@ -528,10 +528,6 @@
 
   function buildConfigBackupSyncCss() {
     return `
-/* =========================================================
- * 配置备份、跨设备云同步与 Remote Control MCP 联动样式
- * 深浅双色自适应 · 零紫色 · 零内嵌双滚动条 · 1.6px 单色 SVG
- * ========================================================= */
 #ag-ns-sec-config-sync {
   --ag-cbs-surface: var(--ag-ns-surface, #16181d);
   --ag-cbs-inset: var(--ag-ns-bg-inset, rgba(255, 255, 255, 0.032));
@@ -940,7 +936,6 @@
   border-color: var(--ag-cbs-amber-border);
 }
 
-/* 导入预览面板 */
 .ag-cbs-preview-box {
   padding: 12px;
   border-radius: 10px;
@@ -1001,7 +996,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 三段式同步渠道胶囊切换 */
 .ag-cbs-seg {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1072,7 +1066,6 @@
   display: none !important;
 }
 
-/* 自动同步单行开关 */
 .ag-cbs-inline-switch-row {
   display: flex;
   align-items: center;
@@ -1084,7 +1077,6 @@
   background: var(--ag-cbs-inset);
 }
 
-/* 最近同步时间状态栏 */
 .ag-cbs-statusbar {
   display: flex;
   align-items: center;
@@ -1119,7 +1111,6 @@
   background: var(--ag-cbs-danger);
 }
 
-/* 通用状态反馈条 */
 .ag-cbs-feedback {
   padding: 8px 11px;
   border-radius: 8px;
@@ -1152,7 +1143,6 @@
   border-color: var(--ag-cbs-danger-border);
 }
 
-/* 区块三：本地安全快照折叠区（零内嵌滚动条，自然撑开外层滚动区） */
 .ag-cbs-collapse-btn {
   appearance: none;
   width: 100%;
@@ -1245,7 +1235,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 区块四：手机端 Remote Control MCP 双开关 */
 .ag-cbs-remote-list {
   display: flex;
   flex-direction: column;

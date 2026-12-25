@@ -545,13 +545,11 @@
     uniform vec3  u_lightBaseColor;
     uniform float u_isLight;
 
-    // Interleaved Gradient Noise (IGN) 消除深浅色渐变色带断层
     float ign(vec2 p) {
       vec3 magic = vec3(0.06711056, 0.00583715, 52.9829189);
       return fract(magic.z * fract(dot(p, magic.xy)));
     }
 
-    // 2D Simplex Noise
     vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
     vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
     vec3 permute(vec3 x) { return mod289(((x * 34.0) + 1.0) * x); }
@@ -590,7 +588,6 @@
       return v;
     }
 
-    // Google 四色相位波 (#1C58F5 -> #118F55 -> #C2871B -> #A32A6F)
     vec3 google4Color(float phase) {
       float p = fract(phase);
       vec3 cBlue    = vec3(0.110, 0.345, 0.960);
@@ -603,7 +600,6 @@
       else               return mix(cMagenta, cBlue,    smoothstep(0.75, 1.00, p));
     }
 
-    // 浅色低饱和四色水彩相位波（冰天蓝 -> 薄荷青 -> 奶油琥珀 -> 樱花粉紫）
     vec3 google4ColorLight(float phase) {
       float p = fract(phase);
       vec3 cBlue    = vec3(0.665, 0.830, 1.000);
@@ -622,7 +618,6 @@
       vec3 colDark = u_baseColor;
       vec3 colLight = u_lightBaseColor;
 
-      // 1. ENTRANCE: 底部半球点阵脉冲在 dotDuration 内平滑融化为黑蓝 / 珍珠白冰蓝渐变待机态
       if (u_wEntrance > 0.001) {
         float et = max(u_entranceT, 0.0);
         float dur = max(u_dotDuration, 0.8);
@@ -667,7 +662,6 @@
         float gradField = clamp(glowMain * 0.84 + glowSub * 0.44 + bottomWash, 0.0, 1.0);
         float steadyBreath = 0.94 + 0.06 * sin(u_time * 0.85);
 
-        // 深色开场（100% 保持原深色效果不变）
         if (u_isLight < 0.999) {
           vec3 cEmber   = mix(vec3(0.95, 0.36, 0.19), vec3(0.76, 0.22, 0.10), dist);
           vec3 cMagenta = mix(vec3(0.86, 0.25, 0.58), vec3(0.64, 0.18, 0.62), uv.x);
@@ -690,7 +684,6 @@
           colDark += (softDome + dots + blackBlueLayer) * u_wEntrance * u_intensity;
         }
 
-        // 浅色开场（青柠黄 -> 翡翠薄荷绿 -> 碧青点阵脉冲，约 2s 融入珍珠白与冰蓝）
         if (u_isLight > 0.001) {
           vec3 cLime = mix(vec3(0.83, 0.96, 0.44), vec3(0.66, 0.93, 0.50), dist);
           vec3 cMint = mix(vec3(0.22, 0.85, 0.54), vec3(0.38, 0.91, 0.68), uv.x);
@@ -719,7 +712,6 @@
         }
       }
 
-      // 2. TYPING: 丝绒靛蓝 / 清透冰天蓝呼吸光晕
       if (u_wTyping > 0.001) {
         vec2 p = uv - vec2(0.5, 0.12);
         p.x *= min(aspect * 0.50, 0.95);
@@ -736,7 +728,6 @@
         }
       }
 
-      // 3. THINKING: 3 层 Simplex FBM 域扭曲液态极光 + 从左向右四色相位波
       if (u_wThinking > 0.001) {
         float t = u_time * u_speed;
         vec2 p = vec2(uv.x * 2.1, uv.y * 1.05);
@@ -755,7 +746,6 @@
         float phase = fract((t / 8.0) - uv.x * u_spatialLag + (q.y - 0.5) * 0.08);
 
         if (u_isLight < 0.999) {
-          // 底部柔和连续余晖：保留已验证的深色效果
           float continuousWash = mix(0.18, 0.42, smoothstep(0.0, 0.85, uv.y)) * (0.72 + 0.28 * folds);
           float restrained = clamp(max(topDrape + sideSoft, continuousWash), 0.0, 1.0);
           float wide = clamp(max(smoothstep(max(cutoffY - 0.26, 0.02), 0.98, uv.y) * 0.88 + sideSoft * 0.65, continuousWash * 1.18), 0.0, 1.0);
@@ -777,7 +767,6 @@
         }
       }
 
-      // 4. ANSWERING: 深海蓝宝蓝光瀑 / 浅色冰蓝天蓝冰青光瀑
       if (u_wAnswering > 0.001) {
         float t = u_time * u_speed;
         vec2 p = vec2(uv.x * 1.9, uv.y * 1.1 - t * 0.11);
@@ -1377,7 +1366,6 @@
 
   function buildRuntimeStylesCss() {
     return `
-/* Antigravity Dynamic Optical Background Runtime Layer */
 #${DYNAMIC_BG_CANVAS_ID},
 canvas[data-ag-dynamic-bg-fallback="2d"] {
   position: fixed;
@@ -1441,13 +1429,11 @@ html.ag-dynbg-active [data-ag-dynbg-stage-static="true"] {
 html.ag-dynbg-active [data-ag-dynbg-sidebar-static="true"] {
   position: relative;
 }
-/* 全窗口沉浸模式：在允许的思考/持续期间启用整窗通透液态毛玻璃，同时保障文字与控件清晰度并支持平滑退场 */
 [data-ag-dynbg-chrome="right-sidebar"],
 [data-ag-dynbg-chrome="topbar"],
 [data-ag-dynbg-chrome="composer"] {
   transition: background-color 420ms ease;
 }
-/* 左侧栏外层严禁直接叠加 backdrop-filter 与 backdrop-filter 过渡，将毛玻璃抽离至独立 ::before 伪元素背板，避免包裹内部虚拟滚动列表/吸顶分组头引发 Chromium 滚动重影 */
 [data-ag-dynbg-chrome="sidebar"] {
   transition: background-color 420ms ease;
 }
@@ -1494,7 +1480,6 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] [cl
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar-inner"] {
   background-color: transparent !important;
 }
-/* 左侧会话列表吸顶分组头（已置顶/最近/项目分组）与底部吸顶架保留高遮蔽度底色，防止滚动条目穿透或与吸顶区错位叠影 */
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-list-sidebar"] {
   -webkit-mask-image: none !important;
   mask-image: none !important;
@@ -1521,7 +1506,6 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] {
   backdrop-filter: blur(12px) saturate(1.18);
   -webkit-backdrop-filter: blur(12px) saturate(1.18);
 }
-/* 思考期间除了输入框外全部界面元素透明毛玻璃化；深色输入框保持原生实体质感，浅色仅对真正圆角输入框卡片轻透毛玻璃，避免对外层直角包装盒刷底色（零 Light DOM :has() 选择器） */
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer-outer"],
 html.ag-dynbg-active.ag-dynbg-light [data-ag-has-csb="true"] {
   background-color: transparent !important;
@@ -1585,7 +1569,6 @@ html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrom
   backdrop-filter: blur(12px) saturate(1.22);
   -webkit-backdrop-filter: blur(12px) saturate(1.22);
 }
-/* 思考期间所有实体控件、新建会话按钮、当前选中会话行、顶栏/右上角侧边栏按钮统一液态透明毛玻璃（深浅双模式） */
 [data-ag-dynbg-glass] {
   transition: background-color 320ms ease, border-color 320ms ease, box-shadow 320ms ease;
 }
@@ -1617,7 +1600,6 @@ html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-ag-dynbg-chrome="sid
   -webkit-backdrop-filter: blur(14px) saturate(1.28) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65) !important;
 }
-/* 右上角切换侧面板/顶栏图标按钮的外层直角包裹壳与窗口控制区在动态背景全激活期 100% 透明化，消除方框与矩形补丁色差 */
 html.ag-dynbg-active [data-ag-dynbg-glass="aux-toggle-wrap"],
 html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"],
 html.ag-dynbg-active [data-testid="window-controls-reserve"],
@@ -1648,7 +1630,6 @@ html.ag-dynbg-active [data-testid="toggle-aux-sidebar"]:not(:hover):not(:active)
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-/* 思考期左侧栏会话行悬停/聚焦态：整行透明毛玻璃高亮 + 清除 .agy-row-actions 实心渐变贴片 + 标题右侧柔和透明渐隐，清晰映照图钉/归档/更多三图标 */
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] {
   --row-bg: transparent !important;
 }
@@ -1670,7 +1651,6 @@ html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation
   -webkit-backdrop-filter: blur(14px) saturate(1.30) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 1px 8px rgba(15, 23, 42, 0.06) !important;
 }
-/* 全窗口沉浸模式下左侧栏外层已启用 backdrop-filter，内部会话行跳过第二层 backdrop-filter，避免 Chromium 侧栏图标频闪 */
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"],
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"]:hover,
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"]:focus-within,
@@ -1701,7 +1681,6 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-side
   pointer-events: none !important;
   padding-left: 0 !important;
 }
-/* 思考毛玻璃期已置顶行非悬停态不常显图钉、时间标签自然对齐；悬停或聚焦时再隐藏时间标签让位给图钉/归档/更多动作区 */
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover [data-ag-row-time="true"],
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:focus-within [data-ag-row-time="true"],
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"]:hover [data-ag-row-time="true"],
@@ -1733,7 +1712,6 @@ html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] 
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"] .agy-row-actions button:hover {
   background-color: rgba(15, 23, 42, 0.08) !important;
 }
-/* 仅让标题文本叶子节点右侧留白截断以避让图钉/归档/更多三图标，不对父容器加 mask-image 误遮 .agy-row-actions */
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover [data-testid="conversation-title"],
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover span.truncate,
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:focus-within [data-testid="conversation-title"],
@@ -1811,7 +1789,6 @@ html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-ambient-tint:not(.ag-dynbg-full-imm
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
-/* 会话名称栏内的会话标题/快捷搜索长胶囊：动态背景激活期统一轻雾液态毛玻璃化，消除分屏顶栏死灰实心长条块 */
 html.ag-dynbg-active [data-ag-dynbg-glass="title-pill"] {
   background-color: rgba(255, 255, 255, 0.06) !important;
   background-image: none !important;
@@ -1850,7 +1827,6 @@ html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-ambient-tint .surface-composer,
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-ambient-tint [data-testid="composer"] {
   border-color: rgba(var(--ag-aurora-rgb, 66, 148, 255), calc(0.14 + var(--ag-aurora-alpha, 0) * 0.24)) !important;
 }
-/* 严格区分原生圆角气泡与整行宽外层消息容器，避免外层容器出现矩形暗底 */
 html.ag-dynbg-active [data-testid="user-message"],
 html.ag-dynbg-active [data-testid="user-input-step"] {
   background-color: transparent !important;
@@ -1911,7 +1887,6 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
   filter: blur(18px);
   opacity: 0.55;
   pointer-events: none;
-  /* 稳态零无限模糊重绘：仅开场单次绽放，静止后保持静谧柔和光晕 (#515) */
   animation: none;
 }
 [data-ag-dynbg-color-logo="true"].is-intro-bloom {

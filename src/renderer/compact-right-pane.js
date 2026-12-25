@@ -3762,12 +3762,6 @@
         opacity: 0.65;
       }
     }
-    /* 精简模式下通过 CSS flex order 与 display:contents 保持原 DOM 结构并按层级排布：
-       1) 顶部原生快捷操作区（审查/文件列表/终端/插件）置顶 (order: -30)
-       2) 精简上下文上半部与 MCP/记忆折叠清单紧接其下 (order: -20)
-       3) 原生「子智能体」「已使用技能」融入折叠清单区 (order: -16, -15) 并保留原生交互
-       4) 精简上下文下半部（模型上下文长度/压缩会话/额度/刷新）承接其后 (order: -10)
-       5) 其余原生工作区区块（后台任务/已修改文件/上传内容）紧跟在精简面板下方 (order: 0) */
     [data-ag-compact-overview="true"] {
       display: flex !important;
       flex-direction: column !important;
@@ -5364,7 +5358,6 @@
       display: inline-block;
       color: var(--ag-cp-ok, #2FBF71);
     }
-    /* 全精简面板所有交互按键统一物理按压触觉反馈（排除上下文行与分段条避免点按缩放闪烁） */
     #${COMPACT_ROOT_ID} button:not(:disabled) {
       transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), background-color 110ms ease, border-color 110ms ease, color 110ms ease;
     }

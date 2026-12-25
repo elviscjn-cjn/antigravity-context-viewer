@@ -7075,6 +7075,70 @@
     } catch { }
   }
 
+  const pluginPortalOverlayReasons = new Set();
+  let pluginPortalOverlayApplied = false;
+  const pluginPortalOverlayFallbackTabs = new Set();
+
+  function syncPluginWcvPortalOverlay(forceRelease = false) {
+    const api = getHostWcvBrowserApi();
+    const shouldOpen = !forceRelease && !state.disposed && pluginPortalOverlayReasons.size > 0;
+    if (!forceRelease && shouldOpen === pluginPortalOverlayApplied) return;
+    if (!api) {
+      if (forceRelease) {
+        pluginPortalOverlayApplied = false;
+        pluginPortalOverlayFallbackTabs.clear();
+      }
+      return;
+    }
+    if (typeof api.setPortalOverlayOpen === 'function') {
+      try {
+        void api.setPortalOverlayOpen(shouldOpen);
+        pluginPortalOverlayApplied = shouldOpen;
+        if (!shouldOpen) pluginPortalOverlayFallbackTabs.clear();
+      } catch { }
+      return;
+    }
+    if (shouldOpen) {
+      const tabKeys = new Set();
+      if (activePinnedWcvTabKey) tabKeys.add(activePinnedWcvTabKey);
+      if (lastHostWcvTabState?.tabKey) tabKeys.add(lastHostWcvTabState.tabKey);
+      for (const tk of tabKeys) {
+        if (typeof api.setOverlayActive === 'function') {
+          try {
+            void api.setOverlayActive(tk, true);
+            pluginPortalOverlayFallbackTabs.add(tk);
+          } catch { }
+        }
+      }
+      pluginPortalOverlayApplied = pluginPortalOverlayFallbackTabs.size > 0;
+    } else {
+      for (const tk of Array.from(pluginPortalOverlayFallbackTabs)) {
+        if (typeof api.setOverlayActive === 'function') {
+          try { void api.setOverlayActive(tk, false); } catch { }
+        }
+      }
+      pluginPortalOverlayFallbackTabs.clear();
+      pluginPortalOverlayApplied = false;
+    }
+  }
+
+  function setPluginWcvPortalOverlayReason(reason, open) {
+    const key = String(reason || '').trim();
+    if (!key) return;
+    if (open) pluginPortalOverlayReasons.add(key);
+    else pluginPortalOverlayReasons.delete(key);
+    syncPluginWcvPortalOverlay(false);
+  }
+
+  const releasePluginWcvPortalOverlay = () => {
+    pluginPortalOverlayReasons.clear();
+    if (pluginPortalOverlayApplied || pluginPortalOverlayFallbackTabs.size > 0) {
+      syncPluginWcvPortalOverlay(true);
+    }
+  };
+  activeDisposers.add(releasePluginWcvPortalOverlay);
+  earlyDisposeHooks.push(releasePluginWcvPortalOverlay);
+
   let compactOpeningOverviewGuardUntil = 0;
 
   function isCompactModeWithoutFullOverlay() {
@@ -15168,7 +15232,6 @@
       const st = document.createElement('style');
       st.id = 'ag-v2-capsule-and-panel-style';
       st.textContent = `
-        /* 详情浮层排版：紧凑字号与边框 */
         #panel {
           font-size: 13.5px !important;
           line-height: 1.52 !important;
@@ -15219,13 +15282,11 @@
           border-radius: 12px !important;
           box-shadow: 0 14px 40px rgba(0, 0, 0, 0.42) !important;
         }
-        /* CLI 图标颜色三态 */
         #badge-cli[data-cli-color-mode="accent"] .cli-icon { color: var(--ag-host-accent, var(--primary, #3274f6)) !important; }
         #badge-cli[data-cli-color-mode="mono"] .cli-icon { color: #ffffff !important; }
         :host([data-theme="light"]) #badge-cli[data-cli-color-mode="mono"] .cli-icon,
         :host([data-panel-tone="light"]) #badge-cli[data-cli-color-mode="mono"] .cli-icon { color: #18181b !important; }
         #badge-cli[data-cli-color-mode="custom"] .cli-icon { color: var(--ag-custom-cli-icon, var(--ag-host-accent, #3274f6)) !important; }
-        /* 右上角 5 槽位原位折叠胶囊宿主容器 */
         #ag-topbar-morph-wrap {
           display: inline-flex;
           align-items: center;
@@ -16976,7 +17037,6 @@
           max-height: 22px !important;
           overflow: hidden !important;
         }
-        /* 窄宽 tight 下允许自然换行与安全对齐，保留放大字号并避免左端绿点与「就绪」被挤出左边界 */
         #composer-status-bar[data-csb-width="tight"] {
           flex-wrap: wrap !important;
           justify-content: safe center !important;
@@ -16984,7 +17044,6 @@
           max-height: none !important;
           overflow: hidden !important;
         }
-        /* 底栏对齐方式：居中 / 靠右 / 左右均匀铺开 */
         #composer-status-bar[data-align="center"],
         #composer-status-bar[data-csb-width="tight"][data-align="center"] {
           justify-content: safe center !important;
@@ -17126,7 +17185,6 @@
         .ag-cm-fetch-real-quota-tip.is-error {
           color: #f87171 !important;
         }
-        /* 底栏与回复尾标三档字号联动与高对比度模式（浅色高分屏 / 深色主题防裁切） */
         :root[data-ag-bar-font-scale="compact"] #composer-status-bar,
         #composer-status-bar[data-font-scale="compact"],
         :root[data-ag-bar-font-scale="compact"] .ag-csb-pane-clone,
@@ -51926,6 +51984,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       extractPreviewHeaderTarget: CONTEXT_MENU_HUB_MOD?.extractPreviewHeaderTarget,
       extractWorkspaceTreeTarget: (ev) => CONTEXT_MENU_HUB_MOD?.extractWorkspaceTreeNodeFromEvent?.(ev?.target, typeof ev?.composedPath === 'function' ? ev.composedPath() : null),
       onVisibilityChange: visible => {
+        setPluginWcvPortalOverlayReason('media-lightbox', Boolean(visible));
         if (visible) contextMenuHubCtrl?.closeMenu();
         if (!state.disposed) syncRadialOrbVisibility();
       },
@@ -54864,6 +54923,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       },
       onHostModalVisibilityChange: (isOpen) => {
         hostSettingsModalOpen = Boolean(isOpen);
+        setPluginWcvPortalOverlayReason('host-settings-modal', hostSettingsModalOpen);
         if (composerGlowCtrl && typeof composerGlowCtrl.setHostOverlayHidden === 'function') {
           composerGlowCtrl.setHostOverlayHidden(hostSettingsModalOpen);
         }
@@ -62557,7 +62617,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           opacity: 1;
         }
 
-        /* 单元 0: 模型额度圆环入口 */
         #badge-quota.ag-unit-quota {
           width: auto;
           min-width: 28px;
@@ -62679,7 +62738,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           font-weight: 400;
         }
 
-        /* 单元 1: 上下文小圆环入口 */
         #badge.ag-unit-ring {
           width: auto !important;
           min-width: 28px;
@@ -62718,7 +62776,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           color: var(--ag-toolbar-fg-hover, #ececef);
           transition: opacity 180ms ease, transform 260ms cubic-bezier(0.22, 1.25, 0.36, 1);
         }
-        /* 经典顶栏上下文圆环径向展开中心关闭态：原地收缩为 26px 正圆并旋现关闭叉号 */
         #badge.ag-unit-ring[data-radial-open="true"] {
           width: 26px !important;
           min-width: 26px !important;
@@ -62817,7 +62874,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           color: #ad6800;
         }
 
-        /* 单元 2: 输出速度 + 等待态纯 SVG 沙漏 */
         #badge-speed {
           color: var(--ag-custom-speed, var(--ag-speed-default));
           min-width: 54px;
@@ -62913,7 +62969,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           70%, 100% { opacity: 0; transform: translateY(1px); }
         }
 
-        /* 单元 3: 累计 Token 用量 */
         #badge-tokens {
           color: var(--ag-custom-token-total, var(--ag-token-total-default));
           min-width: 68px;
@@ -62942,7 +62997,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           color: inherit;
         }
 
-        /* 单元 4: 一键启动 CLI 按钮 */
         #badge-cli {
           color: var(--ag-toolbar-fg);
           min-width: 44px;
@@ -64065,14 +64119,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       [data-om-session-chat-hidden="true"] {
         visibility: hidden !important;
       }
-      /* 宿主 React 重渲染可能覆写内联 style，以根属性与目标标记 CSS 规则持久保证滚动区顶部留出四视图高度，避免首条消息被切头 */
       html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid="autoscroll-viewport"],
       html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] #conv-messages,
       html[data-om-session-tabs-visible="true"] [data-om-session-inset-target="true"] {
         padding-top: var(--ag-session-views-inset-pt, 42px) !important;
         scroll-padding-top: var(--ag-session-views-inset-spt, 42px) !important;
       }
-      /* 四视角整层挂载在独立 fixed 覆盖根上，不占用原生会话列的流式高度 */
       [data-om-session-views-root="true"] {
         position: fixed;
         inset: 0;

@@ -4053,7 +4053,6 @@ function omHmEnsureStyles(containerEl) {
       overflow-x: hidden;
       padding: 2px 0 2px;
     }
-    /* 1. 每天：52x7 经典点阵热力图 */
     .om-hm-stage.is-v10-active[data-om-v-classic-scroll] {
       overflow-x: auto;
       overflow-y: hidden;
@@ -4135,7 +4134,6 @@ function omHmEnsureStyles(containerEl) {
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
     }
-    /* 2. 每周：52 周量级柱状图 + 参考线 + 底部日期标签 */
     .om-hm-weekly-wrap {
       width: 100%;
       min-width: 340px;
@@ -4226,7 +4224,6 @@ function omHmEnsureStyles(containerEl) {
       white-space: nowrap;
       transform: translateX(-15%);
     }
-    /* 3. 每月：三态月度视图（脉冲波形 / 周际山脊 / 月相刻盘） */
     .om-hm-month-shell {
       width: 100%;
       min-width: 0;
@@ -4757,7 +4754,6 @@ function omHmEnsureStyles(containerEl) {
       padding: 3px 7px;
       font-size: 10.5px;
     }
-    /* 4. 今年：12 个月 SVG 气泡图 + 右侧同心参考环 */
     .om-hm-yearly-box {
       width: 100%;
       min-height: 108px;
@@ -4778,7 +4774,6 @@ function omHmEnsureStyles(containerEl) {
     .om-hm-yearly-bubble-group:hover circle.bubble-main {
       filter: brightness(1.14);
     }
-    /* 5. 累计总量：专属摘要头 + 跨账号对数量级尺 + 比例时间带 */
     .om-hm-cum-root {
       display: flex;
       flex-direction: column;
@@ -5134,7 +5129,6 @@ function omHmEnsureStyles(containerEl) {
     .om-hm-cum-root.is-narrow .om-hm-cum-ruler-tick[data-mid="true"] .om-hm-cum-ruler-tick-lbl {
       display: none;
     }
-    /* 汇总条 & 底部工具栏 & 色阶编辑器 & 明细卡片 */
     .om-hm-summary-bar {
       display: flex;
       align-items: center;
@@ -5213,7 +5207,6 @@ function omHmEnsureStyles(containerEl) {
       background: var(--om-hm-ctrl-active-bg) !important;
       background-color: var(--om-hm-ctrl-active-bg) !important;
     }
-    /* 热力图色阶自定义抽屉 */
     @keyframes omHmDrawerIn {
       from { opacity: 0; transform: translate3d(0, -4px, 0) scale(0.99); }
       to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
@@ -5577,9 +5570,6 @@ function omHmEnsureStyles(containerEl) {
       font-variant-numeric: tabular-nums;
     }
 
-    /* =========================================================================
-       Token 活动 10 套周期子视图样式（子胶囊切换栏 + 三态日格 + 斜纹预测）
-       ========================================================================= */
     .om-hm-stage.is-v10-active {
       overflow: visible;
       padding: 2px 0 2px;
@@ -5808,7 +5798,6 @@ function omHmEnsureStyles(containerEl) {
       border-color: var(--om-hm-ctrl-hover-border);
     }
 
-    /* 每天 · 方案 A：热力矩阵 + 微柱 */
     .om-v-d1-body {
       display: flex;
       gap: 10px;
@@ -5963,7 +5952,6 @@ function omHmEnsureStyles(containerEl) {
       border: 1px solid var(--unused-border);
     }
 
-    /* 每天 · 方案 B：四月日历 Bento */
     .om-v-d2-grid {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -6061,7 +6049,6 @@ function omHmEnsureStyles(containerEl) {
       font-variant-numeric: tabular-nums;
     }
 
-    /* 每周 · 方案 A：周横向进度榜 */
     .om-v-w1-list {
       display: flex;
       flex-direction: column;
@@ -6149,7 +6136,6 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-v-w1-wow.is-up { color: var(--om-v-accent); font-weight: 450; }
 
-    /* 每周 · 方案 B：权重光谱 + 16周跑道 */
     .om-v-spectrum {
       height: 28px;
       border-radius: 8px;
@@ -6295,7 +6281,6 @@ function omHmEnsureStyles(containerEl) {
       font-weight: 500;
     }
 
-    /* 今年 · 方案 A & B */
     .om-v-y1-trio {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -6396,7 +6381,6 @@ function omHmEnsureStyles(containerEl) {
       border-color: var(--om-hm-ctrl-active-border);
     }
 
-    /* 累计总量 · 方案 B/C/D */
     .om-v-c2-grid {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));

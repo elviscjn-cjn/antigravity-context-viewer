@@ -615,9 +615,6 @@
       font-variant-numeric: tabular-nums; color: var(--ag-mtb-text-primary); pointer-events: none;
       transition: color 160ms ease, opacity 150ms ease;
     }
-    /* 上下文百分比：从圆环正中心移到圆环右下角，与额度环 5H / 7D 角标同风格同基线。
-       用半透明底色 + 细描边 + 投影保证压在橙 / 黄 / 红 / 蓝进度弧上仍然清晰；
-       圆环固定 24px，右 / 下边缘按 50%-12px 对齐，任何顶栏档位下都收在槽位内不被裁切。 */
     #ag-v2-mtb-context-pct {
       inset: auto;
       right: calc(50% - 12px);
@@ -684,7 +681,6 @@
       background: var(--ag-mtb-btn-hover);
     }
 
-    /* Slot 1 Quota Ring 5H / 7D Corner Micro Badges & Refresh Pulse */
     .ag-v2-mtb-corner-tag {
       position: absolute;
       bottom: 1px;
@@ -733,7 +729,6 @@
       background: #ffffff;
     }
 
-    /* Progress Ring Strokes */
     .ag-v2-mtb-ring-track {
       stroke: var(--ag-mtb-ring-track);
     }
@@ -762,7 +757,6 @@
       stroke: var(--ag-mtb-danger);
     }
 
-    /* Expandable Inline Morphing Groups (Slot 3: Status, Slot 4: Stats) */
     .ag-v2-mtb-group {
       position: relative;
       display: inline-flex;
@@ -798,7 +792,6 @@
       overflow: visible;
     }
 
-    /* Close Button (X) */
     .ag-v2-mtb-close-btn {
       position: absolute;
       left: 0;
@@ -856,7 +849,6 @@
     .ag-v2-mtb-close-btn:active {
       background: var(--ag-mtb-btn-active);
     }
-    /* 保留定位位移，避免 ui-feedback 的 button:active { transform: scale(0.97) } 覆盖 translateY(-50%) */
     #ag-v2-mtb-root .ag-v2-mtb-group[data-open="true"] button.ag-v2-mtb-close-btn:active:not(:disabled):not([aria-disabled="true"]) {
       transform: translateY(-50%) scale(0.97);
     }
@@ -866,7 +858,6 @@
       display: block;
     }
 
-    /* Electric-Blue Sliding Highlight Pill */
     .ag-v2-mtb-pill {
       position: absolute;
       top: 0;
@@ -894,7 +885,6 @@
         opacity calc(190ms * var(--ag-mtb-speed-mult)) ease;
     }
 
-    /* Sub-Item Buttons */
     .ag-v2-mtb-sub-btn {
       position: absolute;
       top: 0;
@@ -956,7 +946,6 @@
         background-color 140ms ease,
         color 160ms ease;
     }
-    /* 高于 ui-feedback button:active 的优先级，按住期间保持 translateX 槽位不回弹到 left:0 */
     #ag-v2-mtb-root .ag-v2-mtb-group[data-open="true"] button.ag-v2-mtb-sub-btn:active:not(:disabled):not([aria-disabled="true"]) {
       transform: translateX(
         calc(var(--ag-mtb-close-offset) + var(--ag-mtb-idx, 0) * var(--ag-mtb-step))
@@ -989,7 +978,6 @@
       color: #ffffff;
     }
 
-    /* Bottom-Right Disclosure Triangle */
     .ag-v2-mtb-disclosure {
       position: absolute;
       right: 3px;
@@ -1009,7 +997,6 @@
       transform: scale(0.5);
     }
 
-    /* Optional Flat Layout Override (Only if explicitly requested via data-layout="flat") */
     .ag-v2-mtb-root[data-layout="flat"] .ag-v2-mtb-group--flat-able {
       width: calc(3 * var(--ag-mtb-slot) + 2 * var(--ag-mtb-gap));
     }
@@ -1035,7 +1022,6 @@
       ) scale(0.97);
     }
 
-    /* 平铺时沙漏与速度表共用一个槽位，严格互斥：等待首字只出沙漏计时，开始输出换速度表，空闲停在最后一个状态 */
     .ag-v2-mtb-root[data-layout="flat"] #ag-v2-mtb-group-ttft {
       width: calc(2 * var(--ag-mtb-slot) + var(--ag-mtb-gap));
     }
@@ -1063,7 +1049,6 @@
       transition: opacity 140ms ease, transform 200ms ease, visibility 0s linear 200ms;
     }
 
-    /* SVG Sizing & Metric Baseline */
     .ag-v2-mtb-svg {
       width: 19px;
       height: 19px;
@@ -1209,7 +1194,6 @@
       color: var(--ag-mtb-text-primary);
     }
 
-    /* Light Theme Tokens */
     [data-theme="light"] .ag-v2-mtb-root,
     :host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-v2-mtb-root,
     :host([data-panel-tone="light"]) .ag-v2-mtb-root {
@@ -1268,7 +1252,6 @@
       fill: #ffffff;
     }
 
-    /* 思考极光期间右上角主胶囊与工具栏透明毛玻璃化（深浅双模式） */
     :host([data-dynbg-thinking="true"]) .ag-v2-mtb-root,
     :host-context(html.ag-dynbg-active.ag-dynbg-thinking) .ag-v2-mtb-root {
       --ag-mtb-surface: rgba(24, 26, 34, 0.30);

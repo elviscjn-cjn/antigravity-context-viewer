@@ -604,7 +604,6 @@
 
   function buildQuickPortalCss() {
     return `
-/* === 快速提意见 (Issue) 与加功能 (PR) 社区直达微胶囊 === */
 .acv-qp-group {
   display: inline-flex;
   align-items: center;
@@ -740,7 +739,6 @@
   max-width: 100%;
 }
 
-/* 设置页顶部「社区共建与意见直通车」紧凑横排操作条 */
 .acv-qp-settings-bar {
   flex: 1 0 100%;
   width: 100%;
@@ -885,7 +883,6 @@
   color: #a7f3d0;
 }
 
-/* === 原生内嵌 Issue / PR 提交工作台模态框 (acv-quick-submit-modal)：纯正深碳 / 清爽纯白原生体系 === */
 .acv-qsm-backdrop {
   position: fixed;
   inset: 0;
@@ -1017,7 +1014,6 @@
   outline: none;
 }
 
-/* 顶部 [提意见 · Issue | 加功能 · PR] 紧凑单槽磁吸分段滑块轨道 */
 .acv-qsm-tabs-bar {
   position: relative;
   isolation: isolate;
@@ -1079,7 +1075,6 @@
   box-shadow: var(--acv-qsm-seg-active-shadow);
 }
 
-/* 自包含磁吸滑块底块规则（兼容独立挂载与宿主 Light DOM） */
 .acv-qsm-backdrop [data-ag-magnetic-seg="true"] {
   position: relative;
   isolation: isolate;
@@ -1151,7 +1146,6 @@
   background: var(--acv-qsm-scrollbar-thumb-hover);
 }
 
-/* 状态横幅：精致克制中性微边卡片 + 左侧 6px 状态圆点（零大面积墨绿底） */
 .acv-qsm-status-row {
   display: flex;
   align-items: center;
@@ -1395,7 +1389,6 @@
   flex-wrap: wrap;
 }
 
-/* 原生级定制圆角复选框：彻底消灭浏览器默认亮蓝方块与点击文字误选高亮 */
 .acv-qsm-checkbox-label {
   display: inline-flex;
   align-items: center;
@@ -1502,7 +1495,6 @@
   display: none !important;
 }
 
-/* Issue 分类单槽磁吸胶囊条 */
 .acv-qsm-seg-group {
   position: relative;
   isolation: isolate;
@@ -1718,7 +1710,6 @@
   gap: 6px;
 }
 
-/* 三渠道操作栏：高对比原生实心主按钮 + 同高 8px 圆角克制中性微边次按钮 */
 .acv-qsm-actions {
   display: flex;
   align-items: center;
@@ -1852,7 +1843,6 @@
   color: var(--acv-qsm-ok-text);
 }
 
-/* 浅色主题自适应 */
 :host([data-theme="light"]) .acv-qp-pill,
 :host([data-panel-tone="light"]) .acv-qp-pill,
 [data-theme="light"] .acv-qp-pill,

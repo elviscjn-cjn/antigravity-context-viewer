@@ -1189,7 +1189,6 @@
         opacity: 0 !important;
         visibility: hidden !important;
       }
-      /* 仅水平方向从光标向右柔和渐暗，移除易在盒上下边缘显形的径向切边与背景框 */
       [data-ag-typing-fx-ghost="true"] {
         background: transparent !important;
         border: none !important;

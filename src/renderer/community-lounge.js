@@ -2109,7 +2109,6 @@
   }
 
   const COMMUNITY_LOUNGE_CSS = `
-    /* === 独立全屏页打开时干净接管宿主顶栏（隐藏旧会话标题栏残留与右上角会话侧边栏按钮） === */
     html[data-ag-community-fullpage="true"] [class*="@container/titlebar"],
     html[data-ag-community-fullpage="true"] [data-testid="pane-titlebar-toolbar"] {
       visibility: hidden !important;
@@ -2135,7 +2134,6 @@
       pointer-events: none !important;
     }
 
-    /* === 左侧主导航列同级按钮 #ag-sidebar-community-btn（对齐原生导航与无延迟主题同步） === */
     #${SIDEBAR_COMMUNITY_BTN_ID} {
       display: flex !important;
       flex-direction: row !important;
@@ -2219,7 +2217,6 @@
       box-shadow: none !important;
     }
 
-    /* === 深浅双主题原生宿主色板令牌（完全对齐 --ag-host-bg / --ag-host-card，零毛玻璃） === */
     .ag-cl-scope[data-ag-theme="dark"],
     .ag-cl-scope {
       --cl-bg-page: var(--ag-host-bg, #181818);
@@ -2366,7 +2363,6 @@
       --cl-popover-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
     }
 
-    /* === 全屏独立页容器 #ag-community-lounge-page === */
     #${COMMUNITY_FULLPAGE_ID} {
       position: fixed !important;
       z-index: ${FULLPAGE_Z_INDEX} !important;
@@ -2409,7 +2405,6 @@
       position: relative;
       display: inline-block;
     }
-    /* 社区在线圆点常态静态显示，仅在悬停或同步态脉冲，避免后台无限扩散重绘 (#515) */
     .ag-cl-live-dot::after {
       content: "";
       position: absolute;
@@ -2446,7 +2441,6 @@
       50% { opacity: 0.78; }
     }
 
-    /* 独立页顶栏 */
     .ag-cl-page-head {
       position: relative;
       z-index: 30;
@@ -2531,7 +2525,6 @@
     .ag-cl-sync-pill.is-auth-expired .ag-cl-sync-dot { background: var(--cl-rose); }
     .ag-cl-sync-pill.is-syncing .ag-cl-sync-spinner { animation: ag-cl-spin 0.9s linear infinite; }
 
-    /* 三态韧性柔和横条（限流倒计时 / 断网缓存兜底 / 凭证过期降级只读） */
     .ag-cl-resilience-bar {
       display: flex;
       align-items: center;
@@ -2589,7 +2582,6 @@
       flex-shrink: 0;
     }
 
-    /* 顶部社区定位导语横幅 */
     .ag-cl-banner {
       display: flex;
       align-items: center;
@@ -2652,7 +2644,6 @@
     .ag-cl-help-btn:focus-visible { outline: 2px solid var(--cl-fg) !important; outline-offset: 2px; }
     .ag-cl-help-btn:active { transform: scale(0.97); }
 
-    /* 持久化磁吸分段滑块（视觉框线唯一由 .ag-cl-seg-thumb 承载，消除双框抽搐） */
     .ag-cl-seg {
       position: relative;
       display: inline-flex;
@@ -2720,7 +2711,6 @@
     }
     .ag-cl-seg-btn.is-active .ag-cl-seg-count { color: var(--cl-fg); opacity: 1; }
 
-    /* 通用按钮（原生中性高对比表面，无刺眼亮蓝与紫框） */
     .ag-cl-btn {
       appearance: none;
       display: inline-flex;
@@ -2786,7 +2776,6 @@
       transition: opacity 180ms ease;
     }
 
-    /* 自绘原生深碳圆角勾选框（替代所有系统原生 checkbox） */
     .ag-cl-checkbox {
       appearance: none;
       display: inline-flex;
@@ -2824,7 +2813,6 @@
     }
     .ag-cl-checkbox[aria-checked="false"] .ag-cl-checkbox-box svg { opacity: 0; }
 
-    /* 纯 X 矢量单图标按钮 */
     .ag-cl-x-icon-btn {
       appearance: none;
       display: inline-flex;
@@ -2849,7 +2837,6 @@
     .ag-cl-x-icon-btn:focus-visible { outline: 2px solid var(--cl-fg) !important; outline-offset: 2px; border-color: var(--cl-border-strong) !important; }
     .ag-cl-x-icon-btn:active { transform: scale(0.97); }
 
-    /* 头像 */
     .ag-cl-avatar {
       position: relative;
       display: inline-flex;
@@ -2869,7 +2856,6 @@
     .ag-cl-avatar-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
     .ag-cl-avatar-fallback { line-height: 1; user-select: none; }
 
-    /* 徽章与标签芯片 */
     .ag-cl-badge {
       display: inline-flex;
       align-items: center;
@@ -2929,7 +2915,6 @@
       white-space: nowrap;
     }
 
-    /* 筛选与搜索栏 */
     .ag-cl-channel-bar {
       display: flex;
       align-items: center;
@@ -3010,7 +2995,6 @@
     .ag-cl-search-clear:active { transform: scale(0.97); }
     .ag-cl-search-clear[hidden] { display: none !important; }
 
-    /* B 双轨错速 GPU 微弹幕舞台（无 mask-image，左右纯静态边缘遮罩 + 速度控制 + 直接发弹幕） */
     .ag-cl-b-wrap {
       position: relative;
       background-color: var(--cl-bg-stage);
@@ -3117,7 +3101,6 @@
       align-items: center;
       overflow: hidden;
     }
-    /* 弹幕轨道仅在社区页/悬浮卡真实展开可见且非隐藏/非暂停时激活动画，关闭或页面隐藏时彻底停帧 0 合成层 (#515) */
     .ag-cl-marquee-track {
       display: inline-flex;
       align-items: center;
@@ -3232,7 +3215,6 @@
     .ag-cl-b-reply-pill:focus-visible { outline: 2px solid var(--cl-fg) !important; outline-offset: 1px; }
     .ag-cl-b-reply-pill:active { transform: scale(0.97); }
 
-    /* 主体左右双栏工作区 */
     .ag-cl-hub-grid {
       flex: 1 1 0;
       min-height: 0;
@@ -3373,7 +3355,6 @@
       line-height: 1;
     }
 
-    /* 左栏顶部常驻「一键极速开话题」输入条 */
     .ag-cl-quick-topic-bar {
       display: flex;
       align-items: center;
@@ -3407,7 +3388,6 @@
       justify-content: center;
     }
 
-    /* 左栏：全仓库话题频道 & PR 卡片列表 */
     .ag-cl-thread-list {
       flex: 1 1 0;
       min-height: 0;
@@ -3513,7 +3493,6 @@
       border: 1px solid var(--cl-divider);
     }
 
-    /* 右栏持久化视图容器与滚动区 */
     .ag-cl-right-view {
       flex: 1 1 0;
       min-height: 0;
@@ -3642,7 +3621,6 @@
       gap: 8px;
     }
 
-    /* 右栏主楼卡（OP Card） */
     .ag-cl-op-card {
       padding: 12px 14px 10px;
       border-bottom: 1px solid var(--cl-divider);
@@ -3751,7 +3729,6 @@
     }
     .ag-cl-op-toggle:hover { border-color: var(--cl-border-strong); color: var(--cl-fg); background: var(--cl-surface-hover); }
 
-    /* 讨论楼层头部与列表 */
     .ag-cl-stream-head {
       display: flex;
       align-items: center;
@@ -3841,7 +3818,6 @@
     .ag-cl-btn-res:hover,
     .ag-cl-btn-res.is-voted { background: var(--cl-amber-bg); border-color: var(--cl-amber-border); color: var(--cl-amber-fg); }
 
-    /* 右栏内联创作抽屉（开新话题 Issue / 提交 PR） */
     .ag-cl-drawer-body {
       flex: 1 1 0;
       min-height: 0;
@@ -3939,7 +3915,6 @@
       flex-wrap: wrap;
     }
 
-    /* 深碳加载骨架与空态/离线提示 */
     .ag-cl-state-card {
       margin: 14px auto;
       width: 100%;
@@ -3959,7 +3934,6 @@
     .ag-cl-skel-lines { width: 100%; display: flex; flex-direction: column; gap: 7px; margin-top: 4px; }
     .ag-cl-skel-bar { height: 10px; border-radius: 5px; background: var(--cl-surface-2); border: 1px solid var(--cl-divider); }
 
-    /* 免密 GitHub 授权引导条 */
     .ag-cl-auth-bar {
       display: flex;
       align-items: center;
@@ -3985,7 +3959,6 @@
     }
     .ag-cl-auth-ops { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; flex-shrink: 0; }
 
-    /* 底部双向同步回帖栏 + 自绘深碳圆角菜单（零原生 select、零紫框） */
     .ag-cl-composer {
       position: relative;
       display: flex;
@@ -4131,7 +4104,6 @@
     .ag-cl-media-input:focus,
     .ag-cl-media-input:focus-visible { outline: none !important; box-shadow: none !important; border-color: var(--cl-border-strong) !important; background: var(--cl-surface-2); }
 
-    /* 轻提示 Toast */
     .ag-cl-toast {
       position: absolute;
       right: 14px;
@@ -4169,7 +4141,6 @@
     }
     .ag-cl-toast-link:hover { background: var(--cl-emerald); color: #0b1410; }
 
-    /* === 可剥离常驻悬浮卡片 #ag-community-floating-card === */
     #${COMMUNITY_FLOATING_CARD_ID} {
       position: fixed !important;
       z-index: ${FLOATING_CARD_Z_INDEX} !important;
@@ -4189,7 +4160,6 @@
       app-region: no-drag !important;
     }
     #${COMMUNITY_FLOATING_CARD_ID}[hidden] { display: none !important; }
-    /* 500Hz GPU 合成层丝滑拖拽态：零回流、暂停弹幕与命中测试 */
     #${COMMUNITY_FLOATING_CARD_ID}.is-dragging {
       transition: none !important;
       will-change: transform !important;
@@ -4361,7 +4331,6 @@
     }
     #${COMMUNITY_FLOATING_CARD_ID}[data-collapsed="true"] .ag-cl-fc-resize { display: none !important; }
 
-    /* === 完整 GFM 富文本、图片/GIF 媒体框、代码块、表格与自绘任务清单 === */
     .ag-cl-md {
       display: flex;
       flex-direction: column;
@@ -4534,7 +4503,6 @@
     }
     .ag-cl-md-media-fallback:hover { background: var(--cl-surface-hover); color: var(--cl-fg); }
 
-    /* === 图片 / GIF 高清灯箱 Lightbox === */
     .ag-cl-lightbox {
       position: absolute;
       inset: 0;
@@ -4571,7 +4539,6 @@
     }
     .ag-cl-lightbox-cap { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 340px; }
 
-    /* === 楼层多表情 Reactions 反应栏与微浮层 === */
     .ag-cl-msg-footer {
       display: flex;
       align-items: center;
@@ -4664,7 +4631,6 @@
     }
     .ag-cl-react-pick-opt:hover { background: var(--cl-hover); border-color: var(--cl-border); color: var(--cl-fg); }
 
-    /* === GitHub 同款富文本编辑器（Write/Preview + Markdown 工具条 + 贴图气泡 + 顶部 2x5 裸点阵拉伸把手） === */
     .ag-cl-composer.is-rich {
       position: relative;
       flex-direction: column;

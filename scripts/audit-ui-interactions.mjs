@@ -353,7 +353,6 @@ const SCAN_INTERACTIVE_FN = `function scanInteractiveElements(pageName, rootCont
         walkNodeList(el.shadowRoot, el.shadowRoot, rootPrefix + hostId + ' >> ');
       }
       if (!isVisible(el)) continue;
-      // 跳过纯只读容器（如 section/main/article 或图表聚焦容器带 tabindex="0" 但非交互按钮）
       const tag = el.tagName.toLowerCase();
       if ((tag === 'section' || tag === 'main' || tag === 'article') && el.getAttribute('tabindex') === '0' && !el.getAttribute('role')?.match(/button|tab|menuitem|switch|option/)) {
         continue;
@@ -363,7 +362,6 @@ const SCAN_INTERACTIVE_FN = `function scanInteractiveElements(pageName, rootCont
       }
       const cs = getComputedStyle(el);
       const cursor = String(cs.cursor || '');
-      // 跳过纯只读图表悬停提示锚点（带 data-ag-chart-hover 且无 pointer 光标、非按钮/链接）
       if (el.hasAttribute('data-ag-chart-hover') && cursor !== 'pointer' && !['button', 'a'].includes(tag) && !['button', 'tab', 'menuitem', 'switch', 'option'].includes(el.getAttribute('role') || '')) {
         continue;
       }
@@ -371,7 +369,6 @@ const SCAN_INTERACTIVE_FN = `function scanInteractiveElements(pageName, rootCont
       const isPointerLike = cursor === 'pointer' || cursor.includes('resize') || cursor === 'grab';
       if (!matchesCore && !isPointerLike) continue;
       const ownL = window.__agGetListeners(el);
-      // 跳过纯展示子元素（继承父级可交互容器的 cursor: pointer / grab / resize 但自身非原生控件且无独立事件）
       if (!matchesCore && ownL.length === 0 && el.parentElement && el.parentElement.closest('button, a, summary, [role="button"], [role="tab"], [role="menuitem"], [role="switch"], [role="option"], label, #panel-quota > .panel-header-bar, .ag-quota-win-resizer, .ag-ns-row.is-switch-row, .ag-ns-shortcut-row.is-switch-row, .ag-social-reset-head-row, .ctx-ext-header, .ag-dropdown-trigger, .ag-ns-dd-trigger, .plan-summary-price-badge, .ctx-trend-quick-row, .ag-ns-color-item, tr.rt-row, tr.r, .wb-t, .sgd.fsp-seg, #heat-legend-scale, .fsp-k > div, .fsp-tbl tbody tr[data-fsp-f], .fsp-tbl th, .fsp-catpill, .fsp-ppill, .fsp-ag-card, .fsp-wchip, .fsp-dnode, .fsp-droot, .fsp-dc, .fsp-qitem, .fsp-lk, .fsp-h, .fsp-sumb, .fsp-pbtn')) {
         continue;
       }
@@ -532,7 +529,6 @@ const AUDIT_CSS_INTEGRITY_FN = `function auditAllInjectedCss() {
   }
 
   function countNestedSourceBlocks(ruleText) {
-    // 针对 @media / @supports / @container / @layer 块，统计其内部直接子规则块数
     const openIdx = ruleText.indexOf('{');
     const closeIdx = ruleText.lastIndexOf('}');
     if (openIdx < 0 || closeIdx <= openIdx) return 0;
@@ -619,7 +615,6 @@ const AUDIT_CSS_INTEGRITY_FN = `function auditAllInjectedCss() {
     const nestedDropped = Math.max(0, sourceNestedRules - parsedNestedRules);
 
     if (topDropped > 0 || nestedDropped > 0 || issues.length > 0 || parseError) {
-      // 逐条定位被浏览器丢弃的具体规则
       for (const r of nonImportTopRules) {
         try {
           const s = new CSSStyleSheet();
@@ -724,7 +719,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
         const node = document.querySelector(sel);
         if (node) out.push(...window.__agScanInteractive('顶栏与会话头/底栏', node));
       }
-      // 扫 #ag-context-meter 的顶栏徽章（非 panel）
       const cmHost = document.getElementById('ag-context-meter');
       if (cmHost?.shadowRoot) {
         for (const id of ['badge', 'badge-tokens', 'badge-quota', 'btn-cli']) {
@@ -850,7 +844,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
         if (nav) nav.click();
         await new Promise(r => setTimeout(r, 180));
         const pg = document.getElementById(${JSON.stringify(pageId)});
-        // 如果是账号页，同时展开底部两个 <details> 以便盘点自动切号规则区与对照区里的所有交互元素
         if (pg && pg.shadowRoot && ${JSON.stringify(pageId)} === 'ag-cm-host-accounts-page') {
           for (const d of pg.shadowRoot.querySelectorAll('details')) d.open = true;
           await new Promise(r => setTimeout(r, 60));
@@ -935,7 +928,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
       const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       const record = (name, ok, detail) => checks.push({ name, ok: Boolean(ok), detail: detail || '' });
 
-      // 9.1 会话标签栏 "…" 菜单（应仅 2 项、无 menuDetails、可视且无遮挡、Esc 关闭）
       {
         const bd = document.getElementById('host-settings-backdrop');
         if (bd) bd.hidden = true;
@@ -955,7 +947,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
         }
       }
 
-      // 9.2 详细上下文全页：顶部每一个按钮在当前窗口状态均可点（no-drag + elementFromPoint 命中 + 100ms 变化）
       {
         window.__agContextMeterViews?.openContextDetails?.({ source: 'audit' });
         await sleep(160);
@@ -977,7 +968,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
         }
         record('详细上下文顶栏全部按钮no-drag且可点命中', allNoDragAndHit, JSON.stringify({ count: topBtns.length, failed: hitInfo.filter(x => !x.ok) }));
 
-        // 点击「近 7 天」-> 100ms 内 aria-pressed 变为 true
         const btn7d = topBtns.find(b => /7/.test(b.textContent || ''));
         if (btn7d) {
           btn7d.click();
@@ -986,7 +976,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
           record('详细上下文点击近7天100ms内生效', Boolean(fresh7d && /7/.test(fresh7d.textContent || '')), fresh7d?.textContent || '');
         }
 
-        // 点击「全部账号」下拉 -> 100ms 内 #ag-themed-select-menu 在可视区内且有选中标记，按 Esc 关闭
         const accTrigger = pg?.querySelector('.ag-ph-select-trigger');
         if (accTrigger) {
           accTrigger.click();
@@ -1001,7 +990,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
           record('详细上下文账号下拉按Esc关闭', !document.getElementById('ag-themed-select-menu'), '');
         }
 
-        // 点击热力图有效格 -> 100ms 内展开明细条，600ms 后不自动收回
         const heatBtn = pg?.querySelector('button.ag-ci-heat-cell:not([disabled])');
         if (heatBtn) {
           heatBtn.click();
@@ -1012,7 +1000,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
           record('热力图明细点击展开且600ms内不自动收回', Boolean(barNow && barStill), barStill?.textContent?.slice(0, 48) || '');
         }
 
-        // 点击「刷新数据」异步按钮 -> 100ms 内进入加载态且 3 秒内弹成功提示
         const refBtn = pg?.querySelector('[data-ag-ci-action="refresh"]');
         if (refBtn) {
           refBtn.click();
@@ -1024,7 +1011,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
         }
       }
 
-      // 9.3 个人详情页-缓存记录：刷新、同步价格、排序下拉三大已知痛点
       {
         window.__agContextMeterViews?.openProfileHome?.({ source: 'audit', subtab: 'cache' });
         await sleep(160);
@@ -1071,7 +1057,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
         }
       }
 
-      // 9.4 Token 面板 #plan-summary-price-badge 与 额度面板 #quota-basis-help
       {
         document.getElementById('ag-profile-home-page')?.setAttribute('hidden', '');
         document.getElementById('ag-context-insights-page')?.setAttribute('hidden', '');
@@ -1096,7 +1081,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
         record('额度面板问号帮助按钮点击弹出口径说明', Boolean(toast && !toast.hidden && (toast.textContent || '').length > 5), toast?.textContent?.slice(0, 40) || '');
       }
 
-      // 9.5 设置 → Context Meter（所有开关 100ms 内状态变化 + 下一句预测拦截风险确认框 + 下拉菜单）
       {
         const bd = document.getElementById('host-settings-backdrop');
         if (bd) bd.hidden = false;
@@ -1107,7 +1091,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
         const nsPg = document.getElementById('ag-cm-host-settings-page');
         const nsRoot = nsPg?.shadowRoot;
         if (nsRoot) {
-          // 测试下一句预测在总开关关闭时弹出风险确认框
           const npSw = nsRoot.getElementById('ag-ns-sw-nextPromptEnabled');
           if (npSw) {
             npSw.click();
@@ -1120,7 +1103,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
             const closedAfterCancel = Boolean(dqModal && dqModal.hidden && npSw.getAttribute('aria-checked') === 'false');
             record('下一句预测在总开关关闭时弹出风险确认框且取消双关', modalShown && stillOff && closedAfterCancel, JSON.stringify({ modalShown, stillOff, closedAfterCancel }));
           }
-          // 测试所有其他可用开关点击 100ms 内切换状态（测完复位）
           const allSw = Array.from(nsRoot.querySelectorAll('[data-ag-ns-switch]')).filter(sw => !sw.disabled && sw.id !== 'ag-ns-sw-nextPromptEnabled' && sw.id !== 'ag-ns-sw-hostGuardEnabled' && sw.id !== 'ag-ns-sw-proxyEnabled');
           let swPass = 0;
           const swFailed = [];
@@ -1139,7 +1121,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
           }
           record('设置页全部普通开关100ms内切换生效', swFailed.length === 0 && swPass > 0, JSON.stringify({ passed: swPass, failed: swFailed }));
 
-          // 测试设置页自定义下拉菜单弹出可见与 Esc 关闭（如在分类目录页则先进入包含下拉菜单的子页；跳过内层条件折叠面板 hidden 内的触发器）
           let ddTrig = null;
           const allDdCandidates = Array.from(nsRoot.querySelectorAll('.ag-ns-dd-wrap .ag-ns-dd-trigger')).filter(el => {
             if (el.disabled) return false;
@@ -1199,14 +1180,12 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
         }
       }
 
-      // 9.6 设置 → 账号与额度（新开关名、添加账号拦截弹窗、导入当前账号成功且0真实请求、整行开关联动）
       {
         const accNav = document.getElementById('ag-cm-host-settings-accounts-nav');
         if (accNav) { accNav.click(); await sleep(150); }
         const acPg = document.getElementById('ag-cm-host-accounts-page');
         const acRoot = acPg?.shadowRoot;
         if (acRoot) {
-          // 校验设置与账号页文本输入框聚焦无外圈选定框
           const textInputsToCheck = [
             ...Array.from(acRoot.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="color"]), textarea'))
           ];
@@ -1226,7 +1205,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
           const descTxt = (acRoot.getElementById('ag-ac-desc-directBackupAccountQuotaQueryEnabled')?.textContent || '').trim();
           record('总开关改名与说明文案完全一致', titleTxt === '允许插件直接请求 Google 接口（有封号风险）' && descTxt.includes('查询备用账号额度、用 Google 登录添加账号、下一句预测'), titleTxt);
 
-          // 点击「添加账号」在总开关关闭时弹引导框且含两个可点按钮
           const addBtn = acRoot.getElementById('ag-ac-btn-add');
           if (addBtn) {
             addBtn.click();
@@ -1236,7 +1214,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
             const btnEn = acRoot.getElementById('ag-ac-add-blocked-enable');
             const modalOk = Boolean(modal && !modal.hidden && btnImp && btnEn);
             record('总开关关闭时点添加账号弹出明确引导与双按钮', modalOk, modal?.textContent?.slice(0, 60) || '');
-            // 直接点引导框内的「导入当前账号」-> 验证异步加载态与成功提示，且 0 真实请求
             if (btnImp) {
               btnImp.click();
               await sleep(220);
@@ -1245,7 +1222,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
             }
           }
 
-          // 测试账号页整行 .is-switch-row 点击联动
           const rowDirect = acRoot.getElementById('ag-ac-row-directBackupAccountQuotaQueryEnabled');
           const titleDirect = acRoot.getElementById('ag-ac-title-directBackupAccountQuotaQueryEnabled');
           if (rowDirect && titleDirect) {
@@ -1258,7 +1234,6 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
             record('账号页开关文字行点击联动弹出风险确认框', opened, '');
           }
 
-          // 测试账号页刷新按钮与切号按钮（使用模拟数据，0 真实请求）
           const rowRefreshBtn = acRoot.querySelector('.ag-ac-item[data-account-email="active@example.com"] [data-ac-op="refresh"]') || acRoot.querySelector('[data-ac-op="refresh"]');
           if (rowRefreshBtn) {
             rowRefreshBtn.click();

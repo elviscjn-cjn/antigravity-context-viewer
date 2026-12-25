@@ -250,7 +250,6 @@ const {
         ].join(',\n');
 
     return `
-/* UI Feedback Common Rules */
 ${hoverTargets} {
   cursor: pointer;
   filter: brightness(1.06);
@@ -267,7 +266,6 @@ ${switchRowActiveTargets} {
 ${switchCursorTargets} {
   cursor: pointer;
 }
-/* 布尔开关绝不使用 filter，避免按压/松手瞬间重建与销毁 GPU 合成层打断滑块 translate3d 首帧 */
 ${switchHoverTargets} {
   cursor: pointer;
 }
@@ -369,7 +367,6 @@ ${scopePrefix}[data-resize-active="true"] {
 ${hiddenPauseSelectors} {
   animation-play-state: paused !important;
 }
-/* 全局连续拖动拉杆滑块 input[type="range"] 纯 GPU 悬停与按下动态反馈 */
 ${scopePrefix}input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
@@ -416,7 +413,6 @@ ${scopePrefix}input[type="range"]:disabled {
   cursor: not-allowed !important;
   filter: grayscale(0.35);
 }
-/* 零优先级通用定制圆角复选框 / 单选框兜底基线（绝不露出 Windows 浏览器默认亮蓝方块，且不覆盖已有 Switch 样式） */
 :where(${scopePrefix}input[type="checkbox"]:not([role="switch"]):not(.ctx-toggle-input):not(.ag-ws-check):not(.ag-ac-autoswitch-toggle)),
 :where(${scopePrefix}input[type="radio"]) {
   appearance: none;

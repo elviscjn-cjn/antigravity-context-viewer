@@ -111,7 +111,6 @@
   }
 
   const PRESET_UPGRADE_CSS = `
-    /* 1. 预设操作三项与保存/模块管理统一中性圆角胶囊，去掉亮蓝字与下划线 */
     .ctx-custom-preset-actions {
       display: inline-flex;
       align-items: center;
@@ -161,7 +160,6 @@
     .ag-preset-add-btn:focus-visible {
       box-shadow: 0 0 0 2px var(--ag-focus-ring, rgba(120, 140, 255, 0.68));
     }
-    /* 删除按钮平时完全中性，仅悬停呈现克制危险态 */
     .ctx-action-pill--danger-hover:hover:not(:disabled) {
       background: rgba(239, 68, 68, 0.14);
       border-color: rgba(239, 68, 68, 0.42);
@@ -196,7 +194,6 @@
       color: #dc2626;
     }
 
-    /* 2. 预设轨道与 2D Swap 等尺寸无变形浮层，::before 160ms 淡入柔和投影 */
     .ag-preset-bar {
       display: flex;
       flex-wrap: wrap;

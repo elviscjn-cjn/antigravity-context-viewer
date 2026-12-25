@@ -1,20 +1,19 @@
-# v1.1.70
+# v1.1.71
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.70_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.70_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.70_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.70.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.71_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.71_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.71_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.71.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **「社交媒体重置」置顶可折叠改造与精确相对时间修复**. 将「社交媒体重置」面板移至「账号与额度」最顶部并升级为记住展开与收起状态的可折叠大标题卡片, 保持开关默认关闭零外部网络请求, 改用 `announcedAt` 时间戳计算分钟与小时级精确相对时间, 修复 24 小时内公告误显示为 `1 天前` 的问题 (#551).
-- **「账号与额度」页四档多元排序、账号备注小标签与 4 路微错峰并发刷新**. 新增默认顺序、Gemini 池最快重置优先 (有余量最快到期排前且 0% 靠后)、高余量优先与低余量优先四档持久化排序. 新增带 4 种纯矢量小标签 (主力 / 备用 / 临时 / 工作) 的纯文本防 XSS 账号备注、隐藏邮箱隐私掩码与搜索框即时联动, 并补齐原生插件模式单账号并发桥接以稳定保持 4 路微错峰批量刷新.
-- **全项目无抽搐平滑刷新改造**. 将重置公告卡、账号额度条、请求明细表、顶栏微件、配额看板、用量与计费中心、配置备份快照、社区讨论广场、右侧精简面板、侧栏账号浮层与存储清理中心统一升级为持久 DOM 原地微光更新, 消除整卡销毁重建、骨架屏闪回塌陷、社区广场重复回到底部按钮与额度条 180ms 归零跳变, 极速返回下仍柔和转满整圈并呈现轻量对勾微反馈, 同时遵循系统 `prefers-reduced-motion` 与窗口最小化零动画策略以继续优化.
+- **修复内置浏览器压盖图片预览灯箱与设置弹窗问题**. 接入宿主原生 `window.electronNative.wcvBrowser.setPortalOverlayOpen` 顶层避让机制, 通过共享引用集合统一协调图片预览灯箱与设置弹窗. 同时开启右侧内置浏览器查看图片时自动将浏览器视图降至顶层弹窗下方且保留页面状态. 在旧宿主缺少该接口时自动回退至 `setOverlayActive` 并成对释放. 插件卸载或关闭弹窗时自动恢复浏览器视图层级.
+- **修复灯箱切图闪烁并继续优化**. 在图片灯箱连续切换图片时保持顶层避让状态不断开, 消除切换瞬间的浏览器闪现现象. 其余模块继续优化.
 
 ### 致谢
 
@@ -22,27 +21,36 @@
 
 </details>
 
-<details id="v1170-en">
+<details id="v1171-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.70_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.70_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.70_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.70.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.71_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.71_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.71_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.71.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Pinned Collapsible Social Media Resets & Accurate Relative Timestamps**. Moved Social Media Resets to the top of Accounts & Quota as a collapsible section with persisted expand/collapse state (off by default with zero external requests) and switched relative age formatting to `announcedAt` deltas so sub-24h announcements display exact minutes/hours instead of `1 day ago` (#551).
-- **4-Mode Account Sorting, Plain-Text Notes & Vector Tags, and 4-Way Staggered Concurrent Refresh**. Added persisted Default, Fastest Reset (prioritizing soonest Gemini 5H/7D resets with remaining quota while placing 0% pools after), High Quota First, and Low Quota First sorting; added XSS-safe inline account notes with four monochrome SVG tags (Primary, Backup, Temp, Work), email-masking privacy protection, and instant search filtering; wired concurrent single-account quota bridging in native plugin mode to keep `Refresh All` running at 4-way micro-staggered concurrency.
-- **Project-Wide Flicker-Free In-Place Refresh Motion**. Eliminated full-card `replaceChildren` rebuilds, skeleton-flash layout collapse, duplicate scroll-to-bottom buttons in Community Lounge, and 180ms zero-drain quota bar jumps across Accounts & Quota, Reset Announcements, Requests Table, Topbar Ring, Quota Board, Usage & Billing, Config Snapshots, Community Lounge, Compact Right Pane, Sidebar Account Popover, and Storage Cleanup Center, delivering >=500ms full-turn eased spins with subtle checkmark completion feedback while honoring `prefers-reduced-motion` and minimized-window zero-GPU sleep with continued optimizations.
+- **Fix Built-In Browser Overlapping Media Lightbox and Settings Modal**. Integrated host `window.electronNative.wcvBrowser.setPortalOverlayOpen` through a shared reference-counted overlay coordinator for both the media preview lightbox and host settings modal. Visible browser views now move cleanly below top-layer dialogs while preserving live page state, fall back to paired `setOverlayActive` calls on older hosts, and release automatically on close or plugin dispose.
+- **Flicker-Free Lightbox Slide Switching & Continued Optimizations**. Kept the portal overlay state active across consecutive `open()` calls inside `media-lightbox` so switching images never flashes the browser pane back in front, alongside continued optimizations across the project.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.71 - 2026-12-26
+
+### 简体中文
+- 修复同时开启右侧内置浏览器时图片预览灯箱与设置弹窗被压盖的问题. 接入宿主 `wcvBrowser.setPortalOverlayOpen` 引用集合避让并兼容旧宿主 `setOverlayActive` 回退及卸载自动释放.
+- 优化图片灯箱连续切图时的避让保持逻辑以消除闪现, 并继续优化.
+
+### English
+- Fixed the built-in browser view overlapping the media preview lightbox and settings modal via reference-counted `wcvBrowser.setPortalOverlayOpen` coordination, `setOverlayActive` fallback on older hosts, and automatic release on close or dispose.
+- Kept portal overlay active across consecutive lightbox slide opens to prevent flicker, with continued optimizations.
 
 ## v1.1.70 - 2026-12-26
 

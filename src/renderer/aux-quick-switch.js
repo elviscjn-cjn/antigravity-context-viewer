@@ -350,7 +350,6 @@
   `;
 
   const AUX_NATIVE_TAB_CSS = `
-    /* 保持三层滑动内层容器与定宽外框同步贴齐右缘，并在面板最大化时解除外层右槽像素宽度上限（零 Light DOM :has() 选择器，避免 Blink PDF TextLayer O(N^2) 样式重算） */
     [data-testid="aux-pane-split"][data-split-three-layer-slide] > div > [data-split-sized][data-ag-aux-meter-host="true"],
     [data-testid="aux-pane-split"][data-split-three-layer-slide] > div[data-ag-aux-sized="true"] > [data-split-sized]{width:100% !important;}
     .agy-sheet[data-side-panel-maximized="true"] [data-testid="aux-pane-split"] > div:not(:first-child):not([data-split-sash]):not([data-ag-ws-owned="true"]),
@@ -376,7 +375,6 @@
     .ag-aux-native-tab-wrap[hidden] {
       display: none !important;
     }
-    /* 宿主只剩空白新建页时不画自己的 `+`：在 ContextMeter 页签右侧补一个同款 `+`，点开宿主原生新建标签页 */
     .ag-aux-native-plus {
       appearance: none;
       display: inline-flex;
@@ -500,7 +498,6 @@
       outline: 1.5px solid var(--ag-host-accent, var(--primary, #3274f6));
       outline-offset: 1px;
     }
-    /* 当 ContextMeter 原生页签激活时，温和弱化宿主原本激活页签的高亮态而不修改 React DOM className */
     [data-side-panel-strip][data-ag-cm-tab-active="true"] .agy-aux-tab:not([data-ag-aux-native-tab-wrap="true"]),
     [data-side-panel-strip][data-ag-cm-tab-active="true"] button[data-tab-id]:not([data-ag-aux-native-tab="true"]) {
       background: transparent !important;
@@ -521,7 +518,6 @@
       visibility: hidden !important;
       pointer-events: none !important;
     }
-    /* 死保宿主右侧标签栏末尾原生 + 新建标签按钮始终常驻可见且可点击 */
     [data-side-panel-strip] [data-testid="side-panel-new-tab-button"],
     [data-side-panel-strip] [data-testid="aux-panel-plus-dropdown-trigger"] {
       display: inline-flex !important;
@@ -532,7 +528,6 @@
       position: relative !important;
       z-index: 3 !important;
     }
-    /* 宿主正文子节点在 ContextMeter 激活时保持宽高与 DOM 子树，避免 Swarm 空白，同时通知 Electron WcvBrowser 隐藏 */
     [data-ag-aux-native-occluded="true"] {
       visibility: hidden !important;
       pointer-events: none !important;
@@ -559,7 +554,6 @@
     [data-om-aux-stage="tab"][hidden] {
       display: none !important;
     }
-    /* SidePanelV2 新建标签页卡片与 Classic + 下拉菜单入口 */
     .ag-aux-new-tab-card {
       appearance: none;
       display: flex;

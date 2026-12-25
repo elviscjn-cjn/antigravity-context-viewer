@@ -846,7 +846,6 @@
       .anchor[data-css-glide="true"] { will-change: transform; }
       .anchor[data-css-glide="true"] { transition: transform 200ms cubic-bezier(0.22, 1.08, 0.36, 1); }
       .wrap.is-dragging .anchor { transition: none !important; }
-      /* 使用多段柔化锥形渐变 + 径向羽化遮罩替代逐帧离屏 filter:blur，且静止空闲态严格 0 动画、0 常驻 will-change，仅在交互或切换过渡期激活流光 */
       .bloom { position: absolute; inset: -8px; border-radius: 40px; pointer-events: none; z-index: 1; opacity: .48; overflow: hidden;
         -webkit-mask-image: radial-gradient(closest-side, rgba(0,0,0,0.95) 56%, rgba(0,0,0,0.42) 78%, transparent 100%);
         mask-image: radial-gradient(closest-side, rgba(0,0,0,0.95) 56%, rgba(0,0,0,0.42) 78%, transparent 100%); }
@@ -870,7 +869,6 @@
       .reflect { position: absolute; inset: 0; border-radius: 32px; opacity: .2; pointer-events: none; overflow: hidden; }
       .reflect::before { content: ""; position: absolute; inset: -48%;
         background: conic-gradient(from 132deg, transparent 0deg, transparent 195deg, var(--glow-c1) 310deg, transparent 360deg); }
-      /* 静止空闲态完全禁用旋转动画与常驻合成层，避免高刷屏 24/7 重栅格化导致高 GPU/CPU 占用 (#515) */
       .bloom::before, .halo::before, .crisp::before, .reflect::before {
         animation: none;
         will-change: auto;

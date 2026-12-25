@@ -1604,7 +1604,6 @@
 
   function buildPlanRedesignCss() {
     return `
-      /* Four-tier material tokens (neutral charcoal dark & pearl white light) */
       :host,
       .ag-plan-theme-scope,
       #plan-summary-bar,
@@ -1655,7 +1654,6 @@
         --ag-pt-green-fg: #047857;
       }
 
-      /* 1. FREE: Matte graphite */
       [data-tier="free"] {
         --t-accent: #8e94a3;
         --t-text: #c4c8d2;
@@ -1695,7 +1693,6 @@
         --t-banner-glow: rgba(100, 107, 122, 0.05);
       }
 
-      /* 2. PRO 1x: Electric blue to violet gradient */
       [data-tier="pro"] {
         --t-accent: #60a5fa;
         --t-text: #c4b5fd;
@@ -1735,7 +1732,6 @@
         --t-banner-glow: rgba(59, 130, 246, 0.07);
       }
 
-      /* 3. ULTRA 5x: 18K brushed white gold (warm18k / pt950 / champagnePt) */
       [data-tier="ultra5"],
       [data-tier="ultra5"][data-platinum-preset="warm18k"] {
         --t-accent: #f3ede2;
@@ -1857,7 +1853,6 @@
         --t-banner-glow: rgba(186, 162, 120, 0.11);
       }
 
-      /* 4. ULTRA 20x: Iridescent jewel gold (rose / champagne / neon) */
       [data-tier="ultra20"],
       [data-tier="ultra20"][data-gold-preset="rose"] {
         --t-accent: #f9a8d4;
@@ -1979,7 +1974,6 @@
         --t-banner-glow: rgba(190, 24, 93, 0.06);
       }
 
-      /* Summary banner, metallic badge & card top line */
       #plan-summary-bar[data-tier] {
         border-color: var(--t-banner-bd);
         box-shadow: 0 0 24px var(--t-banner-glow);
@@ -2077,7 +2071,6 @@
         color: #ffffff;
       }
 
-      /* Detail card top line & avatar ring */
       #plan-detail-card { position: relative; overflow: visible; }
       .ag-plan-topline {
         height: 2px;
@@ -2131,7 +2124,6 @@
         box-shadow: 0 0 0 1px var(--ag-pt-bg-elev, #1e1e20);
       }
 
-      /* Cross-region and independent currency pills */
       .ag-plan-meta-pill {
         display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px;
         font-size: 10px; font-weight: 400; white-space: nowrap; flex-shrink: 0;
@@ -2141,11 +2133,9 @@
       }
       .ag-plan-meta-pill.is-hidden { display: none !important; }
 
-      /* Inline SVG flag slot */
       .ag-plan-flag-slot { display: inline-flex; align-items: center; margin-right: 6px; flex-shrink: 0; }
       .ag-plan-wheel-enhanced > .ag-dropdown-menu { display: none !important; }
 
-      /* Inline actual paid editor */
       #p-det-price.is-editable {
         cursor: pointer;
         padding: 1px 6px;
@@ -2167,7 +2157,6 @@
         box-shadow: none;
       }
 
-      /* Bottom quota multiplier bar */
       #plan-multiplier-bar {
         margin-top: 8px; padding: 7px 12px; border-radius: 8px;
         background: var(--ag-bg-subcard, var(--ag-pt-bg-elev));
@@ -2184,7 +2173,6 @@
       }
       .ag-plan-mult-val.is-bump { transform: scale(1.24); }
 
-      /* Price capsule 60fps transitions */
       #plan-summary-price-badge[data-tier] {
         position: relative;
         border: 1.5px solid transparent;
@@ -2275,7 +2263,6 @@
       @keyframes ag-pt-f-out { 0% { opacity: 1; filter: blur(0); transform: scale(1); } 100% { opacity: 0; filter: blur(6px); transform: scale(0.94); } }
       @keyframes ag-pt-f-in { 0% { opacity: 0; filter: blur(6px); transform: scale(1.04); } 100% { opacity: 1; filter: blur(0); transform: scale(1); } }
 
-      /* 3D depth-blur wheel popover */
       .ag-plan-wheel-floating {
         position: fixed;
         z-index: 2147483000;
@@ -2429,7 +2416,6 @@
       .ag-pw-confirm-btn:hover { filter: brightness(1.06); }
       .ag-pw-confirm-btn:active { transform: scale(0.96); }
 
-      /* Standalone 3D depth-blur language wheel popover (Settings page & shared triggers) */
       .ag-pw-backdrop {
         position: fixed;
         inset: 0;
@@ -2569,7 +2555,6 @@
         transform-origin: right center;
       }
 
-      /* Custom plan tier dropdown options */
       .ag-plan-tier-opt {
         display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
       }
@@ -2579,7 +2564,6 @@
       .ag-plan-tier-opt-sub { font-size: 10px; color: var(--ag-text-muted); }
       .ag-plan-tier-opt-price { font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ag-text-primary); white-space: nowrap; }
 
-      /* Material and price motion preferences */
       .ag-plan-prefs-box {
         margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--ag-border-subcard);
         display: flex; flex-direction: column; gap: 7px;

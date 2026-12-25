@@ -252,7 +252,6 @@ public class NativeMouse {
         int dx = targetX - sx;
         int dy = targetY - sy;
         if (Math.Abs(dx) <= 1 && Math.Abs(dy) <= 1) {
-            // 同点连续操作只刷新 1 像素，避免每次目标移动前出现明显横向抖动.
             SetCursorPos(targetX + 1, targetY);
             Thread.Sleep(8);
             SetCursorPos(targetX, targetY);
@@ -265,13 +264,11 @@ public class NativeMouse {
             return;
         }
 
-        // 长距离移动自动放缓，保持起止速度、加速度均为零的五阶曲线.
         durationMs = Math.Max(durationMs, Math.Min(1150, (int)(220 + Math.Sqrt((double)dx * dx + (double)dy * dy) * 0.42)));
         Stopwatch sw = Stopwatch.StartNew();
         while (true) {
             double t = sw.Elapsed.TotalMilliseconds / (double)durationMs;
             if (t >= 1.0) break;
-            // 五阶 Minimum-Jerk 自然手臂运动轨迹: 10*t^3 - 15*t^4 + 6*t^5
             double t2 = t * t;
             double t3 = t2 * t;
             double ease = t3 * (10.0 - 15.0 * t + 6.0 * t2);
@@ -345,7 +342,6 @@ public class NativeMouse {
         ForceForeground(found);
         if (!CliWindowPlacement.Center(found, TargetHwnd)) return "CENTER_FAILED";
         GetWindowRect(found, out foundRect);
-        // 考虑 Windows 10/11 DWM 右侧约 7px 隐形阴影边框，计算右上角关闭按钮 (X) 中心物理坐标
         double scale = (double)foundDpi / 96.0;
         int dwmRightBorder = (int)Math.Round(7.0 * scale);
         int btnHalfWidth = (int)Math.Round(22.0 * scale);
@@ -632,7 +628,6 @@ async function main() {
         (async () => {
           try {
             const snap = ${JSON.stringify(backupSnapshot)};
-            // 1. 恢复 localStorage 键值
             if (snap.localStorageMap) {
               const currentKeys = [];
               for (let i = 0; i < localStorage.length; i++) {
@@ -646,7 +641,6 @@ async function main() {
                 if (typeof v === 'string') localStorage.setItem(k, v);
               }
             }
-            // 2. 恢复宿主持久化订阅设置
             if (snap.hostSettings && typeof window.contextMeterAPI?.saveSettings === 'function') {
               const email = snap.email || 'default';
               if (snap.hostSettings.customPlan) {
@@ -663,7 +657,6 @@ async function main() {
                 });
               }
             }
-            // 3. 恢复色阶预设、自定义颜色与主题显示
             const host = document.getElementById('ag-context-meter');
             const sr = host?.shadowRoot;
             if (host && snap.hostThemeAttr !== undefined) {
@@ -732,7 +725,6 @@ async function main() {
       const missing = requiredSelectors.filter(s => !sr.querySelector(s));
       if (missing.length > 0) return { ok: false, reason: '缺失关键控件: ' + missing.join(', ') };
 
-      // 安装高精度真实系统鼠标位置探针 (仅记录 e.isTrusted === true 的真实操作系统硬件鼠标事件)
       window.__realMouseProbe = { clientX: null, clientY: null, screenX: null, screenY: null, seq: 0, ts: 0 };
       if (!window.__realMouseProbeHandler) {
         window.__realMouseProbeHandler = e => {
@@ -1003,7 +995,6 @@ async function main() {
             let r = el.getBoundingClientRect();
             if (r.width <= 0 || r.height <= 0) return { status: 'ZERO_SIZE' };
 
-            // 检查是否在主视口及可滚动祖先容器的安全可视区域内 (留出 28px 边距防止落在 fixed 面板溢出底边)
             const margin = 28;
             let needScroll = (
               r.top < 8 ||
@@ -1030,7 +1021,6 @@ async function main() {
 
             if (needScroll) {
               el.scrollIntoView({ behavior: 'smooth', block: ${JSON.stringify(scrollBlock)}, inline: 'nearest' });
-              // 轮询等待平滑滚动完全停稳 (连续两帧位置变化 < 0.5px)
               let lastTop = el.getBoundingClientRect().top;
               let stableCount = 0;
               for (let i = 0; i < 18; i++) {
@@ -1518,7 +1508,6 @@ async function main() {
         const cells = Array.from(sr?.querySelectorAll('#h-grid-cols .heat-cell') || []);
         const withData = cells.filter(c => Number(c.getAttribute('data-tokens') || 0) > 0 && !c.classList.contains('is-future'));
         if (withData.length > 0) {
-          // 优先选择近期用量饱满的格子
           const pick = withData[Math.max(0, withData.length - 2)] || withData[withData.length - 1];
           return pick.getAttribute('data-date');
         }
@@ -1542,7 +1531,6 @@ async function main() {
       (() => {
         const sr = document.getElementById('ag-context-meter')?.shadowRoot;
         const cols = Array.from(sr?.querySelectorAll('#h-weekly-box .w-bar-col') || []);
-        // 寻找高度 > 5% 的有数据周柱
         const nonEmpty = cols.filter(c => {
           const fill = c.querySelector('.w-bar-fill');
           const h = parseFloat(fill?.style?.height || '0');

@@ -856,7 +856,6 @@
     .rt-table thead th[data-col="cost"] { width: 8%; }
     .rt-table thead th[data-col="duration"] { width: 13%; }
 
-    /* 响应式按顺序隐藏：账号 -> 会话 -> 输出 -> 费用，并重新分配可见列宽 */
     .rt-root[data-hide-account="1"] [data-col="account"] { display: none; }
     .rt-root[data-hide-session="1"] [data-col="session"] { display: none; }
     .rt-root[data-hide-output="1"] [data-col="output"] { display: none; }

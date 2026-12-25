@@ -316,7 +316,6 @@
           letter-spacing: inherit;
           color: inherit;
         }
-        /* 建议左侧的「Tab 填入」提示：按 Tab 后隐藏并播放组字 */
         .ag-np-tab-hint {
           display: inline-flex;
           align-items: center;

@@ -643,7 +643,6 @@ function createUsageBillingCenter(deps) {
       .ub label:hover,.ub input[type="checkbox"]:hover:not(:disabled) {opacity:.92}
       .ub canvas:hover {opacity:.99}
     }
-    /* 分段胶囊 + 滑动药丸底块 */
     .ub .seg {position:relative;display:inline-flex;align-items:center;padding:3px;border-radius:999px;background:var(--seg-bg);isolation:isolate;--ag-seg-inactive-fg:var(--dim);--ag-seg-inactive-fg-light:var(--dim);--ag-seg-active-fg:var(--ink);--ag-seg-active-fg-light:var(--ink)}
     .ub .seg button {position:relative;z-index:2;appearance:none !important;-webkit-appearance:none !important;height:28px;min-height:28px;padding:0 13px;border-radius:999px;border:0 !important;background:transparent !important;background-color:transparent !important;box-shadow:none !important;color:var(--dim) !important;white-space:nowrap}
     .ub .seg button[aria-pressed=true] {color:var(--ink) !important}
@@ -652,7 +651,6 @@ function createUsageBillingCenter(deps) {
     .ub .ub-seg-thumb {position:absolute;z-index:1;left:0;top:3px;bottom:3px;width:0;border-radius:999px;background:var(--thumb);
       box-shadow:var(--thumb-shadow);pointer-events:none;transition:transform 185ms cubic-bezier(0.22,1,0.36,1),width 185ms cubic-bezier(0.22,1,0.36,1)}
     .ub .ub-seg-thumb.ub-seg-no-anim {transition:none}
-    /* 自定义圆角下拉（替代原生 select） */
     .ub .dd {position:relative;display:inline-block}
     .ub .dd-trigger {display:inline-flex;align-items:center;gap:6px;height:32px;min-height:32px;padding:0 10px 0 14px;border-radius:999px;
       background:var(--pill-bg);border:1px solid var(--pill-bd);max-width:min(100%,280px)}
@@ -675,7 +673,6 @@ function createUsageBillingCenter(deps) {
     .ub .dd-opt:focus-visible {outline:none;background:var(--menu-hover)}
     .ub .dd-opt svg {opacity:0}
     .ub .dd-opt[aria-selected=true] svg {opacity:1}
-    /* 统一账本横幅 + 刷新 */
     .ub .notice {gap:14px;margin:30px 0 4px;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
     .ub .sync {display:flex;align-items:center;gap:8px;margin-inline-start:auto}
     .ub .refresh {width:32px;padding:0}
@@ -708,7 +705,6 @@ function createUsageBillingCenter(deps) {
     :host([data-theme=light]:not([data-panel-tone=dark])) .ub .ub-as-chip[data-ub-autostart-state=paused],
     :host([data-panel-tone=light]) .ub .ub-as-chip[data-ub-autostart-state=paused],
     :host(:not([data-panel-tone]):not([data-theme])) .ub.light .ub-as-chip[data-ub-autostart-state=paused] {--ub-as-tone:#B91C1C}
-    /* 最近的套餐用量 */
     .ub .bh-read {margin-top:2px}
     .ub .bh-sub-row {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
     .ub .ub-trend-cap {font-size:12px;color:var(--dim);max-width:100%;overflow-wrap:anywhere}
@@ -727,7 +723,6 @@ function createUsageBillingCenter(deps) {
     .ub input:checked:before {transform:translateX(14px)}
     .ub .more {margin-top:14px}
     .ub .hist-row {padding-block:10px}
-    /* 用量历史记录 */
     .ub .toolbar {margin-top:16px}
     .ub .datebar {margin-top:18px}
     .ub .date-label {font-size:14px;font-variant-numeric:tabular-nums}
@@ -742,7 +737,6 @@ function createUsageBillingCenter(deps) {
     .ub .lg .lg-pct {display:block;font-size:18px;font-weight:500;line-height:1.3}
     .ub .lg[aria-pressed=false] {opacity:.45}
     .ub .lg[aria-pressed=false] .name {text-decoration:line-through}
-    /* 聊天用量排行 */
     .ub .chat-grid {display:grid;grid-template-columns:minmax(0,1fr) 112px 112px 104px;align-items:center;gap:8px}
     .ub .chat-head {font-size:12px;color:var(--dim);padding:8px 10px 6px 36px;margin-top:14px}
     .ub .chat-head span:not(:first-child),.ub .chat-row .num {text-align:end}
@@ -769,7 +763,6 @@ function createUsageBillingCenter(deps) {
     .ub .open-chat:active:not(:disabled) {transform:scale(.96)}
     .ub .more {margin-top:14px;will-change:transform;transition:transform 140ms var(--ease),background-color 150ms ease,border-color 150ms ease}
     .ub .more:active:not(:disabled) {transform:scale(.96)}
-    /* 套餐用量历史 */
     .ub .info {width:22px;height:22px;min-height:22px;padding:0;border-radius:999px;color:var(--dim);display:inline-flex;align-items:center;justify-content:center}
     .ub .lh-cols {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:14px}
     .ub .lh-head {display:grid;grid-template-columns:minmax(0,1fr) auto;font-size:12px;color:var(--dim);padding:8px 10px 6px 32px}
@@ -781,7 +774,6 @@ function createUsageBillingCenter(deps) {
     .ub .cy-detail {margin:2px 0 10px 32px}
     .ub .cy-item {display:flex;justify-content:space-between;gap:12px;font-size:13px;padding-block:3px}
     .ub .cy-item span:last-child {color:var(--dim)}
-    /* 工具活动 / 消息 折线 */
     .ub .lc {position:relative;margin-top:12px}
     .ub .lc-canvas {display:block;width:100%;height:176px;cursor:pointer}
     .ub .lc-axis {padding-inline-start:30px}

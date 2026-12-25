@@ -3202,10 +3202,6 @@ const {
 
   function buildNativeSettingsPageCss() {
     var cssResult = `
-/* =========================================================
- * Context Meter / 压缩进度 / 账号与额度 原生融合样式
- * 对齐宿主 Settings max-w-2xl mx-auto p-6，透明画布卡片与动态 Accent
- * ========================================================= */
 :host {
   display: block;
   position: relative;
@@ -3272,26 +3268,20 @@ b, strong { font-weight: 450; }
   --ag-ns-text-secondary: var(--ag-host-fg-secondary, var(--secondary-foreground, #D4D4D4));
   --ag-ns-text-muted: var(--ag-host-fg-muted, var(--muted-foreground, #8E8E8E));
   --ag-ns-seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-  /* 底槽：完全透明，只留克制的内凹描边 */
   --ag-ns-glass-track-bg: rgba(255, 255, 255, 0);
   --ag-ns-glass-track-border: rgba(255, 255, 255, 0.08);
   --ag-ns-glass-track-backdrop: saturate(1);
-  /* 按压时底槽不再泛灰：深色关闭指针光晕（透镜会把它采样放大） */
   --ag-ns-glass-track-glow-a: rgba(255, 255, 255, 0);
   --ag-ns-glass-track-glow-b: rgba(255, 255, 255, 0);
   --ag-ns-glass-track-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.10), inset 0 1px 2px rgba(0, 0, 0, 0.45), inset 0 -0.5px 0 rgba(255, 255, 255, 0.05);
   --ag-ns-glass-seg-track-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.10), inset 0 1px 2px rgba(0, 0, 0, 0.45), inset 0 -0.5px 0 rgba(255, 255, 255, 0.05);
-  /* 静止态按钮：100% 纯透明零填充，靠顶部亮线 + 0.5px 描边 + 深色悬浮投影成形 */
   --ag-ns-glass-pill-bg: rgba(255, 255, 255, 0);
   --ag-ns-glass-pill-backdrop: none;
   --ag-ns-glass-pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(255, 255, 255, 0.06), inset 0 0 0 0.5px rgba(255, 255, 255, 0.20), 0 4px 12px -2px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.50);
-  /* 顶部 24% 以内的极淡镜面，中心以下为 0 */
   --ag-ns-glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0) 24%);
-  /* 透镜：完全透明，只留边缘 */
   --ag-ns-glass-lens-bg: rgba(255, 255, 255, 0);
   --ag-ns-glass-lens-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.10), inset 0 0 0 0.5px rgba(255, 255, 255, 0.26), 0 14px 28px -10px rgba(0, 0, 0, 0.85), 0 2px 6px rgba(0, 0, 0, 0.55);
   --ag-ns-glass-lens-drop: rgba(0, 0, 0, 0.45);
-  /* 镜面高光收进左上角：中心 (16%, 6%)，半径 30%×24%，72% 处衰减为 0，垂直覆盖 ≤ 23% 高度 */
   --ag-ns-glass-lens-glint: radial-gradient(30% 24% at 16% 6%, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0) 72%);
   --ag-ns-glass-lens-caustic: radial-gradient(60% 45% at 50% 120%, rgba(170, 200, 255, 0.10), rgba(170, 200, 255, 0) 70%);
   --ag-ns-glass-lens-follow: rgba(255, 255, 255, 0);
@@ -3353,7 +3343,6 @@ b, strong { font-weight: 450; }
   --ag-ns-text-secondary: var(--ag-host-fg-secondary, var(--secondary-foreground, #303036));
   --ag-ns-text-muted: var(--ag-host-fg-muted, var(--muted-foreground, #6A6A72));
   --ag-ns-seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.04);
-  /* 浅色底槽与按钮：完全透明透出纯白底色 #FFFFFF，零灰白底、零竖条纹 */
   --ag-ns-glass-track-bg: rgba(255, 255, 255, 0);
   --ag-ns-glass-track-border: rgba(15, 23, 42, 0.08);
   --ag-ns-glass-track-backdrop: saturate(1);
@@ -3519,7 +3508,6 @@ b, strong { font-weight: 450; }
   box-sizing: border-box;
 }
 
-/* 对齐宿主原生 Settings 内容页，统一边距与唯一外层滚动条 */
 .ag-ns-page {
   position: relative;
   width: 100%;
@@ -3573,13 +3561,11 @@ svg[hidden] {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 2px;
   margin: 0;
-  /* 第一部分 D5：避让宿主 Close 热区 */
   margin-inline-end: var(--ag-ns-close-safe-end, 12px);
   padding: 4px;
   border-radius: 999px;
   border: none;
   background-color: var(--ag-ns-glass-track-bg);
-  /* 单层物理法线边缘亮线，无竖条纹栅格 */
   background-image: var(--ag-glisse-track-rim, none);
   background-size: 100% 100%;
   background-repeat: no-repeat;
@@ -3657,7 +3643,6 @@ svg[hidden] {
   left: 0;
   width: 0;
   height: 0;
-  /* userSpaceOnUse 原点 = border-box 左上角：严禁 padding/border，否则滤镜错位 */
   box-sizing: border-box;
   padding: 0;
   border: 0;
@@ -3674,7 +3659,6 @@ svg[hidden] {
   transform-origin: 0 0;
   will-change: transform, opacity;
 }
-/* 底部内焦散微光：只亮下缘，模拟光线穿过水滴后在底边汇聚 */
 .ag-glisse-lens::before {
   content: "";
   position: absolute;
@@ -3684,7 +3668,6 @@ svg[hidden] {
   background: var(--ag-ns-glass-lens-caustic);
   opacity: calc(0.35 + var(--lg-lift, 0) * 0.65);
 }
-/* 左上角镜面高光 + 极淡的指针跟随高光（贴顶边），文字中心零雾化 */
 .ag-glisse-lens::after {
   content: "";
   position: absolute;
@@ -3696,7 +3679,6 @@ svg[hidden] {
     radial-gradient(circle 70px at var(--lg-x, 50%) -12%, var(--ag-ns-glass-lens-follow), transparent 70%);
   opacity: calc(var(--lg-lift, 0) * 0.9);
 }
-/* 菲涅尔镜面亮边（JS 生成的物理法线 rim PNG） */
 .ag-glisse-rim {
   position: absolute;
   inset: 0;
@@ -4255,7 +4237,6 @@ svg[hidden] {
   transform: rotate(180deg);
 }
 
-/* 液态玻璃药丸分段选择器（支持点按丝滑闭式弹簧 + 按住拖拽真光学透镜滑动） */
 .ag-ns-seg {
   position: relative;
   display: inline-flex;
@@ -4362,7 +4343,6 @@ svg[hidden] {
   box-shadow: none;
 }
 
-/* 统一布尔开关控件：轨道 40x22、滑块 18px、热区至少 40x24、零右侧暗边/缺口、宿主 Accent 与完整交互态 */
 .ag-ns-switch-wrap {
   display: inline-flex;
   align-items: center;
@@ -4371,7 +4351,6 @@ svg[hidden] {
   min-height: 24px;
 }
 
-/* 稳态下置空即隐藏，杜绝冗余已开启/已关闭文字与布局空位 */
 .ag-ns-switch-state {
   font-size: 11.5px;
   color: var(--ag-ns-text-muted);
@@ -4402,7 +4381,6 @@ svg[hidden] {
   transition: background-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-/* 扩展交互热区至 44x28（>= 40x24），保持视觉轨道 40x22 利落精致 */
 .ag-ns-switch::before {
   content: "";
   position: absolute;
@@ -4458,7 +4436,6 @@ svg[hidden] {
   cursor: wait;
 }
 
-/* 中性胶囊按钮（仅明确提交使用动态 Accent） */
 .ag-ns-btn {
   height: 30px;
   padding: 0 12px;
@@ -5095,7 +5072,6 @@ svg[hidden] {
   outline-offset: 2px;
 }
 
-/* 原生设置页 / 账号页通用零裸复选框与单选框兜底基线 */
 :where(input[type="checkbox"]:not(.ag-ac-autoswitch-toggle)),
 :where(input[type="radio"]:not([name="ag-ns-draft-time"])) {
   appearance: none;
@@ -5230,9 +5206,6 @@ svg[hidden] {
 .ag-ns-toast.is-leaving { opacity: 0; transform: translate3d(0, 4px, 0); }
 .ag-ns-toast[hidden] { display: none !important; }
 
-/* =========================================================
- * 同级独立「账号与额度」页样式（高密度左/中/右三区 + 原生主题融合 + 退零再充能动效）
- * ========================================================= */
 .ag-ac-hero-card {
   display: flex;
   align-items: center;
@@ -5716,7 +5689,6 @@ svg[hidden] {
   flex: 1 1 auto;
 }
 
-/* 左区：账号身份 + 真实套餐徽标 + 精简模型能力标签 */
 .ag-ac-id-cell {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -5802,7 +5774,6 @@ svg[hidden] {
   background: var(--ag-ns-bg-inset);
 }
 
-/* 中区：2 列紧凑多池配额胶囊网格 + 中部细进度条 + 下方剩余 Token 预估标注 */
 .ag-ac-pools-cell {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -6116,7 +6087,6 @@ svg[hidden] {
   color: var(--ag-ns-danger);
 }
 
-/* 右区：最后使用时间 + 单行精简图标操作组 */
 .ag-ac-right-cell {
   display: flex;
   flex-direction: column;
@@ -6227,7 +6197,6 @@ svg[hidden] {
   color: #ffffff;
 }
 
-/* 页内行级确认条（切号 / 移除二次确认，避免被宿主弹窗遮挡） */
 .ag-ac-inline-confirm {
   margin: 0 14px 10px;
   padding: 8px 11px;
@@ -6337,7 +6306,6 @@ svg[hidden] {
 .ag-ns-btn.is-busy .ag-ns-icon { animation: ag-ns-spin 800ms linear infinite; }
 @keyframes ag-ns-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
-/* 刷新键：前置圆形箭头 + 按压回弹，点击时 .is-spin-once 整圈旋转（由 WAAPI 保底转满 360deg） */
 .ag-ns-refresh-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .ag-ns-refresh-btn svg,
 #ag-ac-btn-refresh svg,
@@ -6381,7 +6349,6 @@ svg[hidden] {
     width: 100% !important;
     opacity: 0.55;
   }
-  /* reduced-motion：透镜永不显示（JS lensOn 也为 false，双保险） */
   .ag-glisse-lens {
     visibility: hidden !important;
     opacity: 0 !important;
@@ -6493,7 +6460,6 @@ svg[hidden] {
   }
 }
 
-/* 输入框流光独立设置页专属控件样式（强调色统一走 --ag-ns-accent / --primary） */
 .ag-cg-preview-stage {
   position: relative;
   display: flex;
@@ -6793,7 +6759,6 @@ svg[hidden] {
   .ag-cg-slider-grid { grid-template-columns: 1fr; }
   .ag-cg-range-wrap { width: 100%; min-width: 0; }
 }
-/* Context Viewer 分类目录、子页导航栏与搜索命中柔和聚焦环 */
 .ag-ns-hub-list {
   display: flex;
   flex-direction: column;

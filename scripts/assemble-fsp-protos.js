@@ -518,12 +518,11 @@ function buildEmbeddedPackJs(packName, rawJs) {
     throw new Error(`[总装中止] ${packName}.js 国际化转换后存在语法错误: ${err.message}`);
   }
 
-  return `  // --- Embedded ${packName}.js ---\n${code.trim()}\n`;
+  return `${code.trim()}\n`;
 }
 
 function buildHostBridgeCss() {
   return `
-/* ---------- FSP 总装宿主保护层（Shadow DOM 双主题、绝对定位与契约守卫） ---------- */
 #fsp-drawer:not(.fsp-on) {
   display: none !important;
 }
@@ -554,7 +553,6 @@ function buildHostBridgeCss() {
   flex: 1 1 auto;
   overflow-y: auto;
 }
-/* 辅助栏常规主题融合宿主主会话底色、动态背景开启时通透毛玻璃 */
 :host([data-dock="aux"]) #fsp-root,
 :host([data-dock="aux"]) .fsp-root {
   background: transparent;
@@ -608,7 +606,6 @@ function buildHostBridgeCss() {
 #fsp-root.fsp-brushing canvas {
   cursor: grabbing !important;
 }
-/* Shadow DOM 浅色主题联动到 Pack B / Pack C 令牌 */
 :host([data-theme="light"]:not([data-panel-tone="dark"])) #fsp-card-execution-trace,
 :host([data-panel-tone="light"]) #fsp-card-execution-trace,
 :host([data-theme="light"]:not([data-panel-tone="dark"])) #fsp-card-token-breakdown,
@@ -667,7 +664,7 @@ function assembleFspProtos(opts = {}) {
       if (BANNED_WORD_RE.test(rawCss)) throw new Error(`[红线阻断] ${pack}.css 命中禁用词`);
       if (BANNED_PURPLE_RE.test(rawCss)) throw new Error(`[红线阻断] ${pack}.css 命中禁用紫色或宿主强调变量`);
       if (/cursor\s*:\s*crosshair/i.test(rawCss)) throw new Error(`[红线阻断] ${pack}.css 禁止使用 cursor: crosshair`);
-      cssParts.push(`/* --- Embedded ${pack}.css --- */\n${rawCss.trim()}`);
+      cssParts.push(rawCss.trim());
     }
 
     if (fs.existsSync(jsFile)) {

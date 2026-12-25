@@ -2487,7 +2487,6 @@
       transition: none !important;
     }
     .ag-spd-root *, .ag-spd-root *::before, .ag-spd-root *::after { box-sizing: border-box; }
-    /* 全页交互控件统一清理鼠标默认焦点框与多余高亮外框，保留贴边 :focus-visible 键盘无障碍聚焦 */
     .ag-spd-root button,
     .ag-spd-root [role="slider"],
     .ag-spd-root [role="button"],
@@ -2851,7 +2850,6 @@
       display: none;
     }
     .ag-spd-toast.is-open { display: block; }
-    /* 横评横向可滚动条：通过 data-native-scrollbar 豁免宿主 12px 浮压条与 .overlay-scrollbars 隐藏规则，使用 4px 独立底槽滚条 + 拖拽 + 非 Ctrl 滚轮横滑 */
     .ag-spd-hstrip {
       display: flex;
       align-items: center;
@@ -2895,7 +2893,6 @@
     }
     .ag-spd-hstrip.is-panning { cursor: grabbing; user-select: none; }
     .ag-spd-root .ag-spd-seg.ag-spd-hstrip { flex-wrap: nowrap; padding-bottom: 5px; }
-    /* 对齐插件标准下拉触发器（共享控件保持标准 12px 字号与 28px 高度，不随横评内容缩小） */
     .ag-spd-root .ag-ph-select-trigger,
     .ag-spd-select-trigger {
       display: inline-flex;
@@ -2977,7 +2974,6 @@
     [data-ag-page-theme="light"] .ag-spd-root .ag-ph-select-trigger[aria-expanded="true"] .ag-ph-select-caret {
       color: #111318;
     }
-    /* 共用标准弹层（单选下拉 & 分档模型多选选择器，复用 #ag-themed-select-menu 规范） */
     .ag-spd-floating-menu {
       position: fixed;
       z-index: 2147483615;
@@ -3102,7 +3098,6 @@
     .ag-spd-floating-menu[data-theme="light"] .ag-ts-group-hd {
       color: var(--ag-host-fg-muted, #525866);
     }
-    /* 分档模型多选选择器内部样式 */
     .ag-spd-picker-popover {
       width: min(520px, calc(100vw - 16px));
       max-width: min(520px, calc(100vw - 16px));
@@ -3314,7 +3309,6 @@
     .ag-spd-floating-menu[data-theme="light"] .ag-spd-tier-pill[aria-pressed="true"] .ag-spd-tier-count {
       color: var(--ag-host-accent-on-soft, inherit);
     }
-    /* 双柄日期区间滑条（顶部第一层，柔美 7px 槽 + 16px 白芯翡翠光环圆柄） */
     .ag-spd-date-panel {
       padding: 11px 15px 10px;
       display: flex;
