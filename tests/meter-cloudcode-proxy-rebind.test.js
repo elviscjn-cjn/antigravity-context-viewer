@@ -107,7 +107,7 @@ test('1. loadCodeAssist 完成后若无后续流量则自动重绑，并屏蔽�
     proxyOptions: { _env: {} },
     autoRebind: true,
     postAuthRebindDelayMs: 40,
-    postAuthRebindCooldownMs: 60
+    postAuthRebindCooldownMs: 250
   });
 
   try {
@@ -123,12 +123,15 @@ test('1. loadCodeAssist 完成后若无后续流量则自动重绑，并屏蔽�
 
     const echoRes = await sendProxyPost(started.port, '/v1internal:loadCodeAssist');
     assert.equal(echoRes.status, 200);
-    await sleep(90);
+    await sleep(300);
     assert.equal(rpcCalls.filter((c) => c.method === 'SetCloudCodeURL').length, 1, '绑定冷却期内的 loadCodeAssist 回声不得触发重绑');
 
     const authRes = await sendProxyPost(started.port, '/v1internal:loadCodeAssist');
     assert.equal(authRes.status, 200);
-    await sleep(90);
+    // Observe the completed bind before sending its echo. A fixed sleep
+    // can overshoot the cooldown even when the proxy behaves correctly.
+    const deadline = Date.now() + 2000;
+    while (!proxy.getStatus().autoRebindCount && Date.now() < deadline) await sleep(10);
 
     const setUrlCalls = rpcCalls.filter((c) => c.method === 'SetCloudCodeURL');
     assert.equal(setUrlCalls.length, 2, '静默失绑后应自动调用一次 SetCloudCodeURL 重绑');

@@ -21,6 +21,7 @@ const {
   scanDirectoryManifestSync,
   issueBatchConfirmToken,
   previewBatchImpact,
+  previewBatchImpactAsync,
   verifyBackupIntegrity,
   batchSetPinned,
   batchSetArchived,
@@ -1739,4 +1740,150 @@ test('Issue C: resolveSessionStatusStorePath 与 meter-collector getSessionStatu
   delete envHomedirFallback.USERPROFILE;
   const outFallback = JSON.parse(execFileSync(process.execPath, ['-e', probeScript], { cwd: repoRoot, env: envHomedirFallback, encoding: 'utf8' }));
   assert.ok(outFallback.resolved.endsWith(path.join('.gemini', 'antigravity', 'session_status_v1.json')));
+});
+
+test('批量影响预览异步元数据遍历：零文件内容读取、忽略原子临时文件、拦截符号链接与自定义同步 fs 回退', async (t) => {
+  const sandbox = createIsolatedBatchSandbox(t);
+  const s1 = seedMockSession(sandbox, {
+    sessionId: 'f1111111-1111-4111-8111-111111111111',
+    title: '异步预览测试会话一',
+    projectDir: sandbox.project1Dir
+  });
+  const s2 = seedMockSession(sandbox, {
+    sessionId: 'f2222222-2222-4222-8222-222222222222',
+    title: '异步预览测试会话二',
+    projectDir: sandbox.project1Dir
+  });
+  const missingSid = 'f3333333-3333-4333-8333-333333333333';
+
+  // Seed atomic temp files that must be ignored during preview
+  fs.writeFileSync(path.join(s1.sessionDir, '.workspace.json.deadbeef.tmp'), 'temporary-data-ignored', 'utf8');
+  fs.writeFileSync(path.join(s2.sessionDir, '.system_generated', '.transcript.jsonl.0123abcd.tmp'), Buffer.alloc(4096, 0xaa));
+
+  const manifest1 = scanDirectoryManifestSync(s1.sessionDir, fs, { ignoreAtomicTmp: true });
+  const manifest2 = scanDirectoryManifestSync(s2.sessionDir, fs, { ignoreAtomicTmp: true });
+  const expectedFiles = manifest1.fileCount + manifest2.fileCount;
+  const expectedBytes = manifest1.totalBytes + manifest2.totalBytes;
+
+  // Instrument fs to ensure preview never reads file contents or opens session files
+  let syncReadCalls = 0;
+  let asyncReadCalls = 0;
+  let asyncLstatCalls = 0;
+  let asyncReaddirCalls = 0;
+  const spyFs = Object.create(fs);
+  spyFs.openSync = (...args) => {
+    syncReadCalls += 1;
+    return fs.openSync(...args);
+  };
+  spyFs.readSync = (...args) => {
+    syncReadCalls += 1;
+    return fs.readSync(...args);
+  };
+  spyFs.readFileSync = (...args) => {
+    syncReadCalls += 1;
+    return fs.readFileSync(...args);
+  };
+  Object.defineProperty(spyFs, 'promises', {
+    configurable: true,
+    value: {
+      ...fs.promises,
+      lstat: async (...args) => {
+        asyncLstatCalls += 1;
+        return fs.promises.lstat(...args);
+      },
+      readdir: async (...args) => {
+        asyncReaddirCalls += 1;
+        return fs.promises.readdir(...args);
+      },
+      open: async (...args) => {
+        asyncReadCalls += 1;
+        return fs.promises.open(...args);
+      },
+      readFile: async (...args) => {
+        asyncReadCalls += 1;
+        return fs.promises.readFile(...args);
+      }
+    }
+  });
+
+  const sessionIds = [s1.sessionId, s2.sessionId, missingSid];
+  const syncPreview = previewBatchImpact({
+    action: 'migrate_project',
+    sessionIds,
+    targetProject: sandbox.project2Dir
+  }, { ...sandbox.opts, fs: spyFs });
+
+  assert.equal(syncPreview.ok, true);
+  assert.equal(syncPreview.sessionCount, 3);
+  assert.equal(syncPreview.existingDiskSessions, 2);
+  assert.equal(syncPreview.totalFiles, expectedFiles);
+  assert.equal(syncPreview.totalBytes, expectedBytes);
+  assert.equal(syncReadCalls, 0, '同步 previewBatchImpact 不得调用 openSync / readSync / readFileSync');
+
+  for (const routeAction of ['preview', 'preview_impact', 'impact']) {
+    const asyncPreview = await dispatchSessionBatchAction({
+      action: routeAction,
+      targetAction: 'migrate_project',
+      sessionIds,
+      targetProject: sandbox.project2Dir
+    }, { ...sandbox.opts, fs: spyFs });
+
+    assert.deepEqual(asyncPreview, syncPreview, `action=${routeAction} 返回契约必须与同步 previewBatchImpact 完全一致`);
+  }
+
+  assert.equal(syncReadCalls, 0, '异步 preview 不得调用 openSync / readSync / readFileSync');
+  assert.equal(asyncReadCalls, 0, '异步 preview 不得调用 fs.promises.open / fs.promises.readFile');
+  assert.ok(asyncLstatCalls > 0, '异步 preview 必须使用 fs.promises.lstat');
+  assert.ok(asyncReaddirCalls > 0, '异步 preview 必须使用 fs.promises.readdir');
+
+  // Verify safe fallback when caller injects a synchronous fs mock without fs.promises
+  const syncOnlyFs = {
+    existsSync: fs.existsSync.bind(fs),
+    lstatSync: fs.lstatSync.bind(fs),
+    readdirSync: fs.readdirSync.bind(fs),
+    realpathSync: fs.realpathSync.bind(fs)
+  };
+  const fallbackPreview = await previewBatchImpactAsync({
+    action: 'migrate_project',
+    sessionIds,
+    targetProject: sandbox.project2Dir
+  }, { ...sandbox.opts, fs: syncOnlyFs });
+  assert.deepEqual(fallbackPreview, syncPreview, '缺少 fs.promises 的自定义 fs 应安全回退并返回一致结果');
+
+  // Verify symlink child inside a session directory is rejected with SYMLINK_BLOCKED
+  const externalTarget = path.join(sandbox.rootDir, 'outside-secret.txt');
+  fs.writeFileSync(externalTarget, 'secret', 'utf8');
+  const childSymlink = path.join(s1.sessionDir, 'linked-artifact.txt');
+  fs.symlinkSync(externalTarget, childSymlink);
+
+  const childSymlinkRes = await dispatchSessionBatchAction({
+    action: 'preview',
+    sessionIds: [s1.sessionId]
+  }, sandbox.opts);
+  assert.equal(childSymlinkRes.ok, false);
+  assert.equal(childSymlinkRes.code, 'SYMLINK_BLOCKED');
+  fs.unlinkSync(childSymlink);
+
+  // Verify symlinked session root directory is rejected with SYMLINK_BLOCKED
+  const symlinkSid = 'f4444444-4444-4444-8444-444444444444';
+  const symlinkSessionDir = path.join(sandbox.appDataDir, 'brain', symlinkSid);
+  fs.symlinkSync(sandbox.project1Dir, symlinkSessionDir);
+
+  const rootSymlinkRes = await dispatchSessionBatchAction({
+    action: 'preview',
+    sessionIds: [symlinkSid]
+  }, sandbox.opts);
+  assert.equal(rootSymlinkRes.ok, false);
+  assert.equal(rootSymlinkRes.code, 'SYMLINK_BLOCKED');
+
+  // Verify non-directory session path is rejected with NOT_A_DIRECTORY
+  const fileSid = 'f5555555-5555-4555-8555-555555555555';
+  fs.writeFileSync(path.join(sandbox.appDataDir, 'brain', fileSid), 'not-a-dir', 'utf8');
+
+  const notDirRes = await dispatchSessionBatchAction({
+    action: 'preview',
+    sessionIds: [fileSid]
+  }, sandbox.opts);
+  assert.equal(notDirRes.ok, false);
+  assert.equal(notDirRes.code, 'NOT_A_DIRECTORY');
 });

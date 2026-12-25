@@ -1139,3 +1139,182 @@ test('Issue #523: Folder 与 Gist 远端较新版本防误覆盖保护 (ERR_REMO
     rmDirSafe(cloudFolder);
   }
 });
+
+test('Issue #523: 损坏或空配置文件创建快照必须 fail-closed 返回 ERR_SNAPSHOT_SOURCE_UNREADABLE 且不落盘残缺快照', () => {
+  const workDir = makeTmpDir('ag-523-corrupt-snap-');
+  try {
+    seedFullStateDir(workDir);
+    const settingsPath = path.join(workDir, 'custom_plan_v1.json');
+
+    fs.writeFileSync(settingsPath, '{"version": "1.0.0", "uiPreferences": {', 'utf8');
+    const truncatedSnap = configSync.createRollingSnapshot({ stateDir: workDir, settingsPath });
+    assert.equal(truncatedSnap.ok, false);
+    assert.equal(truncatedSnap.code, 'ERR_SNAPSHOT_SOURCE_UNREADABLE');
+    assert.ok(truncatedSnap.error.includes('custom_plan_v1.json'));
+    assert.equal(configSync.listConfigSnapshots({ stateDir: workDir }).snapshots.length, 0);
+
+    fs.writeFileSync(settingsPath, '   \n\t  ', 'utf8');
+    const emptySnap = configSync.createRollingSnapshot({ stateDir: workDir, settingsPath });
+    assert.equal(emptySnap.ok, false);
+    assert.equal(emptySnap.code, 'ERR_SNAPSHOT_SOURCE_UNREADABLE');
+    assert.ok(emptySnap.error.includes('custom_plan_v1.json'));
+    assert.equal(configSync.listConfigSnapshots({ stateDir: workDir }).snapshots.length, 0);
+
+    const customSettingsPath = path.join(workDir, 'settings.json');
+    fs.writeFileSync(customSettingsPath, '{"truncated":', 'utf8');
+    const customSnap = configSync.createRollingSnapshot({ stateDir: workDir, settingsPath: customSettingsPath });
+    assert.equal(customSnap.ok, false);
+    assert.equal(customSnap.code, 'ERR_SNAPSHOT_SOURCE_UNREADABLE');
+    assert.ok(customSnap.error.includes('settings.json'));
+
+    const importBlocked = configSync.importConfigBundle({
+      schema: 'ag-config-backup/v1',
+      exportedAt: new Date().toISOString(),
+      includesCredentials: false,
+      encrypted: false,
+      sections: ['settings'],
+      data: { settings: { version: '1.0.0', uiPreferences: { themeMode: 'light' } } }
+    }, { stateDir: workDir, settingsPath: customSettingsPath });
+    assert.equal(importBlocked.ok, false);
+    assert.equal(importBlocked.code, 'ERR_SNAPSHOT_SOURCE_UNREADABLE');
+    assert.equal(fs.readFileSync(customSettingsPath, 'utf8'), '{"truncated":');
+
+    if (process.platform !== 'win32' && typeof process.getuid === 'function' && process.getuid() !== 0) {
+      const lockedPath = path.join(workDir, 'locked_settings.json');
+      writeJson(lockedPath, { version: '1.0.0' });
+      fs.chmodSync(lockedPath, 0o000);
+      try {
+        const lockedSnap = configSync.createRollingSnapshot({ stateDir: workDir, settingsPath: lockedPath });
+        assert.equal(lockedSnap.ok, false);
+        assert.equal(lockedSnap.code, 'ERR_SNAPSHOT_SOURCE_UNREADABLE');
+        assert.ok(lockedSnap.error.includes('locked_settings.json'));
+      } finally {
+        fs.chmodSync(lockedPath, 0o600);
+      }
+    }
+  } finally {
+    rmDirSafe(workDir);
+  }
+});
+
+test('Issue #523: restoreConfigSnapshot 拒绝历史 { existed: true, data: null } 残缺快照条目而非静默成功', () => {
+  const workDir = makeTmpDir('ag-523-legacy-null-snap-');
+  try {
+    seedFullStateDir(workDir);
+    const snapId = 'snap-20261224-120000000-abc123';
+    const snapshotsDir = path.join(workDir, configSync.SNAPSHOTS_DIRNAME);
+    fs.mkdirSync(snapshotsDir, { recursive: true });
+    writeJson(path.join(snapshotsDir, `${snapId}.json`), {
+      schema: 'ag-config-snapshot/v1',
+      id: snapId,
+      createdAt: '2026-12-24T12:00:00.000Z',
+      reason: 'pre-import',
+      appVersion: '1.1.34',
+      platform: process.platform,
+      files: {
+        settings: { existed: true, data: null },
+        modulesConfig: { existed: true, data: { schemaVersion: 2, modules: { meter: { enabled: false } } } },
+        customModels: { existed: false, data: null },
+        accounts: { existed: false, data: null },
+        userMetadata: {
+          sessionTags: { existed: true, data: null }
+        }
+      }
+    });
+
+    const modulesBefore = readJson(path.join(workDir, 'modules.json'));
+    const restoreRes = configSync.restoreConfigSnapshot(snapId, { stateDir: workDir });
+    assert.equal(restoreRes.ok, false);
+    assert.equal(restoreRes.code, 'ERR_SNAPSHOT_UNRESTORABLE_ENTRIES');
+    assert.ok(Array.isArray(restoreRes.skippedUnrestorableFiles));
+    assert.equal(restoreRes.skippedUnrestorableFiles.length, 2);
+    assert.ok(restoreRes.skippedUnrestorableFiles.some((item) => item.section === 'settings' && item.file === 'custom_plan_v1.json'));
+    assert.ok(restoreRes.skippedUnrestorableFiles.some((item) => item.section === 'userMetadata.sessionTags' && item.file === 'session_user_tags_v1.json'));
+    assert.deepEqual(readJson(path.join(workDir, 'modules.json')), modulesBefore, 'fail-closed 不应半途覆盖其他配置文件');
+  } finally {
+    rmDirSafe(workDir);
+  }
+});
+
+test('Issue #523: JSON 字面量 null 与非普通文件配置路径在快照创建与导入前均 fail-closed 中止，且健康快照往返可恢复', async () => {
+  const workDir = makeTmpDir('ag-523-null-roundtrip-');
+  try {
+    seedFullStateDir(workDir);
+    const settingsPath = path.join(workDir, 'custom_plan_v1.json');
+    const modulesPath = path.join(workDir, 'modules.json');
+    const tagsPath = path.join(workDir, 'session_user_tags_v1.json');
+    const modulesBefore = fs.readFileSync(modulesPath, 'utf8');
+    const tagsBefore = fs.readFileSync(tagsPath, 'utf8');
+
+    const incomingBundle = {
+      schema: 'ag-config-backup/v1',
+      exportedAt: new Date().toISOString(),
+      includesCredentials: false,
+      encrypted: false,
+      sections: ['settings', 'modulesConfig', 'userMetadata'],
+      data: {
+        settings: { version: '1.0.0', uiPreferences: { themeMode: 'light' } },
+        modulesConfig: { schemaVersion: 2, modules: { meter: { enabled: false } } },
+        userMetadata: {
+          sessionTags: { version: 1, updatedAt: 1735000009999, tagsBySession: { 'conv-999': ['imported'] } }
+        }
+      }
+    };
+
+    // 1. custom_plan_v1.json 为 JSON 字面量 null：创建快照必须拒绝，导入（同步与异步）必须在任何写入前中止
+    fs.writeFileSync(settingsPath, 'null', 'utf8');
+    const nullSnap = configSync.createRollingSnapshot({ stateDir: workDir });
+    assert.equal(nullSnap.ok, false);
+    assert.equal(nullSnap.code, 'ERR_SNAPSHOT_SOURCE_UNREADABLE');
+    assert.ok(nullSnap.error.includes('custom_plan_v1.json'));
+    assert.equal(configSync.listConfigSnapshots({ stateDir: workDir }).snapshots.length, 0);
+
+    const nullImportSync = configSync.importConfigBundle(incomingBundle, { stateDir: workDir });
+    assert.equal(nullImportSync.ok, false);
+    assert.equal(nullImportSync.code, 'ERR_SNAPSHOT_SOURCE_UNREADABLE');
+    assert.equal(fs.readFileSync(settingsPath, 'utf8'), 'null');
+    assert.equal(fs.readFileSync(modulesPath, 'utf8'), modulesBefore);
+    assert.equal(fs.readFileSync(tagsPath, 'utf8'), tagsBefore);
+    assert.equal(configSync.listConfigSnapshots({ stateDir: workDir }).snapshots.length, 0);
+
+    const nullImportAsync = await configSync.importConfigBundleAsync(incomingBundle, { stateDir: workDir });
+    assert.equal(nullImportAsync.ok, false);
+    assert.equal(nullImportAsync.code, 'ERR_SNAPSHOT_SOURCE_UNREADABLE');
+    assert.equal(fs.readFileSync(settingsPath, 'utf8'), 'null');
+    assert.equal(fs.readFileSync(modulesPath, 'utf8'), modulesBefore);
+    assert.equal(fs.readFileSync(tagsPath, 'utf8'), tagsBefore);
+    assert.equal(configSync.listConfigSnapshots({ stateDir: workDir }).snapshots.length, 0);
+
+    // 2. 配置路径为目录（readJsonFileSafe 返回 exists: false, ok: false, readError: ERR_NOT_A_FILE）：同样必须 fail-closed 中止
+    fs.unlinkSync(settingsPath);
+    fs.mkdirSync(settingsPath);
+    const dirSnap = configSync.createRollingSnapshot({ stateDir: workDir });
+    assert.equal(dirSnap.ok, false);
+    assert.equal(dirSnap.code, 'ERR_SNAPSHOT_SOURCE_UNREADABLE');
+    assert.ok(dirSnap.error.includes('custom_plan_v1.json'));
+    assert.equal(configSync.listConfigSnapshots({ stateDir: workDir }).snapshots.length, 0);
+
+    const dirImport = configSync.importConfigBundle(incomingBundle, { stateDir: workDir });
+    assert.equal(dirImport.ok, false);
+    assert.equal(dirImport.code, 'ERR_SNAPSHOT_SOURCE_UNREADABLE');
+    assert.equal(fs.statSync(settingsPath).isDirectory(), true);
+    assert.equal(fs.readFileSync(modulesPath, 'utf8'), modulesBefore);
+    assert.equal(fs.readFileSync(tagsPath, 'utf8'), tagsBefore);
+    assert.equal(configSync.listConfigSnapshots({ stateDir: workDir }).snapshots.length, 0);
+
+    // 3. 恢复为有效配置文件后，createRollingSnapshot -> restoreConfigSnapshot 往返应成功无损还原
+    fs.rmdirSync(settingsPath);
+    writeJson(settingsPath, { version: '1.0.0', uiPreferences: { themeMode: 'dark' } });
+    const okSnap = configSync.createRollingSnapshot({ stateDir: workDir });
+    assert.equal(okSnap.ok, true);
+    assert.ok(okSnap.id);
+
+    writeJson(settingsPath, { version: '1.0.0', uiPreferences: { themeMode: 'light' } });
+    const roundTripRestore = configSync.restoreConfigSnapshot(okSnap.id, { stateDir: workDir });
+    assert.equal(roundTripRestore.ok, true);
+    assert.equal(roundTripRestore.restoredId, okSnap.id);
+    assert.equal(readJson(settingsPath).uiPreferences.themeMode, 'dark');
+  } finally {
+    rmDirSafe(workDir);
+  }
+});

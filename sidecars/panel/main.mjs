@@ -6,6 +6,11 @@ import { existsSync, fstatSync, mkdirSync, readFileSync, renameSync, unlinkSync,
 import { createServer, request as httpRequest } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  READ_CACHE_DEFAULT_MAX_ENTRIES,
+  stableSerializeKey,
+  createSingleFlightReadCache as createSharedSingleFlightReadCache
+} from './single-flight-cache.mjs';
 
 const require = createRequire(import.meta.url);
 const PANEL_DIR = dirname(fileURLToPath(import.meta.url));
@@ -55,7 +60,6 @@ const SNAPSHOT_TTL_FAST_MS = 15000;
 const SNAPSHOT_TTL_MEDIUM_MS = 30000;
 const SNAPSHOT_TTL_SLOW_MS = 60000;
 const READ_SINGLE_FLIGHT_WINDOW_MS = 350;
-const READ_CACHE_DEFAULT_MAX_ENTRIES = 256;
 const HOST_LIVENESS_INTERVAL_MS = 4000;
 const HOST_LIVENESS_MAX_MISSES = 4;
 const HOST_LIVENESS_PROBE_TIMEOUT_MS = 1500;
@@ -678,121 +682,16 @@ export function removeOwnSidecarLease(leasePath, { pid = process.pid, instanceId
   }
 }
 
-function stableSerializeReadKey(value) {
-  if (value === null || value === undefined) return '';
-  if (typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => stableSerializeReadKey(item)).join(',')}]`;
-  }
-  const keys = Object.keys(value).sort();
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableSerializeReadKey(value[k])}`).join(',')}}`;
-}
-
 export function createSingleFlightReadCache({
   defaultWindowMs = READ_SINGLE_FLIGHT_WINDOW_MS,
   maxEntries = READ_CACHE_DEFAULT_MAX_ENTRIES,
   now = () => Date.now()
 } = {}) {
-  const parsedMaxEntries = Number(maxEntries);
-  const safeMaxEntries = Number.isFinite(parsedMaxEntries)
-    ? Math.max(0, Math.floor(parsedMaxEntries))
-    : READ_CACHE_DEFAULT_MAX_ENTRIES;
-  const cache = new Map();
-  const inFlight = new Map();
-  let epoch = 0;
-  const stats = {
-    executions: 0,
-    cacheHits: 0,
-    coalescedHits: 0,
-    invalidations: 0,
-    evictions: 0
-  };
-
-  const setWithLruEviction = (key, entry) => {
-    if (safeMaxEntries <= 0) return;
-    if (cache.has(key)) cache.delete(key);
-    cache.set(key, entry);
-    while (cache.size > safeMaxEntries) {
-      const oldestKey = cache.keys().next().value;
-      if (oldestKey === undefined) break;
-      cache.delete(oldestKey);
-      stats.evictions += 1;
-    }
-  };
-
-  const run = async (key, loader, {
-    ttlMs = defaultWindowMs,
-    bypassCache = false,
-    coalesceInFlight = true,
-    shouldCache = null
-  } = {}) => {
-    const safeTtlMs = Math.max(0, Number(ttlMs) || 0);
-    const currentNow = Number(now());
-
-    if (!bypassCache && safeTtlMs > 0) {
-      const hit = cache.get(key);
-      if (hit && (currentNow - hit.at) < safeTtlMs) {
-        cache.delete(key);
-        cache.set(key, hit);
-        stats.cacheHits += 1;
-        return hit.value;
-      }
-      if (hit) cache.delete(key);
-    }
-
-    if (!bypassCache && coalesceInFlight) {
-      const existing = inFlight.get(key);
-      if (existing) {
-        stats.coalescedHits += 1;
-        return existing;
-      }
-    }
-
-    const startEpoch = epoch;
-    stats.executions += 1;
-    let rawPromise;
-    try {
-      rawPromise = Promise.resolve(loader());
-    } catch (syncErr) {
-      rawPromise = Promise.reject(syncErr);
-    }
-    const promise = rawPromise
-      .then((value) => {
-        if (inFlight.get(key) === promise) inFlight.delete(key);
-        const allowStore = typeof shouldCache === 'function' ? Boolean(shouldCache(value)) : true;
-        if (epoch === startEpoch && safeTtlMs > 0 && allowStore) {
-          setWithLruEviction(key, { at: Number(now()), value });
-        }
-        return value;
-      }, (err) => {
-        if (inFlight.get(key) === promise) inFlight.delete(key);
-        throw err;
-      });
-
-    if (!bypassCache && coalesceInFlight) {
-      inFlight.set(key, promise);
-    }
-    return promise;
-  };
-
-  const invalidate = () => {
-    epoch += 1;
-    cache.clear();
-    inFlight.clear();
-    stats.invalidations += 1;
-  };
-
-  return {
-    run,
-    invalidate,
-    getStats: () => ({
-      ...stats,
-      epoch,
-      maxEntries: safeMaxEntries,
-      cacheSize: cache.size,
-      inFlightSize: inFlight.size
-    })
-  };
+  return createSharedSingleFlightReadCache({
+    defaultWindowMs,
+    maxEntries,
+    now
+  });
 }
 
 export function isParentPipeStdin(stdinStream = process.stdin) {
@@ -1234,7 +1133,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
     if (isForceRead) {
       return await embeddedHost.invokeLocal(route, body);
     }
-    const cacheKey = `read:${route}:${stableSerializeReadKey(body)}`;
+    const cacheKey = `read:${route}:${stableSerializeKey(body)}`;
     return await readCache.run(
       cacheKey,
       () => embeddedHost.invokeLocal(route, body),
@@ -2033,7 +1932,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
     if (isForceRead) {
       return await loadStatus();
     }
-    const cacheKey = `read:/gemini-reset-status:${stableSerializeReadKey(body)}`;
+    const cacheKey = `read:/gemini-reset-status:${stableSerializeKey(body)}`;
     return await readCache.run(cacheKey, loadStatus, {
       ttlMs: readSingleFlightWindowMs,
       bypassCache: false,
@@ -2126,7 +2025,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       if (payload?.force) {
         return await fetchSwarm();
       }
-      const swarmKey = `swarm:${stableSerializeReadKey({
+      const swarmKey = `swarm:${stableSerializeKey({
         conversationId: payload?.conversationId || '',
         appDataDirs: payload?.appDataDirs || null
       })}`;
