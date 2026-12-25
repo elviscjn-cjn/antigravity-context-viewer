@@ -1964,7 +1964,8 @@ const {
     'ag-ns-row-second-click-toggle-dismiss-enabled': '1.1.39',
     'ag-ac-row-geminiResetAnnouncementEnabled': '1.1.40',
     'ag-ns-row-geminiResetAnnouncementEnabled': '1.1.40',
-    'ag-ns-row-auto-compact-idle-minutes': '1.1.64'
+    'ag-ns-row-auto-compact-idle-minutes': '1.1.64',
+    'ag-ns-row-panel-lang': '1.1.66'
   });
   const SETTING_ROW_SINCE_VERSIONS = SETTING_SINCE_VERSIONS;
 
@@ -7614,17 +7615,17 @@ svg[hidden] {
             <option value="nl">Nederlands</option>
             <option value="pl">Polski</option>
             <option value="nb-NO">Norsk bokmål</option>
-            <option value="es-419">Espa\u00f1ol latinoamericano</option>
-            <option value="bn">\u09ac\u09be\u0982\u09b2\u09be</option>
-            <option value="cs">\u010ce\u0161tina</option>
+            <option value="es-419">Español latinoamericano</option>
+            <option value="bn">বাংলা</option>
+            <option value="cs">Čeština</option>
             <option value="fi">Suomi</option>
             <option value="fil">Filipino</option>
-            <option value="kk">\u049a\u0430\u0437\u0430\u049b \u0442\u0456\u043b\u0456</option>
+            <option value="kk">Қазақ тілі</option>
             <option value="ms">Melayu</option>
-            <option value="ro">Rom\u00e2n\u0103</option>
-            <option value="si">\u0dc3\u0dd2\u0d82\u0dc4\u0dbd</option>
+            <option value="ro">Română</option>
+            <option value="si">සිංහල</option>
             <option value="sv">Svenska</option>
-            <option value="uz">O\u2018zbek</option>
+            <option value="uz">O‘zbek</option>
           </select>
         </div>
       </div>

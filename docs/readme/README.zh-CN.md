@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.65 (2026-12-25)</b> · 修复长对话回到顶部箭头在浅色与跨系统深浅组合下显示为黑底黑箭头的对比度问题 (#562)、修复本地 LS CSRF 轮换误触发 6 小时账号冷却并支持 IPv6 ::1 CDP 双栈回退、完善原生插件还原前守护停机与多账号 CLI/WSL2 批量会话发现、恢复文件树单击正常 HTML 预览与 2.43.1 双栏菜单及批量动作坞定位以继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.66 (2026-12-25)</b> · 同步新版 Antigravity 2.43.1 全部 30 种客户端语言并保留既有语种 (共 32 种语言、纯矢量圆形国旗滚轮及默认自动跟随客户端与系统语言)、补全最近会话客户端原生完整右键菜单与悬停操作、将批量管理 Ctrl 扫选提示优化为进入批量态后触发显示、修复提问悬浮导航条收起右边界残影以继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

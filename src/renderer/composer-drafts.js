@@ -2244,7 +2244,7 @@
           bannerLayoutObserver = new Observer((records) => {
             if (disposed || !started || !bannerHost || !activeBannerWrap || bannerRepositionHandle !== null) return;
             if (!records || records.length === 0) return;
-            refreshCachedConvViews(false, false);
+            pruneDisconnectedConvViews();
             let overlayChecks = 0;
             for (let i = 0; i < records.length; i += 1) {
               const rec = records[i];
@@ -2377,7 +2377,7 @@
             return;
           }
           if (Array.isArray(records) && records.length > 0) {
-            refreshCachedConvViews(false, false);
+            pruneDisconnectedConvViews();
             let relevant = false;
             for (let i = 0; i < records.length; i += 1) {
               const tgt = records[i]?.target;
@@ -2448,7 +2448,7 @@
           if (!enabled || disposed || !started || isRestoring || isComposing || scopePending || isProgrammaticSubmitNow()) return;
           if (editorEl.isConnected === false || editorEl !== activeEditor) return;
           if (Array.isArray(records) && records.length > 0) {
-            refreshCachedConvViews(false, false);
+            pruneDisconnectedConvViews();
             let relevant = false;
             for (let i = 0; i < records.length; i += 1) {
               const tgt = records[i]?.target;

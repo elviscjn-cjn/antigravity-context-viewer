@@ -1085,6 +1085,7 @@
     function absorbConvViewsFromMutations(mutations) {
       if (!mutations) return;
       for (let i = 0; i < mutations.length; i += 1) {
+        if (mutations[i]?.target?.getAttribute?.('data-testid') === 'message-list') continue;
         const added = mutations[i]?.addedNodes;
         if (!added) continue;
         for (let j = 0; j < added.length; j += 1) {
@@ -1364,6 +1365,7 @@
 
       const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (MO && doc.body) {
+        refreshCachedConvViews();
         observer = new MO((mutations) => {
           if (disposed || !mutations || mutations.length === 0) return;
           refreshCachedConvViews(false, mutations);

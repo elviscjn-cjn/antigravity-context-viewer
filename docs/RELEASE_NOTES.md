@@ -1,52 +1,66 @@
-# v1.1.65
+# v1.1.66
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.65_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.65_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.65_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.65.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.66_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.66_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.66_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.66.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **长对话回到顶部圆钮与悬浮面板深浅色对比度修复 (#562)**. 同步顶栏会话药丸与宿主的完整深浅色主题信号 (`data-panel-tone` / `color-scheme` / `body` 主题类及系统媒体查询反向锁定), 显式锁定回到顶部圆钮的浅色白底深色箭头与深色实底亮白箭头高对比配色, 并修复命令面板在系统浅色 + 宿主深色交叉场景下的反向锁定.
-- **本地 LS CSRF 轮换自愈、Sidecar 路径兼容与代理通配解析**. 为 `callQuotaAutoStart` 补齐本地 Language Server CSRF 轮换单次刷新重试并避免误触发 6 小时账号冷却, 支持 `localhost` `127.0.0.1 / ::1` CDP 双栈回退; 修复 Sidecar 源码布局模块解析与状态目录透传, 并支持 Windows 右通配符 `NO_PROXY` (如 `192.168.*`) 与 macOS 缩写 CIDR (如 `169.254/16`).
-- **原生插件还原守护协同与多账号 CLI / WSL2 批量会话发现**. 在还原旧版补丁 ASAR 前显式等待停止对应 `host-guard` 守护进程, 并为批量会话引擎补齐 `JETSKI_APP_DATA_DIR`、多账号隔离 `antigravity-cli/profiles/*` 及受控 WSL2 会话目录发现.
-- **文件树单击正常 HTML 放行、2.43.1 双栏隔离与动态背景读写分离**. 修复工作区文件树单击非风险 HTML 文件未重放原生打开的问题, 隔离 `Antigravity 2.43.1` 左右双栏 `+` 菜单实例与批量管理联合视口动作坞定位并支持 macOS `Cmd` 扫选; 将动态背景表面标记改造为读写分离两阶段管线并为预测幽灵字挂载 `ResizeObserver` 与最小化节流, 继续优化整体流畅性与稳定性.
+- **同步 Antigravity 2.43.1 全量客户端语种 (共 32 种语言) 并默认自动跟随客户端与系统语言**. 在完整保留插件既有 21 种语种 (含 `ar` 与 `nb-NO`) 的基础上, 补齐新版 Antigravity 2.43.1 客户端新增覆盖的 11 种官方语种 (`es-419`、`bn`、`cs`、`fi`、`fil`、`kk`、`ms`、`ro`、`si`、`sv`、`uz`, 合计 32 种语言, 全面同步面板词典、圆形纯矢量国旗 3D 滚轮、守护通知、Sidecar、CLI 看板与 VS Code 扩展); 未手动覆盖插件语言时默认自动跟随客户端实时语言与系统语言, 并在客户端切换语言时实时联动.
+- **补全「最近会话」客户端原生右键菜单与行内快捷操作**. 为左侧栏「最近会话」条目补齐悬停归档与更多操作 (`⋮`) 按钮, 并完整打通客户端原生会话右键菜单与虚拟列表等价动作委托 (涵盖归档、删除、原地重命名、仅固定此对话、固定整个项目、标记为未读与已读、复制对话名称 / 对话 ID / 项目名称、分支会话、向右与向下分屏, 并兼容插件会话状态与导出).
+- **批量管理触发式扫选提示与提问悬浮导航条右边界无残影收起**. 将侧栏「批量管理」旁的 `Ctrl 扫过即选` 微动提示优化为进入批量模式后弹出显示、退出批量模式即收起 (同时保留按住 `Ctrl` / `Cmd` 直接扫选自动进批量态); 为对话页侧贴「上一提问 / 下一提问 / 书签」悬浮条补齐内层裁剪轨道与右边界齐平 `clip-path` 及平滑收起淡出时序, 消除收起时穿过分割线的文字残影.
+- **CLI 大头部工作区扫描、工作步骤思考流汉化防风控 (#563) 与界面无障碍稳定性增强**. 升级实时工作步骤与思考过程免费汉化通道为原生批量 `POST /translate_a/t?client=at` 并支持双官方域名 `302/429` 独立冷却回退、思考正文段落聚合防逐词入队、流式完结即时冲刷及历史折叠思考区零等待翻译 (#563); 支持 `2.43.1` 超大技能头部会话工作区扫描与双栏复合 `cascadeId` 解析, 为工作区静态预览补齐音视频 HTTP `206 Range` 拖动、UTF-16 文本解码与端口空闲自动回收, 防止 `.ts` 代码片段误拉起系统视频播放器, 并修复平铺状态栏隐形焦点、Windows `-30000` 最小化唤醒与单附件草稿恢复以继续优化.
 
 ### 致谢
 
-- 感谢 @jackgojo931-cyber 反馈长对话回到顶部圆钮在浅色主题下的箭头对比度问题 (#562).
+- 感谢 @Aemilia-Lia 深入定位并反馈实时工作步骤与思考过程汉化在代理环境下的 302/429 风控降级与流式思考正文分段入队问题 (#563).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1165-en">
+<details id="v1166-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.65_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.65_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.65_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.65.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.66_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.66_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.66_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.66.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **High-Contrast Scroll-to-Top Button & Cross-Theme Guardrails (#562)**. Aligned scroll-to-top button theming with the full host/pill light-dark tone matrix and explicit high-contrast foreground/SVG colors, while adding dark-theme inverse guards to command-palette `prefers-color-scheme: light` rules.
-- **Local LS CSRF Rotation Recovery, Sidecar Module Resolution & NO_PROXY Wildcards**. Added CSRF refresh retry in `callQuotaAutoStart` without triggering 6-hour account blocks, added dual-stack `127.0.0.1 / ::1` CDP WebSocket fallback, unified Sidecar `resolvePluginModule` lookups and state-dir propagation, and supported Windows right-wildcard `NO_PROXY` rules plus macOS shorthand CIDRs.
-- **Coordinated Host-Guard Stop on ASAR Restore & Multi-Profile CLI / WSL2 Batch Discovery**. Stopped active target `host-guard` daemons before restoring legacy patched ASARs, and expanded batch session discovery across `JETSKI_APP_DATA_DIR`, `antigravity-cli/profiles/*`, and validated WSL2 directories.
-- **Safe HTML File-Tree Clicks, 2.43.1 Split-Pane Isolation & Two-Phase Dynamic-BG Pipeline**. Restored single-click opening for safe small HTML files, scoped `2.43.1` split-pane `+` menus and batch action docks with macOS `Cmd` sweep support, separated DOM reads/writes in `dynamic-bg`, and added `ResizeObserver` tracking and minimized guards to next-prompt ghost text with continued optimizations.
+- **32-Language Alignment with Antigravity 2.43.1 & Automatic Client / System Language Following**. Preserved all 21 existing plugin locales (including `ar` and `nb-NO`) and added all 11 remaining Antigravity 2.43.1 locales (`es-419`, `bn`, `cs`, `fi`, `fil`, `kk`, `ms`, `ro`, `si`, `sv`, `uz`) across panel dictionaries, 32 circular vector flag wheels, host-guard notifications, Sidecar, CLI dashboard, and VS Code NLS; automatically follows the active client/system language by default with live `<html lang>` sync when not manually overridden.
+- **Full Native Context Menu & Hover Actions for Recent Sessions**. Added hover Archive and More Options (`⋮`) buttons to Recent Sessions rows and wired full native context-menu delegation plus virtualized fallback parity covering Archive, Delete, inline Rename, Pin This Conversation, Pin Entire Project, Mark Unread/Read, Copy (Conversation Name / Conversation ID / Project Name), Fork, and Split (Right / Down / Replace / Remove).
+- **Triggered Batch Sweep Hint & Clean Right-Edge Nav Capsule Clipping**. Changed the Batch Management `Ctrl` sweep hint to pop in only while batch mode is active and collapse on exit, and added an inner clipping track plus strict right-edge `clip-path` and faster text fade timing to the floating turn-navigation capsule to eliminate right-divider collapse ghosting.
+- **Large-Header CLI Workspace Discovery, Resilient Thought/Step Translation (#563) & UI Resilience**. Upgraded free work-step and thought translation to native multi-segment `POST /translate_a/t?client=at` batching with dual-host `302/429` cooldown failover, paragraph-level thought coalescing, instant completion flush, and zero-wait historical thought expansion (#563); expanded CLI transcript workspace scanning up to 256 KB with `2.43.1` split-pane `cascadeId` support, added HTTP `206 Range` media seeking, UTF-16 BOM decoding, and idle port reclamation to workspace previews, prevented `.ts` snippets from launching video players, and fixed flat toolbar focus handling, Windows `-30000` wakeups, and single-attachment draft restore with continued optimizations.
 
 ### Credits
 
-- Thanks to @jackgojo931-cyber for reporting Issue #562.
+- Thanks to @Aemilia-Lia for the detailed root-cause report on proxy-resilient work-step/thought translation and streaming paragraph coalescing (#563).
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.66 - 2026-12-25
+
+### 简体中文
+- 同步新版 Antigravity 2.43.1 全部 30 种客户端语言并完整保留既有 21 种语言 (合计 32 种语言, 含纯矢量圆形国旗滚轮、守护通知、Sidecar 与 VS Code 扩展), 未手动指定时默认自动跟随客户端与系统语言并实时联动.
+- 为「最近会话」补齐行内归档与更多操作按钮及完整客户端原生会话右键菜单 (归档、删除、原地重命名、仅固定此对话、固定整个项目、标记为未读/已读、复制对话名称/对话 ID/项目名称、分支会话、分屏).
+- 将「批量管理」旁 `Ctrl 扫过即选` 微动提示改为进入批量模式后弹出显示、退出即收起, 并修复侧贴提问悬浮导航条向右收起越界残影问题.
+- 支持 2.43.1 大头部会话工作区扫描与双栏 `cascadeId` 解析、工作区音视频预览 `206 Range` 分片与 UTF-16 解码、`.ts` 纯文本安全打开以及状态栏焦点、最小化唤醒和单附件草稿恢复以继续优化.
+
+### English
+- Synced all 30 Antigravity 2.43.1 client locales while preserving existing 21 plugin locales (32 total languages across UI dictionaries, circular vector flag wheels, host-guard notifications, Sidecar, and VS Code), defaulting to automatic client/system language following when not manually overridden.
+- Completed inline hover actions and full native context-menu parity on Recent Sessions (Archive, Delete, inline Rename, Pin Conversation, Pin Entire Project, Mark Unread/Read, Copy Name/ID/Project, Fork, and Split).
+- Switched the Batch Management `Ctrl` sweep hint to display on batch-mode activation only, and added strict right-edge clipping and collapse choreography to the turn-navigation capsule.
+- Added 256 KB CLI transcript workspace scanning with `2.43.1` split-pane `cascadeId` support, HTTP `206 Range` media previews and UTF-16 decoding, safe text opening for `.ts` snippets, flat toolbar focus guards, Windows `-30000` wakeups, and single-file attachment restore with continued optimizations.
 
 ## v1.1.65 - 2026-12-25
 

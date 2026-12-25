@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.65 (2026-12-25)</b> · Fixes black-on-black scroll-to-top arrow contrast across host/OS light-dark theme combinations (#562), prevents local LS CSRF rotation from triggering 6-hour account blocks with IPv6 ::1 CDP fallback, stops active host-guard daemons before legacy ASAR restores, enables multi-profile CLI &amp; WSL2 batch session management, restores single-click safe HTML opening &amp; 2.43.1 split-pane auxiliary menus/batch docks, and delivers continued performance and stability optimizations · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.66 (2026-12-25)</b> · Syncs all 30 Antigravity 2.43.1 client languages while preserving existing locales (32 total languages with vector circular flag wheels and automatic client/system language following by default), completes full native right-click context menu &amp; hover actions on Recent Sessions, switches the Batch Management Ctrl-sweep hint to pop out on batch activation, clips the turn-navigation capsule right edge cleanly on collapse, and delivers continued performance and stability optimizations · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>

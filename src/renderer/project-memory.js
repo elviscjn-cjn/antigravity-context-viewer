@@ -1259,7 +1259,7 @@ function createProjectMemory(deps) {
     const watchModalOrRow = Boolean(modal || row?.isConnected);
     if (typing && !watchModalOrRow) return;
 
-    refreshCachedConvViews();
+    pruneDisconnectedConvViews();
     let shouldSchedule = false;
     for (let i = 0; i < records.length; i++) {
       const r = records[i];
@@ -1357,6 +1357,7 @@ function createProjectMemory(deps) {
     }
   });
   document.addEventListener('ag-conversation-environment', mountEnvironment);
+  refreshCachedConvViews(true);
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-label', 'data-cascade-id'] });
 
   document.getElementById(PROJECT_MEMORY_STYLE_ID)?.remove();

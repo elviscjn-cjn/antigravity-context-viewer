@@ -6358,7 +6358,7 @@ ${sharedTierBadgeCss}
         observer = new MutationObserver((mutations) => {
           if (disposed) return;
           if (!mutations || mutations.length === 0) return;
-          refreshCachedConvViews();
+          pruneCachedConvViews();
           if (isDocHidden()) {
             let hasNonChat = false;
             for (let i = 0; i < mutations.length; i += 1) {
