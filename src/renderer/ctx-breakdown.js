@@ -33,10 +33,22 @@
     return 'zh-CN';
   }
 
+  function resolveActiveLang(lang) {
+    if (lang !== undefined && lang !== null && String(lang).trim()) {
+      return resolveLang(lang);
+    }
+    const g = typeof globalThis !== 'undefined' ? globalThis : null;
+    const active = (g && typeof g.__AG_PANEL_LANG__ === 'string' && g.__AG_PANEL_LANG__.trim())
+      ? g.__AG_PANEL_LANG__
+      : (typeof document !== 'undefined' && document?.documentElement?.getAttribute?.('lang')) || 'zh-CN';
+    return resolveLang(active);
+  }
+
   function localizeCategoryLabel(cat, lang) {
     if (!cat || !cat.label) return '';
     const norm = resolveLang(lang);
-    const i18nKey = cat.key ? `ctxBreakdown.${cat.key}` : '';
+    const lookupKey = cat.baseKey || cat.key;
+    const i18nKey = lookupKey ? `ctxBreakdown.${lookupKey}` : '';
     if (i18nKey && typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function') {
       const hit = globalThis.__AG_T_FOR_LANG__(norm, i18nKey);
       if (hit && hit !== i18nKey) return hit;
@@ -54,11 +66,20 @@
   }
 
   function groupMetaOf(label) {
-    const key = String(label || '').trim().toLowerCase();
+    const raw = String(label || '').trim();
+    const key = raw.toLowerCase();
     for (const meta of GROUP_META) {
       if (meta.match && meta.match === key) return meta;
     }
-    return GROUP_META[GROUP_META.length - 1];
+    const fallback = GROUP_META[GROUP_META.length - 1];
+    if (!key || key === 'other') return fallback;
+    return {
+      key: `other:${key}`,
+      baseKey: 'other',
+      match: '',
+      color: fallback.color,
+      label: fallback.label
+    };
   }
 
   function childCategoryKey(label) {
@@ -206,6 +227,7 @@
     const budget = toTokens(options.budget ?? options.maxTokens ?? 0);
     let totalTokens = 0;
     const raw = [];
+    const byKey = new Map();
     for (let i = 0; i < list.length; i += 1) {
       const item = list[i];
       if (!item || typeof item !== 'object') continue;
@@ -213,30 +235,58 @@
       if (!key) continue;
       const tokens = toTokens(item.tokens ?? item.value ?? 0);
       totalTokens += tokens;
-      raw.push({ item, key, tokens });
+      const explicitWidth = Number(item.widthPct);
+      const validWidth = Number.isFinite(explicitWidth) && explicitWidth >= 0;
+      const explicitPct = Number(item.pct);
+      const validPct = Number.isFinite(explicitPct) && explicitPct >= 0;
+      const existing = byKey.get(key);
+      if (existing) {
+        existing.tokens += tokens;
+        existing.count += 1;
+        if (validWidth) {
+          existing.explicitWidthSum = (existing.hasExplicitWidth ? existing.explicitWidthSum : 0) + explicitWidth;
+          existing.hasExplicitWidth = true;
+        }
+        if (validPct) {
+          existing.explicitPctSum = (existing.hasExplicitPct ? existing.explicitPctSum : 0) + explicitPct;
+          existing.hasExplicitPct = true;
+        }
+      } else {
+        const entry = {
+          item,
+          key,
+          tokens,
+          count: 1,
+          hasExplicitWidth: validWidth,
+          explicitWidthSum: validWidth ? explicitWidth : 0,
+          hasExplicitPct: validPct,
+          explicitPctSum: validPct ? explicitPct : 0
+        };
+        byKey.set(key, entry);
+        raw.push(entry);
+      }
     }
     const usedTotal = toTokens(options.used ?? options.usedTokens ?? 0) || totalTokens;
     const widthDenom = Math.max(1, budget > 0 ? Math.max(budget, usedTotal) : usedTotal);
     const pctDenom = Math.max(1, usedTotal);
     const out = [];
     for (let i = 0; i < raw.length; i += 1) {
-      const { item, key, tokens } = raw[i];
-      const explicitWidth = Number(item.widthPct);
-      const widthPct = Number.isFinite(explicitWidth) && explicitWidth >= 0
-        ? Math.min(100, explicitWidth)
+      const { item, key, tokens, count, hasExplicitWidth, explicitWidthSum, hasExplicitPct, explicitPctSum } = raw[i];
+      const merged = count > 1;
+      const widthPct = hasExplicitWidth
+        ? Math.min(100, explicitWidthSum)
         : (tokens > 0 ? Math.min(100, (tokens / widthDenom) * 100) : 0);
-      const explicitPct = Number(item.pct);
-      const pct = Number.isFinite(explicitPct) && explicitPct >= 0
-        ? Math.min(100, explicitPct)
+      const pct = hasExplicitPct
+        ? Math.min(100, explicitPctSum)
         : (tokens > 0 ? (tokens / pctDenom) * 100 : 0);
       const widthStr = `${Number(widthPct.toFixed(2))}%`;
-      const pctStr = typeof item.pctText === 'string' && item.pctText.trim()
+      const pctStr = !merged && typeof item.pctText === 'string' && item.pctText.trim()
         ? item.pctText.trim()
         : `${(Math.round(pct * 10) / 10).toFixed(1)}%`;
       const meta = groupMetaOf(item.label || key);
       const color = String(item.color || meta.color || 'var(--ag-viz-system-mid, #8693A8)');
       const label = String(item.displayLabel || item.label || key);
-      const title = typeof item.title === 'string' && item.title
+      const title = !merged && typeof item.title === 'string' && item.title
         ? item.title
         : `${label} · ${pctStr}`;
       out.push({ key, tokens, widthPct, widthStr, pct, pctStr, color, label, title });
@@ -505,14 +555,29 @@
     });
   }
 
-  function mapDbContextToCategories(dbContext) {
+  function cloneMappedCategories(entry) {
+    if (!entry) return null;
+    return {
+      ...entry,
+      items: Array.isArray(entry.items) ? entry.items.map((it) => ({ ...it })) : [],
+      groups: Array.isArray(entry.groups)
+        ? entry.groups.map((g) => ({
+            ...g,
+            children: Array.isArray(g.children) ? g.children.map((c) => ({ ...c })) : []
+          }))
+        : []
+    };
+  }
+
+  function mapDbContextToCategories(dbContext, lang) {
     const rawGroups = Array.isArray(dbContext?.groups) ? dbContext.groups : [];
     if (!rawGroups.length) return null;
-    const sig = buildDbContextSignature(dbContext, 'zh-CN');
+    const langKey = resolveActiveLang(lang);
+    const sig = buildDbContextSignature(dbContext, langKey);
     const cached = memoGet(dbContextCatMemo, sig);
-    if (cached) return cached;
+    if (cached) return cloneMappedCategories(cached);
 
-    const view = normalizeDbContext(dbContext, 'zh-CN');
+    const view = normalizeDbContext(dbContext, langKey);
     if (!view) return null;
     const bucket = new Map();
     const push = (key, tokens, count) => {
@@ -536,7 +601,7 @@
         if (residual > 0) push('assistant', residual, 1);
         continue;
       }
-      push(CATEGORY_KEY_BY_GROUP[meta.key] || 'injection', tokens, children.length || 1);
+      push(CATEGORY_KEY_BY_GROUP[meta.baseKey || meta.key] || 'injection', tokens, children.length || 1);
     }
     const items = Array.from(bucket.values()).map((it) => ({
       key: it.key,
@@ -546,7 +611,7 @@
       estimated: false
     }));
     const totalTokens = items.reduce((sum, it) => sum + it.tokens, 0);
-    return memoSet(dbContextCatMemo, sig, {
+    const result = memoSet(dbContextCatMemo, sig, {
       items,
       totalTokens,
       estimatedSum: totalTokens,
@@ -554,6 +619,7 @@
       groups: view.groups,
       source: 'host_db'
     });
+    return cloneMappedCategories(result);
   }
 
   function layoutTreemap(items, options) {

@@ -64,35 +64,104 @@
     return rtl ? Math.max(-maxScroll, Math.min(0, val)) : Math.max(0, Math.min(maxScroll, val));
   }
 
-  function handleHorizontalWheelEvent(stripEl, e) {
-    if (!stripEl || !e || e.ctrlKey || e.metaKey) return false;
-    const sw = Math.round(Number(stripEl.scrollWidth || 0));
-    const cw = Math.round(Number(stripEl.clientWidth || 0));
-    const maxScroll = Math.max(0, sw - cw);
-    if (maxScroll <= 1) return false;
-    const dx = Number(e.deltaX || 0);
-    let dy = Number(e.deltaY || 0);
-    if (dy === 0 || Math.abs(dy) < Math.abs(dx)) return false;
-    if (e.deltaMode === 1) dy *= 40;
-    else if (e.deltaMode === 2) dy *= Math.max(240, cw);
-    const rtl = isStripRtl(stripEl);
-    const stepDelta = rtl ? -dy : dy;
-    const cur = clampStripScroll(Number(stripEl.scrollLeft || 0), maxScroll, rtl);
-    const absCur = Math.abs(cur);
-    const canLeft = rtl ? absCur < maxScroll - 1 : absCur > 1;
-    const canRight = rtl ? absCur > 1 : absCur < maxScroll - 1;
-    const wantsVisualRight = stepDelta > 0;
-    if ((wantsVisualRight && !canRight) || (!wantsVisualRight && !canLeft)) return false;
-    e.preventDefault?.();
-    e.stopPropagation?.();
-    const next = clampStripScroll(cur + stepDelta, maxScroll, rtl);
+  const wheelFrameStateMap = new WeakMap();
+
+  function getElementWindow(el) {
+    return el?.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+  }
+
+  function getElementRaf(el) {
+    const win = getElementWindow(el);
+    if (win && typeof win.requestAnimationFrame === 'function') return win.requestAnimationFrame.bind(win);
+    if (typeof requestAnimationFrame === 'function') return requestAnimationFrame;
+    return null;
+  }
+
+  function getElementCancelRaf(el) {
+    const win = getElementWindow(el);
+    if (win && typeof win.cancelAnimationFrame === 'function') return win.cancelAnimationFrame.bind(win);
+    if (typeof cancelAnimationFrame === 'function') return cancelAnimationFrame;
+    return null;
+  }
+
+  function applyHorizontalScrollTarget(stripEl, next) {
     if (typeof stripEl.scrollTo === 'function') {
       try {
         stripEl.scrollTo({ left: next, behavior: 'instant' });
-        return true;
+        return;
       } catch { }
     }
     stripEl.scrollLeft = next;
+  }
+
+  function cancelPendingWheelFrame(stripEl) {
+    if (!stripEl) return;
+    const st = wheelFrameStateMap.get(stripEl);
+    if (!st) return;
+    if (st.rafId !== null) {
+      const caf = getElementCancelRaf(stripEl);
+      if (caf) {
+        try { caf(st.rafId); } catch { }
+      }
+      st.rafId = null;
+    }
+    wheelFrameStateMap.delete(stripEl);
+  }
+
+  function handleHorizontalWheelEvent(stripEl, e) {
+    if (!stripEl || !e || e.ctrlKey || e.metaKey) return false;
+    const dx = Number(e.deltaX || 0);
+    let dy = Number(e.deltaY || 0);
+    if (dy === 0 || Math.abs(dy) < Math.abs(dx)) return false;
+
+    const raf = getElementRaf(stripEl);
+    let state = raf ? wheelFrameStateMap.get(stripEl) : null;
+    if (state && state.wasConnected && stripEl.isConnected === false) {
+      cancelPendingWheelFrame(stripEl);
+      return false;
+    }
+    if (!state || state.rafId === null) {
+      const sw = Math.round(Number(stripEl.scrollWidth || 0));
+      const cw = Math.round(Number(stripEl.clientWidth || 0));
+      const maxScroll = Math.max(0, sw - cw);
+      if (maxScroll <= 1) return false;
+      const rtl = isStripRtl(stripEl);
+      const cur = clampStripScroll(Number(stripEl.scrollLeft || 0), maxScroll, rtl);
+      state = { rafId: null, sw, cw, maxScroll, rtl, targetScroll: cur, wasConnected: stripEl.isConnected === true };
+    }
+
+    if (state.maxScroll <= 1) return false;
+    if (e.deltaMode === 1) dy *= 40;
+    else if (e.deltaMode === 2) dy *= Math.max(240, state.cw);
+    const stepDelta = state.rtl ? -dy : dy;
+    const cur = state.targetScroll;
+    const absCur = Math.abs(cur);
+    const canLeft = state.rtl ? absCur < state.maxScroll - 1 : absCur > 1;
+    const canRight = state.rtl ? absCur > 1 : absCur < state.maxScroll - 1;
+    const wantsVisualRight = stepDelta > 0;
+    if ((wantsVisualRight && !canRight) || (!wantsVisualRight && !canLeft)) return false;
+
+    e.preventDefault?.();
+    e.stopPropagation?.();
+    const next = clampStripScroll(cur + stepDelta, state.maxScroll, state.rtl);
+
+    if (!raf) {
+      applyHorizontalScrollTarget(stripEl, next);
+      return true;
+    }
+
+    state.targetScroll = next;
+    wheelFrameStateMap.set(stripEl, state);
+    if (state.rafId === null) {
+      state.rafId = raf(() => {
+        const active = wheelFrameStateMap.get(stripEl);
+        if (!active) return;
+        active.rafId = null;
+        wheelFrameStateMap.delete(stripEl);
+        if (active.wasConnected && stripEl.isConnected === false) return;
+        applyHorizontalScrollTarget(stripEl, active.targetScroll);
+      });
+    }
     return true;
   }
 
@@ -105,17 +174,25 @@
     if (typeof stripEl[WHEEL_BOUND_KEY] === 'function') {
       return stripEl[WHEEL_BOUND_KEY];
     }
-    const onWheel = (e) => {
-      handleHorizontalWheelEvent(stripEl, e);
-    };
-    stripEl.addEventListener('wheel', onWheel, { passive: false });
+    let wasConnected = stripEl.isConnected === true;
     let disposed = false;
     const dispose = () => {
       if (disposed) return;
       disposed = true;
+      cancelPendingWheelFrame(stripEl);
       try { stripEl.removeEventListener('wheel', onWheel); } catch { }
       try { delete stripEl[WHEEL_BOUND_KEY]; } catch { stripEl[WHEEL_BOUND_KEY] = null; }
     };
+    const onWheel = (e) => {
+      if (stripEl.isConnected === true) {
+        wasConnected = true;
+      } else if (wasConnected && stripEl.isConnected === false) {
+        dispose();
+        return;
+      }
+      handleHorizontalWheelEvent(stripEl, e);
+    };
+    stripEl.addEventListener('wheel', onWheel, { passive: false });
     stripEl[WHEEL_BOUND_KEY] = dispose;
     return dispose;
   }
@@ -405,6 +482,7 @@
     let initRafId = null;
     let smoothSettleTimer = null;
     let pendingWheelDelta = 0;
+    let pendingWheelBaseScroll = 0;
     let pendingThemeSync = false;
     let deferredWhileHidden = false;
     let wasConnected = stripEl.isConnected === true;
@@ -417,11 +495,12 @@
 
     const checkDisconnectedAndDispose = () => {
       if (handle.disposed) return true;
-      if (stripEl.isConnected === true) {
+      const rootNode = boxEl || stripEl;
+      if (stripEl.isConnected === true && rootNode.isConnected !== false) {
         wasConnected = true;
         return false;
       }
-      if (wasConnected && stripEl.isConnected === false) {
+      if (wasConnected && (stripEl.isConnected === false || rootNode.isConnected === false)) {
         handle.dispose();
         return true;
       }
@@ -564,7 +643,7 @@
 
     const flushPendingFrame = () => {
       pendingUpdateRaf = null;
-      if (handle.disposed) {
+      if (handle.disposed || checkDisconnectedAndDispose()) {
         pendingWheelDelta = 0;
         return;
       }
@@ -687,15 +766,21 @@
 
     const onWheel = (e) => {
       if (!e || e.ctrlKey || e.metaKey || checkDisconnectedAndDispose()) return;
-      const { maxScroll, rtl } = computeOverflow(pendingWheelDelta === 0);
-      if (maxScroll <= 1) return;
       const dx = Number(e.deltaX || 0);
       let dy = Number(e.deltaY || 0);
       if (dy === 0 || Math.abs(dy) < Math.abs(dx)) return;
+      const isNewBatch = pendingWheelDelta === 0;
+      const ov = isNewBatch ? computeOverflow(true) : cachedOverflow;
+      const maxScroll = ov.maxScroll;
+      const rtl = ov.rtl;
+      if (maxScroll <= 1) return;
+      if (isNewBatch) {
+        pendingWheelBaseScroll = Number(stripEl.scrollLeft || 0);
+      }
       if (e.deltaMode === 1) dy *= 40;
-      else if (e.deltaMode === 2) dy *= Math.max(240, Math.round(Number(stripEl.clientWidth || 0)));
+      else if (e.deltaMode === 2) dy *= Math.max(240, lastClientWidthInt > 0 ? lastClientWidthInt : Math.round(Number(stripEl.clientWidth || 0)));
       const stepDelta = rtl ? -dy : dy;
-      const curSl = Number(stripEl.scrollLeft || 0);
+      const curSl = pendingWheelBaseScroll;
       const effectiveSl = clampScroll(curSl + pendingWheelDelta, maxScroll, rtl);
       const absEffective = Math.abs(effectiveSl);
       const canLeft = rtl ? absEffective < maxScroll - 1 : absEffective > 1;
@@ -849,7 +934,12 @@
       deferredWhileHidden = false;
       scheduleUpdate({ syncTheme: pendingThemeSync });
     };
+    const onWindowResize = () => {
+      if (checkDisconnectedAndDispose()) return;
+      if (!handle.disposed) scheduleUpdate();
+    };
     win?.addEventListener?.('ag-host-theme-palette-change', onThemeChange);
+    win?.addEventListener?.('resize', onWindowResize, { passive: true });
     doc?.addEventListener?.('visibilitychange', onVisibilityChange);
 
     let resizeObs = null;
@@ -898,6 +988,7 @@
         if (handle.disposed) return;
         handle.disposed = true;
         pendingWheelDelta = 0;
+        cancelPendingWheelFrame(stripEl);
         const cancelRaf = getCancelRaf();
         if (pendingUpdateRaf !== null) {
           try { cancelRaf?.(pendingUpdateRaf); } catch { }
@@ -911,6 +1002,7 @@
         finishDrag(true);
         if (suppressTimer) { clearTimeout(suppressTimer); suppressTimer = null; }
         win?.removeEventListener?.('ag-host-theme-palette-change', onThemeChange);
+        win?.removeEventListener?.('resize', onWindowResize);
         doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
         deferredWhileHidden = false;
         stripEl.removeEventListener('scroll', onScroll);
@@ -936,6 +1028,9 @@
           } catch { }
         }
         try { delete stripEl[BOUND_KEY]; } catch { stripEl[BOUND_KEY] = null; }
+      },
+      destroy() {
+        return handle.dispose();
       }
     };
 
@@ -946,7 +1041,7 @@
       try {
         initRafId = rafInit(() => {
           initRafId = null;
-          if (handle.disposed) return;
+          if (handle.disposed || checkDisconnectedAndDispose()) return;
           if (doc?.hidden === true && pendingWheelDelta === 0) {
             deferredWhileHidden = true;
             return;

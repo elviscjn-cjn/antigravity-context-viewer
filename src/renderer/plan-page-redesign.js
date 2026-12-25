@@ -2686,6 +2686,7 @@
       this._perf = { rectReads: 0, frameRenders: 0, tickCount: 0 };
       this._imeGuard = createImeCompositionGuard();
       this._unbindImeInput = null;
+      this._disposeChipsWheel = null;
 
       this.build();
       this.refresh(opts.initialCode || 'US');
@@ -3435,6 +3436,7 @@
           : k));
       this._imeGuard = createImeCompositionGuard();
       this._unbindImeInput = null;
+      this._disposeChipsWheel = null;
       this.title = opts.title || this.t('sidebarAccount.chooseLanguage') || 'Choose your language';
       this.prefs = normalizePlanUiPrefs({ ...(opts.prefs || {}), rowH: Number(opts.rowH) || 42, blur: Number(opts.blur) || 1.45, damp: 0.91 });
       this.onSelect = opts.onSelect || (() => { });
@@ -3997,6 +3999,25 @@
         });
       }
       if (this.chipsEl) {
+        if (typeof globalThis?.AGHStripNav?.bindHorizontalWheelScroll === 'function') {
+          this._disposeChipsWheel = globalThis.AGHStripNav.bindHorizontalWheelScroll(this.chipsEl);
+        } else {
+          const onChipsWheel = (e) => {
+            if (!e || e.ctrlKey || e.metaKey) return;
+            const maxScroll = Math.max(0, Math.round(Number(this.chipsEl.scrollWidth || 0) - Number(this.chipsEl.clientWidth || 0)));
+            if (maxScroll <= 1) return;
+            const dx = Number(e.deltaX || 0);
+            const dy = Number(e.deltaY || 0);
+            if (dy === 0 || Math.abs(dy) < Math.abs(dx)) return;
+            const cur = Number(this.chipsEl.scrollLeft || 0);
+            if ((dy > 0 && cur >= maxScroll - 1) || (dy < 0 && cur <= 1)) return;
+            e.preventDefault?.();
+            e.stopPropagation?.();
+            this.chipsEl.scrollLeft = Math.max(0, Math.min(maxScroll, cur + dy));
+          };
+          this.chipsEl.addEventListener('wheel', onChipsWheel, { passive: false });
+          this._disposeChipsWheel = () => { try { this.chipsEl?.removeEventListener?.('wheel', onChipsWheel); } catch { } };
+        }
         this.chipsEl.addEventListener('click', (e) => {
           e?.stopPropagation?.();
           const btn = e.target?.closest?.('.ag-pw-chip');
@@ -4078,6 +4099,8 @@
       try { this._unbindImeInput?.(); } catch { }
       this._unbindImeInput = null;
       this._imeGuard?.reset?.();
+      try { this._disposeChipsWheel?.(); } catch { }
+      this._disposeChipsWheel = null;
       const cafFn = this.win?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
       if (this.raf && cafFn) { try { cafFn(this.raf); } catch { } }
       if (this._renderRaf && cafFn) { try { cafFn(this._renderRaf); } catch { } }
@@ -4764,6 +4787,8 @@
     let lastMultText = '';
     let inlineEditActive = false;
     let inlineInputEl = null;
+    let docEventsBound = false;
+    let winEventsBound = false;
     let docPointerDownHandler = null;
     let docPointerUpHandler = null;
     let docClickHandler = null;
@@ -4771,6 +4796,8 @@
     let winResizeHandler = null;
     let winBlurHandler = null;
     let winResizeRaf = 0;
+    let tierBumpTimer = 0;
+    let destroyed = false;
     const priceAnimator = createPriceCapsuleAnimator({ win, doc });
 
     function notifyPlanMaterialChange(meta) {
@@ -4786,18 +4813,40 @@
 
     function isPathInsideWheel(e) {
       const path = typeof e?.composedPath === 'function' ? e.composedPath() : [e?.target];
+      const ownWraps = [
+        getEl('direct-country-wrap'),
+        getEl('direct-region-wrap'),
+        getEl('direct-currency-wrap')
+      ].filter(Boolean);
+      const ownTriggers = [
+        returnFocusEl,
+        getEl('direct-country-trigger'),
+        getEl('direct-region-trigger'),
+        getEl('direct-currency-trigger')
+      ].filter(Boolean);
+      const ownCardEl = activeWheel?.cardEl || null;
       for (const n of path) {
         if (!n) continue;
-        if (activeWheelContainer && n === activeWheelContainer) return true;
-        if (n.classList && (
-          n.classList.contains('ag-pw-card')
-          || n.classList.contains('ag-plan-wheel-floating')
-          || n.classList.contains('ag-dropdown-trigger')
-        )) {
+        if (activeWheelContainer && (n === activeWheelContainer || (typeof activeWheelContainer.contains === 'function' && activeWheelContainer.contains(n)))) {
           return true;
         }
-        if (typeof n.hasAttribute === 'function' && n.hasAttribute('data-plan-wheel-overlay')) return true;
-        if (n.id && (n.id === 'direct-country-wrap' || n.id === 'direct-region-wrap' || n.id === 'direct-currency-wrap')) return true;
+        if (ownCardEl && (n === ownCardEl || (typeof ownCardEl.contains === 'function' && ownCardEl.contains(n)))) {
+          return true;
+        }
+        if (ownWraps.includes(n) || ownTriggers.includes(n)) {
+          return true;
+        }
+        if (!activeWheelContainer) {
+          if (n.classList && (
+            n.classList.contains('ag-pw-card')
+            || n.classList.contains('ag-plan-wheel-floating')
+            || n.classList.contains('ag-dropdown-trigger')
+          )) {
+            return true;
+          }
+          if (typeof n.hasAttribute === 'function' && n.hasAttribute('data-plan-wheel-overlay')) return true;
+          if (n.id && (n.id === 'direct-country-wrap' || n.id === 'direct-region-wrap' || n.id === 'direct-currency-wrap')) return true;
+        }
       }
       return false;
     }
@@ -4984,7 +5033,15 @@
           multValEl.classList.remove('is-bump');
           try { void multValEl.offsetWidth; } catch { }
           multValEl.classList.add('is-bump');
-          setTimeout(() => multValEl.classList?.remove?.('is-bump'), 260);
+          if (tierBumpTimer) {
+            clearTimeout(tierBumpTimer);
+            tierBumpTimer = 0;
+          }
+          tierBumpTimer = setTimeout(() => {
+            tierBumpTimer = 0;
+            if (destroyed) return;
+            multValEl.classList?.remove?.('is-bump');
+          }, 260);
         }
       }
 
@@ -5479,8 +5536,8 @@
         });
       }
 
-      if (doc && typeof doc.addEventListener === 'function' && !doc._agPlanWheelDocBound) {
-        doc._agPlanWheelDocBound = true;
+      if (doc && typeof doc.addEventListener === 'function' && !docEventsBound) {
+        docEventsBound = true;
         docPointerDownHandler = (e) => {
           if (!activeWheel) {
             wheelPointerStartedInside = false;
@@ -5511,8 +5568,8 @@
         doc.addEventListener('click', docClickHandler);
         doc.addEventListener('keydown', docKeydownHandler);
       }
-      if (win && typeof win.addEventListener === 'function' && !win._agPlanResizeBound) {
-        win._agPlanResizeBound = true;
+      if (win && typeof win.addEventListener === 'function' && !winEventsBound) {
+        winEventsBound = true;
         winResizeHandler = () => {
           if (winResizeRaf) return;
           const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
@@ -5535,6 +5592,11 @@
     }
 
     function destroy() {
+      destroyed = true;
+      if (tierBumpTimer) {
+        clearTimeout(tierBumpTimer);
+        tierBumpTimer = 0;
+      }
       cancelInlinePriceEdit();
       closeWheel({ restoreFocus: false });
       priceAnimator.reset();
@@ -5543,7 +5605,7 @@
         if (cafFn) { try { cafFn(winResizeRaf); } catch { } }
         winResizeRaf = 0;
       }
-      if (doc && typeof doc.removeEventListener === 'function' && doc._agPlanWheelDocBound) {
+      if (doc && typeof doc.removeEventListener === 'function' && docEventsBound) {
         if (docPointerDownHandler) doc.removeEventListener('pointerdown', docPointerDownHandler, true);
         if (docPointerUpHandler) {
           doc.removeEventListener('pointerup', docPointerUpHandler, true);
@@ -5551,12 +5613,18 @@
         }
         if (docClickHandler) doc.removeEventListener('click', docClickHandler);
         if (docKeydownHandler) doc.removeEventListener('keydown', docKeydownHandler);
-        doc._agPlanWheelDocBound = false;
+        docPointerDownHandler = null;
+        docPointerUpHandler = null;
+        docClickHandler = null;
+        docKeydownHandler = null;
+        docEventsBound = false;
       }
-      if (win && typeof win.removeEventListener === 'function' && win._agPlanResizeBound) {
+      if (win && typeof win.removeEventListener === 'function' && winEventsBound) {
         if (winResizeHandler) win.removeEventListener('resize', winResizeHandler);
         if (winBlurHandler) win.removeEventListener('blur', winBlurHandler);
-        win._agPlanResizeBound = false;
+        winResizeHandler = null;
+        winBlurHandler = null;
+        winEventsBound = false;
       }
     }
 
