@@ -32,6 +32,8 @@ const {
   inspectLiveCdpState,
   filterOwnedCdpPages,
   reinjectMissingCdpPagesIfNeeded,
+  filterSelfOwnedCdpBridgePages,
+  detachForeignOwnedCdpBridgePages,
   isExternalOpenBlockedInTestMode
 } = liveHostMod;
 const {
@@ -1596,8 +1598,9 @@ export async function bootNativeSidecarRuntime(options = {}) {
         for (const o of ownedOrigins) {
           embeddedHost.registerOrigin(o);
         }
+        const preSyncBridgePages = filterSelfOwnedCdpBridgePages(pages, verifiedPageMap);
         try {
-          await embeddedHost.cdpBridgeMgr.syncPages(pages);
+          await embeddedHost.cdpBridgeMgr.syncPages(preSyncBridgePages);
         } catch { }
         if (isDualCycleStale(cycleEpoch)) {
           cleanupStaleDualCycle();
@@ -1621,6 +1624,18 @@ export async function bootNativeSidecarRuntime(options = {}) {
         if (isDualCycleStale(cycleEpoch)) {
           cleanupStaleDualCycle();
           return;
+        }
+        try {
+          detachForeignOwnedCdpBridgePages(embeddedHost.cdpBridgeMgr, pages, verifiedPageMap, reinjectOut);
+        } catch { }
+        if (preSyncBridgePages.length < pages.length && reinjectOut && reinjectOut.reinjected) {
+          try {
+            await embeddedHost.cdpBridgeMgr.syncPages(filterSelfOwnedCdpBridgePages(pages, verifiedPageMap));
+          } catch { }
+          if (isDualCycleStale(cycleEpoch)) {
+            cleanupStaleDualCycle();
+            return;
+          }
         }
         const report = reinjectOut?.report || null;
         const activeCount = verifiedPageMap.size > 0

@@ -1970,29 +1970,73 @@
       return mountedCount;
     }
 
-    function computeToolbarSyncToken(activeConvView) {
-      if (!doc || typeof doc.querySelectorAll !== 'function') return '0:0:0:0:0';
+    function formatToolbarEdgeState(tb) {
+      if (!tb) return '0:0';
+      const explicitOrder = String(
+        tb.getAttribute?.('data-turn-number')
+        || tb.getAttribute?.('data-turn-order')
+        || tb.getAttribute?.('data-turn-index')
+        || tb.closest?.('[data-index]')?.getAttribute?.('data-index')
+        || tb.id
+        || ''
+      ).trim();
+      const tbKey = explicitOrder ? `${getNodeIdentity(tb)}#${explicitOrder}` : getNodeIdentity(tb);
+      const mounted = tb.querySelector?.(`[${TURN_SHARE_BTN_ATTR}="true"]`) ? '1' : '0';
+      return `${tbKey}:${mounted}`;
+    }
+
+    function inspectToolbarSyncState(activeConvView) {
+      if (!doc || typeof doc.querySelectorAll !== 'function') {
+        return { token: '0:0:0:0:0:0:0:0:', unmountedCount: 0 };
+      }
       const allTbs = filterValidTurnToolbars(doc.querySelectorAll('[data-testid="cascade-system-message-toolbar"]'));
+      const visibleViews = listVisibleConversationViews().filter((v) => !isExcludedToolbarNode(v));
+      const { paneIds } = readFocusedQueryInfo();
+      const isMultiPane = visibleViews.length > 1 || paneIds.length > 1;
+      const seenInViews = new Set();
+      const viewParts = [];
+      let unmountedCount = 0;
+
+      for (let g = 0; g < visibleViews.length; g += 1) {
+        const view = visibleViews[g];
+        const viewTbs = filterValidTurnToolbars(view.querySelectorAll?.('[data-testid="cascade-system-message-toolbar"]'))
+          .filter((tb) => {
+            if (seenInViews.has(tb)) return false;
+            seenInViews.add(tb);
+            return true;
+          });
+        for (let i = 0; i < viewTbs.length; i += 1) {
+          if (!viewTbs[i].querySelector?.(`[${TURN_SHARE_BTN_ATTR}="true"]`)) {
+            unmountedCount += 1;
+          }
+        }
+        const headTb = viewTbs.length > 0 ? viewTbs[0] : null;
+        const tailTb = viewTbs.length > 0 ? viewTbs[viewTbs.length - 1] : null;
+        viewParts.push(`${getNodeIdentity(view)}#${viewTbs.length}#${formatToolbarEdgeState(headTb)}#${formatToolbarEdgeState(tailTb)}`);
+      }
+
+      for (let i = 0; i < allTbs.length; i += 1) {
+        const tb = allTbs[i];
+        if (seenInViews.has(tb)) continue;
+        if (!tb.querySelector?.(`[${TURN_SHARE_BTN_ATTR}="true"]`)) {
+          if (!isMultiPane || Boolean(resolvePaneSessionIdForContainer(null, tb, ''))) {
+            unmountedCount += 1;
+          }
+        }
+      }
+
       const scopedTbs = (activeConvView && typeof activeConvView.querySelectorAll === 'function')
         ? filterValidTurnToolbars(activeConvView.querySelectorAll('[data-testid="cascade-system-message-toolbar"]'))
         : allTbs;
       const effectiveTbs = scopedTbs.length > 0 ? scopedTbs : allTbs;
-      const tailTb = effectiveTbs.length > 0 ? effectiveTbs[effectiveTbs.length - 1] : null;
-      let tailKey = '0';
-      let tailMounted = '0';
-      if (tailTb) {
-        const explicitOrder = String(
-          tailTb.getAttribute?.('data-turn-number')
-          || tailTb.getAttribute?.('data-turn-order')
-          || tailTb.getAttribute?.('data-turn-index')
-          || tailTb.closest?.('[data-index]')?.getAttribute?.('data-index')
-          || tailTb.id
-          || ''
-        ).trim();
-        tailKey = explicitOrder ? `${getNodeIdentity(tailTb)}#${explicitOrder}` : getNodeIdentity(tailTb);
-        tailMounted = tailTb.querySelector?.(`[${TURN_SHARE_BTN_ATTR}="true"]`) ? '1' : '0';
-      }
-      return `${getNodeIdentity(activeConvView)}:${allTbs.length}:${effectiveTbs.length}:${tailKey}:${tailMounted}`;
+      const headActiveTb = effectiveTbs.length > 0 ? effectiveTbs[0] : null;
+      const tailActiveTb = effectiveTbs.length > 0 ? effectiveTbs[effectiveTbs.length - 1] : null;
+      const token = `${getNodeIdentity(activeConvView)}:${allTbs.length}:${effectiveTbs.length}:${unmountedCount}:${formatToolbarEdgeState(headActiveTb)}:${formatToolbarEdgeState(tailActiveTb)}:${viewParts.join(';')}`;
+      return { token, unmountedCount };
+    }
+
+    function computeToolbarSyncToken(activeConvView) {
+      return inspectToolbarSyncState(activeConvView).token;
     }
 
     function syncShareEntrypoints(syncOpts = {}) {
@@ -2029,10 +2073,12 @@
       const paneCtx = resolveFocusedPaneContext(activeConvView, sid);
       const effectiveSid = paneCtx.sessionId || sid;
       const baseSyncSig = `${sid}|${effectiveSid}|${paneCtx.slotKey}|${langNow}|${themeNow}|${posNow}|${showLabelNow ? '1' : '0'}`;
-      const syncSig = `${baseSyncSig}|${computeToolbarSyncToken(activeConvView)}`;
+      const preSyncToolbarState = inspectToolbarSyncState(activeConvView);
+      const syncSig = `${baseSyncSig}|${preSyncToolbarState.token}`;
       const nowMs = Date.now();
       if (
         !syncOpts?.force
+        && preSyncToolbarState.unmountedCount === 0
         && posNow !== 'bottom-left'
         && posNow !== 'bottom-right'
         && topbarShareBtn?.isConnected

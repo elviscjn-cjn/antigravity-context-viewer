@@ -3144,6 +3144,8 @@
   "quota.unknownModel": "ไม่ทราบรุ่น",
   "ns.autoCompact.title": "ส่งคำสั่งกระชับอัตโนมัติที่เกณฑ์",
   "ns.autoCompact.desc": "ปิดโดยค่าเริ่มต้น · เป็นอิสระจากการเติมน้ำ; การปิดใช้งานการให้น้ำซ้ำจะเป็นการปิดสิ่งนี้ด้วย",
+  "ns.autoCompactIdle.title": "เวลารอขณะว่างก่อนบีบอัดอัตโนมัติ",
+  "ns.autoCompactIdle.desc": "บีบอัดแบบไม่รบกวนบนเดสก์ท็อปเมื่อถึงทั้งเกณฑ์การใช้งานด้านบนและจำนวนนาทีที่ว่างนี้พร้อมกันเท่านั้น (0 คือทำงานทันที ค่าเริ่มต้น 5 นาทีเพื่อเลี่ยงแคชที่ยังอุ่น และไม่ฉีดข้ามโปรเซสไปยังเทอร์มินัล CLI แยกเดี่ยว).",
   "ns.rehydrate.feedbackEnabling": "การเปิดใช้งานการเติมน้ำหลังการอัด...",
   "ns.rehydrate.feedbackDisabling": "กำลังปิดใช้งานการคืนน้ำและการบีบอัดอัตโนมัติ...",
   "ns.rehydrate.feedbackEnabled": "เปิดใช้งานการเติมน้ำแล้ว · ส่งการเข้าพักอัตโนมัติด้วยตนเอง",
@@ -5156,6 +5158,8 @@
   "settings.clientLang.alreadyActive": "ใช้งานอยู่แล้ว",
   "ns.autoCompact.needRehydrateHint": "ทำงานได้ดีที่สุดร่วมกับฮุกกู้คืนด้านบน ซึ่งขณะนี้ปิดอยู่",
   "ns.autoCompact.thresholdSaved": "บันทึกเกณฑ์การบีบอัดอัตโนมัติแล้ว · {pct}%",
+  "ns.autoCompact.idleSaved": "บันทึกเวลารอบีบอัดอัตโนมัติแล้ว · {min} นาที",
+  "ns.autoCompact.triggeredToast": "บริบทถึง {pct}% หลังว่างครบ {min} นาที · เรียกใช้ /compact อัตโนมัติแล้ว",
   "ns.subDisabled.needCapsule": "ใช้ได้เฉพาะโหมดแคปซูล 5 ช่องเท่านั้น",
   "ns.subDisabled.needStatusPill": "กรุณาเปิดแคปซูลสถานะเซสชันก่อน",
   "ns.subDisabled.needAuxDock": "ใช้ได้เฉพาะเมื่อติดกับแถบด้านขวาเท่านั้น",
@@ -8035,7 +8039,8 @@
     "Persistent guard runtime component not found. Please reinstall the plugin once": "ไม่พบคอมโพเนนต์รันไทม์ของการป้องกันถาวร โปรดติดตั้งปลั๊กอินใหม่อีกครั้ง",
     "Standalone Node runtime required by the persistent guard was not found": "ไม่พบรันไทม์ Node แบบสแตนด์อโลนที่จำเป็นสำหรับการป้องกันถาวร",
     "Invalid update proxy mode. Supported values: auto, custom, or direct": "โหมดพร็อกซีอัปเดตไม่ถูกต้อง ค่าที่รองรับ: auto, custom หรือ direct",
-    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "URL พร็อกซีอัปเดตแบบกำหนดเองต้องไม่ว่าง โปรดกรอก URL ที่ถูกต้องหรือสลับเป็นอัตโนมัติ/เชื่อมต่อตรง"
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "URL พร็อกซีอัปเดตแบบกำหนดเองต้องไม่ว่าง โปรดกรอก URL ที่ถูกต้องหรือสลับเป็นอัตโนมัติ/เชื่อมต่อตรง",
+    "Auto-compact idle wait must be a whole number between 0 and 180 minutes": "เวลารอบีบอัดอัตโนมัติต้องเป็นจำนวนเต็มระหว่าง 0 ถึง 180 นาที"
   },
   "cmdPalette.cmd_copy_switch_profile": "คัดลอกรายงานเวลาสลับเซสชันแบบนิรนาม",
   "settingsExtra.sidebarRecentEnabledTitle": "แสดงส่วน \"เซสชันล่าสุด\" ในแถบด้านข้าง",

@@ -3144,6 +3144,8 @@
   "quota.unknownModel": "Model tidak dikenal",
   "ns.autoCompact.title": "Kirim perintah ringkas secara otomatis pada ambang batas",
   "ns.autoCompact.desc": "Mati secara default · Tidak bergantung pada rehidrasi; menonaktifkan rehidrasi juga mematikannya",
+  "ns.autoCompactIdle.title": "Waktu tunggu diam sebelum pemadatan otomatis",
+  "ns.autoCompactIdle.desc": "Memadatkan secara halus di desktop hanya setelah batas penggunaan di atas dan menit waktu diam ini terpenuhi keduanya (0 memicu segera, bawaan 5 mnt menghindari cache hangat; terminal CLI mandiri tidak disuntik lintas proses).",
   "ns.rehydrate.feedbackEnabling": "Mengaktifkan rehidrasi pasca-kompak…",
   "ns.rehydrate.feedbackDisabling": "Menonaktifkan rehidrasi dan pemadatan otomatis…",
   "ns.rehydrate.feedbackEnabled": "Rehidrasi diaktifkan · Pengiriman otomatis tetap manual",
@@ -5156,6 +5158,8 @@
   "settings.clientLang.alreadyActive": "Sedang Aktif",
   "ns.autoCompact.needRehydrateHint": "Paling optimal dengan kait pemulihan di atas yang saat ini nonaktif",
   "ns.autoCompact.thresholdSaved": "Ambang kompresi otomatis tersimpan · {pct}%",
+  "ns.autoCompact.idleSaved": "Waktu tunggu diam pemadatan otomatis disimpan · {min} mnt",
+  "ns.autoCompact.triggeredToast": "Konteks pada {pct}% setelah diam {min} mnt · /compact dipicu otomatis",
   "ns.subDisabled.needCapsule": "Hanya berlaku pada mode kapsul 5 slot",
   "ns.subDisabled.needStatusPill": "Aktifkan kapsul status sesi terlebih dahulu",
   "ns.subDisabled.needAuxDock": "Hanya berlaku saat ditempel di bilah sisi kanan",
@@ -8035,7 +8039,8 @@
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Komponen runtime perlindungan persisten tidak ditemukan. Silakan pasang ulang plugin sekali",
     "Standalone Node runtime required by the persistent guard was not found": "Runtime Node mandiri yang diperlukan oleh perlindungan persisten tidak ditemukan",
     "Invalid update proxy mode. Supported values: auto, custom, or direct": "Mode proxy pembaruan tidak valid. Nilai yang didukung: auto, custom, atau direct",
-    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "URL proxy pembaruan kustom tidak boleh kosong. Masukkan URL proxy yang valid atau ubah ke Otomatis/Langsung"
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "URL proxy pembaruan kustom tidak boleh kosong. Masukkan URL proxy yang valid atau ubah ke Otomatis/Langsung",
+    "Auto-compact idle wait must be a whole number between 0 and 180 minutes": "Waktu tunggu pemadatan otomatis harus berupa bilangan bulat antara 0 dan 180 menit"
   },
   "cmdPalette.cmd_copy_switch_profile": "Salin laporan waktu perpindahan sesi yang disamarkan",
   "settingsExtra.sidebarRecentEnabledTitle": "Tampilkan bagian \"Sesi terbaru\" di bilah samping",

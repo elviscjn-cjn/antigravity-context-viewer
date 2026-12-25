@@ -3144,6 +3144,8 @@
   "quota.unknownModel": "Bilinmeyen model",
   "ns.autoCompact.title": "Eşikte kompakt komutu otomatik gönder",
   "ns.autoCompact.desc": "Varsayılan olarak kapalı · Rehidrasyondan bağımsız; rehidrasyonun devre dışı bırakılması bunu da kapatır",
+  "ns.autoCompactIdle.title": "Otomatik sıkıştırma öncesi boşta bekleme süresi",
+  "ns.autoCompactIdle.desc": "Masaüstünde yalnızca yukarıdaki kullanım eşiği ve bu boşta bekleme dakikası birlikte sağlandığında kesintisiz sıkıştırma başlatır (0 anında tetikler, varsayılan 5 dk sıcak önbelleği korur; bağımsız CLI terminallerine işlemler arası enjeksiyon yapılmaz).",
   "ns.rehydrate.feedbackEnabling": "Kompaktlaştırma sonrası rehidrasyonun etkinleştirilmesi…",
   "ns.rehydrate.feedbackDisabling": "Yeniden sulandırma ve otomatik sıkıştırma devre dışı bırakılıyor…",
   "ns.rehydrate.feedbackEnabled": "Rehidrasyon etkin · Konaklamaları manuel olarak otomatik gönderme",
@@ -5156,6 +5158,8 @@
   "settings.clientLang.alreadyActive": "Şu An Etkin",
   "ns.autoCompact.needRehydrateHint": "Yukarıdaki kurtarma kancasıyla birlikte çalışır, şu anda kapalı",
   "ns.autoCompact.thresholdSaved": "Otomatik sıkıştırma eşiği kaydedildi · {pct}%",
+  "ns.autoCompact.idleSaved": "Otomatik sıkıştırma bekleme süresi kaydedildi · {min} dk",
+  "ns.autoCompact.triggeredToast": "{min} dk boşta kaldıktan sonra bağlam %{pct} düzeyinde · /compact otomatik tetiklendi",
   "ns.subDisabled.needCapsule": "Yalnızca 5 yuvalı kapsül modunda geçerlidir",
   "ns.subDisabled.needStatusPill": "Önce oturum durum kapsülünü etkinleştirin",
   "ns.subDisabled.needAuxDock": "Yalnızca sağ kenar çubuğuna sabitlendiğinde geçerlidir",
@@ -8035,7 +8039,8 @@
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Kalıcı koruma çalışma zamanı bileşeni bulunamadı. Lütfen eklentiyi bir kez yeniden yükleyin",
     "Standalone Node runtime required by the persistent guard was not found": "Kalıcı koruma için gereken bağımsız Node çalışma zamanı bulunamadı",
     "Invalid update proxy mode. Supported values: auto, custom, or direct": "Geçersiz güncelleme proxy modu. Desteklenen değerler: auto, custom veya direct",
-    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "Özel güncelleme proxy URL boş olamaz. Geçerli bir proxy URL girin veya Otomatik/Doğrudan moduna geçin"
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "Özel güncelleme proxy URL boş olamaz. Geçerli bir proxy URL girin veya Otomatik/Doğrudan moduna geçin",
+    "Auto-compact idle wait must be a whole number between 0 and 180 minutes": "Otomatik sıkıştırma bekleme süresi 0 ile 180 dakika arasında bir tam sayı olmalıdır"
   },
   "cmdPalette.cmd_copy_switch_profile": "Anonimleştirilmiş oturum geçiş süreleri raporunu kopyala",
   "settingsExtra.sidebarRecentEnabledTitle": "Kenar çubuğunda \"Son oturumlar\" bölümünü göster",

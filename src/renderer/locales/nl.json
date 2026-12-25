@@ -3144,6 +3144,8 @@
   "quota.unknownModel": "Onbekend model",
   "ns.autoCompact.title": "Compact commando automatisch verzenden bij drempelwaarde",
   "ns.autoCompact.desc": "Standaard uitgeschakeld · Onafhankelijk van rehydrateren; Als u rehydrateren uitschakelt, wordt dit ook uitgeschakeld",
+  "ns.autoCompactIdle.title": "Inactieve wachttijd vóór automatisch comprimeren",
+  "ns.autoCompactIdle.desc": "Comprimeert onopvallend op desktop pas nadat zowel de bovenstaande drempel als deze inactieve minuten zijn bereikt (0 start direct, standaard 5 min spaart warme cache; losse CLI-terminals worden nooit procesoverschrijdend geïnjecteerd).",
   "ns.rehydrate.feedbackEnabling": "Post-compact rehydrateren mogelijk maken...",
   "ns.rehydrate.feedbackDisabling": "Rehydrateren en automatisch compacteren uitschakelen...",
   "ns.rehydrate.feedbackEnabled": "Rehydrateren ingeschakeld · Automatisch verzenden blijft handmatig",
@@ -5156,6 +5158,8 @@
   "settings.clientLang.alreadyActive": "Momenteel actief",
   "ns.autoCompact.needRehydrateHint": "Werkt het best met de herstelhook hierboven, momenteel uitgeschakeld",
   "ns.autoCompact.thresholdSaved": "Drempel voor automatisch comprimeren opgeslagen · {pct}%",
+  "ns.autoCompact.idleSaved": "Inactieve wachttijd voor auto-comprimeren opgeslagen · {min} min",
+  "ns.autoCompact.triggeredToast": "Context op {pct}% na {min} min inactiviteit · /compact automatisch gestart",
   "ns.subDisabled.needCapsule": "Alleen van toepassing in 5-slot capsulemodus",
   "ns.subDisabled.needStatusPill": "Schakel eerst de sessiestatuscapsule in",
   "ns.subDisabled.needAuxDock": "Alleen van toepassing bij koppeling aan rechterzijbalk",
@@ -8035,7 +8039,8 @@
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Runtime-onderdeel voor permanente beveiliging niet gevonden. Installeer de plug-in eenmaal opnieuw",
     "Standalone Node runtime required by the persistent guard was not found": "Zelfstandige Node-runtime die vereist is voor permanente beveiliging is niet gevonden",
     "Invalid update proxy mode. Supported values: auto, custom, or direct": "Ongeldige update-proxymodus. Ondersteunde waarden: auto, custom of direct",
-    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "De aangepaste update-proxy-URL mag niet leeg zijn. Voer een geldige proxy-URL in of schakel over naar Auto/Direct"
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "De aangepaste update-proxy-URL mag niet leeg zijn. Voer een geldige proxy-URL in of schakel over naar Auto/Direct",
+    "Auto-compact idle wait must be a whole number between 0 and 180 minutes": "De wachttijd voor automatisch comprimeren moet een geheel getal tussen 0 en 180 minuten zijn"
   },
   "cmdPalette.cmd_copy_switch_profile": "Geanonimiseerd tijdrapport van sessiewissel kopiëren",
   "settingsExtra.sidebarRecentEnabledTitle": "Sectie \"Recente sessies\" in zijbalk weergeven",

@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.63 (2026-12-25)</b> · Adds IDE source filtering &amp; eliminates cached-input double counting across ledger exports, Request Ledger tables, Context Inspector, and right-pane watermarks, enforces strict IDE bridge sandbox state isolation with vscode-webview/IPv6 media streaming &amp; native long-path scanning, restores encrypted credentials on fresh-device cloud pull with hard HTTP timeouts, prunes work-steps TreeWalker code subtrees in O(1), and delivers continued performance and stability optimizations · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.64 (2026-12-25)</b> · Adds dual-condition auto-compaction (context usage threshold % + idle wait minutes with zero focus stealing &amp; anti-loop cooldown, #161), separates daily/monthly budget webhook deduplication with fail-closed proxy DNS checks, isolates context-unlock worker state env vars, reconciles SQLite cache-write aliases &amp; Profile heatmap cache totals, short-circuits 120Hz chat mutations when settings are closed, and delivers continued performance and stability optimizations · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>

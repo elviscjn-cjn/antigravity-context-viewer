@@ -3144,6 +3144,8 @@
   "quota.unknownModel": "알 수 없는 모델",
   "ns.autoCompact.title": "임계값 도달 시 압축 명령 자동 전송",
   "ns.autoCompact.desc": "기본값 꺼짐 · 복원 기능과 독립적이나 복원을 끄면 이 옵션도 함께 꺼집니다",
+  "ns.autoCompactIdle.title": "자동 압축 전 유휴 대기 시간",
+  "ns.autoCompactIdle.desc": "위의 사용량 임계값과 이 유휴 시간(분)을 모두 충족할 때만 데스크톱에서 방해 없이 압축을 트리거합니다(0은 즉시 실행, 기본 5분은 웜 캐시 보호; 독립 CLI 터미널에는 프로세스 간 주입 안 함).",
   "ns.rehydrate.feedbackEnabling": "압축 후 복원 활성화 중…",
   "ns.rehydrate.feedbackDisabling": "복원 및 자동 압축 비활성화 중…",
   "ns.rehydrate.feedbackEnabled": "복원 활성화됨 · 자동 전송은 수동 유지",
@@ -5156,6 +5158,8 @@
   "settings.clientLang.alreadyActive": "현재 적용됨",
   "ns.autoCompact.needRehydrateHint": "위 압축 복구 훅과 함께 사용하는 것을 권장합니다. 현재 복구가 꺼져 있습니다",
   "ns.autoCompact.thresholdSaved": "자동 압축 임계값 저장됨 · {pct}%",
+  "ns.autoCompact.idleSaved": "자동 압축 유휴 대기 시간 저장됨 · {min}분",
+  "ns.autoCompact.triggeredToast": "컨텍스트 {pct}% 도달 및 {min}분 유휴 경과 · /compact 자동 실행됨",
   "ns.subDisabled.needCapsule": "5슬롯 캡슐 모드에서만 적용됩니다",
   "ns.subDisabled.needStatusPill": "먼저 세션 상태 캡슐을 켜세요",
   "ns.subDisabled.needAuxDock": "패널이 오른쪽 보조 창에 고정된 경우에만 적용됩니다",
@@ -8035,7 +8039,8 @@
     "Persistent guard runtime component not found. Please reinstall the plugin once": "상주 가드 런타임 구성 요소를 찾을 수 없습니다. 플러그인을 한 번 다시 설치해 주세요",
     "Standalone Node runtime required by the persistent guard was not found": "상주 가드에 필요한 독립 실행형 Node 런타임을 찾을 수 없습니다",
     "Invalid update proxy mode. Supported values: auto, custom, or direct": "잘못된 업데이트 프록시 모드입니다. 지원 값: auto, custom, direct",
-    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "사용자 지정 업데이트 프록시 URL은 비워 둘 수 없습니다. 유효한 프록시 URL을 입력하거나 자동/직접 연결로 전환하세요"
+    "Custom update proxy URL cannot be empty. Enter a valid proxy URL or switch to Auto/Direct": "사용자 지정 업데이트 프록시 URL은 비워 둘 수 없습니다. 유효한 프록시 URL을 입력하거나 자동/직접 연결로 전환하세요",
+    "Auto-compact idle wait must be a whole number between 0 and 180 minutes": "자동 압축 대기 시간은 0에서 180 사이의 정수(분)여야 합니다"
   },
   "cmdPalette.cmd_copy_switch_profile": "비식별화된 세션 전환 타이밍 보고서 복사",
   "settingsExtra.sidebarRecentEnabledTitle": "사이드바에 \"최근 세션\" 섹션 표시",

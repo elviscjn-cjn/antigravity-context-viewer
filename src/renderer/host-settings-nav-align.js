@@ -148,12 +148,17 @@
 
   const NAV_ALIGN_STYLE_CACHE_TTL_MS = 2000;
   const NAV_ALIGN_STYLE_CACHE_MAX = 16;
+  const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
   const _navAlignStyleCache = [];
+  const _navAlignPendingFocusByWin = typeof WeakMap === 'function' ? new WeakMap() : null;
+  const _navAlignBoundCleanupFns = new Set();
   const _navAlignCacheStats = {
     hits: 0,
     misses: 0,
     bypasses: 0,
     hiddenSkips: 0,
+    minimizedSkips: 0,
+    focusResumes: 0,
     invalidations: 0,
     evictions: 0
   };
@@ -167,6 +172,8 @@
       misses: _navAlignCacheStats.misses,
       bypasses: _navAlignCacheStats.bypasses,
       hiddenSkips: _navAlignCacheStats.hiddenSkips,
+      minimizedSkips: _navAlignCacheStats.minimizedSkips,
+      focusResumes: _navAlignCacheStats.focusResumes,
       invalidations: _navAlignCacheStats.invalidations,
       evictions: _navAlignCacheStats.evictions
     };
@@ -174,10 +181,16 @@
 
   function clearNavAlignStyleCacheForTest() {
     _navAlignStyleCache.length = 0;
+    for (const cleanup of Array.from(_navAlignBoundCleanupFns)) {
+      try { cleanup(); } catch { }
+    }
+    _navAlignBoundCleanupFns.clear();
     _navAlignCacheStats.hits = 0;
     _navAlignCacheStats.misses = 0;
     _navAlignCacheStats.bypasses = 0;
     _navAlignCacheStats.hiddenSkips = 0;
+    _navAlignCacheStats.minimizedSkips = 0;
+    _navAlignCacheStats.focusResumes = 0;
     _navAlignCacheStats.invalidations = 0;
     _navAlignCacheStats.evictions = 0;
     return getNavAlignStyleCacheStats();
@@ -187,12 +200,81 @@
     return opts?.document || win?.document || nativeRefBtn?.ownerDocument || null;
   }
 
-  function isNavAlignDocumentHidden(doc) {
+  function resolveNavAlignWindow(win, doc) {
+    if (win && typeof win === 'object') return win;
+    if (doc?.defaultView && typeof doc.defaultView === 'object') return doc.defaultView;
+    return typeof window !== 'undefined' ? window : null;
+  }
+
+  function isWindowMinimizedOffscreen(winObj) {
+    if (!winObj) return false;
     try {
-      return Boolean(doc && (doc.visibilityState === 'hidden' || doc.hidden === true));
+      const sx = winObj.screenX;
+      if (sx !== undefined && sx !== null && sx !== '') {
+        const nx = Number(sx);
+        if (Number.isFinite(nx) && nx <= MINIMIZED_SCREEN_COORD_THRESHOLD) return true;
+      }
+      const sy = winObj.screenY;
+      if (sy !== undefined && sy !== null && sy !== '') {
+        const ny = Number(sy);
+        if (Number.isFinite(ny) && ny <= MINIMIZED_SCREEN_COORD_THRESHOLD) return true;
+      }
+    } catch { }
+    return false;
+  }
+
+  function isNavAlignDocumentHidden(doc, winObj = null) {
+    try {
+      if (doc && (doc.visibilityState === 'hidden' || doc.hidden === true)) return true;
+      const effWin = resolveNavAlignWindow(winObj, doc);
+      return isWindowMinimizedOffscreen(effWin);
     } catch {
       return false;
     }
+  }
+
+  function scheduleNavAlignResumeOnFocus(effWin, doc, nativeRefBtn, targets, opts) {
+    if (!_navAlignPendingFocusByWin || !effWin || typeof effWin.addEventListener !== 'function') return;
+    if (!nativeRefBtn || !Array.isArray(targets) || !targets.length) return;
+    const existing = _navAlignPendingFocusByWin.get(effWin);
+    if (existing) {
+      existing.nativeRefBtn = nativeRefBtn;
+      existing.targets = targets.slice();
+      existing.doc = doc;
+      existing.opts = opts ? { ...opts } : {};
+      return;
+    }
+    const state = {
+      nativeRefBtn,
+      targets: targets.slice(),
+      doc,
+      opts: opts ? { ...opts } : {},
+      cleanup: null
+    };
+    const onResume = () => {
+      const curDoc = state.doc || resolveNavAlignDocument(effWin, state.opts, state.nativeRefBtn);
+      if (isNavAlignDocumentHidden(curDoc, effWin)) return;
+      if (typeof state.cleanup === 'function') state.cleanup();
+      const refBtn = state.nativeRefBtn;
+      if (!refBtn || refBtn.isConnected === false) return;
+      const liveTargets = (state.targets || []).filter((btn) => btn && btn.isConnected !== false);
+      if (!liveTargets.length) return;
+      _navAlignCacheStats.focusResumes += 1;
+      const resumeOpts = { ...state.opts };
+      delete resumeOpts.nowMs;
+      alignHostSettingsNavTypography(refBtn, liveTargets, effWin, resumeOpts);
+    };
+    const cleanup = () => {
+      _navAlignPendingFocusByWin.delete(effWin);
+      _navAlignBoundCleanupFns.delete(cleanup);
+      try { effWin.removeEventListener?.('focus', onResume); } catch { }
+      try { doc?.removeEventListener?.('visibilitychange', onResume); } catch { }
+    };
+    state.cleanup = cleanup;
+    _navAlignPendingFocusByWin.set(effWin, state);
+    _navAlignBoundCleanupFns.add(cleanup);
+    try { effWin.addEventListener('focus', onResume); } catch { }
+    try { doc?.addEventListener?.('visibilitychange', onResume); } catch { }
   }
 
   function resolveNavAlignClock(win, opts) {
@@ -432,11 +514,19 @@
 
   function alignHostSettingsNavTypography(nativeRefBtn, pluginNavBtns, win = (typeof window !== 'undefined' ? window : null), opts = {}) {
     const doc = resolveNavAlignDocument(win, opts, nativeRefBtn);
-    if (opts?.forceWhenHidden !== true && isNavAlignDocumentHidden(doc)) {
-      _navAlignCacheStats.hiddenSkips += 1;
-      return { applied: false, skippedHidden: true, fromCache: false, metrics: null };
-    }
+    const effWin = resolveNavAlignWindow(win, doc);
     const targets = Array.isArray(pluginNavBtns) ? pluginNavBtns.filter(Boolean) : [];
+    if (opts?.forceWhenHidden !== true && isNavAlignDocumentHidden(doc, effWin)) {
+      _navAlignCacheStats.hiddenSkips += 1;
+      const skippedMinimized = isWindowMinimizedOffscreen(effWin);
+      if (skippedMinimized) _navAlignCacheStats.minimizedSkips += 1;
+      scheduleNavAlignResumeOnFocus(effWin, doc, nativeRefBtn, targets, opts);
+      return { applied: false, skippedHidden: true, skippedMinimized, fromCache: false, metrics: null };
+    }
+    if (effWin && _navAlignPendingFocusByWin?.has(effWin)) {
+      const pending = _navAlignPendingFocusByWin.get(effWin);
+      if (typeof pending?.cleanup === 'function') pending.cleanup();
+    }
     if (!nativeRefBtn || !targets.length) return { applied: false, metrics: null };
 
     const activeRefBtn = opts?.activeNativeRefBtn || null;
@@ -572,6 +662,9 @@
     HOST_SETTINGS_PATCH_SPEC,
     NAV_ALIGN_STYLE_CACHE_TTL_MS,
     NAV_ALIGN_STYLE_CACHE_MAX,
+    MINIMIZED_SCREEN_COORD_THRESHOLD,
+    isWindowMinimizedOffscreen,
+    isNavAlignDocumentHidden,
     isNativeNavBtnSelected,
     pickUnselectedNativeNavRef,
     buildAlignedHostSettingsNavCss,
