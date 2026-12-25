@@ -242,16 +242,56 @@
     return 'fullpage-overlay';
   }
 
-  function classifyHostModalNode(node) {
-    if (!isDomNodeRenderable(node)) return null;
-    if (node.closest?.('#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-csb-float-host')) return null;
+  function isHostModalCandidateNode(node) {
+    if (!node) return false;
+    if (node.closest?.('#ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-csb-float-host')) return false;
     const cls = String(node.className || '');
     const role = String(node.getAttribute?.('role') || '').toLowerCase();
-    if (role === 'status' || role === 'alert' || /\btoast\b|\bsnackbar\b|\bnotification\b/i.test(cls)) return null;
+    if (role === 'status' || role === 'alert' || /\btoast\b|\bsnackbar\b|\bnotification\b/i.test(cls)) return false;
+    return true;
+  }
+
+  function classifyHostModalNode(node) {
+    if (!isDomNodeRenderable(node)) return null;
+    if (!isHostModalCandidateNode(node)) return null;
+    const cls = String(node.className || '');
     const tid = String(node.getAttribute?.('data-testid') || '');
     if (/settings/i.test(`${cls} ${tid}`)) return 'host-settings';
     if (/preview|lightbox|media/i.test(`${cls} ${tid}`)) return 'attachment-preview';
     return 'host-modal';
+  }
+
+  function isNodeQuickHidden(node) {
+    return Boolean(
+      !node
+      || node.hidden
+      || node.isConnected === false
+      || node.style?.display === 'none'
+      || node.style?.visibility === 'hidden'
+    );
+  }
+
+  function snapshotHiddenOverlayNode(node) {
+    return {
+      node,
+      wasHidden: Boolean(node.hidden),
+      wasDisplayNone: node.style?.display === 'none',
+      wasVisibilityHidden: node.style?.visibility === 'hidden'
+    };
+  }
+
+  function hasWatchedHiddenNodeRevealed(watchedHiddenNodes) {
+    if (!Array.isArray(watchedHiddenNodes) || watchedHiddenNodes.length === 0) return false;
+    for (let i = 0; i < watchedHiddenNodes.length; i += 1) {
+      const entry = watchedHiddenNodes[i];
+      const node = entry?.node;
+      if (!node || node.isConnected === false) continue;
+      if (!entry.wasHidden && !entry.wasDisplayNone && !entry.wasVisibilityHidden) continue;
+      if (!node.hidden && node.style?.display !== 'none' && node.style?.visibility !== 'hidden') {
+        return true;
+      }
+    }
+    return false;
   }
 
   function invalidateModalProbeCache(doc) {
@@ -278,6 +318,21 @@
     const bodyChildCount = doc.body?.children?.length ?? -1;
     const rootChildCount = doc.body?.firstElementChild?.children?.length ?? -1;
     const canUseCache = !opts.bypassCache && !opts.force && ttlMs > 0;
+    const hasGetById = typeof doc.getElementById === 'function';
+
+    const commitCache = (result, matchedNode = null, watchedHiddenNodes = null) => {
+      if (ttlMs > 0) {
+        modalProbeCache.set(doc, {
+          at: now,
+          bodyChildCount,
+          rootChildCount,
+          matchedNode,
+          watchedHiddenNodes,
+          result: { blocked: result.blocked, reason: result.reason }
+        });
+      }
+      return result;
+    };
 
     if (canUseCache) {
       const cached = modalProbeCache.get(doc);
@@ -288,32 +343,38 @@
         && cached.bodyChildCount === bodyChildCount
         && cached.rootChildCount === rootChildCount
       ) {
-        const matchedNodeStillValid = !cached.matchedNode || (
-          cached.matchedNode.isConnected !== false
-          && !cached.matchedNode.hidden
-          && cached.matchedNode.style?.display !== 'none'
-          && cached.matchedNode.style?.visibility !== 'hidden'
-        );
-        if (matchedNodeStillValid) {
-          return { blocked: cached.result.blocked, reason: cached.result.reason };
+        if (cached.result.blocked) {
+          const matchedNodeStillValid = !cached.matchedNode || !isNodeQuickHidden(cached.matchedNode);
+          if (matchedNodeStillValid) {
+            return { blocked: cached.result.blocked, reason: cached.result.reason };
+          }
+        } else {
+          let negativeStillValid = !hasWatchedHiddenNodeRevealed(cached.watchedHiddenNodes);
+          if (negativeStillValid && hasGetById) {
+            for (let i = 0; i < FULLPAGE_ID_ENTRIES.length; i += 1) {
+              const [elId, reason] = FULLPAGE_ID_ENTRIES[i];
+              let el = null;
+              try { el = doc.getElementById(elId); } catch { el = null; }
+              if (el && !isNodeQuickHidden(el) && isDomNodeRenderable(el)) {
+                return commitCache({ blocked: true, reason }, el, null);
+              }
+            }
+          }
+          if (negativeStillValid) {
+            return { blocked: false, reason: null };
+          }
         }
       }
     }
 
-    const commitCache = (result, matchedNode = null) => {
-      if (ttlMs > 0) {
-        modalProbeCache.set(doc, {
-          at: now,
-          bodyChildCount,
-          rootChildCount,
-          matchedNode,
-          result: { blocked: result.blocked, reason: result.reason }
-        });
-      }
-      return result;
+    const watchedHiddenNodes = [];
+    const seenHiddenNodes = new Set();
+    const recordHiddenOverlayNode = (node) => {
+      if (!node || watchedHiddenNodes.length >= 16 || seenHiddenNodes.has(node)) return;
+      seenHiddenNodes.add(node);
+      watchedHiddenNodes.push(snapshotHiddenOverlayNode(node));
     };
 
-    const hasGetById = typeof doc.getElementById === 'function';
     const hasQuerySingle = typeof doc.querySelector === 'function';
     const hasQueryAll = typeof doc.querySelectorAll === 'function';
 
@@ -322,8 +383,11 @@
         const [elId, reason] = FULLPAGE_ID_ENTRIES[i];
         let el = null;
         try { el = doc.getElementById(elId); } catch { el = null; }
-        if (el && isDomNodeRenderable(el)) {
-          return commitCache({ blocked: true, reason }, el);
+        if (el) {
+          if (isDomNodeRenderable(el)) {
+            return commitCache({ blocked: true, reason }, el, null);
+          }
+          recordHiddenOverlayNode(el);
         }
       }
     }
@@ -334,16 +398,18 @@
       try { firstFullPage = doc.querySelector(fpSelector); } catch { firstFullPage = null; }
       if (firstFullPage) {
         if (isDomNodeRenderable(firstFullPage)) {
-          return commitCache({ blocked: true, reason: classifyFullPageNode(firstFullPage) }, firstFullPage);
+          return commitCache({ blocked: true, reason: classifyFullPageNode(firstFullPage) }, firstFullPage, null);
         }
+        recordHiddenOverlayNode(firstFullPage);
         if (hasQueryAll) {
           let fullPageNodes = [];
           try { fullPageNodes = Array.from(doc.querySelectorAll(fpSelector) || []); } catch { fullPageNodes = []; }
           for (const node of fullPageNodes) {
             if (node === firstFullPage) continue;
             if (isDomNodeRenderable(node)) {
-              return commitCache({ blocked: true, reason: classifyFullPageNode(node) }, node);
+              return commitCache({ blocked: true, reason: classifyFullPageNode(node) }, node, null);
             }
+            recordHiddenOverlayNode(node);
           }
         }
       }
@@ -352,8 +418,9 @@
       try { fullPageNodes = Array.from(doc.querySelectorAll(fpSelector) || []); } catch { fullPageNodes = []; }
       for (const node of fullPageNodes) {
         if (isDomNodeRenderable(node)) {
-          return commitCache({ blocked: true, reason: classifyFullPageNode(node) }, node);
+          return commitCache({ blocked: true, reason: classifyFullPageNode(node) }, node, null);
         }
+        recordHiddenOverlayNode(node);
       }
     }
 
@@ -365,7 +432,8 @@
         for (let i = 0; i < settingsNodes.length; i += 1) {
           const node = settingsNodes[i];
           const reason = classifyHostModalNode(node);
-          if (reason) return commitCache({ blocked: true, reason }, node);
+          if (reason) return commitCache({ blocked: true, reason }, node, null);
+          if (isHostModalCandidateNode(node)) recordHiddenOverlayNode(node);
         }
       }
     }
@@ -375,22 +443,24 @@
       let firstModal = null;
       try { firstModal = doc.querySelector(modalSelector); } catch { firstModal = null; }
       if (!firstModal) {
-        return commitCache({ blocked: false, reason: null }, null);
+        return commitCache({ blocked: false, reason: null }, null, watchedHiddenNodes.length > 0 ? watchedHiddenNodes : null);
       }
       const firstReason = classifyHostModalNode(firstModal);
       if (firstReason) {
-        return commitCache({ blocked: true, reason: firstReason }, firstModal);
+        return commitCache({ blocked: true, reason: firstReason }, firstModal, null);
       }
+      if (isHostModalCandidateNode(firstModal)) recordHiddenOverlayNode(firstModal);
       if (hasQueryAll) {
         let nodes = [];
         try { nodes = Array.from(doc.querySelectorAll(modalSelector) || []); } catch { nodes = []; }
         for (const node of nodes) {
           if (node === firstModal) continue;
           const reason = classifyHostModalNode(node);
-          if (reason) return commitCache({ blocked: true, reason }, node);
+          if (reason) return commitCache({ blocked: true, reason }, node, null);
+          if (isHostModalCandidateNode(node)) recordHiddenOverlayNode(node);
         }
       }
-      return commitCache({ blocked: false, reason: null }, null);
+      return commitCache({ blocked: false, reason: null }, null, watchedHiddenNodes.length > 0 ? watchedHiddenNodes : null);
     }
 
     if (hasQueryAll) {
@@ -398,10 +468,11 @@
       try { nodes = Array.from(doc.querySelectorAll(modalSelector) || []); } catch { nodes = []; }
       for (const node of nodes) {
         const reason = classifyHostModalNode(node);
-        if (reason) return commitCache({ blocked: true, reason }, node);
+        if (reason) return commitCache({ blocked: true, reason }, node, null);
+        if (isHostModalCandidateNode(node)) recordHiddenOverlayNode(node);
       }
     }
-    return commitCache({ blocked: false, reason: null }, null);
+    return commitCache({ blocked: false, reason: null }, null, watchedHiddenNodes.length > 0 ? watchedHiddenNodes : null);
   }
 
   function createOrbPositioningController(deps = {}) {
@@ -522,6 +593,7 @@
     let disposed = false;
 
     let drag = null;
+    let dragWindowListenersBound = false;
     let dragRafId = null;
     let pendingDragMove = null;
     let resizeRafId = null;
@@ -670,12 +742,36 @@
       writeDragCompositeOffset(drag.startDisplayPos, nextPos);
     }
 
+    function bindDragWindowListeners() {
+      if (dragWindowListenersBound || !win) return;
+      dragWindowListenersBound = true;
+      win.addEventListener?.('pointermove', onPointerMove);
+      win.addEventListener?.('pointerup', onPointerUp);
+      win.addEventListener?.('pointercancel', onPointerCancel);
+      win.addEventListener?.('blur', onWindowBlur);
+      win.addEventListener?.('keydown', onKeyDown, true);
+    }
+
+    function unbindDragWindowListeners() {
+      if (!dragWindowListenersBound || !win) return;
+      dragWindowListenersBound = false;
+      win.removeEventListener?.('pointermove', onPointerMove);
+      win.removeEventListener?.('pointerup', onPointerUp);
+      win.removeEventListener?.('pointercancel', onPointerCancel);
+      win.removeEventListener?.('blur', onWindowBlur);
+      win.removeEventListener?.('keydown', onKeyDown, true);
+    }
+
     function cancelActiveDrag(reason = 'cancel') {
-      if (!drag) return false;
+      if (!drag) {
+        unbindDragWindowListeners();
+        return false;
+      }
       cancelPendingDragRaf();
       clearSnapAnimation();
       const prevDrag = drag;
       drag = null;
+      unbindDragWindowListeners();
       if (orbEl) {
         orbEl.classList?.remove?.('is-pressing', 'is-dragging', 'is-snapping');
         if (orbEl.style) {
@@ -839,6 +935,7 @@
       };
 
       orbEl.classList?.add?.('is-pressing');
+      bindDragWindowListeners();
       if (drag.pointerId != null && typeof orbEl.setPointerCapture === 'function') {
         try { orbEl.setPointerCapture(drag.pointerId); } catch { }
       }
@@ -963,6 +1060,7 @@
 
       const snap = drag;
       drag = null;
+      unbindDragWindowListeners();
       if (orbEl) {
         orbEl.classList?.remove?.('is-pressing', 'is-dragging');
         if (snap.pointerId != null && typeof orbEl.releasePointerCapture === 'function') {
@@ -1065,7 +1163,11 @@
     }
 
     function onKeyDown(ev) {
-      if (ev?.key === 'Escape' && drag) {
+      if (!drag || !ev) return;
+      if (ev.isComposing || ev.keyCode === 229) return;
+      if (ev.key === 'Escape') {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
         cancelActiveDrag('escape');
       }
     }
@@ -1186,11 +1288,6 @@
       orbEl.addEventListener('pointerdown', onPointerDown);
       orbEl.addEventListener('lostpointercapture', onLostPointerCapture);
       orbEl.addEventListener('click', onOrbClick);
-      win?.addEventListener?.('pointermove', onPointerMove);
-      win?.addEventListener?.('pointerup', onPointerUp);
-      win?.addEventListener?.('pointercancel', onPointerCancel);
-      win?.addEventListener?.('blur', onWindowBlur);
-      win?.addEventListener?.('keydown', onKeyDown, true);
       doc?.addEventListener?.('visibilitychange', onVisibilityChange);
       if (listenResize) win?.addEventListener?.('resize', onWindowResize);
       const MoCtor = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
@@ -1213,6 +1310,7 @@
 
     function detach() {
       if (drag) cancelActiveDrag('detach');
+      unbindDragWindowListeners();
       cancelPendingDragRaf();
       cancelPendingResizeRaf();
       pendingResizeWhileHidden = false;
@@ -1227,11 +1325,6 @@
         orbEl.removeEventListener('lostpointercapture', onLostPointerCapture);
         orbEl.removeEventListener('click', onOrbClick);
       }
-      win?.removeEventListener?.('pointermove', onPointerMove);
-      win?.removeEventListener?.('pointerup', onPointerUp);
-      win?.removeEventListener?.('pointercancel', onPointerCancel);
-      win?.removeEventListener?.('blur', onWindowBlur);
-      win?.removeEventListener?.('keydown', onKeyDown, true);
       doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
       if (listenResize) win?.removeEventListener?.('resize', onWindowResize);
       orbEl = null;
