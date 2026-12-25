@@ -10,6 +10,9 @@
   const TOPBAR_PILL_ID = 'ag-topbar-storage-pill';
   const TOPBAR_POPOVER_ID = 'ag-topbar-storage-popover';
   const CLEANUP_MODAL_ID = 'ag-storage-cleanup-modal';
+  const DRAFTS_CHANGED_EVENT = 'ag:composer-drafts-changed';
+  const DRAFTS_WILL_RECLAIM_EVENT = 'ag:composer-drafts-will-reclaim';
+  const COMPOSER_DRAFTS_LOCAL_CACHE_KEY = 'ag_composer_drafts_cache_v1';
 
   const KB_BYTES = 1024;
   const MB_BYTES = 1024 * 1024;
@@ -43,7 +46,8 @@
     check: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
     pulse: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 20 9 4 6 12 2 12"/></svg>',
     copy: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
-    filter: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>'
+    filter: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>',
+    draft: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>'
   });
 
   function formatTemplate(str, vars) {
@@ -136,7 +140,43 @@
       mdTopHeading: __AG_TR__('## Top 3 空间占用会话', '## Top 3 Largest Sessions'),
       mdTopItem: __AG_TR__('- #{rank} {title}: {total}（附件 {media}，可回收 {reclaim}）', '- #{rank} {title}: {total} (Media {media}, Reclaimable {reclaim})'),
       copySessionSummaryTip: __AG_TR__('复制当前会话磁盘占用摘要', 'Copy current session storage summary'),
-      copiedSessionSummaryTip: __AG_TR__('已复制当前会话占用摘要', 'Copied session storage summary')
+      copiedSessionSummaryTip: __AG_TR__('已复制当前会话占用摘要', 'Copied session storage summary'),
+      popoverDraftRow: __AG_TR__('输入框草稿备份', 'Composer Draft Backup'),
+      popoverDraftVal: __AG_TR__('{size}', '{size}'),
+      popoverDraftValWithFiles: __AG_TR__('{files} 附件 · {size}', '{files} files · {size}'),
+      popoverClearDraftBtn: __AG_TR__('清理备份', 'Clear Draft'),
+      popoverClearingDraftBtn: __AG_TR__('清理中...', 'Clearing...'),
+      pluginDraftsLabel: __AG_TR__('输入框备份', 'Composer Drafts'),
+      pluginDraftsSummaryWithOrphans: __AG_TR__('{count} 条（{size}，含 {files} 个附件；失效孤儿 {orphans} 条 {orphanSize}）', '{count} drafts ({size}, {files} files; {orphans} orphans {orphanSize})'),
+      pluginDraftsSummaryWithOrphansNoFiles: __AG_TR__('{count} 条（{size}；失效孤儿 {orphans} 条 {orphanSize}）', '{count} drafts ({size}; {orphans} orphans {orphanSize})'),
+      pluginDraftsSummaryClean: __AG_TR__('{count} 条（{size}，含 {files} 个附件）', '{count} drafts ({size}, {files} files)'),
+      pluginDraftsSummaryTextOnly: __AG_TR__('{count} 条（{size}）', '{count} drafts ({size})'),
+      pluginDraftsSummaryEmpty: __AG_TR__('暂无输入框备份', 'No backed-up drafts'),
+      pluginDraftsUnavailable: __AG_TR__('自选草稿目录当前不可用', 'Custom draft folder unavailable'),
+      pluginDraftsCustomTag: __AG_TR__('自选目录', 'Custom folder'),
+      clearCurrentDraftBtn: __AG_TR__('清理当前会话草稿 ({size})', 'Clear Current Draft ({size})'),
+      clearCurrentDraftEmptyBtn: __AG_TR__('当前会话无草稿', 'No Current Draft'),
+      pruneOrphanDraftsBtn: __AG_TR__('清理孤儿草稿 ({count})', 'Prune Orphan Drafts ({count})'),
+      pruneOrphanDraftsEmptyBtn: __AG_TR__('无孤儿草稿', 'No Orphan Drafts'),
+      clearAllDraftsBtn: __AG_TR__('清空全部草稿', 'Clear All Drafts'),
+      clearAllDraftsConfirmBtn: __AG_TR__('再次点击确认清空', 'Click Again to Clear'),
+      reclaimDraftsBusy: __AG_TR__('正在清理输入框备份并释放磁盘空间...', 'Cleaning composer draft backups and freeing disk space...'),
+      reclaimCurrentDraftDoneMsg: __AG_TR__('已释放当前会话输入框备份（{size}），已自动备份可一键还原', 'Reclaimed current session draft backup ({size}); undoable backup saved'),
+      reclaimCurrentDraftDirectDoneMsg: __AG_TR__('已直接释放当前会话输入框备份（{size}，含大体积内容已跳过保险箱）', 'Directly freed current session draft backup ({size}; large backup skipped vault)'),
+      reclaimSessionDraftDoneMsg: __AG_TR__('已释放该会话输入框备份（{size}），已自动备份可一键还原', 'Reclaimed session draft backup ({size}); undoable backup saved'),
+      reclaimSessionDraftDirectDoneMsg: __AG_TR__('已直接释放该会话输入框备份（{size}，含大体积内容已跳过保险箱）', 'Directly freed session draft backup ({size}; large backup skipped vault)'),
+      reclaimOrphanDraftsDoneMsg: __AG_TR__('已清理 {count} 条失效孤儿草稿（释放 {size}），已自动备份可一键还原', 'Pruned {count} orphan drafts ({size} reclaimed); undoable backup saved'),
+      reclaimOrphanDraftsDirectDoneMsg: __AG_TR__('已直接清理 {count} 条失效孤儿草稿（释放 {size}）', 'Directly pruned {count} orphan drafts ({size} reclaimed)'),
+      reclaimAllDraftsDoneMsg: __AG_TR__('已清空全部 {count} 条输入框草稿（释放 {size}），已自动备份可一键还原', 'Cleared all {count} composer drafts ({size} reclaimed); undoable backup saved'),
+      reclaimAllDraftsDirectDoneMsg: __AG_TR__('已直接清空全部 {count} 条输入框草稿（释放 {size}）', 'Directly cleared all {count} composer drafts ({size} reclaimed)'),
+      reclaimDraftsZeroMsg: __AG_TR__('当前没有需要清理的输入框备份', 'No composer draft backups needed cleanup'),
+      restoreDraftsDoneMsg: __AG_TR__('已从备份保险箱还原 {count} 条输入框草稿（{size}）', 'Restored {count} composer drafts ({size}) from backup vault'),
+      rowDraftPill: __AG_TR__('草稿 {size}', 'Draft {size}'),
+      rowDraftPillWithFiles: __AG_TR__('草稿 {size} · {files} 附件', 'Draft {size} · {files} files'),
+      rowClearDraftBtn: __AG_TR__('清草稿', 'Clear Draft'),
+      sessionSwitchedAbortMsg: __AG_TR__('检测到活跃会话已切换，已取消本次清理并刷新为当前会话', 'Active session switched; cleanup cancelled and refreshed to current session'),
+      currentDraftTargetTitle: __AG_TR__('仅清理当前会话（{target}）的输入框草稿备份', 'Clear backed-up composer draft for current session ({target}) only'),
+      newChatTargetLabel: __AG_TR__('新建对话', 'New Chat')
     };
   }
 
@@ -659,6 +699,62 @@
         color: var(--ag-st-fg);
         flex-shrink: 0;
       }
+      .ag-st-plugin-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding-top: 7px;
+        margin-bottom: 10px;
+        border-top: 1px dashed var(--ag-st-border);
+        font-size: 11px;
+        line-height: 1.35;
+        color: var(--ag-st-muted);
+      }
+      .ag-st-plugin-row-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+      }
+      .ag-st-plugin-row-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      .ag-st-inline-clear-btn {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 20px;
+        padding: 0 7px;
+        border-radius: 6px;
+        border: 1px solid var(--ag-st-border);
+        background: var(--ag-st-pill-bg);
+        color: var(--ag-st-fg);
+        font-family: inherit;
+        font-size: 10.5px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+      }
+      .ag-st-inline-clear-btn:hover:not(:disabled),
+      .ag-st-inline-clear-btn:focus-visible {
+        background: var(--ag-st-warn-bg);
+        border-color: var(--ag-st-warn-fg);
+        color: var(--ag-st-warn-fg);
+      }
+      .ag-st-inline-clear-btn:focus-visible {
+        outline: 2px solid var(--ag-st-accent);
+        outline-offset: 1px;
+      }
+      .ag-st-inline-clear-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
       .ag-st-open-center-btn {
         appearance: none;
         width: 100%;
@@ -1092,6 +1188,77 @@
         color: var(--ag-scc-ok-fg);
         background: var(--ag-scc-ok-bg);
       }
+      .ag-scc-chip-btn[data-tone="danger"]:hover:not(:disabled) {
+        color: #f87171;
+        border-color: rgba(239, 68, 68, 0.36);
+        background: rgba(239, 68, 68, 0.11);
+      }
+      #${CLEANUP_MODAL_ID}[data-theme="light"] .ag-scc-chip-btn[data-tone="danger"]:hover:not(:disabled) {
+        color: #b91c1c;
+        border-color: rgba(220, 38, 38, 0.32);
+        background: rgba(220, 38, 38, 0.08);
+      }
+      .ag-scc-chip-btn[data-armed="true"] {
+        color: #f87171;
+        background: rgba(239, 68, 68, 0.16);
+        border-color: rgba(239, 68, 68, 0.55);
+        font-weight: 500;
+      }
+      #${CLEANUP_MODAL_ID}[data-theme="light"] .ag-scc-chip-btn[data-armed="true"] {
+        color: #b91c1c;
+        background: rgba(220, 38, 38, 0.12);
+        border-color: rgba(220, 38, 38, 0.45);
+      }
+      .ag-scc-chip-btn:disabled {
+        opacity: 0.48;
+        cursor: not-allowed;
+        transform: none;
+      }
+      .ag-scc-plugin-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+        padding: 8px 18px;
+        border-bottom: 1px solid var(--ag-scc-border);
+        background: var(--ag-scc-surface);
+      }
+      .ag-scc-plugin-left {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+        flex: 1 1 260px;
+      }
+      .ag-scc-plugin-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: var(--ag-scc-fg);
+        white-space: nowrap;
+      }
+      .ag-scc-plugin-meta {
+        font-size: 11px;
+        font-weight: 400;
+        font-variant-numeric: tabular-nums;
+        color: var(--ag-scc-muted);
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 100%;
+      }
+      .ag-scc-plugin-actions {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
       .ag-scc-heavy-media-pill {
         display: inline-flex;
         align-items: center;
@@ -1103,6 +1270,53 @@
         color: var(--ag-scc-cat-media);
         background: rgba(14, 165, 233, 0.13);
         margin-inline-start: 6px;
+      }
+      .ag-scc-draft-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 450;
+        font-variant-numeric: tabular-nums;
+        color: var(--ag-scc-accent);
+        background: rgba(56, 189, 248, 0.14);
+        margin-inline-start: 6px;
+      }
+      .ag-scc-row-right-meta {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      .ag-scc-row-draft-btn {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 20px;
+        padding: 0 7px;
+        border-radius: 6px;
+        border: 1px solid var(--ag-scc-border);
+        background: var(--ag-scc-surface);
+        color: var(--ag-scc-fg);
+        font-family: inherit;
+        font-size: 10.5px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+      }
+      .ag-scc-row-draft-btn:hover:not(:disabled),
+      .ag-scc-row-draft-btn:focus-visible {
+        border-color: var(--ag-scc-warn-fg);
+        color: var(--ag-scc-warn-fg);
+        background: var(--ag-scc-warn-bg);
+      }
+      .ag-scc-row-draft-btn:disabled {
+        opacity: 0.48;
+        cursor: not-allowed;
       }
       .ag-scc-select-btn {
         appearance: none;
@@ -1557,6 +1771,9 @@
     let popoverKeydownHandler = null;
     let docClickHandler = null;
     let visibilityChangeHandler = null;
+    let routeChangeHandler = null;
+    let externalDraftsSyncHandler = null;
+    let lastRenderedTopbarSessionId = '';
     let observer = null;
     let mutationSyncTimer = null;
     let mutationSyncRaf = null;
@@ -1581,11 +1798,103 @@
       selectedIds: new Set(),
       pendingAutoSelectOnFirstFetch: false,
       busy: false,
+      popoverDraftBusy: false,
+      clearDraftsArmed: false,
+      renderedCurrentDraftSig: '',
+      renderedCurrentDraftKind: '',
       lastTxId: '',
       feedbackText: '',
       feedbackTone: 'ok'
     };
     let copiedResetTimer = null;
+    let clearDraftsArmTimer = null;
+
+    function resetClearDraftsArm() {
+      modalState.clearDraftsArmed = false;
+      if (clearDraftsArmTimer) {
+        clearTimeout(clearDraftsArmTimer);
+        clearDraftsArmTimer = null;
+      }
+    }
+
+    function purgeLocalComposerDraftCacheKeys(mode, scopeKeys = []) {
+      try {
+        const ls = win?.localStorage;
+        if (!ls || typeof ls.getItem !== 'function') return;
+        if (mode === 'all') {
+          ls.removeItem?.(COMPOSER_DRAFTS_LOCAL_CACHE_KEY);
+          return;
+        }
+        if (!Array.isArray(scopeKeys) || scopeKeys.length === 0) return;
+        const raw = ls.getItem(COMPOSER_DRAFTS_LOCAL_CACHE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+        const targetLower = new Set(scopeKeys.map((k) => String(k || '').trim().toLowerCase()).filter(Boolean));
+        if (targetLower.size === 0) return;
+        let mutated = false;
+        const next = Object.create(null);
+        for (const [k, v] of Object.entries(parsed)) {
+          if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+          if (targetLower.has(k.toLowerCase())) {
+            mutated = true;
+            continue;
+          }
+          next[k] = v;
+        }
+        if (mutated) {
+          if (Object.keys(next).length === 0) ls.removeItem?.(COMPOSER_DRAFTS_LOCAL_CACHE_KEY);
+          else ls.setItem?.(COMPOSER_DRAFTS_LOCAL_CACHE_KEY, JSON.stringify(next));
+        }
+      } catch { }
+    }
+
+    function emitDraftsChanged(detailPayload = {}) {
+      try {
+        if (!win || typeof win.dispatchEvent !== 'function') return;
+        const detail = { ...(detailPayload && typeof detailPayload === 'object' ? detailPayload : {}) };
+        if (typeof win.CustomEvent === 'function') {
+          win.dispatchEvent(new win.CustomEvent(DRAFTS_CHANGED_EVENT, { detail }));
+        } else if (typeof CustomEvent === 'function') {
+          win.dispatchEvent(new CustomEvent(DRAFTS_CHANGED_EVENT, { detail }));
+        } else {
+          win.dispatchEvent({ type: DRAFTS_CHANGED_EVENT, detail });
+        }
+      } catch { }
+    }
+
+    async function emitDraftsWillReclaimAndDrainAsync(detailPayload = {}) {
+      const waiters = [];
+      try {
+        if (win && typeof win.dispatchEvent === 'function') {
+          const detail = {
+            ...(detailPayload && typeof detailPayload === 'object' ? detailPayload : {}),
+            waiters
+          };
+          if (typeof win.CustomEvent === 'function') {
+            win.dispatchEvent(new win.CustomEvent(DRAFTS_WILL_RECLAIM_EVENT, { detail }));
+          } else if (typeof CustomEvent === 'function') {
+            win.dispatchEvent(new CustomEvent(DRAFTS_WILL_RECLAIM_EVENT, { detail }));
+          } else {
+            win.dispatchEvent({ type: DRAFTS_WILL_RECLAIM_EVENT, detail });
+          }
+        }
+      } catch { }
+      if (waiters.length > 0) {
+        let timerId = null;
+        try {
+          await Promise.race([
+            Promise.allSettled(waiters),
+            new Promise((resolve) => {
+              timerId = setTimeout(resolve, 1200);
+              timerId?.unref?.();
+            })
+          ]);
+        } catch { } finally {
+          if (timerId !== null) clearTimeout(timerId);
+        }
+      }
+    }
 
     function resolveThemeNow() {
       if (typeof options.getTheme === 'function') {
@@ -1806,36 +2115,80 @@
       return '';
     }
 
-    function resolveActiveConversationIdNow() {
-      if (typeof options.getActiveConversationId === 'function') {
-        try {
-          const id = String(options.getActiveConversationId() || '').trim();
-          if (id === '_new') return '';
-          if (id) return id;
-        } catch { }
+    function findSessionStatsById(cid) {
+      const clean = String(cid || '').trim();
+      if (!clean) return null;
+      if (Object.prototype.hasOwnProperty.call(storageSnapshot.sessionById, clean)) {
+        return storageSnapshot.sessionById[clean];
       }
+      const lower = clean.toLowerCase();
+      for (const [k, v] of Object.entries(storageSnapshot.sessionById)) {
+        if (k.toLowerCase() === lower) return v;
+      }
+      return null;
+    }
+
+    const PSEUDO_CONVERSATION_IDS = new Set(['default', '_new', 'new', 'home', 'null', 'undefined', '.', '..']);
+    const PANE_SLOT_ID_RE = /^(?:main[-_:]?pane|pane[-_:]?\d+|split[-_:]?pane[-_:]?\d*)$/i;
+
+    function normalizeCleanSessionId(raw) {
+      const val = String(raw == null ? '' : raw).trim();
+      if (!val) return '';
+      const lower = val.toLowerCase();
+      if (PSEUDO_CONVERSATION_IDS.has(lower) || PANE_SLOT_ID_RE.test(val)) return '';
+      if (val.includes('+') || val.includes('..') || /[/?#\\\s]/.test(val)) return '';
+      return val.length <= 160 ? val : '';
+    }
+
+    function resolveActiveConversationIdNow() {
+      // Live route & focused split pane MUST take precedence over potentially stale/locked callbacks
+      // so switching from session A -> B can never attribute B's cleanup to A.
       const routeState = extractConversationRouteState(win);
       if (routeState.hasExplicitFocus) {
         if (routeState.explicitBlank) return '';
-        if (routeState.conversationId) return routeState.conversationId;
+        const focusedNorm = normalizeCleanSessionId(routeState.conversationId);
+        if (focusedNorm) return focusedNorm;
       }
       if (routeState.isSplit && doc && typeof doc.querySelector === 'function') {
         const focusedPane = doc.querySelector('[data-pane-id][data-focused="true"], [data-testid="conversation-view"][data-focused="true"]');
         if (focusedPane) {
           const paneCid = readPaneSessionId(focusedPane, routeState.slots);
           if (paneCid === '_new') return '';
-          if (paneCid) return paneCid;
+          const normPane = normalizeCleanSessionId(paneCid);
+          if (normPane) return normPane;
+          // Focused split pane exists but carries no valid session ID (e.g. blank _new pane):
+          // fail closed instead of falling through to slots[0] (sibling Session A).
+          return '';
         }
       }
       if (routeState.explicitBlank) return '';
-      if (routeState.conversationId) return routeState.conversationId;
-      if (activeConversationId && activeConversationId !== '_new') return activeConversationId;
+      const routeNorm = normalizeCleanSessionId(routeState.conversationId);
+      if (routeNorm) return routeNorm;
+
+      if (typeof options.getActiveConversationId === 'function') {
+        let cbResolved = false;
+        let rawId = '';
+        try {
+          rawId = String(options.getActiveConversationId() || '').trim();
+          cbResolved = true;
+        } catch {
+          cbResolved = false;
+        }
+        if (cbResolved) {
+          if (!rawId || rawId === '_new') return '';
+          const normId = normalizeCleanSessionId(rawId);
+          return normId || '';
+        }
+      }
+      const normActive = normalizeCleanSessionId(activeConversationId);
+      if (normActive) return normActive;
       if (doc && typeof doc.querySelector === 'function') {
         const focusedPane = doc.querySelector('[data-pane-id][data-focused="true"], [data-testid="conversation-view"][data-focused="true"]');
         if (focusedPane) {
           const paneCid = readPaneSessionId(focusedPane, routeState.slots);
           if (paneCid === '_new') return '';
-          if (paneCid) return paneCid;
+          const normPane = normalizeCleanSessionId(paneCid);
+          if (normPane) return normPane;
         }
       }
       if (doc && typeof doc.querySelectorAll === 'function') {
@@ -1846,8 +2199,8 @@
           || r.getAttribute?.('data-active') === 'true'
         ));
         if (activeRow) {
-          const cid = extractRowConversationId(activeRow);
-          if (cid && cid !== '_new') return cid;
+          const cid = normalizeCleanSessionId(extractRowConversationId(activeRow));
+          if (cid) return cid;
         }
       }
       return '';
@@ -1942,12 +2295,36 @@
 
       computedTotals.sessionCount = sessions.length;
       const incomingTotals = raw.totals && typeof raw.totals === 'object' ? raw.totals : null;
+      const incomingPluginStorage = raw.pluginStorage && typeof raw.pluginStorage === 'object'
+        ? {
+            ...raw.pluginStorage,
+            drafts: raw.pluginStorage.drafts && typeof raw.pluginStorage.drafts === 'object'
+              ? {
+                  ...raw.pluginStorage.drafts,
+                  bySession: raw.pluginStorage.drafts.bySession && typeof raw.pluginStorage.drafts.bySession === 'object'
+                    ? { ...raw.pluginStorage.drafts.bySession }
+                    : {},
+                  byScope: raw.pluginStorage.drafts.byScope && typeof raw.pluginStorage.drafts.byScope === 'object'
+                    ? { ...raw.pluginStorage.drafts.byScope }
+                    : {},
+                  orphanScopeKeys: Array.isArray(raw.pluginStorage.drafts.orphanScopeKeys)
+                    ? raw.pluginStorage.drafts.orphanScopeKeys.slice()
+                    : [],
+                  newChatScopeKeys: Array.isArray(raw.pluginStorage.drafts.newChatScopeKeys)
+                    ? raw.pluginStorage.drafts.newChatScopeKeys.slice()
+                    : []
+                }
+              : null,
+            files: Array.isArray(raw.pluginStorage.files) ? raw.pluginStorage.files.map((f) => ({ ...f })) : []
+          }
+        : (storageSnapshot.pluginStorage || null);
       storageSnapshot = {
         totals: incomingTotals
           ? { ...computedTotals, ...incomingTotals, sessionCount: incomingTotals.sessionCount ?? sessions.length }
           : computedTotals,
         sessions,
-        sessionById
+        sessionById,
+        pluginStorage: incomingPluginStorage
       };
     }
 
@@ -1998,18 +2375,27 @@
         const compactLabel = formatCompactBytes(totalBytes);
         const isLarge = totalBytes >= LARGE_SESSION_WARN_BYTES;
 
+        const sbrStatusEl = typeof row.querySelector === 'function'
+          ? row.querySelector('.ag-sbr-row-status')
+          : null;
         if (!badge) {
           badge = doc.createElement('span');
           badge.className = 'ag-sb-storage-badge';
           badge.setAttribute(SIDEBAR_BADGE_ATTR, 'true');
-          const actionsEl = typeof row.querySelector === 'function'
-            ? row.querySelector('.agy-row-actions')
-            : null;
-          if (actionsEl && actionsEl.parentElement === row) {
-            row.insertBefore(badge, actionsEl);
+          if (sbrStatusEl) {
+            sbrStatusEl.appendChild(badge);
           } else {
-            row.appendChild(badge);
+            const actionsEl = typeof row.querySelector === 'function'
+              ? row.querySelector('.agy-row-actions')
+              : null;
+            if (actionsEl && actionsEl.parentElement === row) {
+              row.insertBefore(badge, actionsEl);
+            } else {
+              row.appendChild(badge);
+            }
           }
+        } else if (sbrStatusEl && badge.parentElement !== sbrStatusEl) {
+          sbrStatusEl.appendChild(badge);
         }
 
         row.setAttribute(SIDEBAR_ROW_MOUNT_ATTR, 'true');
@@ -2249,7 +2635,71 @@
       return candidates[0].header;
     }
 
-    function buildPopoverContent(popoverEl, sessStats, copy) {
+    function normalizePluginStorageSnapshot(rawPluginStorage) {
+      if (!rawPluginStorage || typeof rawPluginStorage !== 'object') return null;
+      return {
+        ...rawPluginStorage,
+        drafts: rawPluginStorage.drafts && typeof rawPluginStorage.drafts === 'object'
+          ? {
+              ...rawPluginStorage.drafts,
+              bySession: rawPluginStorage.drafts.bySession && typeof rawPluginStorage.drafts.bySession === 'object'
+                ? { ...rawPluginStorage.drafts.bySession }
+                : {},
+              byScope: rawPluginStorage.drafts.byScope && typeof rawPluginStorage.drafts.byScope === 'object'
+                ? { ...rawPluginStorage.drafts.byScope }
+                : {},
+              orphanScopeKeys: Array.isArray(rawPluginStorage.drafts.orphanScopeKeys)
+                ? rawPluginStorage.drafts.orphanScopeKeys.slice()
+                : [],
+              newChatScopeKeys: Array.isArray(rawPluginStorage.drafts.newChatScopeKeys)
+                ? rawPluginStorage.drafts.newChatScopeKeys.slice()
+                : []
+            }
+          : null,
+        files: Array.isArray(rawPluginStorage.files) ? rawPluginStorage.files.map((f) => ({ ...f })) : []
+      };
+    }
+
+    function applyPluginStorageToSnapshot(nextPluginStorage) {
+      const normalized = normalizePluginStorageSnapshot(nextPluginStorage);
+      if (!normalized) return false;
+      const draftsBySession = normalized.drafts?.bySession || {};
+      const draftsByLower = new Map();
+      for (const [k, v] of Object.entries(draftsBySession)) {
+        draftsByLower.set(k.toLowerCase(), v);
+      }
+      const nextSessions = storageSnapshot.sessions.map((s) => {
+        if (!s || !s.conversationId) return s;
+        const cid = String(s.conversationId);
+        const lower = cid.toLowerCase();
+        const drEntry = draftsBySession[cid] || draftsByLower.get(lower) || null;
+        return {
+          ...s,
+          ...(normalized.drafts ? {
+            draftCount: Number(drEntry?.count) || 0,
+            draftBytes: Number(drEntry?.bytes) || 0,
+            draftTextBytes: Number(drEntry?.textBytes) || 0,
+            draftAttachmentCount: Number(drEntry?.attachmentCount) || 0,
+            draftAttachmentBytes: Number(drEntry?.attachmentBytes) || 0,
+            draftScopeKeys: Array.isArray(drEntry?.scopeKeys) ? drEntry.scopeKeys.slice() : [],
+            draftUpdatedAt: Number(drEntry?.updatedAt) || 0
+          } : {})
+        };
+      });
+      const nextSessionById = {};
+      for (const s of nextSessions) {
+        if (s && s.conversationId) nextSessionById[s.conversationId] = s;
+      }
+      storageSnapshot = {
+        ...storageSnapshot,
+        sessions: nextSessions,
+        sessionById: nextSessionById,
+        pluginStorage: normalized
+      };
+      return true;
+    }
+
+    function buildPopoverContent(popoverEl, sessStats, copy, popoverOpts = {}) {
       while (popoverEl.firstChild) {
         popoverEl.removeChild(popoverEl.firstChild);
       }
@@ -2378,6 +2828,66 @@
         list.appendChild(row);
       }
       popoverEl.appendChild(list);
+
+      const sessDraftCount = Math.max(0, Number(sessStats.draftCount) || 0);
+      const sessDraftBytes = Math.max(0, Number(sessStats.draftBytes) || 0);
+      const sessDraftFiles = Math.max(0, Number(sessStats.draftAttachmentCount) || 0);
+      if (sessDraftCount > 0 || sessDraftBytes > 0) {
+        const draftRow = doc.createElement('div');
+        draftRow.className = 'ag-st-plugin-row';
+        draftRow.setAttribute('data-testid', 'ag-topbar-storage-draft-row');
+        const draftLeft = doc.createElement('span');
+        draftLeft.className = 'ag-st-plugin-row-left';
+        draftLeft.innerHTML = `${SVG_ICONS.draft}<span></span>`;
+        const draftLeftLabel = draftLeft.querySelector('span');
+        if (draftLeftLabel) draftLeftLabel.textContent = copy.popoverDraftRow;
+        const draftRight = doc.createElement('span');
+        draftRight.className = 'ag-st-plugin-row-right';
+        const draftVal = doc.createElement('span');
+        draftVal.className = 'ag-st-cat-val';
+        draftVal.textContent = sessDraftFiles > 0
+          ? formatTemplate(copy.popoverDraftValWithFiles, { files: sessDraftFiles, size: formatFullBytes(sessDraftBytes) })
+          : formatTemplate(copy.popoverDraftVal, { size: formatFullBytes(sessDraftBytes) });
+        draftRight.appendChild(draftVal);
+        if (typeof options.onReclaimStorage === 'function' && popoverOpts.allowDraftQuickClear !== false && sessStats.conversationId) {
+          const expectedCid = String(sessStats.conversationId).trim();
+          const expectedLower = expectedCid.toLowerCase();
+          const ownedScopeKeys = (Array.isArray(sessStats.draftScopeKeys) ? sessStats.draftScopeKeys : [])
+            .map((k) => String(k || '').trim())
+            .filter((k) => k && k.toLowerCase() === expectedLower);
+          const clearDraftBtn = doc.createElement('button');
+          clearDraftBtn.type = 'button';
+          clearDraftBtn.id = 'ag-topbar-clear-current-draft-btn';
+          clearDraftBtn.className = 'ag-st-inline-clear-btn';
+          clearDraftBtn.setAttribute('data-testid', 'ag-topbar-clear-current-draft-btn');
+          clearDraftBtn.setAttribute('data-ag-expected-session-id', expectedCid);
+          clearDraftBtn.disabled = modalState.busy || modalState.popoverDraftBusy;
+          clearDraftBtn.textContent = modalState.popoverDraftBusy ? copy.popoverClearingDraftBtn : copy.popoverClearDraftBtn;
+          clearDraftBtn.addEventListener('click', (ev) => {
+            ev?.preventDefault?.();
+            ev?.stopPropagation?.();
+            // Double-lock verification at click time: ensure active session has NOT switched away since render.
+            const liveCid = resolveActiveConversationIdNow();
+            if (!liveCid || liveCid.toLowerCase() !== expectedLower) {
+              closeTopbarPopover({ restoreFocus: false });
+              syncTopbarPill();
+              try { options.onToast?.(getCopy().sessionSwitchedAbortMsg, 'warn'); } catch { }
+              return;
+            }
+            handleReclaimDrafts('sessions', {
+              conversationIds: [expectedCid],
+              scopeKeys: ownedScopeKeys.length ? ownedScopeKeys : [expectedCid],
+              expectedSessionId: expectedCid,
+              isCurrentSession: true,
+              fromTopbar: true
+            });
+          });
+          draftRight.appendChild(clearDraftBtn);
+        }
+        draftRow.appendChild(draftLeft);
+        draftRow.appendChild(draftRight);
+        popoverEl.appendChild(draftRow);
+      }
 
       const openBtn = doc.createElement('button');
       openBtn.type = 'button';
@@ -2517,15 +3027,23 @@
       const routeState = extractConversationRouteState(win);
       const cid = resolveActiveConversationIdNow();
       const header = findTopbarHeaderHost(cid, routeState);
-      let sessStats = cid ? storageSnapshot.sessionById[cid] : null;
-      if (!sessStats && !routeState.explicitBlank && header && Array.isArray(storageSnapshot.sessions) && storageSnapshot.sessions.length > 0) {
+      let sessStats = cid ? findSessionStatsById(cid) : null;
+      let matchedByTitleFallback = false;
+      // Never fuzzy-match by header title when a concrete cid is already known (prevents cross-session bleed
+      // if session B is not yet in storageSnapshot while stale DOM header still displays session A's title).
+      if (!cid && !sessStats && !routeState.explicitBlank && header && Array.isArray(storageSnapshot.sessions) && storageSnapshot.sessions.length > 0) {
         const hdrTitle = String(header.querySelector?.('[data-testid="breadcrumb-segment"], [data-testid*="title" i], .conv-title, h1, h2')?.textContent || '').trim();
         if (hdrTitle) {
           sessStats = storageSnapshot.sessions.find((s) => s && String(s.title || '').trim() === hdrTitle) || null;
+          if (sessStats) matchedByTitleFallback = true;
         }
       }
 
       if (!header || !sessStats) {
+        if (lastRenderedTopbarSessionId) {
+          lastRenderedTopbarSessionId = '';
+          resetClearDraftsArm();
+        }
         removeTopbarPill();
         return null;
       }
@@ -2536,6 +3054,23 @@
       const sizeText = formatFullBytes(totalBytes);
       const isLarge = totalBytes >= LARGE_SESSION_WARN_BYTES;
       const effectiveCid = cid || sessStats.conversationId || '';
+      const sessionChanged = Boolean(
+        lastRenderedTopbarSessionId
+        && effectiveCid.toLowerCase() !== lastRenderedTopbarSessionId.toLowerCase()
+      );
+      if (sessionChanged) {
+        if (topbarPopover && topbarPopover.getAttribute?.('data-open') === 'true') {
+          closeTopbarPopover({ restoreFocus: false });
+        }
+        resetClearDraftsArm();
+      }
+      lastRenderedTopbarSessionId = effectiveCid;
+      const allowDraftQuickClear = Boolean(
+        !matchedByTitleFallback
+        && cid
+        && sessStats.conversationId
+        && cid.toLowerCase() === String(sessStats.conversationId).toLowerCase()
+      );
       const paneToolbar = header.getAttribute?.('data-testid') === 'pane-titlebar-toolbar'
         ? header
         : (typeof header.querySelector === 'function' ? header.querySelector('[data-testid="pane-titlebar-toolbar"]') : null);
@@ -2544,7 +3079,7 @@
         && topbarWrap.isConnected !== false
         && (paneToolbar ? topbarWrap.parentElement === paneToolbar : (topbarWrap.parentElement === header || nodeContainsSafe(header, topbarWrap)))
       );
-      const pillSig = `${effectiveCid}|${theme}|${currentLang}|${totalBytes}|${Number(sessStats.fileCount) || 0}|${Number(sessStats.transcriptBytes) || 0}|${Number(sessStats.mediaBytes) || 0}|${Number(sessStats.tempSystemBytes) || 0}|${Number(sessStats.artifactOtherBytes) || 0}|${Number(sessStats.reclaimableBytes) || 0}`;
+      const pillSig = `${effectiveCid}|${theme}|${currentLang}|${totalBytes}|${Number(sessStats.fileCount) || 0}|${Number(sessStats.transcriptBytes) || 0}|${Number(sessStats.mediaBytes) || 0}|${Number(sessStats.tempSystemBytes) || 0}|${Number(sessStats.artifactOtherBytes) || 0}|${Number(sessStats.reclaimableBytes) || 0}|${Number(sessStats.draftCount) || 0}|${Number(sessStats.draftBytes) || 0}|${Number(sessStats.draftAttachmentCount) || 0}|${allowDraftQuickClear ? 1 : 0}|${modalState.popoverDraftBusy ? 1 : 0}|${modalState.busy ? 1 : 0}`;
       if (alreadyInTargetHost && topbarPopover && topbarPopover.isConnected !== false && topbarWrap._lastPillSig === pillSig) {
         if (topbarPopover.getAttribute('data-open') === 'true') positionTopbarPopover();
         return topbarWrap;
@@ -2608,11 +3143,11 @@
         const winControls = header.querySelector?.('[data-testid="custom-window-controls"]');
         if (paneToolbar && typeof paneToolbar.insertBefore === 'function') {
           paneToolbar.insertBefore(topbarWrap, paneToolbar.firstChild || null);
-        } else if (titleEl && titleEl.parentElement) {
+        } else if (titleEl && titleEl.parentElement && typeof titleEl.parentElement.insertBefore === 'function') {
           titleEl.parentElement.insertBefore(topbarWrap, titleEl.nextElementSibling || null);
-        } else if (moreBtn && moreBtn.parentElement) {
+        } else if (moreBtn && moreBtn.parentElement && typeof moreBtn.parentElement.insertBefore === 'function') {
           moreBtn.parentElement.insertBefore(topbarWrap, moreBtn);
-        } else if (winControls && winControls.parentElement) {
+        } else if (winControls && winControls.parentElement && typeof winControls.parentElement.insertBefore === 'function') {
           winControls.parentElement.insertBefore(topbarWrap, winControls);
         } else {
           header.appendChild(topbarWrap);
@@ -2632,9 +3167,12 @@
       const textSpan = topbarPill.querySelector('.ag-topbar-storage-text');
       if (textSpan && textSpan.textContent !== sizeText) textSpan.textContent = sizeText;
 
-      buildPopoverContent(topbarPopover, sessStats, copy);
+      buildPopoverContent(topbarPopover, sessStats, copy, { allowDraftQuickClear });
       positionTopbarPopover();
       topbarWrap._lastPillSig = pillSig;
+      if (sessionChanged && modalRoot && modalRoot.isConnected !== false) {
+        renderCleanupModalContents();
+      }
       return topbarWrap;
       } finally {
         isSyncingStorageDom = prevSyncing;
@@ -2885,6 +3423,94 @@
       healthBar.appendChild(healthActions);
       drawer.appendChild(healthBar);
 
+      const draftsBar = doc.createElement('div');
+      draftsBar.id = 'ag-scc-plugin-drafts-bar';
+      draftsBar.className = 'ag-scc-plugin-bar ag-scc-plugin-drafts-bar';
+
+      const draftsLeft = doc.createElement('div');
+      draftsLeft.className = 'ag-scc-plugin-left';
+      const draftsTitle = doc.createElement('span');
+      draftsTitle.className = 'ag-scc-plugin-title';
+      draftsTitle.innerHTML = `${SVG_ICONS.draft}<span></span>`;
+      const draftsTitleSpan = draftsTitle.querySelector('span');
+      const draftsMeta = doc.createElement('span');
+      draftsMeta.id = 'ag-scc-plugin-drafts-summary';
+      draftsMeta.className = 'ag-scc-plugin-meta';
+      draftsLeft.appendChild(draftsTitle);
+      draftsLeft.appendChild(draftsMeta);
+      draftsBar.appendChild(draftsLeft);
+
+      const draftsActions = doc.createElement('div');
+      draftsActions.className = 'ag-scc-plugin-actions';
+
+      const clearCurrentDraftBtn = doc.createElement('button');
+      clearCurrentDraftBtn.type = 'button';
+      clearCurrentDraftBtn.id = 'ag-scc-clear-current-draft-btn';
+      clearCurrentDraftBtn.className = 'ag-scc-chip-btn';
+      clearCurrentDraftBtn.addEventListener('click', () => {
+        resetClearDraftsArm();
+        const target = resolveActiveDraftTarget();
+        if (!target) {
+          if (modalState.renderedCurrentDraftSig) {
+            modalState.feedbackText = getCopy().sessionSwitchedAbortMsg;
+            renderCleanupModalContents();
+          }
+          return;
+        }
+        if (modalState.renderedCurrentDraftSig && target.targetKeySig !== modalState.renderedCurrentDraftSig) {
+          modalState.feedbackText = getCopy().sessionSwitchedAbortMsg;
+          renderCleanupModalContents();
+          return;
+        }
+        handleReclaimDrafts(target.kind === 'scope' ? 'scopes' : 'sessions', {
+          conversationIds: target.kind === 'session' && target.conversationId ? [target.conversationId] : [],
+          scopeKeys: target.scopeKeys,
+          expectedSessionId: target.kind === 'session' ? target.conversationId : '',
+          expectedScopeKeys: target.scopeKeys,
+          isCurrentSession: true
+        });
+      });
+      draftsActions.appendChild(clearCurrentDraftBtn);
+
+      const pruneOrphanDraftsBtn = doc.createElement('button');
+      pruneOrphanDraftsBtn.type = 'button';
+      pruneOrphanDraftsBtn.id = 'ag-scc-prune-orphan-drafts-btn';
+      pruneOrphanDraftsBtn.className = 'ag-scc-chip-btn';
+      pruneOrphanDraftsBtn.addEventListener('click', () => {
+        resetClearDraftsArm();
+        handleReclaimDrafts('orphans');
+      });
+      draftsActions.appendChild(pruneOrphanDraftsBtn);
+
+      const clearAllDraftsBtn = doc.createElement('button');
+      clearAllDraftsBtn.type = 'button';
+      clearAllDraftsBtn.id = 'ag-scc-clear-all-drafts-btn';
+      clearAllDraftsBtn.className = 'ag-scc-chip-btn';
+      clearAllDraftsBtn.setAttribute('data-tone', 'danger');
+      clearAllDraftsBtn.addEventListener('click', () => {
+        if (modalState.busy) return;
+        if (!modalState.clearDraftsArmed) {
+          modalState.clearDraftsArmed = true;
+          if (clearDraftsArmTimer) clearTimeout(clearDraftsArmTimer);
+          clearDraftsArmTimer = setTimeout(() => {
+            clearDraftsArmTimer = null;
+            modalState.clearDraftsArmed = false;
+            if (!disposed && modalRoot && modalRoot.isConnected !== false) {
+              renderCleanupModalContents();
+            }
+          }, 5000);
+          clearDraftsArmTimer?.unref?.();
+          renderCleanupModalContents();
+          return;
+        }
+        resetClearDraftsArm();
+        handleReclaimDrafts('all');
+      });
+      draftsActions.appendChild(clearAllDraftsBtn);
+
+      draftsBar.appendChild(draftsActions);
+      drawer.appendChild(draftsBar);
+
       const toolbar = doc.createElement('div');
       toolbar.className = 'ag-scc-toolbar';
 
@@ -3010,6 +3636,12 @@
         healthMeta,
         hugeChipBtn,
         copyHealthBtn,
+        draftsBar,
+        draftsTitleSpan,
+        draftsMeta,
+        clearCurrentDraftBtn,
+        pruneOrphanDraftsBtn,
+        clearAllDraftsBtn,
         sortButtons,
         searchInput,
         selectAllBtn,
@@ -3136,6 +3768,114 @@
       const copyBtnLabel = modalRefs.copyHealthBtn.querySelector('span');
       if (copyBtnLabel) {
         copyBtnLabel.textContent = modalState.copiedRecently ? copy.copiedHealthBtn : copy.copyHealthBtn;
+      }
+
+      if (modalRefs.draftsBar) {
+        const ps = storageSnapshot.pluginStorage || null;
+        const drInfo = ps && ps.drafts ? ps.drafts : null;
+        const drCount = Math.max(0, Number(drInfo?.totalCount) || 0);
+        const drBytes = Math.max(0, Number(drInfo?.bytes) || 0);
+        const drFiles = Math.max(0, Number(drInfo?.attachmentCount) || 0);
+        const drOrphanCount = Math.max(0, Number(drInfo?.orphanCount) || 0);
+        const drOrphanBytes = Math.max(0, Number(drInfo?.orphanBytes) || 0);
+        const drUnrefBytes = Math.max(0, Number(drInfo?.unreferencedBytes) || 0);
+        const drUnavailable = Boolean(drInfo?.unavailable);
+        const drIsCustom = Boolean(drInfo?.isCustom);
+        const canReclaimBackend = typeof options.onReclaimStorage === 'function';
+        const activeDraftTarget = resolveActiveDraftTarget();
+
+        if (modalRefs.draftsTitleSpan) modalRefs.draftsTitleSpan.textContent = copy.pluginDraftsLabel;
+        if (modalRefs.draftsMeta) {
+          let summaryText = '';
+          if (drUnavailable) {
+            summaryText = copy.pluginDraftsUnavailable;
+          } else if (drOrphanCount > 0) {
+            summaryText = drFiles > 0
+              ? formatTemplate(copy.pluginDraftsSummaryWithOrphans, {
+                  count: drCount,
+                  size: formatFullBytes(drBytes),
+                  files: drFiles,
+                  orphans: drOrphanCount,
+                  orphanSize: formatFullBytes(drOrphanBytes)
+                })
+              : formatTemplate(copy.pluginDraftsSummaryWithOrphansNoFiles, {
+                  count: drCount,
+                  size: formatFullBytes(drBytes),
+                  orphans: drOrphanCount,
+                  orphanSize: formatFullBytes(drOrphanBytes)
+                });
+          } else if (drCount > 0) {
+            summaryText = drFiles > 0
+              ? formatTemplate(copy.pluginDraftsSummaryClean, {
+                  count: drCount,
+                  size: formatFullBytes(drBytes),
+                  files: drFiles
+                })
+              : formatTemplate(copy.pluginDraftsSummaryTextOnly, {
+                  count: drCount,
+                  size: formatFullBytes(drBytes)
+                });
+          } else if (drUnrefBytes > 0) {
+            summaryText = formatTemplate(copy.pluginDraftsSummaryTextOnly, {
+              count: 0,
+              size: formatFullBytes(drBytes)
+            });
+          } else {
+            summaryText = copy.pluginDraftsSummaryEmpty;
+          }
+          if (drIsCustom && !drUnavailable) {
+            summaryText += ` · ${copy.pluginDraftsCustomTag}`;
+          }
+          modalRefs.draftsMeta.textContent = summaryText;
+          modalRefs.draftsMeta.setAttribute('title', summaryText);
+        }
+        if (modalRefs.clearCurrentDraftBtn) {
+          const hasCurrentDraft = Boolean(activeDraftTarget && !drUnavailable);
+          modalState.renderedCurrentDraftSig = hasCurrentDraft ? String(activeDraftTarget.targetKeySig || '') : '';
+          modalState.renderedCurrentDraftKind = hasCurrentDraft ? String(activeDraftTarget.kind || '') : '';
+          modalRefs.clearCurrentDraftBtn.disabled = modalState.busy || !canReclaimBackend || !hasCurrentDraft;
+          modalRefs.clearCurrentDraftBtn.textContent = hasCurrentDraft
+            ? formatTemplate(copy.clearCurrentDraftBtn, { size: formatFullBytes(activeDraftTarget.bytes) })
+            : copy.clearCurrentDraftEmptyBtn;
+          if (hasCurrentDraft) {
+            const targetDisplay = activeDraftTarget.targetLabel
+              || (activeDraftTarget.kind === 'scope' ? copy.newChatTargetLabel : activeDraftTarget.conversationId);
+            modalRefs.clearCurrentDraftBtn.setAttribute('data-active', 'true');
+            modalRefs.clearCurrentDraftBtn.setAttribute('data-ag-target-scope-sig', modalState.renderedCurrentDraftSig);
+            modalRefs.clearCurrentDraftBtn.setAttribute('title', formatTemplate(copy.currentDraftTargetTitle, { target: targetDisplay }));
+          } else {
+            modalRefs.clearCurrentDraftBtn.removeAttribute('data-active');
+            modalRefs.clearCurrentDraftBtn.removeAttribute('data-ag-target-scope-sig');
+            modalRefs.clearCurrentDraftBtn.removeAttribute('title');
+          }
+        }
+        if (modalRefs.pruneOrphanDraftsBtn) {
+          const orphanUnavailable = Boolean(drInfo?.orphanDetectionUnavailable);
+          const hasOrphanWork = !drUnavailable && !orphanUnavailable && (drOrphanCount > 0 || drUnrefBytes > 0);
+          modalRefs.pruneOrphanDraftsBtn.disabled = modalState.busy || !canReclaimBackend || !hasOrphanWork;
+          modalRefs.pruneOrphanDraftsBtn.textContent = drOrphanCount > 0
+            ? formatTemplate(copy.pruneOrphanDraftsBtn, { count: drOrphanCount })
+            : (drUnrefBytes > 0
+              ? formatTemplate(copy.pruneOrphanDraftsBtn, { count: formatFullBytes(drUnrefBytes) })
+              : copy.pruneOrphanDraftsEmptyBtn);
+          if (hasOrphanWork) modalRefs.pruneOrphanDraftsBtn.setAttribute('data-active', 'true');
+          else modalRefs.pruneOrphanDraftsBtn.removeAttribute('data-active');
+        }
+        if (modalRefs.clearAllDraftsBtn) {
+          const hasAnyDrafts = drCount > 0 || Math.max(0, Number(drInfo?.dataDirBytes) || 0) > 0 || drUnavailable;
+          if (!hasAnyDrafts && modalState.clearDraftsArmed) {
+            resetClearDraftsArm();
+          }
+          modalRefs.clearAllDraftsBtn.disabled = modalState.busy || !canReclaimBackend || !hasAnyDrafts;
+          modalRefs.clearAllDraftsBtn.textContent = modalState.clearDraftsArmed
+            ? copy.clearAllDraftsConfirmBtn
+            : copy.clearAllDraftsBtn;
+          if (modalState.clearDraftsArmed) {
+            modalRefs.clearAllDraftsBtn.setAttribute('data-armed', 'true');
+          } else {
+            modalRefs.clearAllDraftsBtn.removeAttribute('data-armed');
+          }
+        }
       }
 
       const sortLabels = {
@@ -3280,18 +4020,56 @@
             heavyPill.textContent = formatTemplate(copy.heavyMediaTag, { pct: mediaPct });
             leftMetaWrap.appendChild(heavyPill);
           }
+          const rowDraftCount = Math.max(0, Number(sess.draftCount) || 0);
+          const rowDraftBytes = Math.max(0, Number(sess.draftBytes) || 0);
+          const rowDraftFiles = Math.max(0, Number(sess.draftAttachmentCount) || 0);
+          if (rowDraftCount > 0 || rowDraftBytes > 0) {
+            const draftPill = doc.createElement('span');
+            draftPill.className = 'ag-scc-draft-pill';
+            draftPill.setAttribute('data-ag-session-draft-pill', 'true');
+            draftPill.textContent = rowDraftFiles > 0
+              ? formatTemplate(copy.rowDraftPillWithFiles, { size: formatFullBytes(rowDraftBytes), files: rowDraftFiles })
+              : formatTemplate(copy.rowDraftPill, { size: formatFullBytes(rowDraftBytes) });
+            leftMetaWrap.appendChild(draftPill);
+          }
           meta.appendChild(leftMetaWrap);
 
+          const rightMetaWrap = doc.createElement('span');
+          rightMetaWrap.className = 'ag-scc-row-right-meta';
+          if ((rowDraftCount > 0 || rowDraftBytes > 0) && typeof options.onReclaimStorage === 'function') {
+            const clearRowDraftBtn = doc.createElement('button');
+            clearRowDraftBtn.type = 'button';
+            clearRowDraftBtn.className = 'ag-scc-row-draft-btn';
+            clearRowDraftBtn.setAttribute('data-ag-clear-session-draft-id', cid);
+            clearRowDraftBtn.disabled = modalState.busy;
+            clearRowDraftBtn.textContent = copy.rowClearDraftBtn;
+            clearRowDraftBtn.addEventListener('click', (ev) => {
+              ev?.preventDefault?.();
+              ev?.stopPropagation?.();
+              resetClearDraftsArm();
+              const activeCidNow = resolveActiveConversationIdNow();
+              const ownedRowScopes = (Array.isArray(sess.draftScopeKeys) ? sess.draftScopeKeys : [])
+                .map((k) => String(k || '').trim())
+                .filter((k) => k && k.toLowerCase() === cid.toLowerCase());
+              handleReclaimDrafts('sessions', {
+                conversationIds: [cid],
+                scopeKeys: ownedRowScopes.length ? ownedRowScopes : [cid],
+                isCurrentSession: Boolean(activeCidNow && activeCidNow.toLowerCase() === cid.toLowerCase())
+              });
+            });
+            rightMetaWrap.appendChild(clearRowDraftBtn);
+          }
           if (reclaimBytes > 0) {
             const recPill = doc.createElement('span');
             recPill.className = 'ag-scc-reclaim-pill';
             recPill.textContent = formatTemplate(copy.rowReclaimMeta, { size: formatFullBytes(reclaimBytes) });
-            meta.appendChild(recPill);
+            rightMetaWrap.appendChild(recPill);
           } else {
             const cleanSpan = doc.createElement('span');
             cleanSpan.textContent = copy.rowCleanMeta;
-            meta.appendChild(cleanSpan);
+            rightMetaWrap.appendChild(cleanSpan);
           }
+          meta.appendChild(rightMetaWrap);
           main.appendChild(meta);
 
           row.appendChild(main);
@@ -3361,6 +4139,358 @@
       return task;
     }
 
+    function resolveActiveDraftTarget() {
+      const drInfo = storageSnapshot.pluginStorage?.drafts || null;
+      const routeState = extractConversationRouteState(win);
+      const cid = resolveActiveConversationIdNow();
+      if (cid) {
+        const lowerCid = cid.toLowerCase();
+        const filterOwnedScopes = (rawList) => {
+          const list = Array.isArray(rawList)
+            ? rawList.map((k) => String(k || '').trim()).filter((k) => k && k.toLowerCase() === lowerCid)
+            : [];
+          return list.length ? list : [cid];
+        };
+        const sess = findSessionStatsById(cid);
+        const canonicalCid = sess?.conversationId || cid;
+        const targetLabel = String(sess?.title || knownTitlesById.get(canonicalCid) || canonicalCid).trim();
+        const sessBytes = Math.max(0, Number(sess?.draftBytes) || 0);
+        const sessCount = Math.max(0, Number(sess?.draftCount) || 0);
+        if (sessCount > 0 || sessBytes > 0) {
+          const scopeKeys = filterOwnedScopes(sess.draftScopeKeys);
+          return {
+            kind: 'session',
+            conversationId: canonicalCid,
+            scopeKeys,
+            targetKeySig: scopeKeys.map((k) => k.toLowerCase()).sort().join('|'),
+            targetLabel,
+            bytes: sessBytes,
+            attachmentCount: Math.max(0, Number(sess?.draftAttachmentCount) || 0),
+            count: Math.max(1, sessCount)
+          };
+        }
+        const bySessionObj = drInfo?.bySession || null;
+        let bySess = null;
+        if (bySessionObj) {
+          bySess = bySessionObj[canonicalCid] || bySessionObj[cid] || null;
+          if (!bySess) {
+            const matchedSessKey = Object.keys(bySessionObj).find((k) => k.toLowerCase() === lowerCid);
+            if (matchedSessKey) bySess = bySessionObj[matchedSessKey];
+          }
+        }
+        if (bySess && ((Number(bySess.count) || 0) > 0 || (Number(bySess.bytes) || 0) > 0)) {
+          const scopeKeys = filterOwnedScopes(bySess.scopeKeys);
+          return {
+            kind: 'session',
+            conversationId: canonicalCid,
+            scopeKeys,
+            targetKeySig: scopeKeys.map((k) => k.toLowerCase()).sort().join('|'),
+            targetLabel,
+            bytes: Math.max(0, Number(bySess.bytes) || 0),
+            attachmentCount: Math.max(0, Number(bySess.attachmentCount) || 0),
+            count: Math.max(1, Number(bySess.count) || 1)
+          };
+        }
+        const byScope = drInfo?.byScope || null;
+        if (byScope) {
+          const matchedKey = Object.keys(byScope).find((k) => k.toLowerCase() === lowerCid);
+          if (matchedKey) {
+            const item = byScope[matchedKey];
+            return {
+              kind: 'session',
+              conversationId: canonicalCid,
+              scopeKeys: [matchedKey],
+              targetKeySig: matchedKey.toLowerCase(),
+              targetLabel,
+              bytes: Math.max(0, Number(item?.bytes) || 0),
+              attachmentCount: Math.max(0, Number(item?.attachmentCount) || 0),
+              count: 1
+            };
+          }
+        }
+        // CRITICAL ANTI-BLEED GUARD: When an active session cid is known and has NO draft,
+        // NEVER fall through to getActiveDraftScopeKey(), which may still hold the previous session A!
+        return null;
+      }
+
+      // Only allow blank/new-chat draft lookup when genuinely NOT in a concrete conversation route.
+      if (routeState.conversationId && routeState.conversationId !== '_new') {
+        return null;
+      }
+
+      if (typeof options.getActiveDraftScopeKey === 'function') {
+        try {
+          const rawScope = String(options.getActiveDraftScopeKey() || '').trim();
+          // Strict guard: on blank/new-chat screen, ONLY accept genuine new-chat draft scopes (`draft:new:...`).
+          // Never accept a stale previous-session UUID from a lagged draft controller!
+          if (!rawScope || !rawScope.startsWith('draft:new:')) {
+            return null;
+          }
+          const byScope = drInfo?.byScope || null;
+          if (byScope) {
+            const matchedKey = byScope[rawScope]
+              ? rawScope
+              : Object.keys(byScope).find((k) => k.toLowerCase() === rawScope.toLowerCase());
+            if (matchedKey && matchedKey.startsWith('draft:new:') && byScope[matchedKey]) {
+              const item = byScope[matchedKey];
+              return {
+                kind: 'scope',
+                conversationId: '',
+                scopeKeys: [matchedKey],
+                targetKeySig: matchedKey.toLowerCase(),
+                targetLabel: '',
+                bytes: Math.max(0, Number(item.bytes) || 0),
+                attachmentCount: Math.max(0, Number(item.attachmentCount) || 0),
+                count: 1
+              };
+            }
+          }
+        } catch { }
+      }
+      return null;
+    }
+
+    async function handleReclaimDrafts(mode = 'sessions', extra = {}) {
+      if (disposed || modalState.busy || modalState.popoverDraftBusy || typeof options.onReclaimStorage !== 'function') {
+        return { ok: false, errorCode: 'BUSY_OR_UNAVAILABLE' };
+      }
+      const copy = getCopy();
+      const fromTopbar = Boolean(extra && extra.fromTopbar === true);
+      const isCurrentSession = Boolean(extra && extra.isCurrentSession === true);
+
+      const expectedSessionId = String(extra?.expectedSessionId || '').trim();
+      const expectedScopeKeys = Array.isArray(extra?.expectedScopeKeys)
+        ? extra.expectedScopeKeys.map((x) => String(x || '').trim()).filter(Boolean)
+        : [];
+
+      const isCurrentDraftTargetStillActive = () => {
+        if (!isCurrentSession || (mode !== 'sessions' && mode !== 'scopes')) return true;
+        if (mode === 'sessions' && expectedSessionId) {
+          const liveCid = resolveActiveConversationIdNow();
+          return Boolean(liveCid && liveCid.toLowerCase() === expectedSessionId.toLowerCase());
+        }
+        if (mode === 'scopes' && expectedScopeKeys.length > 0) {
+          // If the user switched into a concrete conversation, a blank/new-chat scope target is no longer active.
+          if (resolveActiveConversationIdNow()) return false;
+          if (typeof options.getActiveDraftScopeKey === 'function') {
+            try {
+              const liveScope = String(options.getActiveDraftScopeKey() || '').trim();
+              if (!liveScope) return false;
+              const liveLower = liveScope.toLowerCase();
+              return expectedScopeKeys.some((k) => k.toLowerCase() === liveLower);
+            } catch {
+              return false;
+            }
+          }
+        }
+        return true;
+      };
+
+      const abortForSessionSwitch = () => {
+        modalState.busy = false;
+        modalState.popoverDraftBusy = false;
+        if (fromTopbar) {
+          closeTopbarPopover({ restoreFocus: false });
+          try { options.onToast?.(copy.sessionSwitchedAbortMsg, 'warn'); } catch { }
+        } else {
+          modalState.feedbackText = copy.sessionSwitchedAbortMsg;
+        }
+        syncTopbarPill();
+        if (modalRoot && modalRoot.isConnected !== false) renderCleanupModalContents();
+        return { ok: false, errorCode: 'SESSION_SWITCHED', error: copy.sessionSwitchedAbortMsg };
+      };
+
+      // Pre-flight anti-bleed check for current-session / current-scope cleanup
+      if (!isCurrentDraftTargetStillActive()) {
+        return abortForSessionSwitch();
+      }
+
+      const targetConvIds = Array.isArray(extra?.conversationIds)
+        ? extra.conversationIds.map((x) => String(x || '').trim()).filter(Boolean)
+        : [];
+      const targetScopeKeys = Array.isArray(extra?.scopeKeys)
+        ? extra.scopeKeys.map((x) => String(x || '').trim()).filter(Boolean)
+        : [];
+
+      if (fromTopbar) {
+        modalState.popoverDraftBusy = true;
+        syncTopbarPill();
+      } else {
+        modalState.busy = true;
+        modalState.feedbackText = copy.reclaimDraftsBusy;
+        renderCleanupModalContents();
+      }
+
+      let resultOut = null;
+      try {
+        // Freeze & drain in-flight composer draft saves/uploads for target scopes BEFORE backend deletion
+        // so stale queued writes can never resurrect deleted drafts.
+        const protectedScopeKeys = [];
+        if (mode === 'orphans') {
+          const liveCid = resolveActiveConversationIdNow();
+          if (liveCid) protectedScopeKeys.push(liveCid);
+          const liveRouteForOrphans = extractConversationRouteState(win);
+          if (Array.isArray(liveRouteForOrphans?.slots)) {
+            for (const slot of liveRouteForOrphans.slots) {
+              const normSlot = normalizeCleanSessionId(slot);
+              if (normSlot) protectedScopeKeys.push(normSlot);
+            }
+          }
+          if (typeof options.getActiveDraftScopeKey === 'function') {
+            try {
+              const liveScope = String(options.getActiveDraftScopeKey() || '').trim();
+              if (liveScope) protectedScopeKeys.push(liveScope);
+            } catch { }
+          }
+        }
+        const protectedLowerSet = new Set(protectedScopeKeys.map((k) => k.toLowerCase()));
+        let drainScopes = [];
+        if (mode === 'orphans') {
+          const knownOrphans = Array.isArray(storageSnapshot.pluginStorage?.drafts?.orphanScopeKeys)
+            ? storageSnapshot.pluginStorage.drafts.orphanScopeKeys
+            : [];
+          drainScopes = knownOrphans
+            .map((k) => String(k || '').trim())
+            .filter((k) => k && !protectedLowerSet.has(k.toLowerCase()));
+        } else if (mode !== 'all') {
+          drainScopes = targetScopeKeys.length ? targetScopeKeys : targetConvIds;
+        }
+        if (mode === 'all' || drainScopes.length > 0) {
+          await emitDraftsWillReclaimAndDrainAsync({
+            mode,
+            scopeKeys: drainScopes,
+            clearedAll: mode === 'all'
+          });
+          if (disposed) return { ok: false, errorCode: 'DISPOSED' };
+        }
+
+        // Post-drain TOCTOU guard: re-verify the active session/scope did NOT switch during the async drain!
+        if (!isCurrentDraftTargetStillActive()) {
+          return abortForSessionSwitch();
+        }
+
+        const reqPayload = {
+          action: 'reclaimComposerDrafts',
+          mode,
+          confirmed: true,
+          ...(targetConvIds.length ? { conversationIds: targetConvIds } : {}),
+          ...(targetScopeKeys.length ? { scopeKeys: targetScopeKeys } : {}),
+          ...(protectedScopeKeys.length ? { protectedScopeKeys } : {}),
+          ...(extra?.skipVault === true ? { skipVault: true } : {})
+        };
+        const res = await Promise.resolve(options.onReclaimStorage(reqPayload));
+        resultOut = res;
+        if (disposed) return res;
+        modalState.busy = false;
+        modalState.popoverDraftBusy = false;
+
+        if (res && res.ok) {
+          const removedCount = Math.max(0, Number(res.removedCount) || 0);
+          const reclaimedBytes = Math.max(0, Number(res.reclaimedBytes) || 0);
+          const removedScopeKeys = Array.isArray(res.removedScopeKeys) ? res.removedScopeKeys : [];
+          const hasVaultBackup = Boolean(res.txId && res.vaultBackedUp !== false);
+          if (!fromTopbar) {
+            modalState.lastTxId = hasVaultBackup ? String(res.txId) : '';
+          }
+          const appliedInPlace = Boolean(
+            res.pluginStorage
+            && typeof res.pluginStorage === 'object'
+            && applyPluginStorageToSnapshot(res.pluginStorage)
+          );
+          let msgText = copy.reclaimDraftsZeroMsg;
+          if (removedCount > 0 || reclaimedBytes > 0 || res.resetToDefault === true) {
+            if (mode === 'all') {
+              msgText = formatTemplate(
+                hasVaultBackup ? copy.reclaimAllDraftsDoneMsg : copy.reclaimAllDraftsDirectDoneMsg,
+                { count: removedCount, size: formatFullBytes(reclaimedBytes) }
+              );
+            } else if (mode === 'orphans') {
+              msgText = formatTemplate(
+                hasVaultBackup ? copy.reclaimOrphanDraftsDoneMsg : copy.reclaimOrphanDraftsDirectDoneMsg,
+                { count: removedCount, size: formatFullBytes(reclaimedBytes) }
+              );
+            } else if (isCurrentSession) {
+              msgText = formatTemplate(
+                hasVaultBackup ? copy.reclaimCurrentDraftDoneMsg : copy.reclaimCurrentDraftDirectDoneMsg,
+                { size: formatFullBytes(reclaimedBytes) }
+              );
+            } else {
+              msgText = formatTemplate(
+                hasVaultBackup ? copy.reclaimSessionDraftDoneMsg : copy.reclaimSessionDraftDirectDoneMsg,
+                { size: formatFullBytes(reclaimedBytes) }
+              );
+            }
+            purgeLocalComposerDraftCacheKeys(mode, removedScopeKeys);
+            emitDraftsChanged({
+              mode,
+              scopeKeys: removedScopeKeys,
+              clearedAll: mode === 'all',
+              restored: false,
+              removedCount,
+              reclaimedBytes,
+              reason: fromTopbar ? 'topbar-clear-current-draft' : `storage-reclaim-drafts-${mode}`
+            });
+          }
+          if (fromTopbar) {
+            try { options.onToast?.(msgText, 'ok'); } catch { }
+          } else {
+            modalState.feedbackText = msgText;
+          }
+          // Avoid redundant full-disk session rescans when backend already returned updated pluginStorage
+          // and we have an active session list (draft cleanup never mutates 4-category session bytes).
+          if (!appliedInPlace || storageSnapshot.sessions.length === 0) {
+            await refreshStatsFromProvider({ force: true });
+            if (disposed) return res;
+          }
+        } else {
+          const errMsg = formatTemplate(copy.reclaimErrorMsg, {
+            reason: String(res?.error || res?.errorCode || 'unknown')
+          });
+          if (fromTopbar) {
+            try { options.onToast?.(errMsg, 'err'); } catch { }
+          } else {
+            modalState.lastTxId = '';
+            modalState.feedbackText = errMsg;
+          }
+        }
+      } catch (err) {
+        if (disposed) return { ok: false, error: String(err?.message || err) };
+        modalState.busy = false;
+        modalState.popoverDraftBusy = false;
+        const errMsg = formatTemplate(copy.reclaimErrorMsg, {
+          reason: String(err?.message || err)
+        });
+        if (fromTopbar) {
+          try { options.onToast?.(errMsg, 'err'); } catch { }
+        } else {
+          modalState.lastTxId = '';
+          modalState.feedbackText = errMsg;
+        }
+        resultOut = { ok: false, error: String(err?.message || err) };
+      }
+
+      if (!disposed) {
+        syncTopbarPill();
+        if (modalRoot && modalRoot.isConnected !== false) {
+          renderCleanupModalContents();
+        }
+      }
+      return resultOut;
+    }
+
+    async function clearCurrentSessionDraft() {
+      const target = resolveActiveDraftTarget();
+      if (!target) return { ok: true, removedCount: 0, reclaimedBytes: 0, draftsChanged: false };
+      return handleReclaimDrafts(target.kind === 'scope' ? 'scopes' : 'sessions', {
+        conversationIds: target.kind === 'session' && target.conversationId ? [target.conversationId] : [],
+        scopeKeys: target.scopeKeys,
+        expectedSessionId: target.kind === 'session' ? target.conversationId : '',
+        expectedScopeKeys: target.scopeKeys,
+        isCurrentSession: true,
+        fromTopbar: !(modalRoot && modalRoot.isConnected !== false)
+      });
+    }
+
     async function handleExecuteReclaim() {
       if (disposed || modalState.busy || typeof options.onReclaimStorage !== 'function') return;
       const ids = Array.from(modalState.selectedIds);
@@ -3423,12 +4553,41 @@
         modalState.busy = false;
         if (res && res.ok) {
           modalState.lastTxId = '';
-          modalState.feedbackText = formatTemplate(copy.restoreDoneMsg, {
-            size: formatFullBytes(res.restoredBytes || 0),
-            files: Number(res.restoredFileCount) || 0
-          });
-          await refreshStatsFromProvider({ force: true });
-          if (disposed) return;
+          const restoredDraftScopeKeys = Array.isArray(res.restoredDraftScopeKeys) ? res.restoredDraftScopeKeys : null;
+          const restoredSessionsCount = Array.isArray(res.restoredSessions) ? res.restoredSessions.length : 0;
+          if (restoredDraftScopeKeys && restoredSessionsCount === 0) {
+            modalState.feedbackText = formatTemplate(copy.restoreDraftsDoneMsg, {
+              count: Number(res.restoredDraftCount) || restoredDraftScopeKeys.length,
+              size: formatFullBytes(res.restoredBytes || 0)
+            });
+          } else {
+            modalState.feedbackText = formatTemplate(copy.restoreDoneMsg, {
+              size: formatFullBytes(res.restoredBytes || 0),
+              files: Number(res.restoredFileCount) || 0
+            });
+          }
+          if (restoredDraftScopeKeys) {
+            emitDraftsChanged({
+              mode: 'restore',
+              scopeKeys: restoredDraftScopeKeys,
+              clearedAll: false,
+              restored: true,
+              restoredCount: Number(res.restoredDraftCount) || restoredDraftScopeKeys.length,
+              reason: 'storage-restore'
+            });
+          }
+          const appliedPluginInPlace = Boolean(
+            restoredSessionsCount === 0
+            && res.pluginStorage
+            && typeof res.pluginStorage === 'object'
+            && applyPluginStorageToSnapshot(res.pluginStorage)
+          );
+          if (!appliedPluginInPlace || storageSnapshot.sessions.length === 0) {
+            await refreshStatsFromProvider({ force: true });
+            if (disposed) return;
+          } else {
+            syncTopbarPill();
+          }
         } else {
           modalState.feedbackText = formatTemplate(copy.restoreErrorMsg, {
             reason: String(res?.error || res?.errorCode || 'unknown')
@@ -3525,6 +4684,7 @@
         doc.addEventListener('keydown', keydownHandler, true);
       }
 
+      ensureSharedModalWatchers();
       renderCleanupModalContents();
       if (!alreadyOpen) {
         try { modalRoot.querySelector?.('#ag-scc-close-btn')?.focus?.(); } catch { }
@@ -3538,6 +4698,7 @@
 
     function closeCleanupCenter(closeOpts = {}) {
       modalState.pendingAutoSelectOnFirstFetch = false;
+      resetClearDraftsArm();
       if (keydownHandler && doc && typeof doc.removeEventListener === 'function') {
         try { doc.removeEventListener('keydown', keydownHandler, true); } catch { }
       }
@@ -3550,6 +4711,9 @@
       modalRefs = null;
       searchComposing = false;
       try { doc?.getElementById?.(CLEANUP_MODAL_ID)?.remove?.(); } catch { }
+      if (!showTopbarPill && !showSidebarBadges) {
+        detachSharedModalWatchers();
+      }
       const returnFocusTarget = cleanupReturnFocusEl;
       cleanupReturnFocusEl = null;
       if (wasOpen && !disposed && closeOpts?.restoreFocus !== false) {
@@ -3575,8 +4739,17 @@
     }
 
     function setActiveConversationId(nextId) {
-      activeConversationId = String(nextId || '').trim();
+      const normalizedNext = normalizeCleanSessionId(nextId);
+      const changed = normalizedNext.toLowerCase() !== activeConversationId.toLowerCase();
+      activeConversationId = normalizedNext;
+      if (changed) {
+        closeTopbarPopover({ restoreFocus: false });
+        resetClearDraftsArm();
+      }
       syncTopbarPill();
+      if (changed && modalRoot && modalRoot.isConnected !== false) {
+        renderCleanupModalContents();
+      }
     }
 
     function setTheme(nextTheme) {
@@ -3662,6 +4835,73 @@
       mutationSyncTimer?.unref?.();
     }
 
+    function detachSharedModalWatchers() {
+      if (routeChangeHandler && win && typeof win.removeEventListener === 'function') {
+        try { win.removeEventListener('popstate', routeChangeHandler); } catch { }
+        try { win.removeEventListener('hashchange', routeChangeHandler); } catch { }
+      }
+      routeChangeHandler = null;
+      if (externalDraftsSyncHandler && win && typeof win.removeEventListener === 'function') {
+        try { win.removeEventListener(DRAFTS_CHANGED_EVENT, externalDraftsSyncHandler); } catch { }
+      }
+      externalDraftsSyncHandler = null;
+    }
+
+    function ensureSharedModalWatchers() {
+      if (disposed || !win || typeof win.addEventListener !== 'function') return;
+      if (!routeChangeHandler) {
+        routeChangeHandler = () => {
+          if (disposed) return;
+          closeTopbarPopover({ restoreFocus: false });
+          resetClearDraftsArm();
+          if (started && showTopbarPill) syncTopbarPill();
+          if (modalRoot && modalRoot.isConnected !== false) {
+            renderCleanupModalContents();
+          }
+        };
+        try { win.addEventListener('popstate', routeChangeHandler); } catch { }
+        try { win.addEventListener('hashchange', routeChangeHandler); } catch { }
+      }
+      if (!externalDraftsSyncHandler) {
+        externalDraftsSyncHandler = (ev) => {
+          if (disposed) return;
+          const detail = ev && typeof ev === 'object' ? (ev.detail || ev) : null;
+          if (!detail || detail.source !== 'composer-drafts') return;
+          if (detail.clearedAll === true || detail.mode === 'all') {
+            if (storageSnapshot.pluginStorage?.drafts) {
+              applyPluginStorageToSnapshot({
+                ...storageSnapshot.pluginStorage,
+                drafts: {
+                  ...storageSnapshot.pluginStorage.drafts,
+                  totalCount: 0,
+                  attachmentCount: 0,
+                  attachmentBytes: 0,
+                  activeCount: 0,
+                  activeBytes: 0,
+                  newChatCount: 0,
+                  newChatBytes: 0,
+                  newChatAttachmentCount: 0,
+                  newChatScopeKeys: [],
+                  orphanCount: 0,
+                  orphanBytes: 0,
+                  orphanAttachmentCount: 0,
+                  orphanScopeKeys: [],
+                  unreferencedBytes: 0,
+                  reclaimableBytes: 0,
+                  dataDirBytes: 0,
+                  bySession: {},
+                  byScope: {}
+                }
+              });
+              if (started) syncAllUi();
+              else if (modalRoot && modalRoot.isConnected !== false) renderCleanupModalContents();
+            }
+          }
+        };
+        try { win.addEventListener(DRAFTS_CHANGED_EVENT, externalDraftsSyncHandler); } catch { }
+      }
+    }
+
     function detachLiveWatchers() {
       cancelPendingMutationSync();
       dirtyWhileHidden = false;
@@ -3683,14 +4923,19 @@
         try { doc.removeEventListener('visibilitychange', visibilityChangeHandler); } catch { }
       }
       visibilityChangeHandler = null;
+      if (disposed || !modalRoot || modalRoot.isConnected === false) {
+        detachSharedModalWatchers();
+      }
     }
 
     function ensureLiveWatchers() {
       if (disposed || !started || !doc) return;
       if (!showTopbarPill && !showSidebarBadges) {
         detachLiveWatchers();
+        if (modalRoot && modalRoot.isConnected !== false) ensureSharedModalWatchers();
         return;
       }
+      ensureSharedModalWatchers();
       if (!visibilityChangeHandler && typeof doc.addEventListener === 'function') {
         visibilityChangeHandler = () => {
           if (disposed || !started || isDocumentHidden()) return;
@@ -3915,6 +5160,7 @@
         clearTimeout(copiedResetTimer);
         copiedResetTimer = null;
       }
+      resetClearDraftsArm();
       closeCleanupCenter({ restoreFocus: false });
       removeTopbarPill();
       removeAllSidebarBadges();
@@ -3943,6 +5189,7 @@
       openTopbarPopover,
       closeTopbarPopover,
       positionTopbarPopover,
+      clearCurrentSessionDraft,
       isCleanupCenterOpen: () => Boolean(modalRoot && modalRoot.isConnected !== false),
       getSnapshot: () => storageSnapshot,
       getHealthReport: () => buildFrontendHealthReport(storageSnapshot, { copy: getCopy() }),

@@ -51838,7 +51838,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   };
   if (COMPOSER_DRAFTS_MOD && typeof COMPOSER_DRAFTS_MOD.createComposerDraftsController === 'function') {
     mountComposerDraftsCtrl();
+    const onExternalComposerDraftsChanged = () => {
+      afterDraftsCleared(true);
+    };
+    try { window.addEventListener('ag:composer-drafts-changed', onExternalComposerDraftsChanged); } catch { }
     const disposeComposerDraftsHook = () => {
+      try { window.removeEventListener('ag:composer-drafts-changed', onExternalComposerDraftsChanged); } catch { }
       clearDraftRestorePredictSuppression({ restoreEnabled: false });
       try { composerDraftsCtrl?.dispose?.(); } catch { }
       composerDraftsCtrl = null;
@@ -80912,7 +80917,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       try { turnBranchCtrl?.notifyRouteChange?.(); } catch { }
       try { workStepsTranslatorCtrl?.notifyRouteChange?.(); } catch { }
       try { mediaLightboxCtrl?.notifyRouteChange?.(); } catch { }
-      try { window.__agRsiProductivityCtrls?.storage?.setActiveConversationId?.(String(id || '')); } catch { }
+      try {
+        window.__agRsiProductivityCtrls?.storage?.setActiveConversationId?.(resolveLiveStorageSessionId());
+      } catch { }
       try { codeBlockCollapseCtrl?.notifyRouteChange?.(); } catch { }
       try { composerDraftsCtrl?.syncScope?.(); } catch { }
       if (sessionAutoStatusRuntime.size > 300) {
@@ -80958,6 +80965,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       syncAuxContextBar();
       try { syncWindowControlsOverlay(); } catch { }
       try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
+      try {
+        window.__agRsiProductivityCtrls?.storage?.setActiveConversationId?.(resolveLiveStorageSessionId());
+      } catch { }
       try { composerDraftsCtrl?.syncScope?.(); } catch { }
     }
     if (!document.hidden && !(typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive)) {
@@ -84016,6 +84026,121 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       cmdPaletteNavUiCtrl = null;
     };
     activeDisposers.add(disconnectAllSessionTabsToneObservers);
+    function normalizeStorageLiveSessionId(raw) {
+      const val = String(raw == null ? '' : raw).trim();
+      if (!val) return '';
+      const lower = val.toLowerCase();
+      if (
+        lower === 'default' || lower === '_new' || lower === 'new' || lower === 'home'
+        || lower === 'null' || lower === 'undefined' || lower === '.' || lower === '..'
+        || /^(?:main[-_:]?pane|pane[-_:]?\d+|split[-_:]?pane[-_:]?\d*)$/i.test(val)
+      ) {
+        return '';
+      }
+      if (val.includes('+') || val.includes('..') || /[/?#\\\s]/.test(val)) return '';
+      return val.length <= 160 ? val : '';
+    }
+    function resolveLiveStorageSessionId() {
+      try {
+        if (
+          typeof isHostHomePageVisible === 'function'
+          && isHostHomePageVisible()
+          && !(typeof findVisibleFocusedConversationView === 'function' && findVisibleFocusedConversationView())
+        ) {
+          return '';
+        }
+      } catch { }
+      let liveLayout = null;
+      try {
+        liveLayout = typeof parseConversationLayout === 'function' ? parseConversationLayout() : null;
+      } catch { liveLayout = null; }
+      if (liveLayout && liveLayout.focusedIsBlankPane === true) {
+        return '';
+      }
+      let focusedConv = null;
+      let convDomId = '';
+      try {
+        focusedConv = typeof findVisibleFocusedConversationView === 'function'
+          ? findVisibleFocusedConversationView()
+          : null;
+        if (focusedConv) {
+          // Host-native attributes MUST beat plugin-owned data-ag-cascade-id so React DOM reuse
+          // when switching from Session A to Session B / _new can never read stale plugin attrs.
+          const rawNative = String(
+            focusedConv.getAttribute?.('data-cascade-id')
+            || focusedConv.getAttribute?.('data-session-id')
+            || focusedConv.getAttribute?.('data-conversation-id')
+            || ''
+          ).trim();
+          if (rawNative.toLowerCase() === '_new') return '';
+          const explicitNative = normalizeStorageLiveSessionId(
+            typeof readExplicitDomSessionId === 'function' ? readExplicitDomSessionId(focusedConv) : rawNative
+          );
+          if (explicitNative) {
+            convDomId = explicitNative;
+          } else {
+            const rawPlugin = String(focusedConv.getAttribute?.('data-ag-cascade-id') || '').trim();
+            if (rawPlugin.toLowerCase() === '_new') return '';
+            convDomId = normalizeStorageLiveSessionId(rawPlugin);
+          }
+        }
+      } catch { }
+      // Never read monitor-panel state.lockedSessionId / state.pinnedViewRoute so locking context monitoring
+      // on Session A can never bleed Session A into Session B's draft/storage cleanup!
+      const focusedPaneId = normalizeStorageLiveSessionId(liveLayout?.focusedPaneId || '');
+      if (liveLayout && liveLayout.isMultiSession) {
+        if (convDomId) {
+          const layoutPanes = Array.isArray(liveLayout.panes) ? liveLayout.panes : [];
+          const layoutSides = Array.isArray(liveLayout.sideChats) ? liveLayout.sideChats : [];
+          const convLower = convDomId.toLowerCase();
+          const inLayout = layoutPanes.length === 0
+            || layoutPanes.some((p) => String(p || '').toLowerCase() === convLower)
+            || layoutSides.some((s) => String(s?.id || '').toLowerCase() === convLower)
+            || (liveLayout.sideChat && String(liveLayout.sideChat.id || '').toLowerCase() === convLower);
+          if (inLayout) return convDomId;
+        } else if (focusedConv && liveLayout.hasBlankSplitPane === true) {
+          // Focused view exists inside a split layout containing a blank _new pane and carries no session ID.
+          return '';
+        }
+        if (focusedPaneId) return focusedPaneId;
+      } else {
+        // In single-session navigation, live URL route (focusedPaneId) beats potentially lagging DOM attrs.
+        if (focusedPaneId) return focusedPaneId;
+        if (convDomId) return convDomId;
+        if (liveLayout && liveLayout.hasBlankSplitPane === true) return '';
+      }
+      if (!liveLayout || (!liveLayout.isMultiSession && !liveLayout.hasBlankSplitPane)) {
+        try {
+          const activeNavItem = document.querySelector?.('.left-nav-item.active[data-session-id]');
+          const navId = normalizeStorageLiveSessionId(activeNavItem?.getAttribute?.('data-session-id') || '');
+          if (navId) return navId;
+        } catch { }
+      }
+      const hasMainWorkspacePanes = Boolean(
+        liveLayout && ((Array.isArray(liveLayout.panes) && liveLayout.panes.length > 0) || liveLayout.hasBlankSplitPane === true)
+      );
+      if (!hasMainWorkspacePanes) {
+        const sideChatId = normalizeStorageLiveSessionId(liveLayout?.sideChat?.id || '');
+        if (sideChatId) return sideChatId;
+      }
+      if (!state.lockedSessionId && !state.pinnedViewRoute && !liveLayout?.hasBlankSplitPane) {
+        const routeId = normalizeStorageLiveSessionId(state.route || '');
+        if (routeId) return routeId;
+      }
+      return '';
+    }
+    function resolveLiveStorageDraftScopeKey() {
+      try {
+        if (typeof composerDraftsCtrl?.getLiveScopeKey === 'function') {
+          return String(composerDraftsCtrl.getLiveScopeKey() || '').trim();
+        }
+        const st = composerDraftsCtrl?.getStatus?.();
+        if (!st || st.scopePending) return '';
+        return String(st.activeScopeKey || '').trim();
+      } catch {
+        return '';
+      }
+    }
     const mountRsiProductivitySuite = () => {
       if (isEmbeddedIde) return;
       ensureSessionTabsToneObservers();
@@ -84055,9 +84180,11 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             getLang: getLangFn,
             showTopbarPill: Boolean(topbarStorageBadgeEnabled),
             showSidebarBadges: Boolean(sidebarStorageBadgeEnabled),
-            activeConversationId: state.route || '',
-            getActiveConversationId: () => state.route || '',
-            getCurrentSessionId: () => state.route || '',
+            activeConversationId: resolveLiveStorageSessionId(),
+            getActiveConversationId: resolveLiveStorageSessionId,
+            getCurrentSessionId: resolveLiveStorageSessionId,
+            getActiveDraftScopeKey: resolveLiveStorageDraftScopeKey,
+            onToast: (msg, tone) => showFeedbackToast(msg, { tone }),
             fetchStorageStats: (payload) => invokePluginBackendRoute('/session-storage-stats', payload),
             onReclaimStorage: (payload) => invokePluginBackendRoute('/session-storage-reclaim', payload),
             onRestoreStorage: (txId) => invokePluginBackendRoute('/session-storage-reclaim', { action: 'restore', txId })
