@@ -279,10 +279,49 @@
       return (snap && typeof snap === 'object' && snap.ok !== false) ? snap : null;
     } catch { return null; }
   };
+  function hasSavedManualStatusEntriesRaw(mapObj) {
+    if (!mapObj || typeof mapObj !== 'object' || Array.isArray(mapObj)) return false;
+    for (const rec of Object.values(mapObj)) {
+      if (!rec) continue;
+      const status = typeof rec === 'string'
+        ? rec.trim().toLowerCase()
+        : (typeof rec === 'object' && !Array.isArray(rec) ? String(rec.status || '').trim().toLowerCase() : '');
+      if (!status || status === 'none') continue;
+      const rawSource = (typeof rec === 'object' && !Array.isArray(rec) && typeof rec.source === 'string')
+        ? rec.source.trim().toLowerCase()
+        : '';
+      if (rawSource === 'auto') continue;
+      if (rawSource !== 'manual' && status === 'in_progress') continue;
+      return true;
+    }
+    return false;
+  }
+  function hasBootOrLocalManualSessionStatuses() {
+    try {
+      const boot = getBootSettingsSnapshot();
+      if (boot?.sessionStatusMap && hasSavedManualStatusEntriesRaw(boot.sessionStatusMap)) return true;
+      if (typeof localStorage !== 'undefined') {
+        const raw = localStorage.getItem(STATUS_PILL_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (hasSavedManualStatusEntriesRaw(parsed)) return true;
+        }
+      }
+    } catch { }
+    return false;
+  }
   let sessionStatusPillEnabled = (() => {
     try {
+      const boot = getBootSettingsSnapshot();
+      const bootExplicit = boot?.sessionStatusPillEnabledExplicit === true
+        || typeof boot?.uiPreferences?.sessionStatusPillEnabled === 'boolean';
+      if (bootExplicit && typeof boot?.sessionStatusPillEnabled === 'boolean') return boot.sessionStatusPillEnabled;
+      if (typeof boot?.uiPreferences?.sessionStatusPillEnabled === 'boolean') return boot.uiPreferences.sessionStatusPillEnabled;
+      if (boot?.sessionStatusPillEnabled === true) return true;
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_session_status_pill_enabled') : null;
-      return saved === 'true';
+      if (saved === 'true') return true;
+      if (saved === 'false') return false;
+      return hasBootOrLocalManualSessionStatuses();
     } catch { return false; }
   })();
   function normalizeSessionStatusPillLang(raw) {
@@ -370,6 +409,7 @@
       ? presetMap[featureKey]
       : Boolean(DEFAULT_DISPLAY_MODE_PRESETS[modeNow]?.[featureKey]);
     if (modeNow === 'compact') {
+      if (featureKey === 'sessionStatusPill') return Boolean(sessionStatusPillEnabled || presetOn);
       return presetOn;
     }
     if (featureKey === 'topbarUsage') return Boolean(presetOn && topbarUsageStyle !== 'off');
@@ -534,8 +574,16 @@
   let compactUnlockAutoFetched = false;
   let sidebarStatusIconEnabled = (() => {
     try {
+      const boot = getBootSettingsSnapshot();
+      const bootExplicit = boot?.sidebarStatusIconEnabledExplicit === true
+        || typeof boot?.uiPreferences?.sidebarStatusIconEnabled === 'boolean';
+      if (bootExplicit && typeof boot?.sidebarStatusIconEnabled === 'boolean') return boot.sidebarStatusIconEnabled;
+      if (typeof boot?.uiPreferences?.sidebarStatusIconEnabled === 'boolean') return boot.uiPreferences.sidebarStatusIconEnabled;
+      if (boot?.sidebarStatusIconEnabled === true) return true;
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_status_icon_enabled') : null;
-      return saved === 'true';
+      if (saved === 'true') return true;
+      if (saved === 'false') return false;
+      return hasBootOrLocalManualSessionStatuses();
     } catch { return false; }
   })();
   let sidebarStatusReserveSpace = (() => {
@@ -815,6 +863,20 @@
     if (rec.source === 'manual') return false;
     if (rec.source === 'auto') return true;
     return AUTO_DERIVED_SESSION_STATUSES.has(String(rec.status || '').trim());
+  }
+
+  function hasManualSessionStatusEntries(mapObj) {
+    if (!mapObj || typeof mapObj !== 'object' || Array.isArray(mapObj)) return false;
+    for (const rec of Object.values(mapObj)) {
+      if (!rec) continue;
+      const status = typeof rec === 'string'
+        ? rec.trim().toLowerCase()
+        : (typeof rec === 'object' && !Array.isArray(rec) ? String(rec.status || '').trim().toLowerCase() : '');
+      if (!status || status === 'none') continue;
+      if (isAutoManagedSessionStatusRecord(rec)) continue;
+      return true;
+    }
+    return false;
   }
 
   function normalizeSessionStatusMapEntries(mapObj) {
@@ -2412,6 +2474,47 @@
       }
     } catch { }
   }
+  function ensureSessionStatusUiEnabledOnManualSet() {
+    if (sidebarStatusIconEnabled && sessionStatusPillEnabled) return false;
+    sidebarStatusIconEnabled = true;
+    sessionStatusPillEnabled = true;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('ag_sidebar_status_icon_enabled', 'true');
+        localStorage.setItem('ag_session_status_pill_enabled', 'true');
+      }
+    } catch { }
+    try {
+      if (typeof sidebarStatusCtrl !== 'undefined' && sidebarStatusCtrl) {
+        sidebarStatusCtrl.setConfig?.({ iconEnabled: true });
+      }
+    } catch { }
+    try {
+      if (typeof sidebarRecentCtrl !== 'undefined' && sidebarRecentCtrl) {
+        sidebarRecentCtrl.setConfig?.({ statusIconEnabled: true });
+      }
+    } catch { }
+    try { syncSessionStatusPillControlsUi?.(); } catch { }
+    try { syncHostSettingsUi?.(); } catch { }
+    try {
+      if (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge()) {
+        void saveSettingsPayloadBridge({
+          sidebarStatusIconEnabled: true,
+          sessionStatusPillEnabled: true,
+          uiPreferences: {
+            sidebarStatusIconEnabled: true,
+            sessionStatusPillEnabled: true
+          }
+        });
+      }
+    } catch { }
+    try {
+      lastStatusPillSyncSig = '';
+      syncSessionStatusPill?.({ force: true, skipAutoStatus: true });
+    } catch { }
+    return true;
+  }
+
   function writeSessionStatusForId(sessionId, status, opts = {}) {
     const sid = normalizeSessionStatusId(sessionId);
     if (!sid) return 'draft';
@@ -2430,6 +2533,9 @@
       ? { status: clean, updatedAt: Date.now(), source, reason }
       : { status: clean, updatedAt: Date.now(), source };
     writeSessionStatusMap(map, { autoWrite: source === 'auto' });
+    if (source === 'manual' && clean && clean !== 'none' && opts.fromSettingsLoad !== true) {
+      ensureSessionStatusUiEnabledOnManualSet();
+    }
     notifySessionStatusChanged(sid, clean);
     return clean;
   }
@@ -2470,6 +2576,7 @@
     );
     let activeTouched = false;
     let mutated = false;
+    let hasManualNonEmptyWrite = false;
     const updates = [];
 
     for (const [rawId, rawVal] of entries) {
@@ -2510,6 +2617,9 @@
           ? (entryReason ? { status: nextStatus, updatedAt: entryUpdatedAt, source: entrySource, reason: entryReason } : { status: nextStatus, updatedAt: entryUpdatedAt, source: entrySource })
           : { status: nextStatus, updatedAt: entryUpdatedAt };
         mutated = true;
+        if (!isUndo && entrySource === 'manual') {
+          hasManualNonEmptyWrite = true;
+        }
         if (isUndo && entrySource === 'auto') {
           const rt = getOrCreateAutoStatusRuntime(sid);
           if (rt) {
@@ -2542,6 +2652,9 @@
 
     if (mutated || updates.length > 0) {
       writeSessionStatusMap(map, { persist: opts.persist !== false });
+    }
+    if (!isUndo && hasManualNonEmptyWrite) {
+      ensureSessionStatusUiEnabledOnManualSet();
     }
     if (activeTouched) {
       lastStatusPillSyncSig = '';
@@ -24419,6 +24532,22 @@
     const next = Boolean(enabled);
     const prev = sessionStatusPillEnabled;
     const chk = el('chk-session-status-pill');
+    const activeModeKey = displayMode === 'compact' ? 'compact' : 'full';
+    let clearedPresetForActiveMode = false;
+    if (!next && displayModePresets?.[activeModeKey]?.sessionStatusPill === true) {
+      displayModePresetsUserMutated = true;
+      displayModePresets = normalizeDisplayModePresets({
+        ...displayModePresets,
+        [activeModeKey]: {
+          ...(displayModePresets[activeModeKey] || DEFAULT_DISPLAY_MODE_PRESETS[activeModeKey]),
+          sessionStatusPill: false
+        }
+      });
+      clearedPresetForActiveMode = true;
+      try {
+        if (typeof localStorage !== 'undefined') localStorage.setItem('ag_display_mode_presets', JSON.stringify(displayModePresets));
+      } catch { }
+    }
     if (opts.persist === false) {
       sessionStatusPillEnabled = next;
       try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_session_status_pill_enabled', next ? 'true' : 'false'); } catch { }
@@ -24427,6 +24556,14 @@
       else syncSessionStatusPill();
       syncHostSettingsUi();
       return next;
+    }
+    if (clearedPresetForActiveMode && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
+      try {
+        void saveSettingsPayloadBridge({
+          displayModePresets,
+          uiPreferences: { displayModePresets }
+        });
+      } catch { }
     }
     return persistBooleanPreferenceToggle({
       payloadKey: 'sessionStatusPillEnabled',
@@ -47099,6 +47236,26 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             diskMigrationPatch.sessionStatusMap = normalizeSessionStatusMapEntries(readSessionStatusMap());
           }
         }
+        const currentStatusMap = readSessionStatusMap();
+        const hasManualEntries = hasManualSessionStatusEntries(currentStatusMap);
+        const sbIconExplicit = settingsRes.sidebarStatusIconEnabledExplicit === true
+          || typeof settingsRes.uiPreferences?.sidebarStatusIconEnabled === 'boolean';
+        const pillExplicit = settingsRes.sessionStatusPillEnabledExplicit === true
+          || typeof settingsRes.uiPreferences?.sessionStatusPillEnabled === 'boolean';
+        if (hasManualEntries) {
+          if (!sbIconExplicit && !sidebarStatusIconEnabled) {
+            sidebarStatusIconEnabled = true;
+            try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_status_icon_enabled', 'true'); } catch { }
+            diskMigrationPatch.sidebarStatusIconEnabled = true;
+          }
+          if (!pillExplicit && !sessionStatusPillEnabled) {
+            sessionStatusPillEnabled = true;
+            try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_session_status_pill_enabled', 'true'); } catch { }
+            diskMigrationPatch.sessionStatusPillEnabled = true;
+            syncSessionStatusPillControlsUi();
+            syncSessionStatusPill({ force: true });
+          }
+        }
         if (!sidebarStatusFilterUserMutated) {
           const diskFilterExplicit = settingsRes.sidebarStatusFilterExplicit === true || Array.isArray(settingsRes.uiPreferences?.sidebarStatusFilter);
           const diskFilterArr = Array.isArray(settingsRes.sidebarStatusFilter)
@@ -58868,14 +59025,19 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
     });
     const extraPersistPatch = {};
+    if ((m === 'full' || m === 'compact') && featureKey === 'sessionStatusPill') {
+      if (nextVal && !sessionStatusPillEnabled) {
+        try { void setSessionStatusPillEnabled?.(true, { persist: true }); } catch { }
+      } else if (!nextVal && sessionStatusPillEnabled) {
+        try { void setSessionStatusPillEnabled?.(false, { persist: true }); } catch { }
+      }
+    }
     if (m === 'full' && nextVal) {
       if (featureKey === 'topbarUsage' && topbarUsageStyle === 'off') {
         topbarUsageStyle = 'capsule';
         mainCapsuleEnabled = true;
         extraPersistPatch.topbarUsageStyle = 'capsule';
         try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_topbar_usage_style', 'capsule'); } catch { }
-      } else if (featureKey === 'sessionStatusPill' && !sessionStatusPillEnabled) {
-        try { void setSessionStatusPillEnabled?.(true, { persist: true }); } catch { }
       } else if (featureKey === 'radialOrb' && !radialOrbEnabled) {
         radialOrbEnabled = true;
         extraPersistPatch.radialOrbEnabled = true;
@@ -58890,9 +59052,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_show_composer_quota', 'true'); } catch { }
       }
     } else if (m === 'full' && !nextVal) {
-      if (featureKey === 'sessionStatusPill' && sessionStatusPillEnabled) {
-        try { void setSessionStatusPillEnabled?.(false, { persist: true }); } catch { }
-      } else if (featureKey === 'radialOrb' && radialOrbEnabled) {
+      if (featureKey === 'radialOrb' && radialOrbEnabled) {
         radialOrbEnabled = false;
         radialOrbHidden = true;
         extraPersistPatch.radialOrbEnabled = false;
@@ -81880,12 +82040,20 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     }),
     getSessionStatusPillStateForTest: () => ({
       enabled: Boolean(sessionStatusPillEnabled),
+      sidebarIconEnabled: Boolean(sidebarStatusIconEnabled),
+      displayMode,
+      displayModePresets: normalizeDisplayModePresets(displayModePresets),
+      modeFeatureEnabled: Boolean(isModeFeatureEnabled('sessionStatusPill')),
       langPref: normalizeSessionStatusPillLang(sessionStatusPillLang),
       mounted: Boolean(sessionStatusPillCtrl?.host?.isConnected),
       hostId: sessionStatusPillCtrl?.host?.id || null,
       state: sessionStatusPillCtrl?.getState?.() || null,
       storedMap: readSessionStatusMap()
     }),
+    setDisplayModeForTest: (mode, opts = {}) => setDisplayMode(mode, { persist: opts.persist === true, ...opts }),
+    setDisplayModePresetForTest: (targetMode, featureKey, enabled, opts = {}) => setDisplayModePreset(targetMode, featureKey, enabled, { persist: opts.persist === true, ...opts }),
+    applySessionStatusBatchForTest: (statusBySession, opts = {}) => applySessionStatusBatch(statusBySession, opts),
+    loadSettingsForTest: (opts = {}) => restoreSettingsFromHost(opts),
     setSessionStatusPillEnabledForTest: (enabled, opts = {}) => setSessionStatusPillEnabled(enabled, { persist: opts.persist === true }),
     setAutoSessionStatusEnabledForTest: (enabled, opts = {}) => setAutoSessionStatusEnabled(enabled, { persist: opts.persist === true }),
     setSessionStatusPillLangForTest: (lang, opts = {}) => setSessionStatusPillLang(lang, { persist: opts.persist === true }),
