@@ -21,10 +21,25 @@ const AG_REFRESH_SPIN_SELECTOR = [
   '[data-ag-ci-action="refresh"]',
   '[data-ag-ph-action="refresh"]',
   '#ag-ns-btn-rehydrate-refresh',
+  '.ag-ns-refresh-btn',
+  '[data-gemini-reset-action="refresh"]',
   '#ag-cp-btn-refresh',
   '#ag-ac-btn-refresh',
+  '#ag-ac-btn-refresh-all',
   '[data-ac-row-action="refresh"]',
   '[data-ac-op="refresh"]',
+  '[data-cl-action="sync"]',
+  '[data-cl-action="refresh-thread"]',
+  '#ag-cbs-btn-refresh',
+  '#ag-cbs-btn-refresh-snapshots',
+  '[data-cbs-action="refresh"]',
+  '[data-ssu-action="refresh"]',
+  '#ag-ssu-refresh-btn',
+  '[data-ub-action="refresh"]',
+  '.ub-refresh-btn',
+  '.qb-refresh-btn',
+  '[data-qb-action="refresh"]',
+  '[data-fsp-action="refresh"]',
   '#btn-refresh-unlock',
   '#ag-sa-act-refresh',
   '[data-testid="ag-compact-quota-refresh"]',
@@ -322,6 +337,28 @@ ${scopePrefix}.is-spin-once::before {
   content: none !important;
   display: none !important;
 }
+${scopePrefix}.is-ag-refresh-done {
+  position: relative;
+  color: var(--ag-viz-status-ok, #22c55e) !important;
+  border-color: color-mix(in srgb, var(--ag-viz-status-ok, #22c55e) 42%, transparent) !important;
+  animation: agRefreshDonePulse 380ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+}
+${scopePrefix}.is-ag-refresh-done::after {
+  content: "";
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  pointer-events: none;
+  background-color: var(--ag-viz-status-ok, #22c55e);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.4 5 8.8 9.6 3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 7px 7px;
+  animation: agRefreshDoneCheckPop 400ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+}
 ${scopePrefix}[data-ag-dragging="true"],
 ${scopePrefix}.is-dragging,
 ${scopePrefix}.dragging,
@@ -450,6 +487,11 @@ ${scopePrefix}input[type="range"]:disabled {
   ${scopePrefix}[data-ag-fb-loading="true"]:not([data-ag-fb-has-spinner="true"])::before {
     animation: none !important;
   }
+  ${scopePrefix}.is-ag-refresh-done,
+  ${scopePrefix}.is-ag-refresh-done::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 `.trim();
   }
@@ -495,6 +537,17 @@ ${scopePrefix}input[type="range"]:disabled {
 @keyframes agFbSpin {
   from { transform: translate3d(0, 0, 0) rotate(0deg); }
   to { transform: translate3d(0, 0, 0) rotate(360deg); }
+}
+@keyframes agRefreshDonePulse {
+  0% { transform: translate3d(0, 0, 0) scale(0.96); opacity: 0.92; }
+  50% { transform: translate3d(0, 0, 0) scale(1.04); opacity: 1; }
+  100% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+}
+@keyframes agRefreshDoneCheckPop {
+  0% { opacity: 0; transform: translate3d(0, 2px, 0) scale(0.72); }
+  35% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.05); }
+  80% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(0, -1px, 0) scale(0.92); }
 }
 [data-ag-magnetic-seg="true"] {
   position: relative;
@@ -1349,19 +1402,123 @@ html[data-theme="light"]:not([data-ag-popover-tone="dark"]) #${GLOBAL_TOAST_ID}[
   };
 })();
 
-function agSpinRefreshIcon(button, pending) {
-  if (!button) return Promise.resolve();
-  if (button.__agSpinActive) return button.__agSpinActive;
+function isUiFeedbackReducedMotion(winObj) {
+  try {
+    const w = winObj !== undefined ? winObj : (typeof window !== 'undefined' ? window : null);
+    if (w && typeof w.matchMedia === 'function') {
+      return Boolean(w.matchMedia('(prefers-reduced-motion: reduce)')?.matches);
+    }
+    if (typeof matchMedia === 'function') {
+      return Boolean(matchMedia('(prefers-reduced-motion: reduce)')?.matches);
+    }
+  } catch { }
+  return false;
+}
+
+function clearAgRefreshDoneState(button) {
+  if (!button) return;
+  if (button.__agRefreshDoneTimer) {
+    try { clearTimeout(button.__agRefreshDoneTimer); } catch { }
+    button.__agRefreshDoneTimer = null;
+  }
+  try { button.classList?.remove?.('is-ag-refresh-done'); } catch { }
+  try { button.removeAttribute?.('data-ag-refresh-done'); } catch { }
+}
+
+function hasAgRefreshErrorState(button) {
+  if (!button) return false;
+  return Boolean(
+    button.getAttribute?.('data-refresh-error') === 'true'
+    || button.dataset?.refreshError === 'true'
+  );
+}
+
+function agFlashRefreshSuccessCheck(button, opts = {}) {
+  if (!button || isOverviewModeToggleExcludedNode(button)) return Promise.resolve(false);
+  const ownerDoc = button.ownerDocument || (typeof document !== 'undefined' ? document : null);
+  const ownerWin = ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
+  if (hasAgRefreshErrorState(button) || isUiFeedbackReducedMotion(ownerWin) || isUiFeedbackHiddenOrMinimized(ownerDoc)) {
+    clearAgRefreshDoneState(button);
+    return Promise.resolve(false);
+  }
+  clearAgRefreshDoneState(button);
+  const durationMs = Number.isFinite(Number(opts?.durationMs))
+    ? Math.max(120, Math.min(1200, Math.round(Number(opts.durationMs))))
+    : 400;
+  try { button.classList?.add?.('is-ag-refresh-done'); } catch { }
+  try { button.setAttribute?.('data-ag-refresh-done', 'true'); } catch { }
+  return new Promise((resolve) => {
+    button.__agRefreshDoneTimer = setTimeout(() => {
+      button.__agRefreshDoneTimer = null;
+      clearAgRefreshDoneState(button);
+      resolve(true);
+    }, durationMs);
+  });
+}
+
+function agSpinRefreshIcon(button, pending, opts = {}) {
+  if (!button || isOverviewModeToggleExcludedNode(button)) return Promise.resolve();
+  if (button.__agSpinActive) {
+    if (typeof button.__agSpinAttach === 'function') {
+      button.__agSpinAttach(pending, opts);
+    }
+    return button.__agSpinActive;
+  }
   const svg = button.querySelector?.('svg');
-  const busyFn = typeof pending === 'function' ? pending : null;
-  let settled = !pending || Boolean(busyFn);
-  if (pending && !busyFn) Promise.resolve(pending).catch(() => { }).then(() => { settled = true; });
-  const isBusy = () => {
-    if (busyFn) { try { return Boolean(busyFn()); } catch { return false; } }
-    return !settled;
+  const ownerDoc = button.ownerDocument || (typeof document !== 'undefined' ? document : null);
+  const ownerWin = ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
+  const isDocHidden = () => isUiFeedbackHiddenOrMinimized(ownerDoc);
+  const reduce = isUiFeedbackReducedMotion(ownerWin);
+  const firstTurnMs = Number.isFinite(Number(opts?.firstTurnMs))
+    ? Math.max(450, Math.min(600, Math.round(Number(opts.firstTurnMs))))
+    : 540;
+  const nextTurnMs = Number.isFinite(Number(opts?.nextTurnMs))
+    ? Math.max(450, Math.round(Number(opts.nextTurnMs)))
+    : 640;
+  const firstEasing = typeof opts?.easing === 'string' && opts.easing.trim()
+    ? opts.easing.trim()
+    : 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+  let showDoneCheck = opts?.showDoneCheck !== false;
+  let doneDurationMs = opts?.doneDurationMs;
+  const busyFns = [];
+  let pendingPromises = 0;
+  let failed = false;
+
+  const attachPending = (nextPending, nextOpts = {}) => {
+    if (nextOpts && nextOpts.showDoneCheck === false) showDoneCheck = false;
+    if (nextOpts && Number.isFinite(Number(nextOpts.doneDurationMs))) {
+      doneDurationMs = Number(nextOpts.doneDurationMs);
+    }
+    if (!nextPending) return;
+    if (typeof nextPending === 'function') {
+      busyFns.push(nextPending);
+      return;
+    }
+    pendingPromises += 1;
+    Promise.resolve(nextPending).then((res) => {
+      if (res && res.ok === false) failed = true;
+      pendingPromises = Math.max(0, pendingPromises - 1);
+    }, () => {
+      failed = true;
+      pendingPromises = Math.max(0, pendingPromises - 1);
+    });
   };
-  let reduce = false;
-  try { reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { }
+
+  attachPending(pending, opts);
+
+  const isBusy = () => {
+    if (pendingPromises > 0) return true;
+    for (let i = 0; i < busyFns.length; i += 1) {
+      try {
+        if (busyFns[i]()) return true;
+      } catch { }
+    }
+    return false;
+  };
+
+  clearAgRefreshDoneState(button);
+
   const cancelCssSpins = () => {
     try {
       for (const anim of button.getAnimations?.({ subtree: true }) || []) {
@@ -1369,14 +1526,17 @@ function agSpinRefreshIcon(button, pending) {
       }
     } catch { }
   };
-  try { button.classList?.add?.('is-spin-once'); } catch { }
+
+  const skipMotion = reduce || isDocHidden();
+  if (!skipMotion) {
+    try { button.classList?.add?.('is-spin-once'); } catch { }
+  }
+
   const promise = new Promise((resolve) => {
     let finished = false;
     let guard = null;
+    let fallbackTimer = null;
     let currentAnim = null;
-    const ownerDoc = button.ownerDocument || (typeof document !== 'undefined' ? document : null);
-    const ownerWin = ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
-    const isDocHidden = () => isUiFeedbackHiddenOrMinimized(ownerDoc);
     const onVisibilityChange = () => {
       if (finished || !currentAnim) return;
       try {
@@ -1384,10 +1544,11 @@ function agSpinRefreshIcon(button, pending) {
         else currentAnim.play?.();
       } catch { }
     };
-    const finish = () => {
+    const finish = (cancelled = false) => {
       if (finished) return;
       finished = true;
       if (guard) clearInterval(guard);
+      if (fallbackTimer) clearTimeout(fallbackTimer);
       if (ownerDoc && typeof ownerDoc.removeEventListener === 'function') {
         try { ownerDoc.removeEventListener('visibilitychange', onVisibilityChange); } catch { }
       }
@@ -1398,14 +1559,55 @@ function agSpinRefreshIcon(button, pending) {
       }
       currentAnim = null;
       try { button.classList?.remove?.('is-spin-once'); } catch { }
+      try {
+        if (svg?.style && svg.style.willChange) svg.style.willChange = '';
+      } catch { }
       button.__agSpinActive = null;
+      button.__agSpinAttach = null;
+      const shouldShowDone = !cancelled
+        && !skipMotion
+        && !failed
+        && !hasAgRefreshErrorState(button)
+        && showDoneCheck
+        && !isUiFeedbackReducedMotion(ownerWin)
+        && !isDocHidden();
+      if (shouldShowDone) {
+        void agFlashRefreshSuccessCheck(button, doneDurationMs !== undefined ? { durationMs: doneDurationMs } : {});
+      }
       resolve();
     };
-    if (!svg || typeof svg.animate !== 'function' || reduce) {
-      const wait = () => (isBusy() ? setTimeout(wait, 120) : finish());
-      setTimeout(wait, reduce ? 0 : 520);
+
+    if (skipMotion) {
+      const waitQuiet = () => {
+        if (isBusy()) {
+          fallbackTimer = setTimeout(waitQuiet, 40);
+        } else {
+          finish(false);
+        }
+      };
+      if (isBusy()) fallbackTimer = setTimeout(waitQuiet, 0);
+      else finish(false);
       return;
     }
+
+    if (!svg || typeof svg.animate !== 'function') {
+      const startedAt = Date.now();
+      const waitFallback = () => {
+        const remain = firstTurnMs - (Date.now() - startedAt);
+        if (remain > 0) {
+          fallbackTimer = setTimeout(waitFallback, remain);
+          return;
+        }
+        if (isBusy()) {
+          fallbackTimer = setTimeout(waitFallback, 120);
+          return;
+        }
+        finish(false);
+      };
+      fallbackTimer = setTimeout(waitFallback, firstTurnMs);
+      return;
+    }
+
     if (ownerDoc && typeof ownerDoc.addEventListener === 'function') {
       try {
         ownerDoc.addEventListener('visibilitychange', onVisibilityChange, { passive: true });
@@ -1429,8 +1631,8 @@ function agSpinRefreshIcon(button, pending) {
       const anim = svg.animate(
         [{ transform: 'translate3d(0, 0, 0) rotate(0deg)' }, { transform: 'translate3d(0, 0, 0) rotate(360deg)' }],
         {
-          duration: turns ? 720 : 560,
-          easing: turns ? 'linear' : 'cubic-bezier(0.23, 1, 0.32, 1)'
+          duration: turns ? nextTurnMs : firstTurnMs,
+          easing: turns ? (isBusy() ? 'linear' : firstEasing) : firstEasing
         }
       );
       currentAnim = anim;
@@ -1438,12 +1640,13 @@ function agSpinRefreshIcon(button, pending) {
         try { anim.pause?.(); } catch { }
       }
       turns += 1;
-      anim.onfinish = () => (isBusy() && turns < 40 && svg.isConnected ? turn() : finish());
-      anim.oncancel = finish;
+      anim.onfinish = () => (isBusy() && turns < 40 && svg.isConnected !== false ? turn() : finish(false));
+      anim.oncancel = () => finish(true);
     };
     turn();
   });
   button.__agSpinActive = promise;
+  button.__agSpinAttach = attachPending;
   return promise;
 }
 
@@ -1988,6 +2191,7 @@ function installMagneticSegmentedGliderDelegate(rootOrDoc) {
 try {
   if (typeof globalThis !== 'undefined') {
     globalThis.__agSpinRefreshIcon = agSpinRefreshIcon;
+    globalThis.__agFlashRefreshSuccessCheck = agFlashRefreshSuccessCheck;
     globalThis.__agInstallRefreshSpinDelegate = installRefreshSpinDelegate;
     globalThis.attachMagneticSegmentedGlider = attachMagneticSegmentedGlider;
     globalThis.__agAttachMagneticSegmentedGlider = attachMagneticSegmentedGlider;
@@ -2015,6 +2219,7 @@ if (typeof module !== 'undefined' && module.exports) {
     enhanceRangeSliders,
     AG_REFRESH_SPIN_SELECTOR,
     agSpinRefreshIcon,
+    agFlashRefreshSuccessCheck,
     installRefreshSpinDelegate,
     AG_MAGNETIC_SEG_CONTAINER_SELECTOR,
     attachMagneticSegmentedGlider,

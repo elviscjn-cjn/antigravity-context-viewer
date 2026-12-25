@@ -1390,6 +1390,7 @@
     refreshBtn.type = 'button';
     refreshBtn.className = 'rt-btn rt-btn-icon';
     refreshBtn.setAttribute('data-rt-action', 'refresh');
+    refreshBtn.setAttribute('data-ag-refresh-spin', 'true');
     refreshBtn.setAttribute('aria-label', rtT('reqTable.refresh'));
     refreshBtn.title = rtT('reqTable.refresh');
     const refreshSvg = createRefreshSvg(doc);
@@ -2379,6 +2380,9 @@
       updateFooter(shownCount, rows.length, pricingMeta, totalMatchCount);
 
       if (!visible.length) {
+        if (state.refreshBusy && latestVisibleKeys.length > 0 && tbodyEl.children && tbodyEl.children.length > 0) {
+          return;
+        }
         tbodyEl.replaceChildren();
         emptyEl.style.display = 'block';
         latestVisibleKeys = [];
@@ -2504,7 +2508,7 @@
         }
       }
 
-      const canPrependOnly = !opts.force
+      const canPrependOnly = (!opts.force || opts.incrementalRefresh === true)
         && state.sortBy === 'time_desc'
         && metaSig === latestRenderedMetaSig
         && pricingMeta.sig === latestPricingSig
@@ -2610,34 +2614,52 @@
       if (state.refreshBusy || state.disposed) return;
       state.refreshBusy = true;
       refreshBtn.disabled = true;
+      refreshBtn.removeAttribute('data-refresh-error');
       refreshBtn.setAttribute('aria-busy', 'true');
       refreshBtn.setAttribute('data-ag-fb-loading', 'true');
       refreshBtn.setAttribute('data-ag-fb-has-spinner', 'true');
       refreshBtn.classList?.add?.('ag-fb-loading');
-      refreshSvg.classList?.add?.('is-spinning');
+      const useGlobalSpin = typeof globalThis !== 'undefined' && typeof globalThis.__agSpinRefreshIcon === 'function';
+      if (!useGlobalSpin) {
+        refreshSvg.classList?.add?.('is-spinning');
+      }
       const prevKeys = new Set(getRawRecords().map((r, i) => getRecordKey(r, i)));
-      try {
-        let res = null;
-        if (typeof options.onRefresh === 'function') {
-          res = await options.onRefresh();
-        }
-        if (state.disposed) return;
-        if (res && res.ok === false) {
-          showToast('err', rtT('reqTable.refreshFail', { err: res.error || rtT('common.unknownError') }));
-        } else {
+      let refreshFailed = false;
+      const workPromise = (async () => {
+        try {
+          let res = null;
+          if (typeof options.onRefresh === 'function') {
+            res = await options.onRefresh();
+          }
+          if (state.disposed) return res;
+          if (res && res.ok === false) {
+            refreshFailed = true;
+            refreshBtn.setAttribute('data-refresh-error', 'true');
+            showToast('err', rtT('reqTable.refreshFail', { err: res.error || rtT('common.unknownError') }));
+            return res;
+          }
           const nextRecs = getRawRecords();
           let added = 0;
           for (let i = 0; i < nextRecs.length; i++) {
             if (!prevKeys.has(getRecordKey(nextRecs[i], i))) added++;
           }
           if (typeof res?.addedCount === 'number') added = res.addedCount;
-          render({ force: true, preserveScroll: true });
+          state.refreshBusy = false;
+          render({ force: true, preserveScroll: true, incrementalRefresh: true });
           showToast('ok', added > 0 ? rtT('reqTable.refreshAdded', { n: added }) : rtT('reqTable.refreshUpToDate'));
+          return res === undefined ? { ok: true } : res;
+        } catch (err) {
+          refreshFailed = true;
+          if (!state.disposed) {
+            refreshBtn.setAttribute('data-refresh-error', 'true');
+            showToast('err', rtT('reqTable.refreshFail', { err: err?.message || String(err || rtT('common.unknownError')) }));
+          }
+          return { ok: false, error: err?.message || String(err || '') };
         }
-      } catch (err) {
-        if (!state.disposed) {
-          showToast('err', rtT('reqTable.refreshFail', { err: err?.message || String(err || rtT('common.unknownError')) }));
-        }
+      })();
+      const spinPromise = useGlobalSpin ? globalThis.__agSpinRefreshIcon(refreshBtn, workPromise) : null;
+      try {
+        await workPromise;
       } finally {
         state.refreshBusy = false;
         if (!state.disposed) {
@@ -2646,8 +2668,16 @@
           refreshBtn.removeAttribute('data-ag-fb-loading');
           refreshBtn.removeAttribute('data-ag-fb-has-spinner');
           refreshBtn.classList?.remove?.('ag-fb-loading');
-          refreshSvg.classList?.remove?.('is-spinning');
+          if (!useGlobalSpin) {
+            refreshSvg.classList?.remove?.('is-spinning');
+          }
+          if (!refreshFailed) {
+            refreshBtn.removeAttribute('data-refresh-error');
+          }
         }
+      }
+      if (spinPromise) {
+        try { await spinPromise; } catch { }
       }
     }
     refreshBtn.addEventListener('click', () => { void handleRefreshClick(); });
