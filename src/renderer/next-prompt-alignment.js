@@ -3,6 +3,7 @@
   const ALIGNED_GHOST_STYLE_ID = 'ag-next-prompt-aligned-style';
   const DEFAULT_DARK_GHOST_COLOR = '#9A9A9A';
   const DEFAULT_LIGHT_GHOST_COLOR = '#767676';
+  const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
 
   const SIX_COLOR_EXPERIMENT_SWATCHES = Object.freeze([
     '#474747',
@@ -169,6 +170,8 @@
 
   const lastAppliedGhostState = typeof WeakMap === 'function' ? new WeakMap() : null;
   const pendingRafByGhost = typeof WeakMap === 'function' ? new WeakMap() : null;
+  const hiddenWakeRegistryByWin = typeof WeakMap === 'function' ? new WeakMap() : null;
+  const hiddenWakeWinByGhost = typeof WeakMap === 'function' ? new WeakMap() : null;
 
   function setStylePropIfChanged(styleObj, prop, nextValue) {
     if (!styleObj) return false;
@@ -184,10 +187,83 @@
     }
   }
 
+  function unbindHiddenWakeState(state) {
+    if (!state || !state.bound) return;
+    state.bound = false;
+    try { state.win?.removeEventListener?.('focus', state.onWake); } catch { }
+    try { state.win?.removeEventListener?.('resize', state.onWake); } catch { }
+    try { state.doc?.removeEventListener?.('visibilitychange', state.onWake); } catch { }
+  }
+
+  function removePendingHiddenWake(ghost, win) {
+    if (!ghost || !hiddenWakeRegistryByWin) return false;
+    const trackedWin = (hiddenWakeWinByGhost && hiddenWakeWinByGhost.get(ghost)) || win || null;
+    if (hiddenWakeWinByGhost) hiddenWakeWinByGhost.delete(ghost);
+    if (!trackedWin) return false;
+    const state = hiddenWakeRegistryByWin.get(trackedWin);
+    if (!state || !state.entries.has(ghost)) return false;
+    state.entries.delete(ghost);
+    if (state.entries.size === 0) {
+      unbindHiddenWakeState(state);
+    }
+    return true;
+  }
+
+  function registerPendingHiddenWake(ghost, editor, anchorParent, win) {
+    if (!ghost || !editor || !hiddenWakeRegistryByWin) return false;
+    const doc = win?.document || ghost?.ownerDocument || editor?.ownerDocument || null;
+    const targetWin = win || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    if (!targetWin && !doc) return false;
+    const keyObj = targetWin || doc;
+    let state = hiddenWakeRegistryByWin.get(keyObj);
+    if (!state) {
+      state = {
+        win: targetWin,
+        doc,
+        entries: new Map(),
+        bound: false,
+        onWake: () => {
+          const snapshot = Array.from(state.entries.entries());
+          if (!snapshot.length) {
+            unbindHiddenWakeState(state);
+            return;
+          }
+          const [sampleGhost, sampleEntry] = snapshot[0];
+          if (isAlignmentDocumentHidden(sampleGhost, sampleEntry.editor, sampleEntry.win)) return;
+          state.entries.clear();
+          unbindHiddenWakeState(state);
+          for (const [g, entry] of snapshot) {
+            if (hiddenWakeWinByGhost) hiddenWakeWinByGhost.delete(g);
+            if (!g || g.isConnected === false || g.hidden === true) continue;
+            if (!entry.editor || entry.editor.isConnected === false || entry.editor.hidden === true) continue;
+            scheduleAlignedInlineGhostGeometry(g, entry.editor, entry.anchorParent, entry.win);
+          }
+        }
+      };
+      hiddenWakeRegistryByWin.set(keyObj, state);
+    }
+    state.entries.set(ghost, { editor, anchorParent, win: targetWin });
+    if (hiddenWakeWinByGhost) hiddenWakeWinByGhost.set(ghost, keyObj);
+    if (!state.bound) {
+      state.bound = true;
+      try { state.win?.addEventListener?.('focus', state.onWake, { passive: true }); } catch {
+        try { state.win?.addEventListener?.('focus', state.onWake); } catch { }
+      }
+      try { state.win?.addEventListener?.('resize', state.onWake, { passive: true }); } catch {
+        try { state.win?.addEventListener?.('resize', state.onWake); } catch { }
+      }
+      try { state.doc?.addEventListener?.('visibilitychange', state.onWake, { passive: true }); } catch {
+        try { state.doc?.addEventListener?.('visibilitychange', state.onWake); } catch { }
+      }
+    }
+    return true;
+  }
+
   function cancelScheduledInlineGhostGeometry(ghost, win = (typeof window !== 'undefined' ? window : null)) {
-    if (!ghost || !pendingRafByGhost) return false;
+    const removedWake = removePendingHiddenWake(ghost, win);
+    if (!ghost || !pendingRafByGhost) return removedWake;
     const entry = pendingRafByGhost.get(ghost);
-    if (!entry) return false;
+    if (!entry) return removedWake;
     pendingRafByGhost.delete(ghost);
     try {
       const caf = (entry.win && typeof entry.win.cancelAnimationFrame === 'function')
@@ -312,8 +388,17 @@
   }
 
   function isAlignmentDocumentHidden(ghost, editor, win) {
-    const doc = win?.document || ghost?.ownerDocument || editor?.ownerDocument || null;
-    return Boolean(doc && (doc.hidden === true || doc.visibilityState === 'hidden'));
+    try {
+      const doc = win?.document || ghost?.ownerDocument || editor?.ownerDocument || null;
+      if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+      const w = win || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+      if (w && (Number(w.screenX) <= MINIMIZED_SCREEN_COORD_THRESHOLD || Number(w.screenY) <= MINIMIZED_SCREEN_COORD_THRESHOLD)) {
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
   }
 
   function isInlineGhostAlignmentInactive(ghost, editor, anchorParent, win) {
@@ -504,12 +589,22 @@
   function scheduleAlignedInlineGhostGeometry(ghost, editor, anchorParent, win = (typeof window !== 'undefined' ? window : null), onSynced = null) {
     if (!ghost || !editor) return false;
     if (isInlineGhostAlignmentInactive(ghost, editor, anchorParent, win)) {
+      const hiddenByWindow = ghost.isConnected !== false
+        && ghost.hidden !== true
+        && editor.isConnected !== false
+        && editor.hidden !== true
+        && (!anchorParent || (anchorParent.isConnected !== false && anchorParent.hidden !== true))
+        && isAlignmentDocumentHidden(ghost, editor, win);
       cancelScheduledInlineGhostGeometry(ghost, win);
       clearGhostGeometryCache(ghost);
       restoreNextPromptEditorHeight(editor);
+      if (hiddenByWindow) {
+        registerPendingHiddenWake(ghost, editor, anchorParent, win);
+      }
       if (typeof onSynced === 'function') { try { onSynced(null); } catch { } }
       return false;
     }
+    removePendingHiddenWake(ghost, win);
     try {
       const er = typeof editor.getBoundingClientRect === 'function' ? editor.getBoundingClientRect() : null;
       const pr = anchorParent && typeof anchorParent.getBoundingClientRect === 'function' ? anchorParent.getBoundingClientRect() : null;
@@ -620,6 +715,7 @@
     ALIGNED_GHOST_STYLE_ID,
     DEFAULT_DARK_GHOST_COLOR,
     DEFAULT_LIGHT_GHOST_COLOR,
+    MINIMIZED_SCREEN_COORD_THRESHOLD,
     SIX_COLOR_EXPERIMENT_SWATCHES,
     NEXT_PROMPT_ALIGN_I18N,
     ALIGNED_GHOST_CSS,

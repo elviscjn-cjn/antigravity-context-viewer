@@ -41,6 +41,7 @@ const COCKPIT_CARD_WIDE_MIN = 560;
 const COCKPIT_CARD_SIZE_HYSTERESIS_PX = 10;
 const COCKPIT_MAGNET_DISTANCE = 6;
 const COCKPIT_MAGNET_PREVIEW_DISTANCE = 28;
+const COCKPIT_MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
 let cockpitLayoutTraceEnabled = false;
 const cockpitLayoutTraceLog = [];
 let cockpitLayoutApplyCount = 0;
@@ -55,6 +56,16 @@ let cockpitLayoutUnsaved = false;
 let cockpitSnapUpUndoSnapshot = null;
 let cockpitSnapUpToastTimer = null;
 let cockpitSnapUpToastEl = null;
+
+function isCockpitHostHiddenOrMinimized() {
+  try {
+    if (typeof document !== 'undefined' && (document.hidden === true || document.visibilityState === 'hidden')) return true;
+    if (typeof window !== 'undefined' && (Number(window.screenX) <= COCKPIT_MINIMIZED_SCREEN_COORD_THRESHOLD || Number(window.screenY) <= COCKPIT_MINIMIZED_SCREEN_COORD_THRESHOLD)) {
+      return true;
+    }
+  } catch { }
+  return false;
+}
 
 function isWorkspacePaneResizingNow(grid = null) {
   try {
@@ -1825,7 +1836,7 @@ function ensureCockpitAwaitingSizeObserver(grid) {
     };
     cockpitAwaitingSizeObserver = new ResizeObserver((entries) => {
       if (typeof state !== 'undefined' && state?.disposed) return;
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (isCockpitHostHiddenOrMinimized()) return;
       if (grid.isConnected === false) return;
       let becameNonZero = false;
       for (const entry of entries) {
@@ -1851,7 +1862,7 @@ function ensureCockpitAwaitingSizeObserver(grid) {
       const runApply = () => {
         cockpitAwaitingSizeRaf = 0;
         if (typeof state !== 'undefined' && state?.disposed) return;
-        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (isCockpitHostHiddenOrMinimized()) return;
         if (grid.isConnected === false) return;
         grid.removeAttribute?.('data-om-awaiting-size');
         if (typeof applyCockpitLayoutToDom === 'function') {
@@ -1899,7 +1910,7 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
     }
     const retryKey = '__agSkylineRetry';
     const attempt = Number(grid[retryKey] || 0);
-    const isHiddenNow = (typeof document !== 'undefined' && document.visibilityState === 'hidden')
+    const isHiddenNow = isCockpitHostHiddenOrMinimized()
       || grid.isConnected === false
       || (typeof state !== 'undefined' && state?.disposed);
     if (!isHiddenNow && containerW <= 0 && items.length && attempt < 20 && typeof requestAnimationFrame === 'function') {
@@ -1908,7 +1919,7 @@ function applySkylineLayout(grid, items, metrics, { lightResize = false, allWidg
         grid.__agSkylineRetryRaf = requestAnimationFrame(() => {
           grid.__agSkylineRetryRaf = 0;
           if (typeof state !== 'undefined' && state?.disposed) return;
-          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+          if (isCockpitHostHiddenOrMinimized()) return;
           if (grid.isConnected === false) return;
           try { applyCockpitLayoutToDom({ renderManager: false }); } catch { }
         });
@@ -2645,21 +2656,21 @@ function trackCockpitManagerPosition() {
   const observedSizes = new WeakMap();
   const update = () => {
     if (stopped) return;
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (isCockpitHostHiddenOrMinimized()) return;
     if (typeof window.requestAnimationFrame !== 'function') {
       positionCockpitWidgetManagerPopover();
     } else if (frame == null) {
       frame = window.requestAnimationFrame(() => {
         frame = null;
         if (stopped) return;
-        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (isCockpitHostHiddenOrMinimized()) return;
         positionCockpitWidgetManagerPopover();
       });
     }
   };
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
     if (stopped) return;
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (isCockpitHostHiddenOrMinimized()) return;
     let changed = false;
     for (const entry of entries || []) {
       const target = entry?.target;
@@ -2688,7 +2699,7 @@ function trackCockpitManagerPosition() {
   }
   const onVisibilityChange = () => {
     if (stopped) return;
-    if (typeof document !== 'undefined' && document.visibilityState !== 'hidden') {
+    if (!isCockpitHostHiddenOrMinimized()) {
       update();
     } else if (frame != null) {
       window.cancelAnimationFrame?.(frame);
@@ -2698,6 +2709,7 @@ function trackCockpitManagerPosition() {
   const viewport = window.visualViewport;
   const listeners = [[window, 'resize'], [window, 'scroll'], [shadow, 'scroll'], [viewport, 'resize'], [viewport, 'scroll']];
   for (const [target, event] of listeners) target?.addEventListener?.(event, update, { capture: true, passive: true });
+  window.addEventListener?.('focus', onVisibilityChange);
   if (typeof document !== 'undefined') {
     document.addEventListener?.('visibilitychange', onVisibilityChange);
   }
@@ -2709,6 +2721,7 @@ function trackCockpitManagerPosition() {
       frame = null;
     }
     for (const [target, event] of listeners) target?.removeEventListener?.(event, update, true);
+    window.removeEventListener?.('focus', onVisibilityChange);
     if (typeof document !== 'undefined') {
       document.removeEventListener?.('visibilitychange', onVisibilityChange);
     }
@@ -3067,7 +3080,7 @@ function bindCockpitManagerReorder(list) {
   };
 
   const escape = (event) => {
-    if (event.key !== 'Escape' || !gesture) return;
+    if (event?.isComposing || event?.keyCode === 229 || event?.key !== 'Escape' || !gesture) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     cancel();
@@ -3687,6 +3700,7 @@ function initSessionCockpitGrid() {
       };
       const onPCancel = () => finishPresetDragWithDrop({ restoreOriginal: true, commitOrder: null });
       const onPEsc = (ev) => {
+        if (ev?.isComposing || ev?.keyCode === 229) return;
         if (ev.key === 'Escape' && pDrag) {
           ev.preventDefault?.();
           ev.stopPropagation?.();
@@ -3877,7 +3891,7 @@ function initSessionCockpitGrid() {
       if (!inMgr) closeCockpitWidgetManager();
     });
     shadow.addEventListener('keydown', (e) => {
-      if (e?.key !== 'Escape' || !cockpitManagerOpen) return;
+      if (e?.isComposing || e?.keyCode === 229 || e?.key !== 'Escape' || !cockpitManagerOpen) return;
       if (typeof cancelCockpitManagerDrag === 'function') return;
       e.preventDefault?.();
       e.stopPropagation?.();
@@ -4064,7 +4078,7 @@ function initSessionCockpitGrid() {
         repackFrame = requestFrame(() => {
           repackFrame = null;
           if (state.disposed || activeDrag) return;
-          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          if (isCockpitHostHiddenOrMinimized()) {
             pendingWhenHidden = true;
             return;
           }
@@ -4084,7 +4098,7 @@ function initSessionCockpitGrid() {
           return;
         }
         if (activeDrag != null) return;
-        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        if (isCockpitHostHiddenOrMinimized()) {
           pendingWhenHidden = true;
           return;
         }
@@ -4143,7 +4157,7 @@ function initSessionCockpitGrid() {
         chartRedrawTimer = setTimeout(() => {
           chartRedrawTimer = null;
           if (state.disposed || grid.__agLayoutApplying || isWorkspacePaneResizingNow(grid)) return;
-          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+          if (isCockpitHostHiddenOrMinimized()) return;
           if (!el('panel')?.hidden && gridIsVisible()) {
             grid.__agLastChartWidth = Number(grid.clientWidth || gridWidth || 0);
             redrawCardCharts();
@@ -4152,7 +4166,7 @@ function initSessionCockpitGrid() {
       });
       const onGridVisibilityWake = () => {
         if (state.disposed) return;
-        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        if (isCockpitHostHiddenOrMinimized()) {
           if (repackFrame != null) { cancelFrame(repackFrame); repackFrame = null; }
           if (chartRedrawTimer != null) { clearTimeout(chartRedrawTimer); chartRedrawTimer = null; }
           return;
@@ -4174,11 +4188,19 @@ function initSessionCockpitGrid() {
       if (typeof document !== 'undefined') {
         document.addEventListener?.('visibilitychange', onGridVisibilityWake);
       }
+      if (typeof window !== 'undefined') {
+        window.addEventListener?.('focus', onGridVisibilityWake);
+        window.addEventListener?.('resize', onGridVisibilityWake);
+      }
       if (typeof activeDisposers !== 'undefined') {
         activeDisposers.add(() => {
           observer.disconnect();
           if (typeof document !== 'undefined') {
             document.removeEventListener?.('visibilitychange', onGridVisibilityWake);
+          }
+          if (typeof window !== 'undefined') {
+            window.removeEventListener?.('focus', onGridVisibilityWake);
+            window.removeEventListener?.('resize', onGridVisibilityWake);
           }
           if (repackFrame != null) { cancelFrame(repackFrame); repackFrame = null; }
           if (chartRedrawTimer != null) { clearTimeout(chartRedrawTimer); chartRedrawTimer = null; }
@@ -5225,6 +5247,7 @@ function initSessionCockpitGrid() {
     };
 
     const onDragKeyDown = (event) => {
+      if (event?.isComposing || event?.keyCode === 229) return;
       if (event.key === 'Escape') cleanupDrag();
     };
     const onPointerInterrupted = (event) => {
@@ -5234,10 +5257,19 @@ function initSessionCockpitGrid() {
       }
       cleanupDrag();
     };
-    const onDocumentHidden = () => {
-      if (document.hidden) cleanupDrag();
+    const onMouseUpDoc = (ev) => {
+      if (!activeDrag) return;
+      onPointerUpDoc({
+        pointerId: activeDrag.pointerId,
+        pointerType: 'mouse',
+        clientX: ev?.clientX,
+        clientY: ev?.clientY
+      });
     };
-    const watchDrag = () => {
+    const onDocumentHidden = () => {
+      if (isCockpitHostHiddenOrMinimized()) cleanupDrag();
+    };
+    const watchDrag = (dragInputSource = 'pointer') => {
       if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
       let visibilityObserver;
       if (typeof MutationObserver === 'function') {
@@ -5248,30 +5280,45 @@ function initSessionCockpitGrid() {
           if (node) visibilityObserver.observe(node, { attributes: true, attributeFilter: ['hidden'] });
         }
       }
-      window.addEventListener('pointermove', onPointerMoveDoc);
-      window.addEventListener('mousemove', onMouseMoveDoc);
-      window.addEventListener('pointerup', onPointerUpDoc);
-      window.addEventListener('pointercancel', onPointerInterrupted);
-      window.addEventListener('lostpointercapture', onPointerInterrupted);
+      const hasPointerEvent = typeof window.PointerEvent === 'function';
+      const bindPointer = hasPointerEvent || dragInputSource === 'pointer';
+      const bindMouse = !hasPointerEvent;
+      if (bindPointer) {
+        window.addEventListener('pointermove', onPointerMoveDoc);
+        window.addEventListener('pointerup', onPointerUpDoc);
+        window.addEventListener('pointercancel', onPointerInterrupted);
+        window.addEventListener('lostpointercapture', onPointerInterrupted);
+      }
+      if (bindMouse) {
+        window.addEventListener('mousemove', onMouseMoveDoc);
+        window.addEventListener('mouseup', onMouseUpDoc);
+      }
       window.addEventListener('blur', cleanupDrag);
+      window.addEventListener('resize', onDocumentHidden);
       document.addEventListener?.('visibilitychange', onDocumentHidden);
       window.addEventListener('keydown', onDragKeyDown, true);
       cockpitDragCleanup = () => {
         visibilityObserver?.disconnect();
-        window.removeEventListener?.('pointermove', onPointerMoveDoc);
-        window.removeEventListener?.('mousemove', onMouseMoveDoc);
-        window.removeEventListener?.('pointerup', onPointerUpDoc);
-        window.removeEventListener?.('pointercancel', onPointerInterrupted);
-        window.removeEventListener?.('lostpointercapture', onPointerInterrupted);
+        if (bindPointer) {
+          window.removeEventListener?.('pointermove', onPointerMoveDoc);
+          window.removeEventListener?.('pointerup', onPointerUpDoc);
+          window.removeEventListener?.('pointercancel', onPointerInterrupted);
+          window.removeEventListener?.('lostpointercapture', onPointerInterrupted);
+        }
+        if (bindMouse) {
+          window.removeEventListener?.('mousemove', onMouseMoveDoc);
+          window.removeEventListener?.('mouseup', onMouseUpDoc);
+        }
         window.removeEventListener?.('blur', cleanupDrag);
+        window.removeEventListener?.('resize', onDocumentHidden);
         document.removeEventListener?.('visibilitychange', onDocumentHidden);
         window.removeEventListener?.('keydown', onDragKeyDown, true);
       };
     };
 
-    grid.addEventListener('pointerdown', (e) => {
+    const handleGridDragStart = (e, dragInputSource) => {
       if (activeDrag || e.isPrimary === false) return;
-      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (e.button !== 0 && (e.pointerType === 'mouse' || dragInputSource === 'mouse')) return;
 
       const resizeHandle = e?.target?.closest?.('.ag-widget-resize-handle, .ctx-widget-resize-handle, .ag-widget-resize-edge, .ctx-widget-resize-edge');
       if (resizeHandle) {
@@ -5287,7 +5334,9 @@ function initSessionCockpitGrid() {
         const gridRect = grid.getBoundingClientRect();
         const gridW = Math.floor(measureCockpitGrid(grid).width);
         if (!gridW || !cardRect.width) return;
-        try { resizeHandle.setPointerCapture?.(e.pointerId); } catch { }
+        if (dragInputSource === 'pointer') {
+          try { resizeHandle.setPointerCapture?.(e.pointerId); } catch { }
+        }
         const rawAxis = resizeHandle.getAttribute?.('data-resize-axis');
         const resizeAxis = rawAxis === 'x' || rawAxis === 'y' ? rawAxis : 'both';
         const styleL = Number.parseFloat(card.style?.left);
@@ -5341,7 +5390,7 @@ function initSessionCockpitGrid() {
         };
         activeDrag.fitGuides = readSideFitGuides(activeDrag, gridRect);
 
-        watchDrag();
+        watchDrag(dragInputSource);
         return;
       }
 
@@ -5357,12 +5406,14 @@ function initSessionCockpitGrid() {
       if (!wId) return;
 
       const isDirectHandle = Boolean(e?.target?.closest?.('.ag-widget-drag-handle, .ctx-widget-drag-handle'));
-      watchDrag();
+      watchDrag(dragInputSource);
 
       if (isDirectHandle) {
         e.preventDefault?.();
         clearSelectionSafe();
-        try { e.target.setPointerCapture?.(e.pointerId); } catch { }
+        if (dragInputSource === 'pointer') {
+          try { e.target.setPointerCapture?.(e.pointerId); } catch { }
+        }
         activeDrag = {
           mode: 'pending-handle',
           pointerId: e.pointerId,
@@ -5387,7 +5438,13 @@ function initSessionCockpitGrid() {
           }
         }, 160);
       }
-    });
+    };
+
+    const supportsGridPointerEvent = typeof window !== 'undefined' && typeof window.PointerEvent === 'function';
+    grid.addEventListener('pointerdown', (e) => handleGridDragStart(e, 'pointer'));
+    if (!supportsGridPointerEvent) {
+      grid.addEventListener('mousedown', (e) => handleGridDragStart(e, 'mouse'));
+    }
 
     grid.addEventListener('dblclick', (e) => {
       const resizeHandle = e?.target?.closest?.('.ag-widget-resize-handle, .ctx-widget-resize-handle, .ag-widget-resize-edge, .ctx-widget-resize-edge');
