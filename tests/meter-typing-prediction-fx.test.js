@@ -696,6 +696,7 @@ test('2. 光标坐标换算与偏差实测（实机 Lexical + DPR=1.25 + 多行�
   rangeLine2.collapse(true);
   env.setSelectionRange(rangeLine2);
   dom.editor.dispatchEvent({ type: 'input' });
+  env.stepFrames(1, 16);
   const st3 = sess.getStateForTest();
   assert.equal(st3.lastCaretMeasure.source, 'block-element-rect');
   assert.equal(Math.abs(st3.targetPos.x - 8), 0, '第 2 行空行 X 应精确对齐左侧 padding 8px');
@@ -767,6 +768,7 @@ test('3. 中文 IME 组词/候选确认保护与零拦截宿主键盘', () => {
   assert.equal(graceTabEv.defaultPrevented, false);
   dom.txtNode.nodeValue += '你好';
   dom.editor.dispatchEvent({ type: 'input' });
+  env.stepFrames(1, 16);
   assert.equal(ctrl.getMetrics().sweepsTriggered, 0, 'IME 确认宽限期内严禁误触采纳扫光');
 
   ctrl.dispose();
@@ -813,6 +815,7 @@ test('4. 严禁伪造预测内容 + 原生预测渐显 + 真实 Tab 采纳扫光
   dom.hostParent.appendChild(realPred);
 
   dom.editor.dispatchEvent({ type: 'input' });
+  env.stepFrames(1, 16);
   assert.equal(sess.getStateForTest().hasPrediction, true, '应识别真实原生预测层');
   assert.equal(realPred.getAttribute('data-ag-typing-fx-ghost'), 'true');
   assert.equal(realPred.style.getPropertyValue('--ag-tfx-ghost-opacity'), '0.78');
@@ -831,6 +834,7 @@ test('4. 严禁伪造预测内容 + 原生预测渐显 + 真实 Tab 采纳扫光
   caretLeft = 1098;
   realPred.remove();
   dom.editor.dispatchEvent({ type: 'input' });
+  env.stepFrames(1, 16);
   assert.equal(ctrl.getMetrics().sweepsTriggered, 1, '真实采纳后必须触发 1 次晶化扫光');
   assert.equal(sess.getStateForTest().sweepActive, true);
 
@@ -1305,6 +1309,7 @@ test('11. 回车/Shift+Enter 换行时彩色光标与隐字提示精准落到新
   rB2.collapse(true);
   env.setSelectionRange(rB2);
   dom.editor.dispatchEvent({ type: 'input' });
+  env.stepFrames(1, 16);
   const stB2 = sess.getStateForTest();
   assert.equal(stB2.targetPos.x, 8);
   assert.equal(stB2.targetPos.y, 44, '单 <br> 行尾换行后应推进到下一行 44px');
@@ -1339,6 +1344,7 @@ test('11. 回车/Shift+Enter 换行时彩色光标与隐字提示精准落到新
   rD1.collapse(true);
   env.setSelectionRange(rD1);
   dom.editor.dispatchEvent({ type: 'input' });
+  env.stepFrames(1, 16);
   const stD1 = sess.getStateForTest();
   assert.equal(stD1.targetPos.x, 8);
   assert.equal(stD1.targetPos.y, 44, '文本末尾 \\n 之后光标应推进至第二行行首');
@@ -1350,6 +1356,7 @@ test('11. 回车/Shift+Enter 换行时彩色光标与隐字提示精准落到新
   rSplit.collapse(true);
   env.setSelectionRange(rSplit);
   dom.editor.dispatchEvent({ type: 'input' });
+  env.stepFrames(1, 16);
   const stSplit = sess.getStateForTest();
   assert.equal(stSplit.targetPos.x, 8);
   assert.equal(stSplit.targetPos.y, 44, 'insertLineBreak 拆出第二个换行文本节点 offset=0 时仍应落在第二行行首');
