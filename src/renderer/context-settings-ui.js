@@ -1607,6 +1607,50 @@ const {
     'nb-NO': Object.freeze({
       title: 'Vis introdusert versjon på innstillinger',
       desc: 'Viser versjonsnummeret under hver innstilling for enkelt å skille nye og eldre funksjoner'
+    }),
+    'es-419': Object.freeze({
+      title: 'Mostrar etiqueta de versi\u00f3n introducida en la configuraci\u00f3n',
+      desc: 'Muestra debajo de cada opci\u00f3n la versi\u00f3n en que se incorpor\u00f3 para distinguir funciones nuevas y anteriores'
+    }),
+    bn: Object.freeze({
+      title: '\u09b8\u09c7\u099f\u09bf\u0982\u09b8\u09c7 \u09b8\u0982\u09af\u09cb\u099c\u09a8\u09c7\u09b0 \u09b8\u0982\u09b8\u09cd\u0995\u09b0\u09a3 \u099f\u09cd\u09af\u09be\u0997 \u09a6\u09c7\u0996\u09be\u09a8',
+      desc: '\u09a8\u09a4\u09c1\u09a8 \u0993 \u09aa\u09c1\u09b0\u09cb\u09a8\u09cb \u09b8\u09c1\u09ac\u09bf\u09a7\u09be \u09b8\u09b9\u099c\u09c7 \u0986\u09b2\u09be\u09a6\u09be \u0995\u09b0\u09a4\u09c7 \u09aa\u09cd\u09b0\u09a4\u09bf\u099f\u09bf \u09b8\u09c7\u099f\u09bf\u0982\u09b8\u09c7\u09b0 \u09a8\u09bf\u099a\u09c7 \u09b8\u09c7\u099f\u09bf \u09af\u09c1\u0995\u09cd\u09a4 \u09b9\u0993\u09df\u09be\u09b0 \u09b8\u0982\u09b8\u09cd\u0995\u09b0\u09a3 \u09a8\u09ae\u09cd\u09ac\u09b0 \u09a6\u09c7\u0996\u09be\u09df'
+    }),
+    cs: Object.freeze({
+      title: 'Zobrazovat verzi uveden\u00ed u nastaven\u00ed',
+      desc: 'Zobrazuje pod n\u00e1zvem ka\u017ed\u00e9ho nastaven\u00ed \u010d\u00edslo verze jeho p\u0159id\u00e1n\u00ed pro snadn\u00e9 rozli\u0161en\u00ed nov\u00fdch a star\u0161\u00edch funkc\u00ed'
+    }),
+    fi: Object.freeze({
+      title: 'N\u00e4yt\u00e4 julkaisuversiotunniste asetuksissa',
+      desc: 'N\u00e4ytt\u00e4\u00e4 kunkin asetuksen alla versionumeron, jossa ominaisuus lis\u00e4ttiin, uusien ja vanhojen toimintojen erottamiseksi'
+    }),
+    fil: Object.freeze({
+      title: 'Ipakita ang tag ng bersyon kung kailan ipinakilala sa mga setting',
+      desc: 'Ipinapakita sa ilalim ng bawat setting ang numero ng bersyon kung kailan ito idinagdag upang madaling makilala ang bago at lumang tampok'
+    }),
+    kk: Object.freeze({
+      title: '\u0411\u0430\u043f\u0442\u0430\u0443\u043b\u0430\u0440\u0434\u0430 \u0435\u043d\u0433\u0456\u0437\u0456\u043b\u0433\u0435\u043d \u043d\u04b1\u0441\u049b\u0430 \u0431\u0435\u043b\u0433\u0456\u0441\u0456\u043d \u043a\u04e9\u0440\u0441\u0435\u0442\u0443',
+      desc: '\u0416\u0430\u04a3\u0430 \u0436\u04d9\u043d\u0435 \u0435\u0441\u043a\u0456 \u043c\u04af\u043c\u043a\u0456\u043d\u0434\u0456\u043a\u0442\u0435\u0440\u0434\u0456 \u043e\u04a3\u0430\u0439 \u0430\u0436\u044b\u0440\u0430\u0442\u0443 \u04af\u0448\u0456\u043d \u04d9\u0440 \u0431\u0430\u043f\u0442\u0430\u0443 \u0430\u0442\u0430\u0443\u044b\u043d\u044b\u04a3 \u0430\u0441\u0442\u044b\u043d\u0434\u0430 \u049b\u043e\u0441\u044b\u043b\u0493\u0430\u043d \u043d\u04b1\u0441\u049b\u0430 \u043d\u04e9\u043c\u0456\u0440\u0456\u043d \u043a\u04e9\u0440\u0441\u0435\u0442\u0435\u0434\u0456'
+    }),
+    ms: Object.freeze({
+      title: 'Tunjukkan tag versi pengenalan pada tetapan',
+      desc: 'Memaparkan nombor versi setiap ciri diperkenalkan di bawah label tetapan untuk membezakan ciri baharu dan lama'
+    }),
+    ro: Object.freeze({
+      title: 'Afi\u0219eaz\u0103 versiunea de introducere la set\u0103ri',
+      desc: 'Afi\u0219eaz\u0103 sub fiecare setare num\u0103rul versiunii \u00een care a fost ad\u0103ugat\u0103 pentru a distinge op\u021biunile noi de cele mai vechi'
+    }),
+    si: Object.freeze({
+      title: '\u0dc3\u0dd0\u0d9a\u0dc3\u0dd4\u0db8\u0dca\u0dc0\u0dbd \u0dc4\u0db3\u0dd4\u0db1\u0dca\u0dc0\u0dcf \u0daf\u0dd4\u0db1\u0dca \u0d85\u0db1\u0dd4\u0dc0\u0dcf\u0daf \u0dbd\u0dda\u0db6\u0dbd\u0dba \u0db4\u0dd9\u0db1\u0dca\u0dc0\u0db1\u0dca\u0db1',
+      desc: '\u0db1\u0dc0 \u0dc3\u0dc4 \u0db4\u0dd0\u0dbb\u0dab\u0dd2 \u0dc0\u0dd2\u0dc1\u0dda\u0dc2\u0dcf\u0d82\u0d9c \u0db4\u0dc4\u0dc3\u0dd4\u0dc0\u0dd9\u0db1\u0dca \u0dc0\u0dd9\u0db1\u0dca\u0d9a\u0dbb \u0dc4\u0db3\u0dd4\u0db1\u0dcf \u0d9c\u0dd0\u0db1\u0dd3\u0db8\u0da7 \u0d91\u0d9a\u0dca \u0d91\u0d9a\u0dca \u0dc3\u0dd0\u0d9a\u0dc3\u0dd4\u0db8 \u0dba\u0da7\u0dad\u0dda \u0d91\u0dba \u0dc4\u0db3\u0dd4\u0db1\u0dca\u0dc0\u0dcf \u0daf\u0dd4\u0db1\u0dca \u0d85\u0db1\u0dd4\u0dc0\u0dcf\u0daf \u0d85\u0d82\u0d9a\u0dba \u0db4\u0dd9\u0db1\u0dca\u0dc0\u0dba\u0dd2'
+    }),
+    sv: Object.freeze({
+      title: 'Visa introduktionsversion vid inst\u00e4llningar',
+      desc: 'Visar versionsnumret under varje inst\u00e4llning f\u00f6r att enkelt skilja p\u00e5 nya och \u00e4ldre funktioner'
+    }),
+    uz: Object.freeze({
+      title: 'Sozlamalarda joriy etilgan versiya yorlig\u2018ini ko\u2018rsatish',
+      desc: 'Yangi va eski imkoniyatlarni oson farqlash uchun har bir sozlama ostida u qo\u2018shilgan versiya raqamini ko\u2018rsatadi'
     })
   });
 
@@ -1616,14 +1660,44 @@ const {
     'zh-hant': 'zh-TW',
     'zh-hans': 'zh-CN',
     'zh-sg': 'zh-CN',
+    tw: 'zh-TW',
     pt: 'pt-BR',
+    in: 'id',
     nb: 'nb-NO',
-    no: 'nb-NO'
+    no: 'nb-NO',
+    tl: 'fil',
+    'tl-ph': 'fil',
+    cz: 'cs',
+    'es-ar': 'es-419',
+    'es-bo': 'es-419',
+    'es-br': 'es-419',
+    'es-bz': 'es-419',
+    'es-cl': 'es-419',
+    'es-co': 'es-419',
+    'es-cr': 'es-419',
+    'es-cu': 'es-419',
+    'es-do': 'es-419',
+    'es-ec': 'es-419',
+    'es-gt': 'es-419',
+    'es-hn': 'es-419',
+    'es-jp': 'es-419',
+    'es-mx': 'es-419',
+    'es-ni': 'es-419',
+    'es-pa': 'es-419',
+    'es-pe': 'es-419',
+    'es-pr': 'es-419',
+    'es-py': 'es-419',
+    'es-sv': 'es-419',
+    'es-us': 'es-419',
+    'es-uy': 'es-419',
+    'es-ve': 'es-419'
   });
 
   function resolveSettingVersionTagCopy(lang) {
     var norm = '';
-    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG_EXACT__ === 'function') {
+      norm = String(globalThis.__AG_NORMALIZE_PANEL_LANG_EXACT__(lang) || '');
+    } else if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
       norm = String(globalThis.__AG_NORMALIZE_PANEL_LANG__(lang) || '');
     } else {
       norm = String(lang || '').trim();
@@ -1631,16 +1705,22 @@ const {
     if (norm && Object.prototype.hasOwnProperty.call(SETTING_VERSION_TAG_I18N, norm)) {
       return SETTING_VERSION_TAG_I18N[norm];
     }
-    var low = norm.toLowerCase().replace(/_/g, '-');
+    var low = String(norm || lang || '').trim().toLowerCase().replace(/_/g, '-');
     if (low && Object.prototype.hasOwnProperty.call(SETTING_VERSION_TAG_LANG_ALIASES, low)) {
       return SETTING_VERSION_TAG_I18N[SETTING_VERSION_TAG_LANG_ALIASES[low]];
     }
     if (low) {
+      if (/^es-(?:419|ar|bo|br|bz|cl|co|cr|cu|do|ec|gt|hn|jp|mx|ni|pa|pe|pr|py|sv|us|uy|ve)(?:-|$)/.test(low)) {
+        return SETTING_VERSION_TAG_I18N['es-419'];
+      }
       var keys = Object.keys(SETTING_VERSION_TAG_I18N);
       for (var i = 0; i < keys.length; i++) {
         if (keys[i].toLowerCase() === low) return SETTING_VERSION_TAG_I18N[keys[i]];
       }
       var prefix = low.split('-')[0];
+      if (Object.prototype.hasOwnProperty.call(SETTING_VERSION_TAG_LANG_ALIASES, prefix)) {
+        return SETTING_VERSION_TAG_I18N[SETTING_VERSION_TAG_LANG_ALIASES[prefix]];
+      }
       for (var j = 0; j < keys.length; j++) {
         if (keys[j].toLowerCase().split('-')[0] === prefix) return SETTING_VERSION_TAG_I18N[keys[j]];
       }
@@ -7534,6 +7614,17 @@ svg[hidden] {
             <option value="nl">Nederlands</option>
             <option value="pl">Polski</option>
             <option value="nb-NO">Norsk bokmål</option>
+            <option value="es-419">Espa\u00f1ol latinoamericano</option>
+            <option value="bn">\u09ac\u09be\u0982\u09b2\u09be</option>
+            <option value="cs">\u010ce\u0161tina</option>
+            <option value="fi">Suomi</option>
+            <option value="fil">Filipino</option>
+            <option value="kk">\u049a\u0430\u0437\u0430\u049b \u0442\u0456\u043b\u0456</option>
+            <option value="ms">Melayu</option>
+            <option value="ro">Rom\u00e2n\u0103</option>
+            <option value="si">\u0dc3\u0dd2\u0d82\u0dc4\u0dbd</option>
+            <option value="sv">Svenska</option>
+            <option value="uz">O\u2018zbek</option>
           </select>
         </div>
       </div>
@@ -20225,7 +20316,8 @@ svg[hidden] {
       targetId: 'ag-ns-row-panel-lang',
       keywords: [
         'panel language', 'language', '语言', '面板语言', '語言', '言語', '언어', 'idioma', 'langue', 'Sprache', 'Язык', 'Мова', 'اللغة', 'भाषा', 'Bahasa', 'Ngôn ngữ', 'ภาษา', 'Dil', 'Taal', 'Język', 'Språk',
-        '简体中文', '繁體中文', 'English', '日本語', '한국어', 'Español', 'Français', 'Deutsch', 'Português', 'Italiano', 'Русский', 'Українська', 'العربية', 'हिन्दी', 'Bahasa Indonesia', 'Tiếng Việt', 'ไทย', 'Türkçe', 'Nederlands', 'Polski', 'Norsk bokmål', 'Norsk', 'Norwegian'
+        '简体中文', '繁體中文', 'English', '日本語', '한국어', 'Español', 'Français', 'Deutsch', 'Português', 'Italiano', 'Русский', 'Українська', 'العربية', 'हिन्दी', 'Bahasa Indonesia', 'Tiếng Việt', 'ไทย', 'Türkçe', 'Nederlands', 'Polski', 'Norsk bokmål', 'Norsk', 'Norwegian',
+        'Español latinoamericano', 'বাংলা', 'Bengali', 'Čeština', 'Czech', 'Suomi', 'Finnish', 'Filipino', 'Қазақ тілі', 'Kazakh', 'Melayu', 'Malay', 'Română', 'Romanian', 'සිංහල', 'Sinhala', 'Svenska', 'Swedish', 'O\u2018zbek', 'Uzbek'
       ]
     });
     var verTagSearchCopy = resolveSettingVersionTagCopy(opts.lang);

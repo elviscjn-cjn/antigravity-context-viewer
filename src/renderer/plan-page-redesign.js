@@ -600,7 +600,27 @@
     } else if (resolvedCode === 'VN') {
       body = '<rect width="24" height="24" fill="#da251d"/><polygon points="12,6 13.6,10.6 18.4,10.6 14.5,13.4 16,18 12,15.2 8,18 9.5,13.4 5.6,10.6 10.4,10.6" fill="#ffff00"/>';
     } else if (resolvedCode === 'MY') {
-      body = '<rect width="24" height="24" fill="#cc0001"/><path d="M0 4h24M0 8h24M0 12h24M0 16h24M0 20h24" stroke="#ffffff" stroke-width="2"/><rect width="12" height="12" fill="#010066"/><circle cx="5.8" cy="6" r="3" fill="#ffcc00"/><circle cx="7" cy="6" r="2.4" fill="#010066"/>';
+      body = '<rect width="24" height="24" fill="#cc0001"/><path d="M0 2.57h24M0 6h24M0 9.43h24M0 12.86h24M0 16.29h24M0 19.71h24M0 23.14h24" stroke="#ffffff" stroke-width="1.7"/><rect width="12.6" height="12.2" fill="#010066"/><circle cx="5.2" cy="6.1" r="3.1" fill="#ffcc00"/><circle cx="6.3" cy="6.1" r="2.5" fill="#010066"/><polygon points="9.3,3.5 9.85,5.1 11.5,5.1 10.15,6.1 10.65,7.7 9.3,6.7 7.95,7.7 8.45,6.1 7.1,5.1 8.75,5.1" fill="#ffcc00"/>';
+    } else if (resolvedCode === 'MX') {
+      body = '<rect width="8" height="24" fill="#006847"/><rect x="8" width="8" height="24" fill="#ffffff"/><rect x="16" width="8" height="24" fill="#ce1126"/><path d="M9.7 13.3a2.4 2.4 0 0 0 4.6 0" fill="none" stroke="#006847" stroke-width="0.95" stroke-linecap="round"/><circle cx="12" cy="11.5" r="1.65" fill="#8c5a2b"/><path d="M9.9 10.9l2.1 1.2 2.1-1.2" fill="none" stroke="#d97706" stroke-width="0.95" stroke-linecap="round" stroke-linejoin="round"/>';
+    } else if (resolvedCode === 'BD') {
+      body = '<rect width="24" height="24" fill="#006a4e"/><circle cx="10.6" cy="12" r="5.4" fill="#f42a41"/>';
+    } else if (resolvedCode === 'CZ') {
+      body = '<rect width="24" height="12" fill="#ffffff"/><rect y="12" width="24" height="12" fill="#d7141a"/><polygon points="0,0 12.2,12 0,24" fill="#11457e"/>';
+    } else if (resolvedCode === 'FI') {
+      body = '<rect width="24" height="24" fill="#ffffff"/><path d="M8.5 0v24M0 12h24" stroke="#003580" stroke-width="4.6"/>';
+    } else if (resolvedCode === 'PH') {
+      body = '<rect width="24" height="12" fill="#0038a8"/><rect y="12" width="24" height="12" fill="#ce1126"/><polygon points="0,0 12.6,12 0,24" fill="#ffffff"/><circle cx="4.6" cy="12" r="2.1" fill="#fcd116"/><path d="M4.6 8.7v6.6M1.3 12h6.6M2.3 9.7l4.6 4.6M6.9 9.7l-4.6 4.6" stroke="#fcd116" stroke-width="0.75" stroke-linecap="round"/><circle cx="1.9" cy="4.2" r="0.82" fill="#fcd116"/><circle cx="1.9" cy="19.8" r="0.82" fill="#fcd116"/><circle cx="9.8" cy="12" r="0.82" fill="#fcd116"/>';
+    } else if (resolvedCode === 'KZ') {
+      body = '<rect width="24" height="24" fill="#00afca"/><rect x="2.5" y="3" width="1.4" height="18" rx="0.6" fill="#fec50c"/><circle cx="13" cy="10.4" r="3.2" fill="#fec50c"/><path d="M8.3 13.8c1.5 2.1 3.1 2.7 4.7 2.7s3.2-0.6 4.7-2.7c-1.6 0.9-3.1 1.3-4.7 1.3s-3.1-0.4-4.7-1.3z" fill="#fec50c"/>';
+    } else if (resolvedCode === 'RO') {
+      body = '<rect width="8" height="24" fill="#002b7f"/><rect x="8" width="8" height="24" fill="#fcd116"/><rect x="16" width="8" height="24" fill="#ce1126"/>';
+    } else if (resolvedCode === 'LK') {
+      body = '<rect width="24" height="24" fill="#ffbe29"/><rect x="2.2" y="3.2" width="3.1" height="17.6" fill="#00534e"/><rect x="5.3" y="3.2" width="3.1" height="17.6" fill="#eb7400"/><rect x="9.8" y="3.2" width="12" height="17.6" fill="#8d153a"/><circle cx="11.2" cy="4.8" r="0.65" fill="#ffbe29"/><circle cx="20.4" cy="4.8" r="0.65" fill="#ffbe29"/><circle cx="11.2" cy="19.2" r="0.65" fill="#ffbe29"/><circle cx="20.4" cy="19.2" r="0.65" fill="#ffbe29"/><path d="M13.2 14.8h5.2l-0.6-3.4-1.8 0.6-1.1-2.1-1.7 1.3 0.7 2.1z" fill="#ffbe29"/><path d="M12.6 8.8v5.2" stroke="#ffbe29" stroke-width="0.95" stroke-linecap="round"/>';
+    } else if (resolvedCode === 'SE') {
+      body = '<rect width="24" height="24" fill="#006aa7"/><path d="M8.5 0v24M0 12h24" stroke="#fecc00" stroke-width="4.4"/>';
+    } else if (resolvedCode === 'UZ') {
+      body = '<rect width="24" height="7.5" fill="#0099b5"/><rect y="7.5" width="24" height="1" fill="#ce1126"/><rect y="8.5" width="24" height="7" fill="#ffffff"/><rect y="15.5" width="24" height="1" fill="#ce1126"/><rect y="16.5" width="24" height="7.5" fill="#1eb53a"/><circle cx="5.6" cy="4.1" r="2.1" fill="#ffffff"/><circle cx="6.4" cy="4.1" r="1.75" fill="#0099b5"/><circle cx="9.2" cy="2.9" r="0.55" fill="#ffffff"/><circle cx="11.1" cy="2.9" r="0.55" fill="#ffffff"/><circle cx="9.2" cy="5.1" r="0.55" fill="#ffffff"/><circle cx="11.1" cy="5.1" r="0.55" fill="#ffffff"/><circle cx="13" cy="4" r="0.55" fill="#ffffff"/>';
     } else if (resolvedCode === 'PK') {
       body = '<rect width="24" height="24" fill="#01411c"/><rect width="6.5" height="24" fill="#ffffff"/><circle cx="15" cy="12" r="4.6" fill="#ffffff"/><circle cx="16.4" cy="11.2" r="3.8" fill="#01411c"/>';
     } else if (resolvedCode === 'SA') {
@@ -658,7 +678,18 @@
     tr: 'TR',
     nl: 'NL',
     pl: 'PL',
-    'nb-NO': 'NO'
+    'nb-NO': 'NO',
+    'es-419': 'MX',
+    bn: 'BD',
+    cs: 'CZ',
+    fi: 'FI',
+    fil: 'PH',
+    kk: 'KZ',
+    ms: 'MY',
+    ro: 'RO',
+    si: 'LK',
+    sv: 'SE',
+    uz: 'UZ'
   });
 
   const LANGUAGE_WHEEL_META = Object.freeze([
@@ -682,7 +713,18 @@
     Object.freeze({ code: 'tr', flag: 'TR', nativeLabel: 'T\u00fcrk\u00e7e', enLabel: 'Turkish', group: 'europe', hot: false }),
     Object.freeze({ code: 'nl', flag: 'NL', nativeLabel: 'Nederlands', enLabel: 'Dutch', group: 'europe', hot: false }),
     Object.freeze({ code: 'pl', flag: 'PL', nativeLabel: 'Polski', enLabel: 'Polish', group: 'europe', hot: false }),
-    Object.freeze({ code: 'nb-NO', flag: 'NO', nativeLabel: 'Norsk bokm\u00e5l', enLabel: 'Norwegian Bokm\u00e5l', group: 'europe', hot: false })
+    Object.freeze({ code: 'nb-NO', flag: 'NO', nativeLabel: 'Norsk bokm\u00e5l', enLabel: 'Norwegian Bokm\u00e5l', group: 'europe', hot: false }),
+    Object.freeze({ code: 'es-419', flag: 'MX', nativeLabel: 'Espa\u00f1ol latinoamericano', enLabel: 'Spanish (Latin America)', group: 'americas_mea', hot: false }),
+    Object.freeze({ code: 'bn', flag: 'BD', nativeLabel: '\u09ac\u09be\u0982\u09b2\u09be', enLabel: 'Bengali', group: 'asia', hot: false }),
+    Object.freeze({ code: 'cs', flag: 'CZ', nativeLabel: '\u010ce\u0161tina', enLabel: 'Czech', group: 'europe', hot: false }),
+    Object.freeze({ code: 'fi', flag: 'FI', nativeLabel: 'Suomi', enLabel: 'Finnish', group: 'europe', hot: false }),
+    Object.freeze({ code: 'fil', flag: 'PH', nativeLabel: 'Filipino', enLabel: 'Filipino', group: 'asia', hot: false }),
+    Object.freeze({ code: 'kk', flag: 'KZ', nativeLabel: '\u049a\u0430\u0437\u0430\u049b \u0442\u0456\u043b\u0456', enLabel: 'Kazakh', group: 'asia', hot: false }),
+    Object.freeze({ code: 'ms', flag: 'MY', nativeLabel: 'Melayu', enLabel: 'Malay', group: 'asia', hot: false }),
+    Object.freeze({ code: 'ro', flag: 'RO', nativeLabel: 'Rom\u00e2n\u0103', enLabel: 'Romanian', group: 'europe', hot: false }),
+    Object.freeze({ code: 'si', flag: 'LK', nativeLabel: '\u0dc3\u0dd2\u0d82\u0dc4\u0dbd', enLabel: 'Sinhala', group: 'asia', hot: false }),
+    Object.freeze({ code: 'sv', flag: 'SE', nativeLabel: 'Svenska', enLabel: 'Swedish', group: 'europe', hot: false }),
+    Object.freeze({ code: 'uz', flag: 'UZ', nativeLabel: 'O\u2018zbek', enLabel: 'Uzbek', group: 'asia', hot: false })
   ]);
 
   const LANGUAGE_WHEEL_GROUP_ORDER = Object.freeze(['all', 'hot', 'asia', 'europe', 'americas_mea']);
@@ -691,6 +733,12 @@
     const raw = String(langCode || '').trim();
     if (!raw) return 'zh-CN';
     if (Object.prototype.hasOwnProperty.call(LANGUAGE_FLAG_CODE_MAP, raw)) return raw;
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG_EXACT__ === 'function') {
+      const exact = globalThis.__AG_NORMALIZE_PANEL_LANG_EXACT__(raw);
+      if (exact && Object.prototype.hasOwnProperty.call(LANGUAGE_FLAG_CODE_MAP, exact)) {
+        return exact;
+      }
+    }
     if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
       const normalized = globalThis.__AG_NORMALIZE_PANEL_LANG__(raw);
       if (normalized && Object.prototype.hasOwnProperty.call(LANGUAGE_FLAG_CODE_MAP, normalized)) {
@@ -698,11 +746,12 @@
       }
     }
     const low = raw.toLowerCase().replace(/_/g, '-');
-    if (low === 'zh-tw' || low === 'zh-hk' || low === 'zh-mo' || low.startsWith('zh-hant')) return 'zh-TW';
+    if (low === 'zh-tw' || low === 'zh-hk' || low === 'zh-mo' || low.startsWith('zh-hant') || low === 'tw') return 'zh-TW';
     if (low === 'zh' || low.startsWith('zh-')) return 'zh-CN';
     if (low === 'en' || low.startsWith('en-')) return 'en';
     if (low === 'ja' || low.startsWith('ja-')) return 'ja';
     if (low === 'ko' || low.startsWith('ko-')) return 'ko';
+    if (low === 'es-419' || /^es-(?:419|ar|bo|br|bz|cl|co|cr|cu|do|ec|gt|hn|jp|mx|ni|pa|pe|pr|py|sv|us|uy|ve)(?:-|$)/.test(low)) return 'es-419';
     if (low === 'es' || low.startsWith('es-')) return 'es';
     if (low === 'fr' || low.startsWith('fr-')) return 'fr';
     if (low === 'de' || low.startsWith('de-')) return 'de';
@@ -712,13 +761,23 @@
     if (low === 'uk' || low.startsWith('uk-')) return 'uk';
     if (low === 'ar' || low.startsWith('ar-')) return 'ar';
     if (low === 'hi' || low.startsWith('hi-')) return 'hi';
-    if (low === 'id' || low === 'in' || low.startsWith('id-')) return 'id';
+    if (low === 'id' || low === 'in' || low.startsWith('id-') || low.startsWith('in-')) return 'id';
     if (low === 'vi' || low.startsWith('vi-')) return 'vi';
     if (low === 'th' || low.startsWith('th-')) return 'th';
     if (low === 'tr' || low.startsWith('tr-')) return 'tr';
     if (low === 'nl' || low.startsWith('nl-')) return 'nl';
     if (low === 'pl' || low.startsWith('pl-')) return 'pl';
     if (low === 'nb' || low.startsWith('nb-') || low === 'no' || low.startsWith('no-')) return 'nb-NO';
+    if (low === 'bn' || low.startsWith('bn-')) return 'bn';
+    if (low === 'cs' || low.startsWith('cs-') || low === 'cz' || low.startsWith('cz-')) return 'cs';
+    if (low === 'fi' || low.startsWith('fi-')) return 'fi';
+    if (low === 'fil' || low.startsWith('fil-') || low === 'tl' || low.startsWith('tl-')) return 'fil';
+    if (low === 'kk' || low.startsWith('kk-')) return 'kk';
+    if (low === 'ms' || low.startsWith('ms-')) return 'ms';
+    if (low === 'ro' || low.startsWith('ro-')) return 'ro';
+    if (low === 'si' || low.startsWith('si-')) return 'si';
+    if (low === 'sv' || low.startsWith('sv-')) return 'sv';
+    if (low === 'uz' || low.startsWith('uz-')) return 'uz';
     return 'zh-CN';
   }
 

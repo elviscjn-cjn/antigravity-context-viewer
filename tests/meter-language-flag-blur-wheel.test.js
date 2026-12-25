@@ -29,7 +29,18 @@ const EXPECTED_LANG_FLAG_PAIRS = [
   ['tr', 'TR'],
   ['nl', 'NL'],
   ['pl', 'PL'],
-  ['nb-NO', 'NO']
+  ['nb-NO', 'NO'],
+  ['es-419', 'MX'],
+  ['bn', 'BD'],
+  ['cs', 'CZ'],
+  ['fi', 'FI'],
+  ['fil', 'PH'],
+  ['kk', 'KZ'],
+  ['ms', 'MY'],
+  ['ro', 'RO'],
+  ['si', 'LK'],
+  ['sv', 'SE'],
+  ['uz', 'UZ']
 ];
 
 const REGIONAL_EMOJI_RE = /[\u{1F1E6}-\u{1F1FF}]/u;
@@ -38,11 +49,12 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-test('1. 21 种面板语言精准映射纯矢量圆形 SVG 国旗（含 DE/RU/IN/TH/NO 细节与零 Emoji）', () => {
+test('1. 32 种面板语言精准映射纯矢量圆形 SVG 国旗（含 DE/RU/IN/TH/NO 及新增 11 国矢量细节与零 Emoji）', () => {
   const redesign = require(path.join(ROOT, 'src', 'renderer', 'plan-page-redesign.js'));
   assert.equal(typeof redesign.renderLanguageFlagSvg, 'function');
   assert.equal(typeof redesign.resolveLanguageFlagCode, 'function');
-  assert.equal(Object.keys(redesign.LANGUAGE_FLAG_CODE_MAP).length, 21);
+  assert.equal(Object.keys(redesign.LANGUAGE_FLAG_CODE_MAP).length, 32);
+  assert.equal(redesign.LANGUAGE_WHEEL_META.length, 32);
 
   for (const [langCode, expectedFlag] of EXPECTED_LANG_FLAG_PAIRS) {
     assert.equal(redesign.resolveLanguageFlagCode(langCode), expectedFlag, `${langCode} 应映射到 ${expectedFlag}`);
@@ -71,6 +83,39 @@ test('1. 21 种面板语言精准映射纯矢量圆形 SVG 国旗（含 DE/RU/IN
   const noSvg = redesign.renderLanguageFlagSvg('nb-NO', 24);
   assert.ok(noSvg.includes('#ba0c2f') && noSvg.includes('#ffffff') && noSvg.includes('#00205b'), '挪威国旗必须包含红底+白十字+深蓝内十字');
 
+  const mxSvg = redesign.renderLanguageFlagSvg('es-419', 24);
+  assert.ok(mxSvg.includes('#006847') && mxSvg.includes('#ffffff') && mxSvg.includes('#ce1126') && mxSvg.includes('#8c5a2b'), '墨西哥国旗须包含绿白红三竖条与中心徽记');
+
+  const bdSvg = redesign.renderLanguageFlagSvg('bn', 24);
+  assert.ok(bdSvg.includes('#006a4e') && bdSvg.includes('#f42a41') && bdSvg.includes('cx="10.6"'), '孟加拉国旗须包含深绿底与偏左红日');
+
+  const czSvg = redesign.renderLanguageFlagSvg('cs', 24);
+  assert.ok(czSvg.includes('#ffffff') && czSvg.includes('#d7141a') && czSvg.includes('#11457e') && czSvg.includes('<polygon'), '捷克国旗须包含上白下红与左侧蓝三角');
+
+  const fiSvg = redesign.renderLanguageFlagSvg('fi', 24);
+  assert.ok(fiSvg.includes('#ffffff') && fiSvg.includes('#003580') && fiSvg.includes('M8.5 0v24M0 12h24'), '芬兰国旗须包含白底与蓝北欧十字');
+
+  const phSvg = redesign.renderLanguageFlagSvg('fil', 24);
+  assert.ok(phSvg.includes('#0038a8') && phSvg.includes('#ce1126') && phSvg.includes('#fcd116') && phSvg.includes('<polygon'), '菲律宾国旗须包含上蓝下红与左侧白三角金日三星');
+
+  const kzSvg = redesign.renderLanguageFlagSvg('kk', 24);
+  assert.ok(kzSvg.includes('#00afca') && kzSvg.includes('#fec50c'), '哈萨克斯坦国旗须包含天蓝底与金日金鹰纹');
+
+  const mySvg = redesign.renderLanguageFlagSvg('ms', 24);
+  assert.ok(mySvg.includes('#cc0001') && mySvg.includes('#010066') && mySvg.includes('#ffcc00') && mySvg.includes('<polygon'), '马来西亚国旗须包含红白条纹与深蓝底金色新月星芒');
+
+  const roSvg = redesign.renderLanguageFlagSvg('ro', 24);
+  assert.ok(roSvg.includes('#002b7f') && roSvg.includes('#fcd116') && roSvg.includes('#ce1126'), '罗马尼亚国旗须包含蓝黄红三竖条');
+
+  const lkSvg = redesign.renderLanguageFlagSvg('si', 24);
+  assert.ok(lkSvg.includes('#ffbe29') && lkSvg.includes('#00534e') && lkSvg.includes('#eb7400') && lkSvg.includes('#8d153a'), '斯里兰卡国旗须包含金框狮子褐绿橙面板');
+
+  const seSvg = redesign.renderLanguageFlagSvg('sv', 24);
+  assert.ok(seSvg.includes('#006aa7') && seSvg.includes('#fecc00') && seSvg.includes('M8.5 0v24M0 12h24'), '瑞典国旗须包含蓝底与黄北欧十字');
+
+  const uzSvg = redesign.renderLanguageFlagSvg('uz', 24);
+  assert.ok(uzSvg.includes('#0099b5') && uzSvg.includes('#ce1126') && uzSvg.includes('#ffffff') && uzSvg.includes('#1eb53a'), '乌兹别克斯坦国旗须包含蓝白绿三横条红细边与新月星');
+
   for (const variant of ['zh-TW', 'zh-HK', 'zh-MO', 'zh-Hant']) {
     const hkSvg = redesign.renderLanguageFlagSvg(variant, 22);
     assert.ok(hkSvg.includes('data-flag-code="HK"'), `${variant} 必须输出 data-flag-code="HK"`);
@@ -91,11 +136,11 @@ test('1. 21 种面板语言精准映射纯矢量圆形 SVG 国旗（含 DE/RU/IN
   assert.ok(hkRegionSvg.includes('data-flag-code="HK"') && hkRegionSvg.includes('#de2910') && hkRegionSvg.includes('rotate(288)'), '单地区 HK 旗帜须为升级版五瓣洋紫荆红旗');
 });
 
-test('2. sidebar-account.js 独立无 AGPlanPageRedesign 加载时 100% 零依赖回退渲染 21 国矢量国旗', () => {
+test('2. sidebar-account.js 独立无 AGPlanPageRedesign 加载时 100% 零依赖回退渲染 32 国矢量国旗', () => {
   const saSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'sidebar-account.js'), 'utf8');
   const start = saSrc.indexOf('const SA_LANG_FLAG_MAP =');
   const end = saSrc.indexOf('function resolveSaLanguageCatalog(');
-  assert.ok(start > 0 && end > start, 'sidebar-account.js 必须内置零依赖 21 国矢量国旗回退块');
+  assert.ok(start > 0 && end > start, 'sidebar-account.js 必须内置零依赖 32 国矢量国旗回退块');
   const snippet = saSrc.slice(start, end);
   const sb = {
     Map,
@@ -432,14 +477,14 @@ test('3. 真 Chromium E2E：严格卡片内 inset:0 填满 3D 滚屏、零重叠
     assert.equal(result.emptyHiddenDisplay, 'none', '非空状态下空状态提示必须 100% 隐藏零重叠');
     assert.ok(result.backW >= 32 && result.backH >= 32, `返回按钮热区应 >=32x32，当前 ${result.backW}x${result.backH}`);
     assert.ok(result.closeW >= 32 && result.closeH >= 32, `关闭按钮热区应 >=32x32，当前 ${result.closeW}x${result.closeH}`);
-    assert.equal(result.svgCount, 21, '应渲染全部 21 种语言');
-    assert.equal(result.allHaveSvg, true, '全部 21 种语言必须 100% 渲染纯矢量 SVG 国旗');
-    assert.equal(result.allSvgVisible, true, '展开语言滚轮选择页后 21 枚圆形国旗必须全部可见');
-    assert.equal(result.allHaveRim, true, '全部 21 面圆形国旗必须内置清晰圆环描边');
+    assert.equal(result.svgCount, 32, '应渲染全部 32 种语言');
+    assert.equal(result.allHaveSvg, true, '全部 32 种语言必须 100% 渲染纯矢量 SVG 国旗');
+    assert.equal(result.allSvgVisible, true, '展开语言滚轮选择页后 32 枚圆形国旗必须全部可见');
+    assert.equal(result.allHaveRim, true, '全部 32 面圆形国旗必须内置清晰圆环描边');
     assert.equal(result.allHaveNativeText, true, '展开 3D 滚轮后每项须照常完整显示语种名称');
-    assert.equal(result.anyEmoji, false, '全部 21 种语言严禁出现系统 Emoji 国旗');
+    assert.equal(result.anyEmoji, false, '全部 32 种语言严禁出现系统 Emoji 国旗');
     assert.equal(result.enSubText, 'United States · en-US', 'English 对照副标必须为 United States · en-US 绝不重复写 English');
-    assert.deepEqual(result.flagPairs, EXPECTED_LANG_FLAG_PAIRS, '21 国代码到国旗映射必须 100% 精确');
+    assert.deepEqual(result.flagPairs, EXPECTED_LANG_FLAG_PAIRS, '32 国代码到国旗映射必须 100% 精确');
     assert.equal(result.focusedFilter, 'none', '中心聚焦行不得模糊');
     assert.equal(result.focusedOpacity, 1, '中心聚焦行透明度应为 1');
     assert.match(result.neighborFilter, /blur\(/, '相邻行必须带有景深 blur 虚化');
@@ -447,7 +492,7 @@ test('3. 真 Chromium E2E：严格卡片内 inset:0 填满 3D 滚屏、零重叠
     assert.notEqual(result.focusedAfterWheel, result.focusedBeforeWheel, '鼠标 wheel 滚轮事件应驱动聚焦语种切换');
     assert.equal(result.stayedOpenAfterDragOut, true, '内部拖拽滑出边界松开后不得误关浮窗');
     assert.equal(result.emptyShownWhenNoMatch, true, '无搜索命中时应展示空状态提示');
-    assert.equal(result.allCountAfterClear, 21, '清空搜索词应恢复全部 21 国语言');
+    assert.equal(result.allCountAfterClear, 32, '清空搜索词应恢复全部 32 国语言');
     assert.equal(result.emptyHiddenAfterClear, true, '恢复语言列表后空状态提示须 100% 隐藏');
     assert.equal(result.langAfterConfirmClick, 'de', '单击任意语言行（含非中心行）应一步即刻切换为 Deutsch');
     assert.equal(result.wheelRetractedAfterConfirm, true, '选好语言后滚屏应丝滑收回');
@@ -778,8 +823,8 @@ test('5. 真 Chromium E2E (#487): 真实设置页 panelLanguage 位于 transform
   assert.equal(res.ghostHeight, 0, `内置空 .ag-ns-dd-menu 高度必须为 0，当前 ${res.ghostHeight}px`);
   assert.equal(res.portalInBody, true, '3D 语言滚轮 portal 必须直挂 document.body');
   assert.equal(res.hasBackdrop, true, '顶层语言选择器应渲染柔和背景遮罩以聚焦设置页视觉中心');
-  assert.equal(res.boxItemsCount, 21, '顶层 3D 语言滚轮必须完整渲染全部 21 种语言');
-  assert.equal(res.wrapMode, 'circular', '21 种语言默认应启用首尾无缝循环滚轮以消除顶部大片空白');
+  assert.equal(res.boxItemsCount, 32, '顶层 3D 语言滚轮必须完整渲染全部 32 种语言');
+  assert.equal(res.wrapMode, 'circular', '32 种语言默认应启用首尾无缝循环滚轮以消除顶部大片空白');
   assert.ok(res.visibleAboveCount >= 2, `默认选中首项 zh-CN 时焦点上方应展示至少 2 项循环前置语言，当前仅 ${res.visibleAboveCount} 项 (${JSON.stringify(res.visibleAboveCodes)})`);
   assert.ok(res.highestVisibleTopGap <= 48, `滚轮舞台顶部不得出现大片空白，当前最高可见项距顶 ${res.highestVisibleTopGap}px`);
   assert.ok(res.boxWidth >= 320 && res.boxHeight >= 280, `顶层 3D 滚轮尺寸不得被裁切，当前 ${res.boxWidth}x${res.boxHeight}`);
