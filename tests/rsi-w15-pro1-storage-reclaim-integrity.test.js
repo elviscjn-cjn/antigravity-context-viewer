@@ -449,22 +449,60 @@ test('R15-02B: 两阶段保险箱落盘先写 staging manifest，中途磁盘权
 
   await assert.rejects(
     () => crashScanner.reclaimSessionTempStorage({ confirmed: true, nowMs, conversationIds: [cidCrash] }),
-    (err) => err && err.code === 'EIO'
+    (err) => err?.code === 'EIO' && err.manifestError?.code === 'ENOSPC' && err.rollbackErrors.length === 0
   );
-  assert.equal(fs.existsSync(crashFile1), false);
+  assert.equal(sha256Hex(await fsp.readFile(crashFile1)), crashMeta1.sha256);
 
   const cleanCrashScanner = storageStats.createSessionStorageScanner({
     appDataDir,
     stateDir: stateDirCrash,
     persistThrottleMs: 0
   });
-  const crashTxs = await cleanCrashScanner.listReclaimTransactions();
+  assert.deepEqual(await cleanCrashScanner.listReclaimTransactions(), []);
+  const crashTxs = await cleanCrashScanner.listReclaimTransactions({ includeStaging: true });
   assert.equal(crashTxs.length, 1);
   assert.equal(crashTxs[0].state, 'staging');
   const crashRestore = await cleanCrashScanner.restoreReclaimedStorage(crashTxs[0].txId);
-  assert.equal(crashRestore.ok, true);
+  assert.equal(crashRestore.ok, false);
+  assert.equal(crashRestore.errorCode, 'TX_STATE_STAGING_NOT_RESTORABLE');
   assert.equal(sha256Hex(await fsp.readFile(crashFile1)), crashMeta1.sha256);
   assert.equal(sha256Hex(await fsp.readFile(crashFile2)), crashMeta2.sha256);
+
+  // A final write can fail even when every unlink succeeded. Preserve a newer
+  // replacement, and independently roll back the other deleted file.
+  const commitId = 'conv-commit-failure-04';
+  const first = path.join(appDataDir, 'brain', commitId, 'scratch', '01.log');
+  const second = path.join(appDataDir, 'brain', commitId, 'scratch', '02.log');
+  await writeAgedFile(first, 'old first', expiredMtime);
+  await writeAgedFile(second, 'old second', expiredMtime);
+  let writes = 0;
+  const commitScanner = storageStats.createSessionStorageScanner({
+    appDataDir,
+    stateDir: path.join(tmpRoot, 'state-commit'),
+    fs: {
+      existsSync: fs.existsSync,
+      promises: {
+        ...fsp,
+        async link() {
+          throw Object.assign(new Error('hard links unsupported'), { code: 'ENOTSUP' });
+        },
+        async rename(src, dst) {
+          if (path.basename(dst) === 'manifest.json' && ++writes === 2) {
+            await fsp.writeFile(first, 'new first', { flag: 'wx' });
+            throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+          }
+          return fsp.rename(src, dst);
+        }
+      }
+    }
+  });
+  await assert.rejects(
+    commitScanner.reclaimSessionTempStorage({ confirmed: true, nowMs, conversationIds: [commitId] }),
+    (err) => err.code === 'ENOSPC' && err.rollbackErrors.length === 1 && err.rollbackErrors[0].code === 'EEXIST'
+  );
+  assert.equal(await fsp.readFile(first, 'utf8'), 'new first');
+  assert.equal(await fsp.readFile(second, 'utf8'), 'old second');
+  assert.deepEqual((await fsp.readdir(path.dirname(first))).sort(), ['01.log', '02.log']);
 
   const cidSymlink = 'conv-toctou-symlink-03';
   const outsideDir = path.join(tmpRoot, 'outside-sensitive');
