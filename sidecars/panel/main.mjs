@@ -854,15 +854,57 @@ export async function reconcileConflictingExternalHostGuard(options = {}) {
   };
 
   const requestExternalLiveHostShutdown = (sessionInfo) => new Promise((resolveDone) => {
-    const port = Number(sessionInfo?.port || 0);
     const token = typeof sessionInfo?.token === 'string' ? sessionInfo.token.trim() : '';
-    const originCandidate = Array.isArray(sessionInfo?.origins) && sessionInfo.origins[0]
-      ? String(sessionInfo.origins[0])
-      : (typeof sessionInfo?.origin === 'string' && sessionInfo.origin.trim() ? sessionInfo.origin.trim() : (port > 0 ? `http://127.0.0.1:${port}` : ''));
-    if (!Number.isInteger(port) || port <= 0 || port > 65535 || !token || !originCandidate) {
+    const loopbackIpv4Re = /^127(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+    const isAllowedLoopbackHost = (rawHost) => {
+      const host = String(rawHost || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+      return host === '127.0.0.1' || host === '::1' || host === 'localhost' || loopbackIpv4Re.test(host);
+    };
+    const parseLoopbackUrl = (raw) => {
+      if (typeof raw !== 'string' || !raw.trim()) return null;
+      try {
+        const parsed = new URL(raw.trim());
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+        const hostname = String(parsed.hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+        if (!isAllowedLoopbackHost(hostname)) return null;
+        return { parsed, hostname };
+      } catch {
+        return null;
+      }
+    };
+    const explicitPort = sessionInfo?.port !== undefined && sessionInfo?.port !== null && sessionInfo?.port !== ''
+      ? Number(sessionInfo.port)
+      : null;
+    const rawOriginCandidate = Array.isArray(sessionInfo?.origins) && sessionInfo.origins[0]
+      ? String(sessionInfo.origins[0]).trim()
+      : (typeof sessionInfo?.origin === 'string' && sessionInfo.origin.trim()
+        ? sessionInfo.origin.trim()
+        : (typeof sessionInfo?.url === 'string' && sessionInfo.url.trim()
+          ? sessionInfo.url.trim()
+          : (explicitPort && explicitPort > 0 ? `http://127.0.0.1:${explicitPort}` : '')));
+    const rawHostCandidate = typeof sessionInfo?.url === 'string' && sessionInfo.url.trim()
+      ? sessionInfo.url.trim()
+      : rawOriginCandidate;
+    if (!token || !rawOriginCandidate || !rawHostCandidate) {
       resolveDone(false);
       return;
     }
+    const parsedHost = parseLoopbackUrl(rawHostCandidate);
+    const parsedOrigin = parseLoopbackUrl(rawOriginCandidate);
+    if (!parsedHost || !parsedOrigin) {
+      resolveDone(false);
+      return;
+    }
+    const targetHostname = parsedHost.hostname;
+    const port = explicitPort !== null ? explicitPort : Number(parsedHost.parsed.port || parsedOrigin.parsed.port || 0);
+    if (!Number.isInteger(port) || port <= 0 || port > 65535) {
+      resolveDone(false);
+      return;
+    }
+    const formattedOriginHost = parsedOrigin.hostname === '::1' ? '[::1]' : parsedOrigin.hostname;
+    const originHeader = parsedOrigin.parsed.port
+      ? parsedOrigin.parsed.origin
+      : `${parsedOrigin.parsed.protocol}//${formattedOriginHost}:${port}`;
     let settled = false;
     const finish = (ok) => {
       if (settled) return;
@@ -871,15 +913,16 @@ export async function reconcileConflictingExternalHostGuard(options = {}) {
     };
     try {
       const payload = JSON.stringify({ reason: 'native_sidecar_takeover' });
-      const req = httpRequest({
-        hostname: '127.0.0.1',
+      const requestFn = typeof options._httpRequest === 'function' ? options._httpRequest : httpRequest;
+      const req = requestFn({
+        hostname: targetHostname,
         port,
         path: '/shutdown',
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Content-Length': Buffer.byteLength(payload),
-          'Origin': originCandidate,
+          'Origin': originHeader,
           'X-AG-Context-Token': token
         }
       }, (res) => {
@@ -1042,9 +1085,22 @@ export async function bootNativeSidecarRuntime(options = {}) {
     process.env.NODE_ENV === 'test'
   );
   const effectiveStateDir = options.stateDir ? resolve(String(options.stateDir)) : getStateDir();
+  const readScopedPluginSettings = (reqOpts) => {
+    if (typeof reqOpts === 'string' && reqOpts.trim()) {
+      return getPluginSettings(reqOpts);
+    }
+    if (reqOpts && typeof reqOpts === 'object') {
+      return getPluginSettings({ stateDir: effectiveStateDir, ...reqOpts });
+    }
+    return getPluginSettings({ stateDir: effectiveStateDir });
+  };
+  const saveScopedPluginSettings = (payload, reqOpts) => savePluginSettings(
+    payload,
+    reqOpts && typeof reqOpts === 'object' ? { stateDir: effectiveStateDir, ...reqOpts } : { stateDir: effectiveStateDir }
+  );
   const savedSettings = (() => {
     try {
-      return getPluginSettings(options.stateDir ? { stateDir: effectiveStateDir } : undefined) || {};
+      return readScopedPluginSettings() || {};
     } catch {
       return {};
     }
@@ -1424,7 +1480,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       onRelaunchHost: triggerRelaunchHost,
       ...(typeof options.autostartExec === 'function' ? { _hostGuardExec: options.autostartExec } : {}),
       ...(typeof options._spawnExternal === 'function' ? { _spawnExternal: options._spawnExternal } : {}),
-      ...(options.stateDir ? { _configSyncStateDir: options.stateDir } : {}),
+      ...(options.stateDir ? { _configSyncStateDir: effectiveStateDir, _getPluginSettings: readScopedPluginSettings, _savePluginSettings: saveScopedPluginSettings } : {}),
       ...(typeof options._configSyncTransport === 'function' ? { _configSyncTransport: options._configSyncTransport } : {}),
       cloudCodeProxy
     });
@@ -1977,12 +2033,12 @@ export async function bootNativeSidecarRuntime(options = {}) {
             await cloudCodeProxy.applyConfig?.({
               enabled: true,
               overrides: current.overrides || {},
-              autoRebind: Boolean(getPluginSettings()?.cloudCodeContextAutoRebind),
+              autoRebind: Boolean(getPluginSettings({ stateDir: effectiveStateDir })?.cloudCodeContextAutoRebind),
               syncLs: true,
               skipProbe: true,
               rpcOptions: { connectOptions: { useSidecarEnv: true } }
             });
-          } else if (!modelsEnabled && current.running && !getPluginSettings()?.cloudCodeContextProxyEnabled) {
+          } else if (!modelsEnabled && current.running && !getPluginSettings({ stateDir: effectiveStateDir })?.cloudCodeContextProxyEnabled) {
             await cloudCodeProxy.applyConfig?.({
               enabled: false,
               syncLs: true,
