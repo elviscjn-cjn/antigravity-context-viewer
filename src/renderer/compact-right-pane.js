@@ -7165,6 +7165,16 @@
     return true;
   }
 
+  function isImeComposingEvent(ev) {
+    if (!ev) return false;
+    return Boolean(
+      ev.isComposing === true
+      || ev.keyCode === 229
+      || ev.which === 229
+      || ev.key === 'Process'
+    );
+  }
+
   function createCompactRightPaneController(opts = {}) {
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
     let rootEl = null;
@@ -7180,6 +7190,7 @@
     let contextCollapsed = false;
     let acMenuOpen = false;
     let acCustomEditing = false;
+    let acCustomComposing = false;
     let ctxLenExpanded = false;
     let ctxLenDraft = null;
     let quotaCollapsed = false;
@@ -8006,6 +8017,7 @@
         const wasCustom = acCustomEditing;
         acMenuOpen = false;
         acCustomEditing = false;
+        acCustomComposing = false;
         if (wasCustom) {
           render(lastContextModel, lastQuotaModel, { force: true });
           return;
@@ -8105,6 +8117,26 @@
     }
 
     function onDocKeyDown(ev) {
+      if (isImeComposingEvent(ev)) return;
+      if (acCustomComposing) {
+        if (!acCustomEditing) {
+          acCustomComposing = false;
+        } else {
+          const activeEl = doc?.activeElement || null;
+          const targetEl = ev?.target || null;
+          const activeTestId = activeEl?.getAttribute?.('data-testid') || '';
+          const targetTestId = targetEl?.getAttribute?.('data-testid') || '';
+          const focusMovedAway = Boolean(
+            activeEl
+            && activeEl !== doc?.body
+            && activeEl !== doc?.documentElement
+            && activeTestId !== 'ag-compact-autocompact-input'
+            && targetTestId !== 'ag-compact-autocompact-input'
+          );
+          if (!focusMovedAway) return;
+          acCustomComposing = false;
+        }
+      }
       if (ev?.key === 'Escape' && fileViewerCtrl.isOpen()) {
         ev.preventDefault?.();
         ev.stopPropagation?.();
@@ -8117,6 +8149,7 @@
         const wasCustom = acCustomEditing;
         acMenuOpen = false;
         acCustomEditing = false;
+        acCustomComposing = false;
         if (wasCustom) {
           render(lastContextModel, lastQuotaModel, { force: true });
           const nextAcBtn = rootEl.querySelector?.('[data-testid="ag-compact-autocompact-trigger"]');
@@ -8912,7 +8945,11 @@
       ctxToggleBtn.appendChild(mk('span', 'ag-cp-caret', contextCollapsed ? '▸' : '▾'));
       ctxToggleBtn.addEventListener('click', () => {
         contextCollapsed = !contextCollapsed;
-        if (contextCollapsed) acMenuOpen = false;
+        if (contextCollapsed) {
+          acMenuOpen = false;
+          acCustomEditing = false;
+          acCustomComposing = false;
+        }
         render(lastContextModel, lastQuotaModel, { force: true });
       });
       hdr.appendChild(ctxToggleBtn);
@@ -9352,6 +9389,7 @@
             if (!parsed) return;
             acMenuOpen = false;
             acCustomEditing = false;
+            acCustomComposing = false;
             try {
               opts.onSaveAutoCompact?.({
                 enabled: true,
@@ -9362,13 +9400,30 @@
             render(lastContextModel, lastQuotaModel, { force: true });
           };
 
+          acCustomComposing = false;
+          acInp.addEventListener('compositionstart', () => {
+            acCustomComposing = true;
+          });
+          acInp.addEventListener('compositionend', () => {
+            acCustomComposing = false;
+            syncCustomPreview();
+          });
+          acInp.addEventListener('blur', () => {
+            acCustomComposing = false;
+          });
           acInp.addEventListener('input', syncCustomPreview);
           acInp.addEventListener('keydown', (ev) => {
-            if (ev.key === 'Enter') { ev.preventDefault(); submitCustom(); }
+            if (acCustomComposing || isImeComposingEvent(ev)) return;
+            if (ev.key === 'Enter') {
+              ev.preventDefault?.();
+              submitCustom();
+              return;
+            }
             if (ev.key === 'Escape') {
-              ev.preventDefault();
-              ev.stopPropagation();
+              ev.preventDefault?.();
+              ev.stopPropagation?.();
               acCustomEditing = false;
+              acCustomComposing = false;
               render(lastContextModel, lastQuotaModel, { force: true });
             }
           });
@@ -9401,7 +9456,10 @@
         acBtn.addEventListener('click', (ev) => {
           ev.stopPropagation();
           acMenuOpen = !acMenuOpen;
-          if (!acMenuOpen) acCustomEditing = false;
+          if (!acMenuOpen) {
+            acCustomEditing = false;
+            acCustomComposing = false;
+          }
           acMenu.hidden = !acMenuOpen;
           setAttrIfChanged(acBtn, 'aria-expanded', acMenuOpen ? 'true' : 'false');
           if (acMenuOpen) {
@@ -10121,6 +10179,8 @@
       disconnectObserver();
       clearTrackedListeners();
       acMenuOpen = false;
+      acCustomEditing = false;
+      acCustomComposing = false;
       highlightedKey = null;
       pinnedKey = null;
       lastRenderSig = '';
@@ -10507,9 +10567,225 @@
     };
   }
 
+  function normalizeFocusedSlotToken(raw) {
+    let val = String(raw ?? '').trim();
+    if (!val) return '';
+    try { val = decodeURIComponent(val); } catch { }
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1).trim();
+    }
+    return val;
+  }
+
+  function parseOverviewSplitFocusRoute(doc) {
+    const win = doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const routerLoc = win?.__TANSTACK_ROUTER__?.state?.location || win?.__agRouterLocation || null;
+    const pathname = String(
+      (routerLoc && typeof routerLoc.pathname === 'string' && routerLoc.pathname)
+        ? routerLoc.pathname
+        : (win?.location?.pathname || '')
+    );
+    let focusedSlot = '';
+    if (routerLoc && routerLoc.search && typeof routerLoc.search === 'object' && !Array.isArray(routerLoc.search)) {
+      focusedSlot = normalizeFocusedSlotToken(routerLoc.search.focused);
+    }
+    if (!focusedSlot) {
+      const searchStr = typeof routerLoc?.searchStr === 'string' && routerLoc.searchStr
+        ? routerLoc.searchStr
+        : (typeof routerLoc?.search === 'string' && routerLoc.search
+          ? routerLoc.search
+          : String(win?.location?.search || ''));
+      if (searchStr) {
+        try {
+          const sp = new URLSearchParams(searchStr.startsWith('?') ? searchStr.slice(1) : searchStr);
+          focusedSlot = normalizeFocusedSlotToken(sp.get('focused'));
+        } catch {
+          const m = searchStr.match(/(?:^|[?&])focused=([^&#]+)/);
+          if (m && m[1]) focusedSlot = normalizeFocusedSlotToken(m[1]);
+        }
+      }
+    }
+    let slots = [];
+    const pathMatch = pathname.match(/\/c\/([^/?#]+)/i);
+    if (pathMatch && pathMatch[1]) {
+      let seg = pathMatch[1];
+      try { seg = decodeURIComponent(seg); } catch { }
+      if (seg.includes('+')) {
+        slots = seg.split('+').map(normalizeFocusedSlotToken).filter(Boolean);
+      } else {
+        const single = normalizeFocusedSlotToken(seg);
+        if (single) slots = [single];
+      }
+    }
+    const targetSlotIndex = focusedSlot ? slots.indexOf(focusedSlot) : -1;
+    return { slots, focusedSlot, targetSlotIndex };
+  }
+
+  function collectExclusiveAncestors(btn, allButtons, doc, maxSteps = 24) {
+    const chain = [];
+    let cur = btn;
+    let steps = 0;
+    while (cur && cur !== doc && cur !== doc?.body && cur !== doc?.documentElement && steps < maxSteps) {
+      const contained = allButtons.filter((other) => cur === other || cur.contains?.(other));
+      if (contained.length > 1) break;
+      chain.push(cur);
+      cur = cur.parentElement || cur.parentNode || cur.host || null;
+      steps += 1;
+    }
+    return chain;
+  }
+
+  function getButtonHorizontalMetrics(btn, index) {
+    let left = Number.NEGATIVE_INFINITY;
+    let right = Number.NEGATIVE_INFINITY;
+    if (typeof btn?.getBoundingClientRect === 'function') {
+      try {
+        const r = btn.getBoundingClientRect();
+        if (r && Number.isFinite(Number(r.left))) {
+          left = Number(r.left);
+          right = Number.isFinite(Number(r.right))
+            ? Number(r.right)
+            : (left + (Number.isFinite(Number(r.width)) ? Number(r.width) : 0));
+        }
+      } catch { }
+    }
+    return { btn, index, left, right };
+  }
+
+  function pickRightmostToggleButton(buttons) {
+    if (!buttons || buttons.length === 0) return null;
+    if (buttons.length === 1) return buttons[0];
+    const scored = buttons.map((btn, index) => getButtonHorizontalMetrics(btn, index));
+    scored.sort((a, b) => {
+      if (b.right !== a.right) return b.right - a.right;
+      if (b.left !== a.left) return b.left - a.left;
+      return b.index - a.index;
+    });
+    return scored[0].btn;
+  }
+
+  function nodeMatchesSlotToken(node, focusedSlot) {
+    if (!node || !focusedSlot || typeof node.getAttribute !== 'function') return false;
+    for (const attr of ['data-pane-id', 'data-cascade-id', 'data-conversation-id', 'data-session-id']) {
+      const val = normalizeFocusedSlotToken(node.getAttribute(attr));
+      if (val && val === focusedSlot) return true;
+    }
+    if (focusedSlot === '_new' && node.classList?.contains?.('agy-home')) return true;
+    return false;
+  }
+
+  function selectPreferredOverviewToggleButton(doc, visibleButtons) {
+    if (visibleButtons.length <= 1) return visibleButtons[0] || null;
+
+    const activeEl = resolveDeepActiveElement(doc);
+    if (activeEl && activeEl !== doc.body && activeEl !== doc.documentElement) {
+      const directHit = visibleButtons.find((btn) => btn === activeEl || btn.contains?.(activeEl));
+      if (directHit) return directHit;
+
+      let ancestor = activeEl.parentElement || activeEl.parentNode || activeEl.host || null;
+      let steps = 0;
+      while (ancestor && ancestor !== doc.body && ancestor !== doc.documentElement && ancestor !== doc && steps < 48) {
+        const contained = visibleButtons.filter((btn) => ancestor.contains?.(btn));
+        if (contained.length === 1) return contained[0];
+        if (contained.length > 1) break;
+        ancestor = ancestor.parentElement || ancestor.parentNode || ancestor.host || null;
+        steps += 1;
+      }
+    }
+
+    const exclusiveMap = new Map();
+    for (const btn of visibleButtons) {
+      exclusiveMap.set(btn, collectExclusiveAncestors(btn, visibleButtons, doc, 24));
+    }
+
+    const markerHits = [];
+    for (const btn of visibleButtons) {
+      const chain = exclusiveMap.get(btn) || [];
+      let hit = false;
+      for (const anc of chain) {
+        if (hasActiveFocusMarker(anc)) {
+          hit = true;
+          break;
+        }
+      }
+      if (!hit && chain.length > 0) {
+        const outerScope = chain[chain.length - 1];
+        if (typeof outerScope?.querySelectorAll === 'function') {
+          const innerFocused = Array.from(outerScope.querySelectorAll(
+            '[data-focused="true"], [data-pane-active="true"], [data-active-pane="true"]'
+          ) || []);
+          if (innerFocused.some((el) => el && el !== btn && !el.closest?.('#ag-compact-right-pane-root, [data-ag-ws-owned]'))) {
+            hit = true;
+          }
+        }
+      }
+      if (hit) markerHits.push(btn);
+    }
+    if (markerHits.length > 0) return pickRightmostToggleButton(markerHits);
+
+    const routeInfo = parseOverviewSplitFocusRoute(doc);
+    if (routeInfo.focusedSlot) {
+      const tokenHits = [];
+      for (const btn of visibleButtons) {
+        const chain = exclusiveMap.get(btn) || [];
+        let matchedToken = false;
+        for (const anc of chain) {
+          if (nodeMatchesSlotToken(anc, routeInfo.focusedSlot)) {
+            matchedToken = true;
+            break;
+          }
+        }
+        if (!matchedToken && chain.length > 0) {
+          const outerScope = chain[chain.length - 1];
+          if (typeof outerScope?.querySelectorAll === 'function') {
+            const scopedTagged = Array.from(outerScope.querySelectorAll(
+              '[data-pane-id], [data-cascade-id], [data-conversation-id], [data-session-id], .agy-home'
+            ) || []);
+            if (scopedTagged.some((el) => nodeMatchesSlotToken(el, routeInfo.focusedSlot))) {
+              matchedToken = true;
+            }
+          }
+        }
+        if (matchedToken) tokenHits.push(btn);
+      }
+      if (tokenHits.length === 1) return tokenHits[0];
+      if (tokenHits.length > 1) return pickRightmostToggleButton(tokenHits);
+
+      if (routeInfo.slots.length >= 2 && routeInfo.targetSlotIndex >= 0) {
+        const byLeft = visibleButtons
+          .map((btn, index) => getButtonHorizontalMetrics(btn, index))
+          .sort((a, b) => {
+            if (a.left !== b.left) return a.left - b.left;
+            return a.index - b.index;
+          });
+        if (routeInfo.targetSlotIndex < byLeft.length) {
+          return byLeft[routeInfo.targetSlotIndex].btn;
+        }
+      }
+    }
+
+    const panels = Array.from(doc.querySelectorAll?.('[data-testid="overview-panel"]') || []);
+    const visiblePanels = panels.filter(isVisibleElement);
+    const preferredPanel = selectPreferredOverviewPanel(doc, visiblePanels);
+    if (preferredPanel) {
+      let ancestor = preferredPanel.parentElement || preferredPanel.parentNode || preferredPanel.host || null;
+      let steps = 0;
+      while (ancestor && ancestor !== doc.body && ancestor !== doc.documentElement && ancestor !== doc && steps < 48) {
+        const contained = visibleButtons.filter((btn) => ancestor.contains?.(btn));
+        if (contained.length === 1) return contained[0];
+        if (contained.length > 1) break;
+        ancestor = ancestor.parentElement || ancestor.parentNode || ancestor.host || null;
+        steps += 1;
+      }
+    }
+
+    return pickRightmostToggleButton(visibleButtons);
+  }
+
   function findOverviewToggleButton(doc) {
     if (!doc || typeof doc.querySelectorAll !== 'function') return null;
     const candidates = Array.from(doc.querySelectorAll('button, [role="button"]'));
+    const visibleButtons = [];
     for (const btn of candidates) {
       if (!btn || btn.id === OVERVIEW_MODE_TOGGLE_ID) continue;
       if (btn.closest?.('[data-ag-ws-owned], #ag-context-meter, #ag-compact-right-pane-root, #ag-compact-topbar-strip-host')) continue;
@@ -10521,14 +10797,17 @@
         btn.getAttribute?.('data-overview-panel-toggle') || ''
       ].join(' ');
       if (!/切换概览面板|切換概覽面板|toggle overview|overview panel|overview-panel-overview-toggle|toggle-overview-panel|data-overview-panel-toggle/i.test(meta)) continue;
+      if (btn.hidden || btn.getAttribute?.('aria-hidden') === 'true' || !isVisibleElement(btn)) continue;
       if (typeof btn.getBoundingClientRect === 'function') {
         const r = btn.getBoundingClientRect();
         if (r.width === 0 && r.height === 0) continue;
         if (r.left < 220 && r.width > 0) continue;
       }
-      if (btn.parentElement) return btn;
+      if (btn.parentElement) visibleButtons.push(btn);
     }
-    return null;
+    if (visibleButtons.length === 0) return null;
+    if (visibleButtons.length === 1) return visibleButtons[0];
+    return selectPreferredOverviewToggleButton(doc, visibleButtons);
   }
 
   function isWindowControlNode(el) {
@@ -10823,22 +11102,23 @@
       const theme = params.theme === 'light' ? 'light' : 'dark';
       const sig = `${mode}|${lang}|${theme}`;
 
-      if (
-        mountMode === 'overview'
-        && btnEl && btnEl.isConnected && btnEl.parentElement
-        && mountedRefBtn && mountedRefBtn.isConnected
-        && btnEl.nextSibling === mountedRefBtn
-        && sig === lastSig && btnEl.childElementCount > 0
-      ) {
-        purgeHostToggleAttrs(btnEl);
-        return { mounted: true, skipped: true };
-      }
       const nowMs = Date.now();
       if (!btnEl && !params.force && lastMissAt > 0 && (nowMs - lastMissAt) < 450) {
         return { mounted: false, skipped: true, reason: 'throttled_miss' };
       }
 
       const ovBtn = findOverviewToggleButton(doc);
+      if (
+        mountMode === 'overview'
+        && btnEl && btnEl.isConnected && btnEl.parentElement
+        && mountedRefBtn && mountedRefBtn.isConnected
+        && (!ovBtn || ovBtn === mountedRefBtn)
+        && btnEl.nextSibling === mountedRefBtn
+        && sig === lastSig && btnEl.childElementCount > 0
+      ) {
+        purgeHostToggleAttrs(btnEl);
+        return { mounted: true, skipped: true };
+      }
       let targetParent = null;
       let targetBefore = null;
       let nextMountMode = '';
