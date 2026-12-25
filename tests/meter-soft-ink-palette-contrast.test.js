@@ -204,6 +204,9 @@ test('6. 空会话 (0 请求) 完整上下文面板：距上次请求为 "—" �
       getBoundingClientRect: () => ({ width: 1400, height: 900, left: 0, top: 0 }),
       querySelector(sel) {
         if (sel === '#fsp-grid') return gridEl;
+        if (sel === 'canvas[data-fsp-v="ticks"]' && this._innerHTML.includes('data-fsp-v="ticks"')) {
+          return { ...makeEl('canvas'), getContext: () => null };
+        }
         if (sel === '#fsp-stage') return stageEl;
         if (sel === '#fsp-root') return rootEl;
         if (sel.startsWith('#fsp-card-')) {
@@ -256,6 +259,8 @@ test('6. 空会话 (0 请求) 完整上下文面板：距上次请求为 "—" �
     window: { devicePixelRatio: 1, matchMedia: () => ({ matches: false }), addEventListener() {}, removeEventListener() {} },
     document: {
       createElement: (t) => makeEl(t),
+      getElementById: (id) => rootEl.querySelector('#' + id),
+      body: makeEl('body'),
       documentElement: makeEl('html'),
       addEventListener() {},
       removeEventListener() {}

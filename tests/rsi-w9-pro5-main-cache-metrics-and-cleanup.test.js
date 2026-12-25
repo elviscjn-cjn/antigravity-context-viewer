@@ -337,9 +337,13 @@ test('R9-08: 顶层 dispose() 清理 compactFullOverlay 与样式，紧凑模式
 
 test('R9-08: ensureHostWorkspaceStyles 补齐宿主最大化浮动输入框防线，且 sidePanelMaxMutated 与 dockMode 切换联动 syncNavCapsuleGeometry', () => {
   const wsStyleFn = extractFunctionSource(mainSrc, 'ensureHostWorkspaceStyles');
-  assert.match(wsStyleFn, /html:has\(#ag-context-meter\[data-dock="page"\]\)\s*\[data-testid="aux-pane-floating-composer-host"\]/);
-  assert.match(wsStyleFn, /html:has\(#ag-context-meter\[data-dock="page"\]\)\s*\.agy-floating-composer-host/);
-  assert.match(wsStyleFn, /html:has\(#ag-context-meter\[data-dock="page"\]\)\s*\[data-testid="aux-pane-floating-composer"\]/);
+  const visibility = extractFunctionSource(mainSrc, 'syncRadialOrbVisibility');
+  const cleanup = extractFunctionSource(mainSrc, 'cleanupHostWorkspaceArtifacts');
+  assert.ok(cleanup.includes("removeAttribute?.('data-ag-cm-page-dock')"));
+  assert.ok(visibility.includes("setAttrIfChanged(document?.documentElement, 'data-ag-cm-page-dock', pageDockFullVisible ? 'true' : 'false')"));
+  assert.match(wsStyleFn, /html\[data-ag-cm-page-dock="true"\]\s*\[data-testid="aux-pane-floating-composer-host"\]/);
+  assert.match(wsStyleFn, /html\[data-ag-cm-page-dock="true"\]\s*\.agy-floating-composer-host/);
+  assert.match(wsStyleFn, /html\[data-ag-cm-page-dock="true"\]\s*\[data-testid="aux-pane-floating-composer"\]/);
   assert.match(wsStyleFn, /html\[data-ag-cm-aux-tab-active="true"\]\s*\[data-testid="aux-pane-floating-composer-host"\]/);
   assert.match(wsStyleFn, /html\[data-ag-cm-aux-tab-active="true"\]\s*\.agy-floating-composer-host/);
   assert.match(wsStyleFn, /html\[data-ag-cm-aux-tab-active="true"\]\s*\[data-testid="aux-pane-floating-composer"\]/);

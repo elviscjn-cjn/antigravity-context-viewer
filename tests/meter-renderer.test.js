@@ -5310,7 +5310,11 @@ test('cumulative ResizeObserver auto-toggles is-narrow across 460px threshold wi
     }
     observe(target) { this.observed.push(target); }
     disconnect() { this.disconnected = true; }
-    trigger() { if (!this.disconnected) this.cb([]); }
+    trigger() {
+      if (!this.disconnected) this.cb(this.observed.map(target => ({
+        target, contentRect: target.getBoundingClientRect()
+      })));
+    }
   }
 
   const h = harness(session(), { ResizeObserver: MockResizeObserver });
@@ -5475,6 +5479,12 @@ function htmlAwareRendererHarness(extraSandbox = null) {
         remove(c) {
           const cur = (attrs.get('class') || '').split(/\s+/).filter(x => x && x !== c);
           attrs.set('class', cur.join(' '));
+        },
+        toggle(c, force) {
+          const enabled = force === undefined ? !this.contains(c) : Boolean(force);
+          if (enabled) this.add(c);
+          else this.remove(c);
+          return enabled;
         },
         contains(c) {
           return (attrs.get('class') || '').split(/\s+/).includes(c);

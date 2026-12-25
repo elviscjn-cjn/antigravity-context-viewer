@@ -106,7 +106,6 @@ function createProjectMemory(deps) {
 
   let modal = null, modalScopeKey = '', modalScopeTimer = null, modalVisibilityCleanup = null, modalReturnFocusEl = null, refreshModalLang = null, row = null, rowKey = '', frame = 0, disposed = false, lastFocusedPaneEl = null;
   const cachedConvViews = new Set();
-  let cachedConvViewsScanAt = 0;
   const CONV_VIEW_ANCESTOR_MAX_DEPTH = 32;
 
   const trackPaneFocus = (ev) => {
@@ -1144,40 +1143,27 @@ function createProjectMemory(deps) {
     'assistant-message',
     'autoscroll-viewport'
   ]);
-  const getPerfNowMs = () => (
-    typeof performance !== 'undefined' && typeof performance.now === 'function'
-      ? performance.now()
-      : Date.now()
-  );
-  const pruneDisconnectedConvViews = () => {
-    let pruned = false;
+  function pruneDisconnectedConvViews() {
     for (const view of cachedConvViews) {
-      if (!view || view.isConnected === false) {
-        cachedConvViews.delete(view);
-        pruned = true;
-      }
+      if (view.isConnected === false) cachedConvViews.delete(view);
     }
-    return pruned;
-  };
-  const refreshCachedConvViews = (force = false) => {
-    const pruned = pruneDisconnectedConvViews();
-    const now = getPerfNowMs();
-    if (force || pruned || cachedConvViews.size === 0 || (now - cachedConvViewsScanAt) >= 400) {
-      cachedConvViewsScanAt = now;
-      try {
-        if (typeof document.querySelectorAll === 'function') {
-          const list = document.querySelectorAll('[data-testid="conversation-view"]') || [];
-          for (const view of list) {
-            if (view && view.isConnected !== false) cachedConvViews.add(view);
-          }
-        } else if (typeof document.querySelector === 'function') {
-          const one = document.querySelector('[data-testid="conversation-view"]');
-          if (one && one.isConnected !== false) cachedConvViews.add(one);
+  }
+
+  function seedConversationViews() {
+    if (!document) return;
+    try {
+      if (typeof document.querySelectorAll === 'function') {
+        const list = document.querySelectorAll('[data-testid="conversation-view"]') || [];
+        for (const view of list) {
+          if (view && view.isConnected !== false) cachedConvViews.add(view);
         }
-      } catch { }
-    }
-    return cachedConvViews;
-  };
+      } else if (typeof document.querySelector === 'function') {
+        const one = document.querySelector('[data-testid="conversation-view"]');
+        if (one && one.isConnected !== false) cachedConvViews.add(one);
+      }
+    } catch { }
+  }
+
   const isSelectorTriggerOrSettingsFast = (el) => {
     if (!el || el.nodeType !== 1) return false;
     if (el.id === 'agent-permissions' || el.id === 'ag-ws-memory-setting') return true;
@@ -1259,7 +1245,7 @@ function createProjectMemory(deps) {
     const watchModalOrRow = Boolean(modal || row?.isConnected);
     if (typing && !watchModalOrRow) return;
 
-    refreshCachedConvViews();
+    pruneDisconnectedConvViews();
     let shouldSchedule = false;
     for (let i = 0; i < records.length; i++) {
       const r = records[i];
@@ -1357,6 +1343,8 @@ function createProjectMemory(deps) {
     }
   });
   document.addEventListener('ag-conversation-environment', mountEnvironment);
+  // Seed once. Mutation targets and their ancestors register replacement views.
+  seedConversationViews();
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-label', 'data-cascade-id'] });
 
   document.getElementById(PROJECT_MEMORY_STYLE_ID)?.remove();
@@ -1399,7 +1387,6 @@ function createProjectMemory(deps) {
       row = null;
       rowKey = '';
       cachedConvViews.clear();
-      cachedConvViewsScanAt = 0;
       lastFocusedPaneEl = null;
       refreshModalLang = null;
       style.remove();

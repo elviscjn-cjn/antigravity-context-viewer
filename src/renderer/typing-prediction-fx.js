@@ -4192,10 +4192,11 @@
       };
 
       try {
+        // Avoid rescanning the message list on every mutation when there are no cached roots.
+        refreshChatFlowRootsCache(false);
         mutationObserver = new win.MutationObserver((records) => {
           const curCfg = getConfig();
-          if (disposed || (!curCfg.enabled && !curCfg.predictEnabled) || isHostPaused() || !editorEl.isConnected || !records || records.length === 0) return;
-          refreshChatFlowRootsCache(false);
+          if (disposed || (!curCfg.enabled && !curCfg.predictEnabled) || !editorEl.isConnected || !records || records.length === 0) return;
           let hasEditorOrVoiceChange = false;
           let hasSiblingLayoutChange = false;
           for (let i = 0; i < records.length; i += 1) {
@@ -4238,6 +4239,8 @@
             break;
           }
           if (!hasEditorOrVoiceChange && !hasSiblingLayoutChange) return;
+          // The standalone-page check may query the document. Skip it for pure message traffic.
+          if (isHostPaused()) return;
           if (hasEditorOrVoiceChange && dropStaleFollowup()) {
             instantHideGhostOverlay();
             refreshPredictionState(true);

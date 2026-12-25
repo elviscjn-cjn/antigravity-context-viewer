@@ -29,6 +29,7 @@ function createChatBurstDomEnv() {
     inObserverDepth: 0,
     largeContainerTextReads: 0,
     docWildcardQsaCalls: 0,
+    observerConversationScans: 0,
     chatSubtreeQueryCalls: 0,
     observerReflowCalls: 0,
     observerRafSchedules: 0,
@@ -38,6 +39,7 @@ function createChatBurstDomEnv() {
   function resetCounters() {
     counters.largeContainerTextReads = 0;
     counters.docWildcardQsaCalls = 0;
+    counters.observerConversationScans = 0;
     counters.chatSubtreeQueryCalls = 0;
     counters.observerReflowCalls = 0;
     counters.observerRafSchedules = 0;
@@ -644,6 +646,9 @@ function createChatBurstDomEnv() {
       return doc.documentElement.querySelector(sel);
     },
     querySelectorAll(sel) {
+      if (counters.measuring && counters.inObserverDepth > 0 && sel === '[data-testid="conversation-view"]') {
+        counters.observerConversationScans += 1;
+      }
       if (counters.measuring && String(sel || '').trim() === '*') {
         counters.docWildcardQsaCalls += 1;
       }
@@ -1321,6 +1326,7 @@ test('Issue #516 全 9 模块 Observer 会话切换 2,000 节点突发风暴 O(1
     removedNodes: [oldConvView]
   }]);
   env.counters.measuring = false;
+  assert.equal(env.counters.observerConversationScans, 0, 'Replacing a conversation must not query the entire document');
   assert.ok(wholeSwapMs < 15, `整棵 conversation-view 替换同步耗时应 < 15ms，实际=${wholeSwapMs.toFixed(3)}ms`);
   assert.equal(env.counters.chatSubtreeQueryCalls, 0, '整棵 conversation-view 替换期间严禁扫描其内部 2,000 消息子树');
   assert.equal(env.counters.largeContainerTextReads, 0, '整棵 conversation-view 替换期间严禁全量读取消息文本');

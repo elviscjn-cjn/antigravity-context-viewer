@@ -1893,9 +1893,13 @@ test('真实 Chromium 回归 7: 跨会话侧边栏常驻不随切会话消失、
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: perfStartInfo.x, y: perfStartInfo.y, button: 'left', buttons: 1, clickCount: 1 });
     for (let i = 1; i <= 40; i++) {
       const dx = Math.round(Math.sin(i / 6) * 200);
+      // Send each burst before waiting. Serial CDP round trips can put every sample
+      // on a different frame, so the test never exercises high-frequency coalescing.
+      const burst = [];
       for (let sub = 0; sub < 3; sub++) {
-        await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: perfStartInfo.x + dx + sub, y: perfStartInfo.y, button: 'left', buttons: 1 });
+        burst.push(cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: perfStartInfo.x + dx + sub, y: perfStartInfo.y, button: 'left', buttons: 1 }));
       }
+      await Promise.all(burst);
     }
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: perfStartInfo.x, y: perfStartInfo.y, button: 'left', buttons: 0, clickCount: 1 });
     await new Promise(r => setTimeout(r, 120));

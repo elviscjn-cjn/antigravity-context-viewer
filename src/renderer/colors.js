@@ -5127,7 +5127,7 @@ try {
   try { window.addEventListener?.('ag-dynbg-active-changed', onDynBgActiveChanged); } catch { }
   try { window.addEventListener?.('ag-host-theme-config-updated', onHostThemeConfigUpdated); } catch { }
   try { document.addEventListener?.('visibilitychange', onDocVisibilityAccentSync); } catch { }
-  if (typeof activeDisposers?.add === 'function') {
+  if (typeof activeDisposers !== 'undefined' && typeof activeDisposers?.add === 'function') {
     pickerDisposerRegistered = true;
     activeDisposers.add(() => {
       if (themeSyncDebounceTimer) { clearTimeout(themeSyncDebounceTimer); themeSyncDebounceTimer = null; }
@@ -5724,7 +5724,7 @@ pickerPointerUpHandler = onPointerUp;
 pickerWindowBlurHandler = onPickerWindowBlur;
 pickerVisibilityChangeHandler = onPickerVisibilityChange;
 attachPickerPointerListeners();
-if (!pickerDisposerRegistered && typeof activeDisposers?.add === 'function') {
+if (!pickerDisposerRegistered && typeof activeDisposers !== 'undefined' && typeof activeDisposers?.add === 'function') {
   pickerDisposerRegistered = true;
   activeDisposers.add(() => {
     if (overlaySyncDebounceTimer) { clearTimeout(overlaySyncDebounceTimer); overlaySyncDebounceTimer = null; }

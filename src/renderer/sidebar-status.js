@@ -1899,7 +1899,6 @@
     let unsubscribeQuickPin = null;
     let fallbackObserver = null;
     const cachedConvViews = new Set();
-    let cachedConvViewsScanAt = 0;
     let cachedSidebarEl = null;
     let cachedSidebarScanAt = 0;
     let observerSuspendedForHidden = false;
@@ -3454,36 +3453,27 @@
           'pdf-viewport',
           'page-container'
         ]);
-        const pruneDisconnectedConvViews = () => {
-          let pruned = false;
+        function pruneDisconnectedConvViews() {
           for (const view of cachedConvViews) {
-            if (!view || view.isConnected === false) {
-              cachedConvViews.delete(view);
-              pruned = true;
-            }
+            if (view.isConnected === false) cachedConvViews.delete(view);
           }
-          return pruned;
-        };
-        const refreshCachedConvViews = (force = false) => {
-          const pruned = pruneDisconnectedConvViews();
-          const now = Date.now();
-          const shouldScan = force || pruned || cachedConvViews.size === 0 || (now - cachedConvViewsScanAt) >= 400;
-          if (shouldScan && doc) {
-            cachedConvViewsScanAt = now;
-            try {
-              if (typeof doc.querySelectorAll === 'function') {
-                const list = doc.querySelectorAll('[data-testid="conversation-view"]') || [];
-                for (const view of list) {
-                  if (view && view.isConnected !== false) cachedConvViews.add(view);
-                }
-              } else if (typeof doc.querySelector === 'function') {
-                const one = doc.querySelector('[data-testid="conversation-view"]');
-                if (one && one.isConnected !== false) cachedConvViews.add(one);
+        }
+
+        function seedConversationViews() {
+          if (!doc) return;
+          try {
+            if (typeof doc.querySelectorAll === 'function') {
+              const list = doc.querySelectorAll('[data-testid="conversation-view"]') || [];
+              for (const view of list) {
+                if (view && view.isConnected !== false) cachedConvViews.add(view);
               }
-            } catch { }
-          }
-          return cachedConvViews;
-        };
+            } else if (typeof doc.querySelector === 'function') {
+              const one = doc.querySelector('[data-testid="conversation-view"]');
+              if (one && one.isConnected !== false) cachedConvViews.add(one);
+            }
+          } catch { }
+        }
+
         const isIgnoredNonSidebarTargetFast = (node) => {
           if (!node) return false;
           const el = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
@@ -3560,9 +3550,11 @@
           return null;
         };
 
+        // Seed once. Mutation targets and their ancestors register replacement views.
+        seedConversationViews();
         fallbackObserver = new MO((mutations) => {
           if (disposed || !started || !mutations || mutations.length === 0) return;
-          refreshCachedConvViews();
+          pruneDisconnectedConvViews();
           refreshCachedSidebarEl();
           if (isPageHiddenNow()) {
             let hasNonChat = false;
@@ -3928,7 +3920,6 @@
         fallbackObserver = null;
       }
       cachedConvViews.clear();
-      cachedConvViewsScanAt = 0;
       cachedSidebarEl = null;
       cachedSidebarScanAt = 0;
       lastFilterBroadcastActive = false;
