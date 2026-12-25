@@ -1392,6 +1392,8 @@ test('model-speed-compare: uses data-native-scrollbar 4px gutter + wheel scroll 
     let wheelPrevented = false;
     chipsEl.dispatchEvent({ type: 'wheel', deltaY: 60, deltaX: 0, ctrlKey: false, metaKey: false, preventDefault() { wheelPrevented = true; }, stopPropagation() {} });
     assert.equal(wheelPrevented, true, 'non-Ctrl wheel on overflowing strip must scroll horizontally');
+    assert.equal(chipsEl.scrollLeft, 180, 'wheel writes must be batched in the next animation frame');
+    dom.stepRaf(16);
     assert.equal(chipsEl.scrollLeft, 240);
     let ctrlPrevented = false;
     chipsEl.dispatchEvent({ type: 'wheel', deltaY: 60, deltaX: 0, ctrlKey: true, metaKey: false, preventDefault() { ctrlPrevented = true; }, stopPropagation() {} });

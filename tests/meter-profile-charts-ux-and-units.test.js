@@ -389,7 +389,7 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
       const hoverLeft = await moveToFrac(0.14);
       const hoverRight = await moveToFrac(0.92);
 
-      // 模拟真实点击中间时段（含 mousedown + click）：不聚焦 rect（无蓝框），且后续移动鼠标必须立即追随
+      // 模拟真实点击中间时段（含 mousedown + click）：首次点击固定读数，再次点击解除固定
       const hit2 = document.querySelector('[data-qa-inspect="2"]');
       hit2.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
       hit2.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -397,6 +397,8 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
       const afterClickTitle = document.querySelector('[data-qa-tip-title="true"]')?.textContent?.trim() || '';
       const activeTagAfterClick = document.activeElement?.tagName?.toLowerCase() || '';
       const hit2Outline = getComputedStyle(hit2).outlineStyle;
+      const pinnedHover = await moveToFrac(0.14);
+      hit2.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       const hoverAfterClick = await moveToFrac(0.14);
 
       // 鼠标移出 stage 自动隐藏
@@ -502,7 +504,7 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
         afterClickTitle,
         activeTagAfterClick,
         hit2Outline,
-        hoverAfterClick,
+        pinnedHover, hoverAfterClick,
         visibleAfterLeave,
         kbVisibleAfterMouseLeave,
         kbVisibleAfterEsc,
@@ -542,7 +544,8 @@ test('2. 真实无头浏览器验收：经典热力图月轴对齐、窄屏左�
     assert.equal(res.afterClickTitle, '12–18');
     assert.notEqual(res.activeTagAfterClick, 'rect', '点击热区不得把浏览器焦点留在 SVG rect 上');
     assert.equal(res.hit2Outline, 'none', '叠加全局 ui-feedback.js 样式后折线热区仍零焦点方框');
-    assert.equal(res.hoverAfterClick.title, '00–06', '点击后移动鼠标必须立即追随，不得被上一次点击锁死');
+    assert.equal(res.pinnedHover.title, '12–18', '固定期间移动鼠标不得改写读数');
+    assert.equal(res.hoverAfterClick.title, '00–06', '解除固定后鼠标应立即恢复追随');
     assert.equal(res.visibleAfterLeave, false, '鼠标离开图表区域后悬浮卡应自动收起');
     assert.equal(res.kbVisibleAfterMouseLeave, true, '键盘聚焦浏览时鼠标移出图表不得误关键盘悬浮卡');
     assert.equal(res.kbVisibleAfterEsc, false, '按 Escape 后键盘悬浮卡应立即收起');

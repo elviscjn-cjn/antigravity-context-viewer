@@ -121,13 +121,13 @@ test('粒子组字：交接前对齐真实草稿的排版/颜色，交接后清�
   assert.match(src, /syncAlignedInlineGhostGeometry\(ghostEl, editor, ghostEl\.parentElement, win\)/);
   assert.match(src, /textEl\.style\.transition = `color \$\{HANDOFF_ALIGN_MS\}ms cubic-bezier\(\.33,\.05,\.28,1\), opacity \$\{HANDOFF_ALIGN_MS\}ms cubic-bezier\(\.33,\.05,\.28,1\)`;/);
   assert.match(src, /textEl\.style\.color = targetColor;/);
-  const finishBody = src.slice(src.indexOf('const finish = (completed) => {'), src.indexOf('const frame = (ts) => {'));
+  const finishBody = src.slice(src.indexOf('const finish = (completed, finishOpts = {}) => {'), src.indexOf('const frame = (ts) => {'));
   assert.match(finishBody, /const handoff = \(\) => \{[\s\S]*?opts\.onDone[\s\S]*?\};/);
-  assert.match(finishBody, /if \(!alignGhostForHandoff\(\)\) \{ handoff\(\); return; \}\s*setTimeout\(handoff, HANDOFF_ALIGN_MS\);/);
+  assert.match(finishBody, /if \(!alignGhostForHandoff\(\)\) \{ handoff\(\); return; \}\s*scheduleManagedTimer\(handoff, HANDOFF_ALIGN_MS\);/);
   assert.match(src, /textEl\.style\.transition = '';/);
   assert.match(src, /textEl\.style\.color = '';/);
   assert.match(src, /textEl\.style\.fontWeight = '';/);
-  assert.match(src, /if \(!completed\) \{ restoreText\(\); reveal\(\); return; \}/);
+  assert.match(finishBody, /if \(!completed\) \{[\s\S]*?if \(finishOpts\.preserveText !== true && isCurrentGeneration\(\)\) \{\s*restoreText\(\);\s*reveal\(\);\s*\}[\s\S]*?return;\s*\}/);
   const np = readUtf8('src/renderer/next-prompt.js');
   assert.match(np, /const targetEd = resolveComposerEditorEl\(liveComp\);/);
   assert.match(np, /return acceptNextPromptIntoComposer\(liveComp\);/);

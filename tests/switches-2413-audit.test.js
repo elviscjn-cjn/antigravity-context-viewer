@@ -752,8 +752,8 @@ test('6. 主进程 spawn ENOENT 防护：spawnPersistentGuardDaemon 拒绝 .asar
   const npiSrc = fs.readFileSync(path.join(ROOT_DIR, 'lib/native-plugin-installer.js'), 'utf8');
   assert.match(
     npiSrc,
-    /try\s*\{\s*child\s*=\s*spawn\(nodeBin,[\s\S]*?child\.on\('error',\s*\(\)\s*=>\s*\{\}\);/,
-    'native-plugin-installer.js 必须对 spawn(nodeBin, ...) 使用 try/catch 并绑定 child.on("error")'
+    /try\s*\{\s*child\s*=\s*spawnFn\(nodeBin,[\s\S]{0,400}child\.on\('error',\s*\(\)\s*=>\s*\{\}\);/,
+    'native-plugin-installer.js 必须对 spawnFn(nodeBin, ...) 使用 try/catch 并绑定 child.on("error")'
   );
 });
 

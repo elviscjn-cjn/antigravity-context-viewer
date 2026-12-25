@@ -391,8 +391,10 @@ test('1. 日期、模型与主卡片三层布局', () => {
   cmp.destroy();
 });
 
-test('2. 滑块 0ms 连续亚像素浮点跟手（每 4px 平滑变化不跳格）+ 未松手 mid-drag 实时联动下方排行与图表且零重建 dateBarEl', () => {
+test('2. 滑块 0ms 连续亚像素浮点跟手（每 4px 平滑变化不跳格）+ 未松手 mid-drag 实时联动下方排行与图表且零重建 dateBarEl', (t) => {
   const { doc, win, flushRafs } = createMockDom(1000);
+  // Advance the real trailing throttle deterministically before flushing the preview frame.
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.UTC(2026, 11, 10) });
   const host = doc.createElement('div');
   doc.body.appendChild(host);
 
@@ -431,12 +433,16 @@ test('2. 滑块 0ms 连续亚像素浮点跟手（每 4px 平滑变化不跳格�
   }
 
   win.dispatchEvent({ type: 'pointermove', clientX: 450, pointerId: 7 });
+  t.mock.timers.tick(79);
+  flushRafs();
+  assert.equal(previewHistory.length, 0, 'the date preview must respect the 80ms throttle');
+  t.mock.timers.tick(1);
   flushRafs();
 
   assert.equal(host.querySelector('[data-spd-date-bar="true"]'), dateBarEl, '拖动过程中严禁重建 dateBarEl');
   assert.equal(host.querySelector('[data-spd-date-handle="end"]'), hEnd, '拖动过程中严禁销毁正在拖拽的手柄节点');
   assert.equal(commitCalls, 0, '拖动尚未松手前不得触发 onDateFilterChange 全量提交');
-  assert.ok(previewHistory.length >= 1, '拖动跨越日期刻度时必须触发实时预览回调');
+  assert.equal(previewHistory.length, 1, '拖动跨越日期刻度时必须合并为一次实时预览');
 
   const midCallsText = host.querySelector('[data-spd-kpi-calls="true"]').textContent;
   const midSpeedText = host.querySelector('[data-spd-kpi-speed="true"]').textContent;

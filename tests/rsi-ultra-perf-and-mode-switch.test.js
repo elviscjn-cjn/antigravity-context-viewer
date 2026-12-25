@@ -28,7 +28,9 @@ test('RSI Ultra: main.js skips legacy #ctx-bento-grid double render in real brow
   assert.match(mainSrc, /MAX_MEMO_COMPOSITION_LRU = 16/);
   assert.match(mainSrc, /if \(!state\.enableLegacyBentoDomForTest && !isTest && isRealBrowserDomRuntime\(\)\)\s*\{\s*lastRenderedContextSessionUiSig = computeContextSessionUiSignature\(\);\s*return;\s*\}/);
   assert.match(mainSrc, /data-ag-drag-locked-w/);
-  assert.match(mainSrc, /ag-fsp-drag-freeze-style/);
+  assert.ok(mainSrc.includes("fspRoot.classList?.add?.('fsp-no-card-anim')"));
+  assert.ok(mainSrc.includes("fspRoot.classList?.remove?.('fsp-no-card-anim')"));
+  assert.ok(mainSrc.includes("fspRoot.removeAttribute?.('data-ag-drag-locked-w')"));
   assert.match(mainSrc, /if \(opts\?\.syncTopbar === true && !opts\?\.skipTopbarSync && !state\.disposed/);
   assert.match(mainSrc, /revealObsRafPending = true/);
   assert.match(mainSrc, /const runStage3 = \(\) =>[\s\S]*const runStage2 = \(\) =>[\s\S]*const runStage1 = \(\) =>/);

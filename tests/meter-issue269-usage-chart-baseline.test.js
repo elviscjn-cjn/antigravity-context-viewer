@@ -156,7 +156,15 @@ test('Issue #269 真实浏览器像素级几何验收：近 7 天柱状图底边
   try {
     await verifyMod.seedRichSessionForStage4(cdp);
     await sleep(300);
-    await verifyMod.openDetailedContextFullpage(cdp);
+    await cdp.evaluate(`(async () => {
+      const api = window.__AGContextMeter;
+      api.setDockPositionForTest('flow', { persist: false });
+      api.showPanel('none');
+      window.__setAuxSidebarOpenForTest(false);
+      api.setTokenHistoryForTest(await window.contextMeterAPI.getTokenHistory());
+      return true;
+    })()`);
+    assert.ok((await verifyMod.openDetailedContextFullpage(cdp)).opened);
     await sleep(500);
 
     const geo = await cdp.evaluate(`(() => {

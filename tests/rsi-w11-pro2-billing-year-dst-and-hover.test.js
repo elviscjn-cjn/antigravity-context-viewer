@@ -880,15 +880,19 @@ test('R11-04A: legend hover reuses geometry and palette cache with zero reflow, 
     const writesBeforeMove = labelEl.textContentWrites;
     const bars = stCanvas.pg.bars;
     stCanvas.onpointermove({ clientX: bars[0].x + bars[0].w / 2, clientY: 60 });
+    assert.equal(labelEl.textContentWrites, writesBeforeMove + 1, 'first hover must display immediately');
+    const firstDate = labelEl.textContent;
+    assert.notEqual(firstDate, initialRange);
     stCanvas.onpointermove({ clientX: bars[3].x + bars[3].w / 2, clientY: 60 });
     stCanvas.onpointermove({ clientX: bars[6].x + bars[6].w / 2, clientY: 60 });
 
-    assert.equal(labelEl.textContentWrites, writesBeforeMove);
-    assert.equal(labelEl.textContent, initialRange);
+    assert.equal(labelEl.textContentWrites, writesBeforeMove + 1);
+    assert.equal(labelEl.textContent, firstDate);
     assert.equal(labelEl.getAttribute('aria-live'), 'off');
 
     env.flushRaf();
-    assert.equal(labelEl.textContentWrites, writesBeforeMove + 1);
+    assert.equal(labelEl.textContentWrites, writesBeforeMove + 2);
+    assert.notEqual(labelEl.textContent, firstDate);
     assert.notEqual(labelEl.textContent, initialRange);
     assert.equal(labelEl.getAttribute('aria-live'), 'off');
 

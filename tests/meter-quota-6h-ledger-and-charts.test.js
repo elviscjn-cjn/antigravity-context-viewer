@@ -1702,7 +1702,7 @@ test('quota-snapshot export accepts one explicit account and never falls back to
   const { stateDir } = localState();
   const exportFrom = (...args) => require('node:child_process').spawnSync(process.execPath, [
     path.join(__dirname, '..', 'cli.js'), 'quota-snapshot', '--export', '--state-dir', stateDir, ...args
-  ], { encoding: 'utf8', timeout: 15000, env: { ...process.env, AG_METER_STATE_DIR: stateDir, AG_CONTEXT_VIEWER_STATE_DIR: stateDir } });
+  ], { encoding: 'utf8', timeout: 15000, windowsHide: true, env: { ...process.env, AG_METER_STATE_DIR: stateDir, AG_CONTEXT_VIEWER_STATE_DIR: stateDir } });
   const email = 'history@example.invalid';
   for (const arg of ['--account', '-a']) {
     const result = exportFrom(arg, email);
@@ -1711,12 +1711,16 @@ test('quota-snapshot export accepts one explicit account and never falls back to
     assert.ok(!result.stdout.includes(email));
   }
   for (const name of ['--account=', '-a=']) {
-    const invalid = exportFrom(name + email);
+    const inline = exportFrom(name + email);
+    assert.equal(inline.status, 0, inline.stderr);
+    assert.equal(JSON.parse(inline.stdout).accountScopeKey, collector.buildAccountScopeKey(email));
+    assert.ok(!inline.stdout.includes(email));
+    const invalid = exportFrom(name);
     assert.equal(invalid.status, 1);
-    assert.match(invalid.stderr, /未知或无效参数/);
+    assert.match(invalid.stderr, /missing_flag_value/);
     assert.doesNotMatch(invalid.stdout, /accountScopeKey|no_active_account/);
   }
-  for (const args of [['--account', '  '], ['--account', email, '-a', 'other@example.invalid']]) {
+  for (const args of [['--account', '  '], ['--account', email, '-a', 'other@example.invalid'], ['--account=' + email, '-a=other@example.invalid']]) {
     assert.equal(exportFrom(...args).status, 1);
   }
 });

@@ -422,7 +422,6 @@ test('R14-03 P0: encrypted backup export, preview, and import execute asynchrono
       token,
       origin,
       body: {
-        stateDir: srcStateDir,
         includeCredentials: false,
         passphrase: 'strong-passphrase-w14'
       }
@@ -471,17 +470,28 @@ test('R14-03 P0: encrypted backup export, preview, and import execute asynchrono
   assert.ok(unlockedPreview.json.sectionsSummary);
   assert.ok(previewTicks >= 1);
 
+  // A production handler uses its configured state directory, not the request body.
+  const dstHandler = createLiveRequestHandler({
+    api: { origin, origins: [origin] },
+    secret: token,
+    _configSyncStateDir: dstStateDir
+  });
+  const dstSrv = await startHttpServer(dstHandler);
+  t.after(async () => {
+    dstHandler.dispose?.();
+    await dstSrv.close();
+  });
+
   let importTicks = 0;
   const importTimer = setInterval(() => { importTicks += 1; }, 5);
   let impRes;
   try {
-    impRes = await invokeHandlerHttp(srv.baseUrl, {
+    impRes = await invokeHandlerHttp(dstSrv.baseUrl, {
       method: 'POST',
       routePath: '/config-backup-import',
       token,
       origin,
       body: {
-        stateDir: dstStateDir,
         bundle: expRes.json.bundle,
         passphrase: 'strong-passphrase-w14'
       }

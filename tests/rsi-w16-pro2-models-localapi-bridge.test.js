@@ -67,7 +67,7 @@ function makeBaseProviderConfig(modelOverrides = {}) {
   };
 }
 
-test('R16-03a: saveConfig 单模型模式清理残留 baseEffort 与 levelSlots，多档移除旧 baseEffort 时重锚至有效 effort 并修剪孤儿槽位', (t) => {
+test('R16-03a: saveConfig 单模型模式保留稳定的 baseEffort 并清理 levelSlots，多档移除旧 baseEffort 时重锚至有效 effort 并修剪孤儿槽位', (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-r1603-savecfg-'));
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
   const file = path.join(tmpDir, 'custom-models.json');
@@ -100,13 +100,13 @@ test('R16-03a: saveConfig 单模型模式清理残留 baseEffort 与 levelSlots�
   saveConfig(singleInput, file);
 
   const singleDisk = readConfig(file).providers[0].models[0];
-  assert.equal('baseEffort' in singleDisk, false);
+  assert.equal(singleDisk.baseEffort, 'medium', '保留原模型标识的锚点');
   assert.equal('levelSlots' in singleDisk, false);
   assert.equal(singleDisk.effort, 'high');
   assert.equal(createModels(readConfig(file)).select({ model: 'MODEL_PLACEHOLDER_M1620' }).effort, 'high');
 });
 
-test('R16-03b: saveQuickEffort 在单模型模式清理残留 baseEffort/levelSlots，在多档模式修复失效 baseEffort 与孤儿 levelSlots', (t) => {
+test('R16-03b: saveQuickEffort 在单模型模式保留稳定的 baseEffort 并清理 levelSlots，在多档模式修复失效 baseEffort 与孤儿 levelSlots', (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-r1603-quick-'));
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 
@@ -178,7 +178,7 @@ test('R16-03b: saveQuickEffort 在单模型模式清理残留 baseEffort/levelSl
   saveQuickEffort(1625, 'medium', singleFile);
   const cleanedSingle = readConfig(singleFile).providers[0].models[0];
   assert.equal(cleanedSingle.effort, 'medium');
-  assert.equal('baseEffort' in cleanedSingle, false);
+  assert.equal(cleanedSingle.baseEffort, 'low', '切换实际推理档位时不改变模型标识');
   assert.equal('levelSlots' in cleanedSingle, false);
 });
 

@@ -1040,9 +1040,17 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       await new Promise(r => setTimeout(r, 140));
       const closedByBackdrop = !dr.classList.contains('fsp-on') && !bd.classList.contains('fsp-on');
 
-      // 再点另一条请求行（R39）重开抽屉并验证 ← 返回按钮关闭，再打开后验证 Esc 关闭（保留 R39 在 chain 中用于紧接着的跨会话清空验证）
-      const reqRows = sr.querySelectorAll('[data-fsp-id="request-cost"] tbody tr[data-fsp-f]');
-      (reqRows[1] || reqRows[0]).click();
+      // 通过 R39 验证返回按钮关闭，再通过 R38 验证 Esc 关闭。
+      const selectOtherRequest = async n => {
+        // Closing the drawer keeps the current request filter. Clear it before looking
+        // up a different row, or a second click just toggles the existing filter off.
+        sr.querySelector('#fsp-fb [data-fsp-fb="root"]')?.click();
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const row = sr.querySelector('[data-fsp-id="request-cost"] tbody tr[data-fsp-f="req:' + n + '"]');
+        if (!row) throw new Error('Missing request R' + n);
+        row.click();
+      };
+      await selectOtherRequest(39);
       await new Promise(r => setTimeout(r, 180));
       const reopened = dr.classList.contains('fsp-on');
       const backBtn = dr.querySelector('.fsp-dh .fsp-dback');
@@ -1054,8 +1062,7 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       window.__setAuxSidebarWidth(420); // 1440 - 240 - 420 = 780px
       window.dispatchEvent(new Event('resize'));
       await new Promise(r => setTimeout(r, 240));
-      const reqRowsMid = sr.querySelectorAll('[data-fsp-id="request-cost"] tbody tr[data-fsp-f]');
-      (reqRowsMid[2] || reqRowsMid[0]).click();
+      await selectOtherRequest(38);
       await new Promise(r => setTimeout(r, 200));
       const midFloatOk = dr.classList.contains('fsp-float') && !dr.classList.contains('fsp-sheet');
       const midBlur = getComputedStyle(bd).backdropFilter || getComputedStyle(bd).webkitBackdropFilter || '';
@@ -1094,8 +1101,11 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       // 先在 40R 会话里真实制造脏筛选（点击请求 R39 + 填入搜索词），再切换到全新的 1R 会话 singleCid
       sr.querySelector('#fsp-pbar button[data-fsp-preset="triad"]').click();
       await new Promise(r => setTimeout(r, 240));
+      sr.querySelector('#fsp-fb [data-fsp-fb="root"]')?.click();
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const r39Row = sr.querySelector('[data-fsp-id="request-cost"] tbody tr[data-fsp-f="req:39"]');
-      r39Row?.click();
+      if (!r39Row) throw new Error('Missing request R39 before session switch');
+      r39Row.click();
       await new Promise(r => setTimeout(r, 160));
       const preSwitchSt = api.getFullSessionPanelStateForTest?.() || {};
       const preSwitchChainLen = Array.isArray(preSwitchSt.chain) ? preSwitchSt.chain.length : 0;
@@ -1251,7 +1261,7 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
 
     const roundTrip = await cdp.eval(`(async () => {
       const steps = [];
-      for (const tab of ['stream', 'context', 'studio', 'chat']) {
+      for (const tab of ['collab', 'trace', 'studio', 'chat']) {
         document.querySelector('.om-st-tab[data-om-tab="' + tab + '"]').click();
         await new Promise(r => setTimeout(r, 220));
         const host = document.getElementById('ag-context-meter');
@@ -1273,12 +1283,12 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       return steps;
     })()`);
 
-    assert.equal(roundTrip[0].tab, 'stream');
+    assert.equal(roundTrip[0].tab, 'collab');
     assert.equal(roundTrip[0].activeAttr, 'true');
     assert.equal(roundTrip[0].panelHidden, true);
     assert.equal(roundTrip[0].stageHidden, false);
 
-    assert.equal(roundTrip[1].tab, 'context');
+    assert.equal(roundTrip[1].tab, 'trace');
     assert.equal(roundTrip[1].activeAttr, 'true');
     assert.equal(roundTrip[1].panelHidden, true);
     assert.equal(roundTrip[1].stageHidden, false);

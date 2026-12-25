@@ -692,8 +692,13 @@ ${FSP_SRC}
       const traceCv = sr.querySelector('canvas[data-fsp-v="trace"]');
       await dragBrushOnCanvas(traceCv);
       const traceState = ctrl.getState();
-      const auditRows = sr.querySelectorAll('#fsp-card-execution-trace .fsp-split2 .fsp-pane:first-child tbody tr:not(:has(.fsp-emp))').length;
-      const laneRows = Array.from(sr.querySelectorAll('#fsp-card-execution-trace .fsp-split2 .fsp-pane:last-child table:first-of-type tbody tr'));
+      const traceCard = sr.querySelector('#fsp-card-execution-trace');
+      const stepRows = traceCard.querySelectorAll('.ldg tr[data-sid]');
+      const auditRows = stepRows.length;
+      // The inspector and the lane summary are mounted on demand for a selected step.
+      stepRows[0]?.click();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const laneRows = Array.from(traceCard.querySelectorAll('.fsp-c04-lanesum tbody tr'));
       const nonZeroLanes = laneRows.filter((tr) => Number(tr.children[1]?.textContent?.trim() || '0') > 0).length;
 
       // 重置并退出全屏，在 scope 画布拖选 30%~75%

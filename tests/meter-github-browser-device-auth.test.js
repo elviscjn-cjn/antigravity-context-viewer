@@ -533,7 +533,7 @@ test('3. 前端内嵌撰写台完整交互：浏览器一键免密验证实时�
   await new Promise((r) => setTimeout(r, 15));
   const webUrl = new URL(openedUrls[openedUrls.length - 1]);
   assert.equal(webUrl.hostname, 'github.com');
-  assert.equal(webUrl.pathname, '/elviscjn-cjn/antigravity-context-viewer/issues/new');
+  assert.equal(webUrl.pathname, '/elvisc06/antigravity-context-viewer/issues/new');
   assert.ok(webUrl.searchParams.get('title').includes('支持一键浏览器免密验证 GitHub'));
   assert.ok(webUrl.searchParams.get('body').includes('体验非常顺滑'));
 

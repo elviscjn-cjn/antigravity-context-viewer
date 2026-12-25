@@ -43,6 +43,9 @@ function harness(scanSession = session()) {
         getPropertyValue(k) { return props.get(k) || ''; }
       },
       children: [], hidden: false, textContent: '', value: '', checked: false, disabled: false,
+      querySelectorAll(selector) {
+        return this.children.filter(child => child.matches?.(selector));
+      },
       addEventListener(type, fn) {
         if (!listeners.has(el)) listeners.set(el, new Map());
         listeners.get(el).set(type, fn);

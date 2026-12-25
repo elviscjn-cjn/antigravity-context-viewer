@@ -169,7 +169,7 @@ test('Static sync parity between proto-pack-a/b/c/d.js and full-session-panel.js
   for (const [label, src, markers] of [
     ['proto-pack-a', packA, ['const onKeyDown02 = (e) =>', 'aria-selected="${st.seg === r.id ? \'true\' : \'false\'}"', 'aria-selected="${st.round === r.pi ? \'true\' : \'false\'}"']],
     ['proto-pack-b', packB, ['function notifySel04()', 'data-c04-inspector="1"', 'const hasInspector = Boolean(focusSeg().s);', 'const nextPin = inst.pin === m.ev.id ? null : m.ev.id;']],
-    ['proto-pack-c', packC, ['const gRow = e.target.closest(\'tr[data-gstep]\');', 'if (b.drillType === \'leaf\')', 'if (state.selFile === hit.basename && state.pvOpen)', 'const sameDir = state.fset && state.fset.size === g.fileNames.length', 'if (state.selectedCmdId === id)', 'if (!inDrawer && state.node === nextNode)', 'aria-expanded="${rangeOpen ? \'true\' : \'false\'}"']],
+    ['proto-pack-c', packC, ['const gRow = e.target.closest(\'tr[data-gstep]\');', 'if (b.drillType === \'leaf\')', 'if (state.selFile === hitKey && state.pvOpen)', 'const sameDir = state.fset && state.fset.size === g.fileKeys.length', 'if (state.selectedCmdId === id)', 'if (!inDrawer && state.node === nextNode)', 'aria-expanded="${rangeOpen ? \'true\' : \'false\'}"']],
     ['proto-pack-d', packD, ['if (st.filter.agent === name) {']]
   ]) {
     for (const marker of markers) {

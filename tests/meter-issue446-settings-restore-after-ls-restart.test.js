@@ -18,6 +18,21 @@ const core = require('../lib/meter-core');
 
 const RENDERER_CODE = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-renderer.js'), 'utf8');
 
+// The desktop bundle embeds ja. Use the actual IDE build to exercise async locale loading.
+let ideRenderer;
+function getIdeRenderer() {
+  if (ideRenderer) return ideRenderer;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-issue446-ide-'));
+  try {
+    const targetFile = path.join(dir, 'meter-renderer-ide.js');
+    require('../scripts/build-renderer').buildRenderer({ target: 'ide', targetFile });
+    ideRenderer = fs.readFileSync(targetFile, 'utf8');
+    return ideRenderer;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 function sendWsTextFrame(socket, text) {
   const payload = Buffer.from(String(text), 'utf8');
   let header;
@@ -317,7 +332,7 @@ function createRendererSandbox({
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
 
-  vm.runInNewContext(RENDERER_CODE, sandbox);
+  vm.runInNewContext(idePanelLocalesOverride ? getIdeRenderer() : RENDERER_CODE, sandbox);
 
   const flushTimersByDelay = async (predicate) => {
     const matched = scheduledTimeouts.filter((t) => t.active && predicate(t));

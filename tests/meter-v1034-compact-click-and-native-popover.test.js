@@ -1602,6 +1602,8 @@ test('v1.0.34 Item 10 专项验收：精简模式跨会话侧栏全面隔离、�
         api.setDisplayMode('compact', { persist: false });
         api.setAuxGlobalSidePanelPinForTest('open');
         window.__voidHostStub.setAuxOpen(false);
+        // Compact mode can open a real overview. This scenario measures the empty workspace.
+        window.__voidHostStub.setOverviewOpen(false);
         window.__counters.auxToggleClicks = 0;
         window.__counters.ovToggleClicks = 0;
 
@@ -1641,6 +1643,8 @@ test('v1.0.34 Item 10 专项验收：精简模式跨会话侧栏全面隔离、�
         const api = window.__AGContextMeter;
         const auxEl = document.getElementById('void-aux-sidebar');
         const bodyEl = document.getElementById('void-aux-body');
+        // The opening animation and explicit-open guard must finish before testing orphan cleanup.
+        await new Promise(r => setTimeout(r, 1250));
         // 人为构造纯黑空壳辅助栏（展开态、420px 固定宽、0 原生页签、0 概览、0 实质内容）与 5 种残留属性
         window.__voidHostStub.setAuxOpen(true, { inlineWidthPx: 420 });
         auxEl.setAttribute('data-ag-aux-split-single', 'true');

@@ -483,6 +483,7 @@ test('3. 因果调用树右侧逐行对齐瀑布流色块、琥珀色因果连�
   assert.ok(wfCanvas._drawLog.some((d) => d.op === 'roundRect'));
 
   wfCanvas.dispatch('pointermove', { clientX: 120, clientY: 26 * 2 + 12 });
+  env.win.flushRaf(16);
   const wfTip = host.querySelector('[data-om-tl-wf-tooltip="true"]');
   assert.equal(wfTip.hidden, false);
   assert.ok(wfTip.textContent.includes('Turn #1'));

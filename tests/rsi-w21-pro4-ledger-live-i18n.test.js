@@ -524,6 +524,7 @@ test('R21-07D: 本地回环地址校验补齐 IPv6 ::1 / [::1] / 0:0:0:0:0:0:0:1
     'ws://127.0.0.1:58321/devtools/page/v4',
     'ws://localhost:58321/devtools/page/lh',
     'ws://[::1]:58321/devtools/page/v6-short',
+    'wss://[::1]:58321/devtools/page/tls',
     'ws://[0:0:0:0:0:0:0:1]:58321/devtools/page/v6-full',
     'ws://[0000:0000:0000:0000:0000:0000:0000:0001]:58321/devtools/page/v6-padded'
   ]) {
@@ -531,7 +532,7 @@ test('R21-07D: 本地回环地址校验补齐 IPv6 ::1 / [::1] / 0:0:0:0:0:0:0:1
   }
 
   for (const badUrl of [
-    'wss://[::1]:58321/devtools/page/tls',
+    'wss://[::2]:58321/devtools/page/tls',
     'http://[::1]:58321/devtools/page/http',
     'ws://[::2]:58321/devtools/page/v6-other',
     'ws://[fe80::1]:58321/devtools/page/v6-linklocal',

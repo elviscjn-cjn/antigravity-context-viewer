@@ -149,11 +149,8 @@ test('Issue #510 场景 3: 官方打包产出的 _plugin.zip 与 _native-plugin.
   try {
     const pluginBundle = packMod.packagePluginBundle(pkg.version, { distDir });
     if (process.platform === 'win32') {
-      execFileSync('powershell.exe', [
-        '-NoProfile',
-        '-Command',
-        `Expand-Archive -LiteralPath '${pluginBundle.path.replace(/'/g, "''")}' -DestinationPath '${extractDir.replace(/'/g, "''")}' -Force`
-      ]);
+      const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+      execFileSync(tar, ['-xf', pluginBundle.path, '-C', extractDir], { windowsHide: true, timeout: 30000 });
     } else {
       execFileSync('unzip', ['-q', '-o', pluginBundle.path, '-d', extractDir]);
     }

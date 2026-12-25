@@ -303,7 +303,7 @@ test('cli.js proxy:disable recovers direct connection without requiring ASAR pat
   }
 });
 
-test('proxy enable/modify/disable preserves CDP flag across standard, dual, and sidecar-only modes on Linux, macOS, and Windows', async () => {
+test('proxy enable/modify/disable preserves CDP flag across standard, dual, and sidecar-only modes on Linux, macOS, and Windows', async (t) => {
   const proxyOnSpec = {
     enabled: true,
     proxyUrl: 'http://127.0.0.1:7897',
@@ -602,6 +602,12 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
   let stdSrv = null;
   let pluginSrv = null;
   try {
+    // Standard mode requires an installed disk proxy, unlike native sidecar mode.
+    // Keep this test independent of the developer's local Antigravity install.
+    let installed = true;
+    t.mock.method(require('../lib/modules-config'), 'inspectDiskModules', () => ({
+      found: true, proxy: installed, proxyReady: installed, meterReady: true
+    }));
     const stdCalls = [];
     stdSrv = http.createServer(createLiveRequestHandler({
       secret: 'test-token-225',
@@ -617,7 +623,7 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
       enable: true,
       opts: { proxyUrl: `http://127.0.0.1:${proxyPort}` }
     });
-    assert.equal(stdEnable.ok, true);
+    assert.equal(stdEnable.ok, true, stdEnable.error);
     assert.equal(stdCalls.length, 0, 'standard mode proxy enable must not modify shortcuts');
 
     const stdDisable = await postJson(stdPort, '/toggle-module', {
@@ -630,6 +636,7 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
     assert.equal(stdCalls[0].cdpMode, 'preserve');
     assert.equal(stdCalls[0].cdpEnabled, undefined);
 
+    installed = false;
     const pluginCalls = [];
     pluginSrv = http.createServer(createLiveRequestHandler({
       secret: 'test-token-225',
@@ -1251,7 +1258,7 @@ test('mode switches followed by proxy modify/disable preserve final launch args 
       "      return {",
       "        format: 'module',",
       "        shortCircuit: true,",
-      "        source: `export function spawn(cmd, args, opts) { process.stdout.write(JSON.stringify({ cmd, args, proxyEnv: opts?.env?.HTTP_PROXY || '' })); return { unref() {} }; } export function spawnSync() { return { status: 0, stdout: '', stderr: '' }; }`",
+      "        source: `export function spawn(cmd, args, opts) { process.stdout.write(JSON.stringify({ cmd, args, proxyEnv: opts?.env?.HTTP_PROXY || '' })); return { on() { return this; }, unref() {} }; } export function spawnSync() { return { status: 0, stdout: '', stderr: '' }; }`",
       "      };",
       "    }",
       "    return nextLoad(url, context);",

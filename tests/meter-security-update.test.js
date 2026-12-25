@@ -865,6 +865,9 @@ function setupRendererHarness() {
         },
         contains(c) { return (attrs.get('class') || '').split(/\s+/).includes(c); }
       },
+      querySelectorAll(selector) {
+        return this.children.filter(child => child.matches?.(selector));
+      },
       addEventListener(type, fn) {
         if (!listeners.has(el)) listeners.set(el, new Map());
         listeners.get(el).set(type, fn);
@@ -1512,12 +1515,12 @@ test('专项复核 7：改写目标后发生后续异常时的真实快照回滚
     fs.copyFileSync(vHost, targetAsar);
     const beforeSha = sha256(fs.readFileSync(targetAsar));
 
-    const origWriteFile = fs.writeFileSync;
-    fs.writeFileSync = (p, data, opt) => {
+    const origRename = fs.renameSync;
+    fs.renameSync = (tmp, p) => {
       if (typeof p === 'string' && p.endsWith('installation.json')) {
         throw new Error('Simulated disk full or permission error while saving installation.json');
       }
-      return origWriteFile(p, data, opt);
+      return origRename(tmp, p);
     };
 
     try {
@@ -1529,7 +1532,7 @@ test('专项复核 7：改写目标后发生后续异常时的真实快照回滚
       const afterSha = sha256(fs.readFileSync(targetAsar));
       assert.equal(afterSha, beforeSha, '写清单失败后目标文件必须完整恢复为改写前快照状态');
     } finally {
-      fs.writeFileSync = origWriteFile;
+      fs.renameSync = origRename;
     }
   } finally {
     if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir;
@@ -1748,12 +1751,12 @@ test('专项复核 12：restore 原位卸载替换成功后写清单失败时的
 
     const beforeRestoreSha = sha256(fs.readFileSync(targetAsar));
 
-    const origWriteFile = fs.writeFileSync;
-    fs.writeFileSync = (p, data, opt) => {
+    const origRename = fs.renameSync;
+    fs.renameSync = (tmp, p) => {
       if (typeof p === 'string' && p.endsWith('installation.json')) {
         throw new Error('Simulated disk full while updating installation.json during restore');
       }
-      return origWriteFile(p, data, opt);
+      return origRename(tmp, p);
     };
 
     try {
@@ -1765,7 +1768,7 @@ test('专项复核 12：restore 原位卸载替换成功后写清单失败时的
       const afterRestoreSha = sha256(fs.readFileSync(targetAsar));
       assert.equal(afterRestoreSha, beforeRestoreSha, '卸载写清单失败后目标文件必须完整恢复为改写前快照状态');
     } finally {
-      fs.writeFileSync = origWriteFile;
+      fs.renameSync = origRename;
     }
   } finally {
     if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir;

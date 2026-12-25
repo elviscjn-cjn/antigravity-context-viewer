@@ -389,6 +389,12 @@ function createInstrumentedFspSandbox() {
       counters.innerHtmlWrites += 1;
       this._innerHTML = String(v ?? '');
       this.children = [];
+      // This instrumentation mock has no HTML parser. Materialize the embedded chart canvases.
+      for (const match of this._innerHTML.matchAll(/<canvas\b[^>]*data-fsp-v="([^"]+)"/g)) {
+        const canvas = new FspMockEl('canvas');
+        canvas.setAttribute('data-fsp-v', match[1]);
+        this.appendChild(canvas);
+      }
     }
     setAttribute(k, v) { this.attributes.set(k, String(v)); }
     getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; }
@@ -399,6 +405,16 @@ function createInstrumentedFspSandbox() {
       child.parentElement = this;
       this.children.push(child);
       return child;
+    }
+    replaceWith(child) {
+      const parent = this.parentElement;
+      if (!parent || this === child) return;
+      child.remove();
+      const idx = parent.children.indexOf(this);
+      if (idx < 0) return;
+      parent.children[idx] = child;
+      child.parentElement = parent;
+      this.parentElement = null;
     }
     insertBefore(child) { return this.appendChild(child); }
     remove() {
@@ -421,6 +437,7 @@ function createInstrumentedFspSandbox() {
         if (p.startsWith('#')) return this.id === p.slice(1);
         if (p.startsWith('.')) return this.classList.contains(p.slice(1));
         if (/^[a-z0-9-]+$/i.test(p)) return this.tagName === p.toUpperCase();
+        if (p.startsWith('canvas[')) return this.tagName === 'CANVAS' && this.matches(p.slice(6));
         const m = p.match(/^\[([^=\]]+)(?:="([^"]*)")?\]$/);
         if (m) {
           const val = this.getAttribute(m[1]);
@@ -459,6 +476,7 @@ function createInstrumentedFspSandbox() {
     getContext() {
       return {
         setTransform() {}, clearRect() {}, fillRect() {}, strokeRect() {},
+        drawImage() {}, roundRect() {}, ellipse() {}, bezierCurveTo() {}, quadraticCurveTo() {},
         beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, arc() {},
         fill() {}, stroke() {}, save() {}, restore() {}, clip() {},
         measureText: (t) => ({ width: String(t || '').length * 6 }),
@@ -785,12 +803,15 @@ test('Issue #516 后端 LRU 热摘要缓存：3 个 1,800 步历史长会话来�
     assert.equal(statsAfterCold.hits, 0);
     assert.ok(statsAfterCold.capacity >= 24 && statsAfterCold.capacity <= 32, `热缓存容量应在 24~32 之间，实际=${statsAfterCold.capacity}`);
 
-    const warmDurationsMs = [];
+    // Keep large JSON allocations out of the six back-to-back timed cache reads.
+    const warmSamples = [];
     for (const cid of [cidA, cidB, cidC, cidA, cidB, cidC]) {
       const t0 = performance.now();
       const hotSummary = await collector.getSummary(cid, baseOpts);
       const dt = performance.now() - t0;
-      warmDurationsMs.push(dt);
+      warmSamples.push({ cid, hotSummary, dt });
+    }
+    for (const { cid, hotSummary, dt } of warmSamples) {
       assert.ok(dt < 5, `1,800 步长会话热切命中必须 < 5ms，实际=${dt.toFixed(3)}ms`);
       assert.deepEqual(JSON.parse(JSON.stringify(hotSummary)), coldSamples[cid], '热缓存命中结果必须与冷计算 100% 深度一致');
     }

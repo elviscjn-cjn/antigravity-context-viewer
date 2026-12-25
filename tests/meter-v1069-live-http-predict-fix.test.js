@@ -299,7 +299,7 @@ test('3. typingPredictor 实时预测诊断与设置页错误回显生命周期�
   const doc = {
     hidden: false,
     activeElement: editorEl,
-    querySelectorAll: () => [editorEl],
+    querySelectorAll: (selector) => selector.includes('[data-lexical-editor') ? [editorEl] : [],
     addEventListener() {},
     removeEventListener() {}
   };

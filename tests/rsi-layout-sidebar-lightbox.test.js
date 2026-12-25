@@ -561,7 +561,7 @@ test('4. 图片灯箱锁死全屏三段式骨架，切换 2000x1396 到 814x308 
   }
 });
 
-test('5. 左栏会话列表未悬停保留相对时间/快捷键自然宽度，失焦或无 Ctrl 指针活动时自动派发 ControlLeft keyup 自愈', () => {
+test('5. 左栏会话列表未悬停保留相对时间/快捷键自然宽度，失焦或释放修饰键时自动派发 ControlLeft keyup 自愈', () => {
   const quickPin = require('../src/renderer/sidebar-quick-pin.js');
   const styleText = quickPin.buildQuickPinStyleSheet();
   assert.doesNotMatch(styleText, /data-ag-quick-pin-actions-wrap="true"\]\s*\{[^}]*min-inline-size:\s*0;/, '未悬停态不得强压 actions-wrap min-inline-size: 0');
@@ -594,20 +594,23 @@ test('5. 左栏会话列表未悬停保留相对时间/快捷键自然宽度，�
   assert.equal(win.dispatched.filter((e) => e.type === 'keyup').length, 0);
 
   win.dispatchEvent({ type: 'pointermove', ctrlKey: false, metaKey: false });
-  const keyups1 = win.dispatched.filter((e) => e.type === 'keyup');
+  assert.equal(win.dispatched.filter((e) => e.type === 'keyup').length, 0, 'pointer motion must not scan shortcuts');
+  const released = { type: 'keyup', key: 'Control', code: 'ControlLeft', ctrlKey: false, metaKey: false };
+  win.dispatchEvent(released);
+  const keyups1 = win.dispatched.filter((e) => e.type === 'keyup' && e !== released);
   assert.equal(keyups1.length, 1);
   assert.equal(keyups1[0].key, 'Control');
   assert.equal(keyups1[0].code, 'ControlLeft');
   assert.equal(keyups1[0].bubbles, true);
 
   win.dispatchEvent({ type: 'blur' });
-  const keyups2 = win.dispatched.filter((e) => e.type === 'keyup');
+  const keyups2 = win.dispatched.filter((e) => e.type === 'keyup' && e !== released);
   assert.equal(keyups2.length, 2);
   assert.equal(keyups2[1].code, 'ControlLeft');
 
   badge.hidden = true;
   win.dispatchEvent({ type: 'blur' });
-  assert.equal(win.dispatched.filter((e) => e.type === 'keyup').length, 2);
+  assert.equal(win.dispatched.filter((e) => e.type === 'keyup' && e !== released).length, 2);
 
   ctrl.dispose();
 });

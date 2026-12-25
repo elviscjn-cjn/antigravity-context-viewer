@@ -694,7 +694,8 @@ test('R3-01 后端: buildSidecarSnapshot 解耦 bypassCache 与 manualQuota，�
       }
     });
 
-    await rt.dispatchPanelApi('/api/snapshot', { conversationId: 'conv-r3', force: false });
+    const conversationId = 'acc00000-0000-4000-8000-000000000003';
+    await rt.dispatchPanelApi('/api/snapshot', { conversationId, force: false });
     const firstQuotaCall = invokeCalls.find((c) => c.route === '/quota');
     assert.ok(firstQuotaCall);
     assert.equal(firstQuotaCall.body.force, false);
@@ -704,18 +705,19 @@ test('R3-01 后端: buildSidecarSnapshot 解耦 bypassCache 与 manualQuota，�
     assert.equal(broadcastCalls.length, 0);
     assert.equal(launcherCalls, 1);
 
-    await rt.dispatchPanelApi('/api/snapshot', { conversationId: 'conv-r3', force: false });
+    await rt.dispatchPanelApi('/api/snapshot', { conversationId, force: false });
     assert.equal(launcherCalls, 1);
 
     invokeCalls.length = 0;
     await rt.dispatchPanelApi('/api/snapshot', {
-      conversationId: 'conv-r3',
+      conversationId,
       bypassCache: true,
       manualQuota: false
     });
     const configBypassQuotaCall = invokeCalls.find((c) => c.route === '/quota');
     const configBypassScanCall = invokeCalls.find((c) => c.route === '/scan');
     assert.equal(launcherCalls, 2);
+    assert.equal(configBypassScanCall?.body?.id, conversationId);
     assert.equal(configBypassScanCall?.body?.force, true);
     assert.equal(configBypassQuotaCall?.body?.force, false);
     assert.notEqual(configBypassQuotaCall?.body?.manual, true);
@@ -725,7 +727,7 @@ test('R3-01 后端: buildSidecarSnapshot 解耦 bypassCache 与 manualQuota，�
 
     invokeCalls.length = 0;
     await rt.dispatchPanelApi('/api/snapshot', {
-      conversationId: 'conv-r3',
+      conversationId,
       force: true,
       manualQuota: false
     });
@@ -738,7 +740,7 @@ test('R3-01 后端: buildSidecarSnapshot 解耦 bypassCache 与 manualQuota，�
 
     invokeCalls.length = 0;
     await rt.dispatchPanelApi('/api/snapshot', {
-      conversationId: 'conv-r3',
+      conversationId,
       bypassCache: true,
       manualQuota: true
     });

@@ -823,7 +823,9 @@ test('R3-12B (unit): aux-file-tabs persists scroll/selection across tabs, saves 
   const closeBtnA = wrapA.querySelector(`[data-ag-aux-file-close="${openA.tabId}"]`);
   assert.equal(activateBtnA.tagName, 'BUTTON');
   assert.equal(activateBtnA.type, 'button');
-  assert.equal(activateBtnA.tabIndex, 0);
+  assert.equal(activateBtnA.tabIndex, -1, 'inactive tab uses roving focus');
+  const activateBtnB = stripEl.querySelector(`[data-ag-aux-tab-id="${openB.tabId}"] [data-ag-aux-file-tab="true"]`);
+  assert.equal(activateBtnB.tabIndex, 0, 'active tab is the single tab stop');
   assert.equal(closeBtnA.tagName, 'BUTTON');
   assert.equal(closeBtnA.type, 'button');
   assert.equal(closeBtnA.tabIndex, 0);
@@ -935,10 +937,16 @@ test('R3-12B (Chromium): real browser verifies sibling close button keyboard Tab
 
         const wrap2 = document.querySelector('[data-ag-aux-tab-id="' + r2.tabId + '"]');
         const act2 = wrap2.querySelector('[data-ag-aux-file-tab="true"]');
-        const close2 = wrap2.querySelector('[data-ag-aux-file-close="' + r2.tabId + '"]');
+        let close2 = wrap2.querySelector('[data-ag-aux-file-close="' + r2.tabId + '"]');
         assert(act2.tagName === 'BUTTON' && close2.tagName === 'BUTTON', 'both controls must be native buttons');
         assert(!act2.contains(close2) && act2.parentElement === close2.parentElement, 'close button must be sibling of activate button');
-        assert(close2.tabIndex === 0 && act2.tabIndex === 0, 'both buttons must be keyboard focusable');
+        const act1 = document.querySelector('[data-ag-aux-tab-id="' + r1.tabId + '"] [data-ag-aux-file-tab="true"]');
+        assert(close2.tabIndex === 0 && act2.tabIndex === -1 && act1.tabIndex === 0, 'close buttons stay tabbable while activators use roving focus');
+        act1.focus();
+        act1.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+        const newAct2 = document.querySelector('[data-ag-aux-tab-id="' + r2.tabId + '"] [data-ag-aux-file-tab="true"]');
+        assert(ctrl.getActiveTabId() === r2.tabId && newAct2.tabIndex === 0 && document.activeElement === newAct2, 'ArrowRight must activate and focus the next tab');
+        close2 = document.querySelector('[data-ag-aux-file-close="' + r2.tabId + '"]');
         close2.focus();
         assert(document.activeElement === close2, 'close button must receive focus');
         close2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));

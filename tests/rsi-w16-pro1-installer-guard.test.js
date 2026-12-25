@@ -110,10 +110,20 @@ test('R16-01A: writeWin32FallbackRestoreScript 顶部先探测 app.asar 独占�
     });
   });
 
+  // Windows PowerShell 5.1 cannot load the Utility module from a PowerShell 7 host.
+  // Rebuild its default module path so the real worker can call Get-FileHash.
+  const workerEnv = { ...process.env };
+  for (const key of Object.keys(workerEnv)) {
+    if (key.toLowerCase() === 'psmodulepath') delete workerEnv[key];
+  }
   const workerChild = spawn('powershell.exe', [
     '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', psPath
-  ], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  ], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: workerEnv });
 
+  const lockClosed = new Promise((resolve) => lockChild.once('close', resolve));
+  const workerClosed = new Promise((resolve) => workerChild.once('close', resolve));
+  let workerStderr = '';
+  workerChild.stderr.on('data', chunk => { workerStderr += chunk.toString(); });
   let sawTempWhileLocked = false;
   const pollStopAt = Date.now() + 800;
   while (Date.now() < pollStopAt) {
@@ -126,12 +136,9 @@ test('R16-01A: writeWin32FallbackRestoreScript 顶部先探测 app.asar 独占�
   }
   assert.equal(sawTempWhileLocked, false);
 
-  const [lockExit, workerExit] = await Promise.all([
-    new Promise((resolve) => lockChild.on('close', (code) => resolve(code))),
-    new Promise((resolve) => workerChild.on('close', (code) => resolve(code)))
-  ]);
+  const [lockExit, workerExit] = await Promise.all([lockClosed, workerClosed]);
   assert.equal(lockExit, 0);
-  assert.equal(workerExit, 0);
+  assert.equal(workerExit, 0, workerStderr);
 
   assert.equal(sha256Buffer(fs.readFileSync(targetAsar)), expectedSha);
   const manifestBytes = fs.readFileSync(manifestPath);

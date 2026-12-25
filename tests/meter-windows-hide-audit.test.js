@@ -69,6 +69,15 @@ test('static audit: all Windows background subprocess calls set windowsHide: tru
       const snippet = lines.slice(i, Math.min(lines.length, i + 12)).join('\n');
       if (/windowsHide\s*:\s*true/.test(snippet)) continue;
 
+      // For a named options literal, match the exact identifier passed to this call.
+      const opts = line.match(/,\s*([A-Za-z_]\w*)\s*\)\s*;?\s*$/);
+      if (opts) {
+        const before = lines.slice(Math.max(0, i - 12), i).join('\n');
+        const declaration = new RegExp('\\bconst\\s+' + opts[1] + '\\s*=\\s*\\{([^{}]+)\\}\\s*;');
+        const literal = declaration.exec(before);
+        if (literal && /(?:^|,)\s*windowsHide\s*:\s*true\s*(?:,|$)/.test(literal[1])) continue;
+      }
+
       const isAllowedVisible = INTENTIONAL_VISIBLE_ALLOWLIST.some(
         (rule) => rule.file === rel && rule.pattern.test(snippet)
       );

@@ -734,7 +734,7 @@ test('4. 前端表单完整交互：直发成功原地回显 #编号、无 gh �
 
   assert.equal(openedB.length, 1);
   const issueWebUrl = new URL(openedB[0]);
-  assert.equal(issueWebUrl.pathname, '/elviscjn-cjn/antigravity-context-viewer/issues/new');
+  assert.equal(issueWebUrl.pathname, '/elvisc06/antigravity-context-viewer/issues/new');
   assert.equal(issueWebUrl.searchParams.get('title'), '[Bug] 窄窗下热力图悬浮提示位置偏移');
   const issueWebBody = issueWebUrl.searchParams.get('body');
   assert.ok(issueWebBody.includes('当面板宽度缩到 380px 时，悬浮卡片右侧略微被裁切。'));
@@ -749,7 +749,7 @@ test('4. 前端表单完整交互：直发成功原地回显 #编号、无 gh �
 
   assert.equal(openedB.length, 2);
   const prWebUrl = new URL(openedB[1]);
-  assert.equal(prWebUrl.pathname, '/elviscjn-cjn/antigravity-context-viewer/compare/main...alice%3Afix%2Ftooltip-clamp');
+  assert.equal(prWebUrl.pathname, '/elvisc06/antigravity-context-viewer/compare/main...alice%3Afix%2Ftooltip-clamp');
   assert.equal(prWebUrl.searchParams.get('expand'), '1');
   assert.equal(prWebUrl.searchParams.get('title'), 'fix(heatmap): clamp tooltip inside narrow viewport');
   const prWebBody = prWebUrl.searchParams.get('body');

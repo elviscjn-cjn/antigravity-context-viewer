@@ -407,13 +407,13 @@ test('R15-10: extraPools 独立颜色槽位按 poolKey+windowShort 隔离且未�
   ctrl.destroy();
 });
 
-test('R15-10: qbCreateEl 优先使用容器 ownerDocument 且 pickPoolColor 在 cancel/blur/destroy/cleanup 下零残留', () => {
+test('R15-10: qbCreateEl 优先使用容器 ownerDocument 且 pickPoolColor 在 cancel/焦点返回/destroy/cleanup 下零残留', async () => {
   const nowMs = Date.UTC(2026, 11, 25, 6, 0, 0);
   const env = createQuotaBoardEnv();
   const { qb, globalDoc, win } = env;
 
   const subDoc = createMiniDoc();
-  subDoc.defaultView = win;
+  subDoc.defaultView = Object.assign(new EventTarget(), win);
   const boardEl = subDoc.createElement('div');
   subDoc.body.appendChild(boardEl);
   globalDoc.resetCounts();
@@ -443,10 +443,15 @@ test('R15-10: qbCreateEl 优先使用容器 ownerDocument 且 pickPoolColor 在 
   pickers[0].dispatchEvent({ type: 'cancel' });
   assert.equal(subDoc.body.querySelectorAll('[data-ag-pool-color-picker="true"]').length, 0);
 
-  qb.pickPoolColor('pool:shared_gemini_carbon:5h', firstDot, () => {}, { ownerKey: 'owner-1' });
+  qb.pickPoolColor('pool:shared_gemini_carbon:5h', firstDot, () => {}, { ownerKey: 'owner-1', focusCleanupDelayMs: 0 });
   pickers = subDoc.body.querySelectorAll('[data-ag-pool-color-picker="true"]');
   assert.equal(pickers.length, 1);
+  // Opening the native dialog blurs the input. Only a return to the owning window
+  // schedules cleanup, so an active picker can still deliver its change event.
   pickers[0].dispatchEvent({ type: 'blur' });
+  assert.equal(subDoc.body.querySelectorAll('[data-ag-pool-color-picker="true"]').length, 1);
+  subDoc.defaultView.dispatchEvent(new Event('focus'));
+  await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(subDoc.body.querySelectorAll('[data-ag-pool-color-picker="true"]').length, 0);
 
   const carbonDot = boardEl.querySelectorAll('.quota-row')
