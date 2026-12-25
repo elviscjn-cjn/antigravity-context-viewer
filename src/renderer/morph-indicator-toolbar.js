@@ -12,6 +12,22 @@
   const VALID_CLI_COLOR_MODES = ['accent', 'mono', 'custom'];
   const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
 
+  function isMorphPageHidden(ownerDoc, ownerWin) {
+    try {
+      if (ownerDoc && (ownerDoc.hidden === true || ownerDoc.visibilityState === 'hidden')) return true;
+      const win = ownerWin || ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
+      if (win) {
+        const sx = Number(win.screenX);
+        const sy = Number(win.screenY);
+        if ((Number.isFinite(sx) && sx <= MINIMIZED_SCREEN_COORD_THRESHOLD)
+          || (Number.isFinite(sy) && sy <= MINIMIZED_SCREEN_COORD_THRESHOLD)) {
+          return true;
+        }
+      }
+    } catch { }
+    return false;
+  }
+
   const INSTANCE_MAP = new WeakMap();
   let nextToolbarInstanceSeq = 0;
 
@@ -1858,6 +1874,8 @@
         tokMax: 145,
         geomSig: '',
         isPageHidden: false,
+        pendingRenderOnVisible: false,
+        ownerWin: null,
         interactionEpoch: 0,
         lastUiDataSig: '',
         uiRenderCount: 0,
@@ -2289,7 +2307,8 @@
       if (!el || typeof el.focus !== 'function') return;
       try { el.focus({ preventScroll: true }); } catch { try { el.focus(); } catch { } }
     };
-    const ownerWin = ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const ownerWin = st.callbacks.window || ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    st.ownerWin = ownerWin;
     const getVisualOrderWeight = (btn) => {
       const id = btn.id || '';
       if (id === 'ag-v2-mtb-slot-ring-primary') return 10;
@@ -2377,9 +2396,11 @@
     };
     const handleKeyDown = (evt) => {
       if (evt?.key === 'Escape') {
+        if (evt.isComposing || evt.keyCode === 229) return;
         st.hideQuotaPreview?.();
         const rootNode = typeof st.root.getRootNode === 'function' ? st.root.getRootNode() : null;
         const activeEl = rootNode?.activeElement || ownerDoc?.activeElement || null;
+        let consumedEscape = false;
         if (st.openGroupId) {
           const closingGroupId = st.openGroupId;
           clearPendingCollapseTimer(st);
@@ -2389,6 +2410,7 @@
             const repBtn = grpEl.querySelector?.('.ag-v2-mtb-sub-btn[data-active="true"]');
             focusSafely(repBtn);
           }
+          consumedEscape = true;
         }
         if (st.root.getAttribute('data-merged-expanded') === 'true') {
           setAttrIfChanged(st.root, 'data-merged-expanded', 'false');
@@ -2397,6 +2419,10 @@
           if (!activeEl || shell.contains?.(activeEl)) {
             focusSafely(mergedBtn);
           }
+          consumedEscape = true;
+        }
+        if (consumedEscape) {
+          evt.stopPropagation?.();
         }
       }
     };
@@ -2415,13 +2441,7 @@
     });
     if (ownerDoc && typeof ownerDoc.addEventListener === 'function') {
       let blurSyncTimer = null;
-      const isMtbPageHidden = () => {
-        try {
-          if (ownerDoc.hidden === true || ownerDoc.visibilityState === 'hidden') return true;
-          if (ownerWin && (Number(ownerWin.screenX) <= MINIMIZED_SCREEN_COORD_THRESHOLD || Number(ownerWin.screenY) <= MINIMIZED_SCREEN_COORD_THRESHOLD)) return true;
-        } catch { }
-        return false;
-      };
+      const isMtbPageHidden = () => isMorphPageHidden(ownerDoc, ownerWin);
       const syncPageHidden = () => {
         try {
           const hiddenNow = isMtbPageHidden();
@@ -2431,7 +2451,8 @@
           if (st.root) {
             setAttrIfChanged(st.root, 'data-page-hidden', nextVal);
           }
-          if (wasHidden && !hiddenNow) {
+          if (!hiddenNow && (wasHidden || st.pendingRenderOnVisible || st.pendingHiddenData)) {
+            st.pendingRenderOnVisible = false;
             if (st.pendingHiddenData && st.root) {
               const deferredData = st.pendingHiddenData;
               st.pendingHiddenData = null;
@@ -2525,6 +2546,7 @@
           ttftTurns: st.ttftTurns,
           needleAngle: st.needleAngle,
           isPageHidden: st.isPageHidden,
+          pendingRenderOnVisible: Boolean(st.pendingRenderOnVisible),
           uiRenderCount: st.uiRenderCount,
           uiShortCircuitCount: st.uiShortCircuitCount,
           hiddenDeferCount: st.hiddenDeferCount,
@@ -2549,20 +2571,26 @@
     if (!rootEl) return { applied: false, reason: 'missing-root' };
 
     const ownerDoc = root.host ? root.host.ownerDocument : (root.ownerDocument || (root.nodeType === 9 ? root : null));
-    const docHiddenNow = Boolean(ownerDoc && (ownerDoc.visibilityState === 'hidden' || ownerDoc.hidden === true));
+    const ownerWin = st.ownerWin || ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const docHiddenNow = isMorphPageHidden(ownerDoc, ownerWin);
     if (docHiddenNow && !data.__allowWhileHidden) {
-      if (!st.isPageHidden) {
-        st.isPageHidden = true;
-        setAttrIfChanged(rootEl, 'data-page-hidden', 'true');
-      }
+      st.isPageHidden = true;
+      st.pendingRenderOnVisible = true;
+      setAttrIfChanged(rootEl, 'data-page-hidden', 'true');
       st.pendingHiddenData = mergeMorphRenderData(st.pendingHiddenData, data);
       st.hiddenDeferCount += 1;
       return { applied: false, deferred: true, reason: 'hidden' };
     }
 
-    if (st.isPageHidden && !docHiddenNow) {
+    if (docHiddenNow) {
+      st.isPageHidden = true;
+      setAttrIfChanged(rootEl, 'data-page-hidden', 'true');
+    } else if (st.isPageHidden) {
       st.isPageHidden = false;
+      st.pendingRenderOnVisible = false;
       setAttrIfChanged(rootEl, 'data-page-hidden', 'false');
+    } else if (st.pendingRenderOnVisible) {
+      st.pendingRenderOnVisible = false;
     }
 
     let effectiveData = data;
@@ -2843,6 +2871,7 @@
 
   function createMorphIndicatorToolbarController(deps = {}) {
     const doc = deps.document || (typeof document !== 'undefined' ? document : null);
+    const win = deps.window || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
     let lang = resolveLang(deps.lang);
     let activeScopeKey = String(deps.initialScopeKey || '');
     let persistedActiveTools = {
@@ -2871,6 +2900,7 @@
     let lastSnapshotSig = '';
     let lastSnapshotResult = null;
     let pendingHiddenSnapshot = null;
+    let pendingRenderOnVisible = false;
     let renderCount = 0;
     let shortCircuitCount = 0;
     let hiddenDeferCount = 0;
@@ -2883,18 +2913,18 @@
     }
 
     function isControllerDocHidden() {
-      try {
-        return Boolean(doc && (doc.visibilityState === 'hidden' || doc.hidden === true));
-      } catch {
-        return false;
-      }
+      return isMorphPageHidden(doc, win);
     }
 
     function flushPendingHiddenSnapshot() {
-      if (disposed || !rootEl || !pendingHiddenSnapshot || isControllerDocHidden()) return null;
+      if (disposed || !rootEl || isControllerDocHidden()) return null;
+      if (!pendingRenderOnVisible && !pendingHiddenSnapshot) return null;
       const deferred = pendingHiddenSnapshot;
       pendingHiddenSnapshot = null;
-      return render(deferred);
+      pendingRenderOnVisible = false;
+      const st = getOrCreateMorphState(rootEl);
+      st.pendingRenderOnVisible = false;
+      return deferred ? render(deferred) : null;
     }
 
     function syncStatusPinDom() {
@@ -2981,6 +3011,7 @@
       container.appendChild(rootEl);
 
       uiHandle = initMorphToolbarUI(rootEl, {
+        window: win,
         onSlotClick: (slotId, meta) => {
           if (slotId === 'ring-primary' || slotId === 'quota') {
             if (meta?.altKey) {
@@ -3060,17 +3091,27 @@
 
       const morphSt = getOrCreateMorphState(rootEl);
       morphSt.onVisibilityWake = flushPendingHiddenSnapshot;
+      const onDocVisibilityWake = () => {
+        if (!isControllerDocHidden()) {
+          flushPendingHiddenSnapshot();
+        }
+      };
       if (doc && typeof doc.addEventListener === 'function') {
-        const onDocVisibilityWake = () => {
-          if (!isControllerDocHidden()) {
-            flushPendingHiddenSnapshot();
-          }
-        };
         doc.addEventListener('visibilitychange', onDocVisibilityWake);
-        removeDocVisListener = () => {
-          try { doc.removeEventListener('visibilitychange', onDocVisibilityWake); } catch { }
-        };
       }
+      if (win && typeof win.addEventListener === 'function') {
+        win.addEventListener('focus', onDocVisibilityWake);
+        win.addEventListener('resize', onDocVisibilityWake);
+      }
+      removeDocVisListener = () => {
+        if (doc && typeof doc.removeEventListener === 'function') {
+          try { doc.removeEventListener('visibilitychange', onDocVisibilityWake); } catch { }
+        }
+        if (win && typeof win.removeEventListener === 'function') {
+          try { win.removeEventListener('focus', onDocVisibilityWake); } catch { }
+          try { win.removeEventListener('resize', onDocVisibilityWake); } catch { }
+        }
+      };
 
       if (statusPinMode === 'ttft' || statusPinMode === 'tok-speed') {
         persistedActiveTools.ttftGroup = statusPinMode;
@@ -3093,6 +3134,7 @@
       if (clean !== activeScopeKey) {
         activeScopeKey = clean;
         pendingHiddenSnapshot = null;
+        pendingRenderOnVisible = false;
         invalidateControllerSignature();
         uiHandle?.closeAll?.();
         if (rootEl) {
@@ -3100,6 +3142,7 @@
           st.lastTtftSec = -1;
           st.ttftTurns = 0;
           st.pendingHiddenData = null;
+          st.pendingRenderOnVisible = false;
         }
       }
     }
@@ -3114,6 +3157,7 @@
       if (!visible) {
         if (rootEl.hidden !== true) rootEl.hidden = true;
         pendingHiddenSnapshot = null;
+        pendingRenderOnVisible = false;
         invalidateControllerSignature();
         uiHandle?.closeAll?.();
         return { applied: true, visible: false };
@@ -3121,10 +3165,10 @@
 
       if (isControllerDocHidden()) {
         const stHidden = getOrCreateMorphState(rootEl);
-        if (!stHidden.isPageHidden) {
-          stHidden.isPageHidden = true;
-          setAttrIfChanged(rootEl, 'data-page-hidden', 'true');
-        }
+        stHidden.isPageHidden = true;
+        stHidden.pendingRenderOnVisible = true;
+        setAttrIfChanged(rootEl, 'data-page-hidden', 'true');
+        pendingRenderOnVisible = true;
         pendingHiddenSnapshot = pendingHiddenSnapshot ? { ...pendingHiddenSnapshot, ...snapshot } : { ...snapshot };
         hiddenDeferCount += 1;
         return {
@@ -3154,8 +3198,10 @@
         snapshot = { ...pendingHiddenSnapshot, ...snapshot };
         pendingHiddenSnapshot = null;
       }
+      pendingRenderOnVisible = false;
 
       const morphSt = getOrCreateMorphState(rootEl);
+      morphSt.pendingRenderOnVisible = false;
       if (morphSt.isPageHidden) {
         morphSt.isPageHidden = false;
         setAttrIfChanged(rootEl, 'data-page-hidden', 'false');
@@ -3404,6 +3450,7 @@
       lastSnapshotSig = '';
       lastSnapshotResult = null;
       pendingHiddenSnapshot = null;
+      pendingRenderOnVisible = false;
       if (removeDocVisListener) {
         removeDocVisListener();
         removeDocVisListener = null;
@@ -3456,6 +3503,7 @@
           shortCircuitCount,
           hiddenDeferCount,
           hasPendingHiddenSnapshot: Boolean(pendingHiddenSnapshot),
+          pendingRenderOnVisible: Boolean(pendingRenderOnVisible || u.pendingRenderOnVisible),
           lastSignature: lastSnapshotSig
         };
       },
@@ -3476,6 +3524,7 @@
     VALID_STATUS_PIN_MODES,
     VALID_CLI_COLOR_MODES,
     MINIMIZED_SCREEN_COORD_THRESHOLD,
+    isMorphPageHidden,
     MTB_I18N,
     MTB_PROD_CSS,
     getMtbCopy,

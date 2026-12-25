@@ -176,6 +176,7 @@ function createSidebarAccountController(deps = {}) {
   const switchAutoCloseTimers = new Set();
   let menuOpen = false;
   let menuOpener = null;
+  let menuAnchorOverride = null;
   let isClosing = false;
   let languageViewOpen = false;
   let languageWheelCtrl = null;
@@ -212,8 +213,17 @@ function createSidebarAccountController(deps = {}) {
   let activeHoverEl = null;
 
   function isDocHidden() {
-    if (typeof document === 'undefined') return false;
-    return document.hidden === true || document.visibilityState === 'hidden';
+    try {
+      if (typeof document !== 'undefined' && (document.hidden === true || document.visibilityState === 'hidden')) {
+        return true;
+      }
+      const winRef = (typeof document !== 'undefined' && document.defaultView)
+        || (typeof window !== 'undefined' ? window : null);
+      if (winRef && (Number(winRef.screenX) <= -30000 || Number(winRef.screenY) <= -30000)) {
+        return true;
+      }
+    } catch { }
+    return false;
   }
 
   function setAttrIfChanged(el, name, val) {
@@ -1045,6 +1055,7 @@ function createSidebarAccountController(deps = {}) {
   }
 
   function triggerProfileHomeOpen(source = 'sidebar-avatar') {
+    if (quotaCardOpen) closeQuotaCard(false, true);
     closeMenu(false, true);
     if (typeof onOpenProfileHome === 'function') {
       try {
@@ -3259,43 +3270,111 @@ ${sharedTierBadgeCss}
     }
   }
 
-  function positionPopover() {
+  function resolveFloatingViewportBounds(anchorEl = null) {
+    const winRef = (typeof document !== 'undefined' && document.defaultView)
+      || (typeof window !== 'undefined' ? window : null);
+    const rawVw = Number(winRef?.innerWidth) || Number(typeof document !== 'undefined' && document.documentElement?.clientWidth) || 1280;
+    const rawVh = Number(winRef?.innerHeight) || Number(typeof document !== 'undefined' && document.documentElement?.clientHeight) || 800;
+    const vw = Math.max(160, rawVw);
+    const vh = Math.max(140, rawVh);
+    let minX = 8;
+    let maxX = Math.max(minX + 120, vw - 8);
+    let minY = 8;
+    let maxY = Math.max(minY + 100, vh - 8);
+    try {
+      const sheetCandidate = (anchorEl && typeof anchorEl.closest === 'function' ? anchorEl.closest('.agy-sheet') : null)
+        || ((!anchorEl || anchorEl === hostEl || shadowRoot?.contains?.(anchorEl)) && hostEl && typeof hostEl.closest === 'function'
+          ? hostEl.closest('.agy-sheet')
+          : null);
+      if (sheetCandidate && typeof sheetCandidate.getBoundingClientRect === 'function') {
+        const sr = sheetCandidate.getBoundingClientRect();
+        if (sr && sr.width > 0 && sr.height > 0 && (sr.left > 40 || sr.width >= 290)) {
+          const candLeft = Math.max(minX, Math.round(sr.left) + 8);
+          const candRight = Math.min(maxX, Math.round(sr.right) - 8);
+          const candTop = Math.max(minY, Math.round(sr.top) + 8);
+          const candBottom = Math.min(maxY, Math.round(sr.bottom) - 8);
+          if (candRight - candLeft >= 180) {
+            minX = candLeft;
+            maxX = candRight;
+          }
+          if (candBottom - candTop >= 140) {
+            minY = candTop;
+            maxY = candBottom;
+          }
+        }
+      }
+    } catch { }
+    return { vw, vh, minX, maxX, minY, maxY };
+  }
+
+  function positionPopover(explicitAnchor = null) {
     if (!shadowRoot) return;
     const pop = getPopEl('ag-sa-popover');
-    const trig = shadowRoot.getElementById('ag-sa-anchor') || shadowRoot.getElementById('ag-sa-trigger');
-    if (!pop || !trig || !menuOpen) return;
+    const activeAnchor = (explicitAnchor && typeof explicitAnchor.getBoundingClientRect === 'function')
+      ? explicitAnchor
+      : ((menuAnchorOverride && menuAnchorOverride.isConnected !== false && typeof menuAnchorOverride.getBoundingClientRect === 'function')
+        ? menuAnchorOverride
+        : (shadowRoot.getElementById('ag-sa-anchor') || shadowRoot.getElementById('ag-sa-trigger')));
+    if (!pop || !activeAnchor || !menuOpen) return;
     try {
-      const rect = trig.getBoundingClientRect?.();
-      const vw = (typeof window !== 'undefined' && window.innerWidth) || 1280;
-      const vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
+      const rect = activeAnchor.getBoundingClientRect?.();
+      const bounds = resolveFloatingViewportBounds(activeAnchor);
+      const availW = Math.max(120, bounds.maxX - bounds.minX);
+      const availH = Math.max(120, bounds.maxY - bounds.minY);
       const baseW = 274;
-      const popW = Math.min(baseW, Math.max(220, vw - 16));
-      pop.style.width = `${popW}px`;
-      const measuredH = pop.offsetHeight > 0 ? pop.offsetHeight : 340;
-      let left = rect && rect.width > 0 ? Math.round(rect.left) : 12;
-      if (left + popW > vw - 8) left = Math.max(8, vw - popW - 8);
-      if (left < 8) left = 8;
-      let bottom = rect && rect.height > 0 ? Math.max(8, Math.round(vh - rect.top + 6)) : 56;
-      if (vh - bottom - measuredH < 8) {
-        bottom = Math.max(8, Math.min(bottom, vh - measuredH - 8));
+      const targetW = Math.min(baseW, availW);
+      pop.style.width = `${targetW}px`;
+      pop.style.maxHeight = `${availH}px`;
+      const preRect = pop.getBoundingClientRect?.();
+      const rawW = Number(pop.offsetWidth) > 0
+        ? Number(pop.offsetWidth)
+        : (Number(preRect?.width) > 0 ? Number(preRect.width) : targetW);
+      const popW = Math.max(120, Math.min(availW, Math.round(rawW)));
+      if (popW !== targetW && !(Number(pop.offsetWidth) > 0)) {
+        pop.style.width = `${popW}px`;
       }
+      const rawH = Number(pop.offsetHeight) > 0
+        ? Number(pop.offsetHeight)
+        : (Number(preRect?.height) > 0 ? Number(preRect.height) : 340);
+      const measuredH = Math.max(100, Math.min(availH, Math.round(rawH)));
+      const hasAnchorRect = Boolean(rect && (rect.width > 0 || rect.height > 0 || rect.left !== 0 || rect.top !== 0));
+      let left = hasAnchorRect ? Math.round(rect.left) : bounds.minX;
+      if (left + popW > bounds.maxX) left = Math.max(bounds.minX, bounds.maxX - popW);
+      if (left < bounds.minX) left = bounds.minX;
+
+      const gap = explicitAnchor || menuAnchorOverride ? 8 : 6;
+      let bottom;
+      if (hasAnchorRect) {
+        const spaceAbove = Math.round(rect.top) - bounds.minY - gap;
+        const spaceBelow = bounds.maxY - Math.round(rect.bottom) - gap;
+        if (spaceAbove < measuredH && spaceBelow > spaceAbove && spaceAbove < 140) {
+          const downTop = Math.max(bounds.minY, Math.min(bounds.maxY - measuredH, Math.round(rect.bottom + gap)));
+          bottom = bounds.vh - downTop - measuredH;
+        } else {
+          bottom = Math.round(bounds.vh - rect.top + gap);
+        }
+      } else {
+        bottom = Math.max(8, bounds.vh - bounds.maxY + 48);
+      }
+      const minBottom = Math.max(8, bounds.vh - bounds.maxY);
+      const maxBottom = Math.max(minBottom, bounds.vh - bounds.minY - measuredH);
+      bottom = Math.max(minBottom, Math.min(maxBottom, bottom));
+      const finalTop = Math.max(bounds.minY, Math.min(bounds.maxY - measuredH, bounds.vh - bottom - measuredH));
+
       pop.style.left = `${left}px`;
       pop.style.bottom = `${bottom}px`;
       pop.style.top = 'auto';
       if (popoverHostEl) {
         popoverHostEl.hidden = false;
-        const pRect = pop.getBoundingClientRect?.();
-        if (pRect && pRect.width > 0 && pRect.height > 0) {
-          popoverHostEl.style.left = `${Math.round(pRect.left)}px`;
-          popoverHostEl.style.top = `${Math.round(pRect.top)}px`;
-          popoverHostEl.style.bottom = 'auto';
-          popoverHostEl.style.right = 'auto';
-          popoverHostEl.style.width = `${Math.round(pRect.width)}px`;
-          popoverHostEl.style.height = `${Math.round(pRect.height)}px`;
-          popoverHostEl.style.pointerEvents = 'auto';
-          popoverHostEl.style.webkitAppRegion = 'no-drag';
-          popoverHostEl.style.appRegion = 'no-drag';
-        }
+        popoverHostEl.style.left = `${left}px`;
+        popoverHostEl.style.top = `${finalTop}px`;
+        popoverHostEl.style.bottom = 'auto';
+        popoverHostEl.style.right = 'auto';
+        popoverHostEl.style.width = `${popW}px`;
+        popoverHostEl.style.height = `${measuredH}px`;
+        popoverHostEl.style.pointerEvents = 'auto';
+        popoverHostEl.style.webkitAppRegion = 'no-drag';
+        popoverHostEl.style.appRegion = 'no-drag';
       }
     } catch { }
   }
@@ -3313,6 +3392,9 @@ ${sharedTierBadgeCss}
       closeAnimTimer = null;
     }
     const avatarOpensMenu = shouldAvatarOpenMenu();
+    menuAnchorOverride = (anchorOverride && typeof anchorOverride.getBoundingClientRect === 'function')
+      ? anchorOverride
+      : null;
     menuOpener = openerOverride
       || anchorOverride
       || shadowRoot.activeElement
@@ -3347,38 +3429,7 @@ ${sharedTierBadgeCss}
     if (pop) {
       pop.classList.remove('is-closing');
       pop.hidden = false;
-      if (anchorOverride && typeof anchorOverride.getBoundingClientRect === 'function') {
-        try {
-          const r = anchorOverride.getBoundingClientRect();
-          const vw = window.innerWidth || 1280;
-          const vh = window.innerHeight || 800;
-          const popW = Math.max(220, pop.offsetWidth || 244);
-          const left = Math.max(8, Math.min(vw - popW - 8, Math.round(r.left)));
-          const pRect = pop.getBoundingClientRect?.();
-          const pw = Math.max(popW, Math.round(pRect?.width || popW));
-          const ph = Math.max(120, Math.round(pRect?.height || pop.offsetHeight || 180));
-          let bottom = Math.max(8, Math.round(vh - r.top + 8));
-          if (vh - bottom - ph < 8) {
-            bottom = Math.max(8, Math.min(bottom, vh - ph - 8));
-          }
-          pop.style.left = `${left}px`;
-          pop.style.bottom = `${bottom}px`;
-          pop.style.top = 'auto';
-          if (popoverHostEl) {
-            popoverHostEl.style.left = `${left}px`;
-            popoverHostEl.style.top = `${Math.max(8, vh - bottom - ph)}px`;
-            popoverHostEl.style.bottom = 'auto';
-            popoverHostEl.style.right = 'auto';
-            popoverHostEl.style.width = `${pw}px`;
-            popoverHostEl.style.height = `${ph}px`;
-            popoverHostEl.style.pointerEvents = 'auto';
-            popoverHostEl.style.webkitAppRegion = 'no-drag';
-            popoverHostEl.style.appRegion = 'no-drag';
-          }
-        } catch { positionPopover(); }
-      } else {
-        positionPopover();
-      }
+      positionPopover(menuAnchorOverride);
       void pop.offsetWidth;
       pop.classList.add('is-open');
     }
@@ -3400,6 +3451,7 @@ ${sharedTierBadgeCss}
       closeAnimTimer = null;
     }
     menuOpen = false;
+    menuAnchorOverride = null;
     pillReady = false;
     activeHoverEl = null;
     const anchor = shadowRoot.getElementById('ag-sa-anchor');
@@ -3498,8 +3550,10 @@ ${sharedTierBadgeCss}
           if (expandedAttr === 'false') return true;
           if (expandedAttr === 'true') return detectCompactMode();
         }
+        const ownSheet = hostEl.closest?.('.agy-sheet') || null;
+        if (ownSheet && ownSheet.getAttribute?.('data-sidebar-closed') === 'true') return true;
         const closedSheet = doc.querySelector?.('.agy-sheet[data-sidebar-closed="true"], [data-sidebar-closed="true"]');
-        if (closedSheet) return true;
+        if (closedSheet && !isToggleInRightOrAuxPanel(closedSheet)) return true;
       }
       const splitRoot = hostEl.closest?.('[data-testid="sidebar-split"]');
       const splitFirst = splitRoot?.children?.[0] || null;
@@ -3615,17 +3669,20 @@ ${sharedTierBadgeCss}
     try {
       const r = ringBtn.getBoundingClientRect?.();
       if (!r || (r.width <= 0 && r.height <= 0)) return;
-      const vw = (typeof window !== 'undefined' && window.innerWidth) || 1280;
-      const vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
-      const tipW = tip.offsetWidth || 136;
-      const tipH = tip.offsetHeight || 28;
+      const bounds = resolveFloatingViewportBounds(ringBtn);
+      const tipW = Math.min(bounds.maxX - bounds.minX, tip.offsetWidth || 136);
+      const tipH = Math.min(bounds.maxY - bounds.minY, tip.offsetHeight || 28);
       let left = Math.round(r.right + 10);
       let top = Math.round(r.top + r.height / 2 - tipH / 2);
-      if (left + tipW > vw - 8) {
-        left = Math.max(8, Math.round(r.left - tipW - 10));
+      if (left + tipW > bounds.maxX) {
+        left = Math.max(bounds.minX, Math.round(r.left - tipW - 10));
       }
-      if (top < 8) top = 8;
-      if (top + tipH > vh - 8) top = Math.max(8, vh - tipH - 8);
+      if (left + tipW > bounds.maxX) {
+        left = Math.max(bounds.minX, bounds.maxX - tipW);
+      }
+      if (left < bounds.minX) left = bounds.minX;
+      if (top < bounds.minY) top = bounds.minY;
+      if (top + tipH > bounds.maxY) top = Math.max(bounds.minY, bounds.maxY - tipH);
       tip.style.left = `${left}px`;
       tip.style.top = `${top}px`;
     } catch { }
@@ -3832,27 +3889,30 @@ ${sharedTierBadgeCss}
     try {
       const r = ringBtn.getBoundingClientRect?.();
       const hostR = hostEl?.getBoundingClientRect?.();
-      const vw = (typeof window !== 'undefined' && window.innerWidth) || 1280;
-      const vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
-      const cardW = Math.min(248, Math.max(210, vw - 16));
+      const bounds = resolveFloatingViewportBounds(ringBtn);
+      const availW = Math.max(120, bounds.maxX - bounds.minX);
+      const availH = Math.max(100, bounds.maxY - bounds.minY);
+      const cardW = Math.min(248, availW);
       card.style.width = `${cardW}px`;
-      const cardH = card.offsetHeight > 0 ? card.offsetHeight : 186;
+      card.style.maxHeight = `${availH}px`;
+      const rawCardH = card.offsetHeight > 0 ? card.offsetHeight : (Number(card.getBoundingClientRect?.()?.height) || 186);
+      const cardH = Math.min(availH, rawCardH);
 
       let left;
       let bottom;
       if (compactMode) {
         left = r && r.width > 0 ? Math.round(r.right + 10) : 56;
-        bottom = r && r.height > 0 ? Math.max(8, Math.round(vh - r.bottom)) : 12;
+        bottom = r && r.height > 0 ? Math.round(bounds.vh - r.bottom) : 12;
       } else {
-        const anchorLeft = hostR && hostR.width > 0 ? Math.round(hostR.left) : (r ? Math.round(r.left) : 8);
+        const anchorLeft = hostR && hostR.width > 0 ? Math.round(hostR.left) : (r ? Math.round(r.left) : bounds.minX);
         left = anchorLeft;
-        bottom = r && r.height > 0 ? Math.max(8, Math.round(vh - r.top + 8)) : 56;
+        bottom = r && r.height > 0 ? Math.round(bounds.vh - r.top + 8) : 56;
       }
-      if (left + cardW > vw - 8) left = Math.max(8, vw - cardW - 8);
-      if (left < 8) left = 8;
-      if (vh - bottom - cardH < 8) {
-        bottom = Math.max(8, Math.min(bottom, vh - cardH - 8));
-      }
+      if (left + cardW > bounds.maxX) left = Math.max(bounds.minX, bounds.maxX - cardW);
+      if (left < bounds.minX) left = bounds.minX;
+      const minBottom = Math.max(8, bounds.vh - bounds.maxY);
+      const maxBottom = Math.max(minBottom, bounds.vh - bounds.minY - cardH);
+      bottom = Math.max(minBottom, Math.min(maxBottom, bottom));
       card.style.left = `${left}px`;
       card.style.bottom = `${bottom}px`;
       card.style.top = 'auto';
@@ -4927,7 +4987,14 @@ ${sharedTierBadgeCss}
       }
     };
 
-    const isWheelDocHidden = () => Boolean(doc && (doc.hidden === true || doc.visibilityState === 'hidden'));
+    const isWheelDocHidden = () => {
+      try {
+        if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+        const winRef = win || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+        if (winRef && (Number(winRef.screenX) <= -30000 || Number(winRef.screenY) <= -30000)) return true;
+      } catch { }
+      return false;
+    };
 
     const cancelWheelFrames = () => {
       const cafFn = win?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
@@ -5284,6 +5351,7 @@ ${sharedTierBadgeCss}
       }
     });
 
+    const wheelWinRef = win || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
     const onWheelVisibilityChange = () => {
       if (destroyed) return;
       if (isWheelDocHidden()) {
@@ -5292,6 +5360,10 @@ ${sharedTierBadgeCss}
     };
     if (doc && typeof doc.addEventListener === 'function') {
       doc.addEventListener('visibilitychange', onWheelVisibilityChange);
+    }
+    if (wheelWinRef && typeof wheelWinRef.addEventListener === 'function') {
+      wheelWinRef.addEventListener('blur', onWheelVisibilityChange);
+      wheelWinRef.addEventListener('resize', onWheelVisibilityChange);
     }
 
     vpEl?.addEventListener('wheel', (e) => {
@@ -5377,6 +5449,10 @@ ${sharedTierBadgeCss}
         if (doc && typeof doc.removeEventListener === 'function') {
           try { doc.removeEventListener('visibilitychange', onWheelVisibilityChange); } catch { }
         }
+        if (wheelWinRef && typeof wheelWinRef.removeEventListener === 'function') {
+          try { wheelWinRef.removeEventListener('blur', onWheelVisibilityChange); } catch { }
+          try { wheelWinRef.removeEventListener('resize', onWheelVisibilityChange); } catch { }
+        }
         cancelWheelFrames();
       }
     };
@@ -5445,9 +5521,32 @@ ${sharedTierBadgeCss}
     if (!shadowRoot || shadowRoot.__agSaBound) return;
     shadowRoot.__agSaBound = true;
 
+    const isQuotaRingTarget = (ev) => {
+      const ringEl = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+      if (!ringEl) return false;
+      const tNode = ev?.target;
+      if (!tNode) return false;
+      if (tNode === ringEl || ringEl.contains?.(tNode) || tNode.closest?.('#ag-sa-quota-ring')) return true;
+      const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : [];
+      return path.includes(ringEl);
+    };
+
+    hostEl?.addEventListener?.('click', (ev) => {
+      if (quotaCardOpen && !isQuotaRingTarget(ev)) {
+        closeQuotaCard(false);
+      }
+    });
+
+    const anchorEl = shadowRoot.getElementById('ag-sa-anchor');
+    anchorEl?.addEventListener('click', (ev) => {
+      if (isQuotaRingTarget(ev)) return;
+      if (quotaCardOpen) closeQuotaCard(false);
+    });
+
     const avatarBtn = shadowRoot.getElementById('ag-sa-avatar-btn');
     avatarBtn?.addEventListener('click', (ev) => {
       ev?.stopPropagation?.();
+      if (quotaCardOpen) closeQuotaCard(false, true);
       updateCompactAttr();
       if (shouldAvatarOpenMenu()) {
         if (menuOpen) closeMenu(false);
@@ -5459,15 +5558,17 @@ ${sharedTierBadgeCss}
 
     const trig = shadowRoot.getElementById('ag-sa-trigger');
     trig?.addEventListener('click', (ev) => {
-      if (ev?.target?.closest?.('#ag-sa-quota-ring')) return;
+      if (isQuotaRingTarget(ev)) return;
       ev?.stopPropagation?.();
+      if (quotaCardOpen) closeQuotaCard(false, true);
       if (menuOpen) closeMenu(false);
       else openMenu(null, trig);
     });
     trig?.addEventListener('keydown', (ev) => {
-      if (ev?.target?.closest?.('#ag-sa-quota-ring')) return;
+      if (isQuotaRingTarget(ev)) return;
       if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'ArrowUp') {
         ev.preventDefault?.();
+        if (quotaCardOpen) closeQuotaCard(false, true);
         if (menuOpen && ev.key === ' ') closeMenu(false);
         else {
           openMenu();
@@ -5911,7 +6012,7 @@ ${sharedTierBadgeCss}
       );
       if (!fastPathHealthy || !existingTargetsConnected) {
         const nextToggle = findPrimaryLeftSidebarToggle(document) || null;
-        const nextSheet = document.querySelector?.('.agy-sheet') || null;
+        const nextSheet = hostEl.closest?.('.agy-sheet') || document.querySelector?.('.agy-sheet') || null;
         const nextPeek = hostEl.closest?.('[data-peek-surface]') || document.querySelector?.('[data-peek-surface]') || null;
         const targetsChanged = nextToggle !== observedSidebarToggleEl
           || nextSheet !== observedSidebarSheetEl
@@ -5976,6 +6077,9 @@ ${sharedTierBadgeCss}
       pendingCompactSync = true;
       return;
     }
+    if ((pendingVisibilitySync || pendingCompactSync) && typeof visibilityChangeHandler === 'function') {
+      visibilityChangeHandler();
+    }
     if (menuOpen) positionPopover();
     if (quotaCardOpen) positionQuotaCard();
     if (hoveredQuotaArc) positionQuotaTooltip();
@@ -6015,19 +6119,26 @@ ${sharedTierBadgeCss}
       };
       outsideClickHandler = (ev) => {
         if (disposed) return;
-        const hostAcctBtn = ev?.target?.closest?.('#host-account-pill, [data-testid="sidebar-account-button"]');
+        const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : [];
+        if (quotaCardOpen) {
+          const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
+          const inRing = Boolean(ringBtn && (path.includes(ringBtn) || ev?.target === ringBtn || ringBtn.contains?.(ev?.target)));
+          const inCard = Boolean(quotaPortalHostEl && (path.includes(quotaPortalHostEl) || ev?.target === quotaPortalHostEl || quotaPortalHostEl.contains?.(ev?.target)));
+          if (!inRing && !inCard) closeQuotaCard(false);
+        }
+        const inOwnNodes = Boolean(
+          (hostEl && (path.includes(hostEl) || ev?.target === hostEl || hostEl.contains?.(ev?.target)))
+          || (popoverHostEl && (path.includes(popoverHostEl) || ev?.target === popoverHostEl || popoverHostEl.contains?.(ev?.target)))
+          || (quotaPortalHostEl && (path.includes(quotaPortalHostEl) || ev?.target === quotaPortalHostEl || quotaPortalHostEl.contains?.(ev?.target)))
+        );
+        const hostAcctBtn = !inOwnNodes
+          ? ev?.target?.closest?.('#host-account-pill, [data-testid="sidebar-account-button"]')
+          : null;
         if (hostAcctBtn) {
           ev.stopPropagation?.();
           if (menuOpen) closeMenu(false);
           else openMenu(hostAcctBtn);
           return;
-        }
-        const path = typeof ev.composedPath === 'function' ? ev.composedPath() : [];
-        if (quotaCardOpen) {
-          const ringBtn = shadowRoot?.getElementById?.('ag-sa-quota-ring');
-          const inRing = Boolean(ringBtn && (path.includes(ringBtn) || ev.target === ringBtn || ringBtn.contains?.(ev.target)));
-          const inCard = Boolean(quotaPortalHostEl && (path.includes(quotaPortalHostEl) || ev.target === quotaPortalHostEl));
-          if (!inRing && !inCard) closeQuotaCard(false);
         }
         if (!menuOpen) return;
         if (pointerDownInsidePopover || Date.now() < suppressOutsideClickUntil || languageWheelCtrl?.isDragging?.()) return;
@@ -6057,6 +6168,9 @@ ${sharedTierBadgeCss}
         }
       };
       document.addEventListener('visibilitychange', visibilityChangeHandler);
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('focus', visibilityChangeHandler);
+      }
     }
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !keydownHandler) {
       keydownHandler = (ev) => {
@@ -6322,8 +6436,13 @@ ${sharedTierBadgeCss}
       try { document.removeEventListener('click', outsideClickHandler, true); } catch { }
       outsideClickHandler = null;
     }
-    if (visibilityChangeHandler && typeof document !== 'undefined') {
-      try { document.removeEventListener('visibilitychange', visibilityChangeHandler); } catch { }
+    if (visibilityChangeHandler) {
+      if (typeof document !== 'undefined') {
+        try { document.removeEventListener('visibilitychange', visibilityChangeHandler); } catch { }
+      }
+      if (typeof window !== 'undefined') {
+        try { window.removeEventListener('focus', visibilityChangeHandler); } catch { }
+      }
       visibilityChangeHandler = null;
     }
     if (keydownHandler && typeof window !== 'undefined') {
@@ -6346,6 +6465,7 @@ ${sharedTierBadgeCss}
     quotaPortalHostEl = null;
     quotaPortalShadowRoot = null;
     origSettingsBtn = null;
+    menuAnchorOverride = null;
     mountedOk = false;
   }
 

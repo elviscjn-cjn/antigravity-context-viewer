@@ -586,6 +586,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
   let activeDraftReset = null;
   let dirtyWhileHidden = false;
   let hiddenResumeCleanup = null;
+  const handledEscapeEvents = typeof WeakSet === 'function' ? new WeakSet() : null;
 
   function syncAccountContext() {
     const nextKey = omQuotaResolveAccountKey(st.data, st.opts);
@@ -606,6 +607,15 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
 
   function isQuotaSurfaceHidden() {
     if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+    const winRef = (doc && doc.defaultView) || (typeof window !== 'undefined' ? window : null);
+    if (winRef) {
+      const sx = Number(winRef.screenX);
+      const sy = Number(winRef.screenY);
+      if ((Number.isFinite(sx) && sx <= -30000) || (Number.isFinite(sy) && sy <= -30000)) return true;
+      const sl = Number(winRef.screenLeft);
+      const stTop = Number(winRef.screenTop);
+      if ((Number.isFinite(sl) && sl <= -30000) || (Number.isFinite(stTop) && stTop <= -30000)) return true;
+    }
     if (!wrap || wrap.isConnected === false) return true;
     let cur = wrap;
     let guard = 0;
@@ -746,9 +756,12 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
     const onKeyDown = (ev) => {
       if (closed || markEventSeen(ev)) return;
-      if (ev?.key === 'Escape') {
+      if (!ev || ev.isComposing || ev.keyCode === 229) return;
+      if (ev.key === 'Escape') {
+        if (handledEscapeEvents && typeof ev === 'object') handledEscapeEvents.add(ev);
         ev.preventDefault?.();
         ev.stopPropagation?.();
+        ev.stopImmediatePropagation?.();
         closeActivePopover();
         triggerEl?.focus?.({ preventScroll: true });
       }
@@ -1214,6 +1227,7 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       });
 
       trigger.addEventListener('keydown', (ev) => {
+        if (!ev || ev.isComposing || ev.keyCode === 229) return;
         if (ev.key === 'Enter' || ev.key === ' ') {
           ev.preventDefault();
           if (isOpen && optionEls[focusIdx]) {
@@ -1232,7 +1246,10 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
           ev.preventDefault();
           highlightOption(optionEls.length - 1);
         } else if (ev.key === 'Escape' && isOpen) {
+          if (handledEscapeEvents && typeof ev === 'object') handledEscapeEvents.add(ev);
           ev.preventDefault();
+          ev.stopPropagation?.();
+          ev.stopImmediatePropagation?.();
           closeActivePopover();
         }
       });
@@ -1287,12 +1304,21 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     }).catch(() => { requested.delete(date); });
   }
 
+  function resolveAnchorTodayStr(ledgerData) {
+    const raw = ledgerData?.todayStr || st.data?.todayStr || st.opts?.todayStr || '';
+    const parsed = omHmParseYmd(raw);
+    return parsed ? omHmFormatYmd(parsed) : omHmFormatYmd(new Date());
+  }
+
   function slots(date) {
     const d = data();
+    const anchorTodayStr = resolveAnchorTodayStr(d);
     if (!isQuota()) {
-      const idle = date >= d.tokenStartDayYmd && date <= d.tokenEndDayYmd ? 0 : null;
+      const idle = date >= d.tokenStartDayYmd && date <= d.tokenEndDayYmd && date <= anchorTodayStr ? 0 : null;
       const now = new Date();
-      const current = date === omHmFormatYmd(now) ? Math.floor(now.getHours() / 6) : 3;
+      const current = date > anchorTodayStr
+        ? -1
+        : (date === anchorTodayStr ? Math.floor(now.getHours() / 6) : 3);
       return Array.from({ length: 4 }, (_, i) => {
         const rawSlot = d.tokenSlots?.[date]?.[i];
         let n = rawSlot ?? idle;
@@ -1305,6 +1331,9 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         }
         return i > current && !(n > 0) ? null : n;
       });
+    }
+    if (anchorTodayStr && date > anchorTodayStr) {
+      return [null, null, null, null];
     }
     const day = daily()[date];
     return Array.from({ length: 4 }, (_, i) => {
@@ -1978,12 +2007,16 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       });
 
       dateTrigger.addEventListener('keydown', (ev) => {
+        if (!ev || ev.isComposing || ev.keyCode === 229) return;
         if (ev.key === 'Enter' || ev.key === ' ') {
           ev.preventDefault();
           if (calOpen) closeActivePopover();
           else openCal();
         } else if (ev.key === 'Escape' && calOpen) {
+          if (handledEscapeEvents && typeof ev === 'object') handledEscapeEvents.add(ev);
           ev.preventDefault();
+          ev.stopPropagation?.();
+          ev.stopImmediatePropagation?.();
           closeActivePopover();
         }
       });
@@ -2453,8 +2486,11 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         hideInspect();
       });
       target.addEventListener('keydown', event => {
+        if (!event || event.isComposing || event.keyCode === 229) return;
         if (event.key === 'Escape') {
+          if (typeof activePopoverCleanup === 'function') return;
           event.preventDefault();
+          event.stopPropagation?.();
           pinnedIdx = null;
           keyboardFocusIdx = null;
           hideInspect();
@@ -2588,7 +2624,13 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
     };
 
     const onChartGlobalKeyDown = (ev) => {
-      if (ev?.key !== 'Escape' || pinnedIdx === null) return;
+      if (!ev || ev.isComposing || ev.keyCode === 229) return;
+      if (ev.key !== 'Escape') return;
+      if (ev.defaultPrevented || (handledEscapeEvents && handledEscapeEvents.has(ev))) return;
+      if (typeof activePopoverCleanup === 'function') return;
+      if (pinnedIdx === null) return;
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
       pinnedIdx = null;
       keyboardFocusIdx = null;
       hideInspect();
@@ -2932,27 +2974,59 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
       const rows = pools.map(pKey => {
         const pMap = data().byPool?.[pKey]?.dailyMap || {};
         let sumPp = 0;
-        let obsCnt = 0;
+        const obsDates = new Set();
         for (const [dk, rec] of Object.entries(pMap)) {
           if (dk < startD || dk > endD || dk > todayKey) continue;
           const clampedPp = rec ? omQuotaClampDailyPp(rec.totalPp) : null;
           if (clampedPp === null) continue;
-          obsCnt += 1;
+          obsDates.add(dk);
           sumPp += clampedPp;
         }
-        return { pKey, name: poolDisplayName(pKey), tokens: sumPp, obsCnt };
+        return { pKey, name: poolDisplayName(pKey), tokens: sumPp, obsCnt: obsDates.size, obsDates };
       }).sort((a, b) => b.tokens - a.tokens);
-      const poolSum = rows.reduce((s, r) => s + r.tokens, 0) || safeRef;
+      const nonZeroRows = rows.filter(r => r.tokens > 0);
+      const poolSum = nonZeroRows.reduce((s, r) => s + r.tokens, 0) || safeRef;
       const lvMap = [5, 4, 3, 2];
-      rows.slice(0, 4).forEach((r, idx) => {
-        slices.push({
-          name: r.name,
-          tokens: r.tokens,
-          pct: pctShare(r.tokens, poolSum),
-          lv: lvMap[idx] || 2,
-          sub: t('observedDays', { observed: r.obsCnt })
+      if (nonZeroRows.length > 4) {
+        const topRows = nonZeroRows.slice(0, 3);
+        const restRows = nonZeroRows.slice(3);
+        let topPctTotal = 0;
+        topRows.forEach((r, idx) => {
+          const shareVal = Number(((r.tokens / Math.max(0.0001, poolSum)) * 100).toFixed(1));
+          topPctTotal += shareVal;
+          slices.push({
+            name: r.name,
+            tokens: r.tokens,
+            pct: `${shareVal.toFixed(1)}%`,
+            lv: lvMap[idx] || 2,
+            sub: t('observedDays', { observed: r.obsCnt })
+          });
         });
-      });
+        const restTok = restRows.reduce((s, r) => s + r.tokens, 0);
+        const restObsDates = new Set();
+        for (const r of restRows) {
+          for (const dk of r.obsDates) restObsDates.add(dk);
+        }
+        const restPctVal = Math.max(0, Number((100 - topPctTotal).toFixed(1)));
+        const otherBase = tAny('common.other', 'Other');
+        slices.push({
+          name: `${otherBase} (${restRows.length})`,
+          tokens: restTok,
+          pct: `${restPctVal.toFixed(1)}%`,
+          lv: 2,
+          sub: t('observedDays', { observed: restObsDates.size })
+        });
+      } else {
+        rows.slice(0, 4).forEach((r, idx) => {
+          slices.push({
+            name: r.name,
+            tokens: r.tokens,
+            pct: pctShare(r.tokens, poolSum),
+            lv: lvMap[idx] || 2,
+            sub: t('observedDays', { observed: r.obsCnt })
+          });
+        });
+      }
       return slices;
     }
 

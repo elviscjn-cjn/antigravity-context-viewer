@@ -620,7 +620,7 @@ function initDropdownController(cfg) {
       focusNoScroll(trigger);
     }
 
-    renderList(kw, menuOpts);
+    renderList(String(kw || '').trim().toLowerCase(), menuOpts);
 
     const keyHandler = (e) => {
       if (!e || e.isComposing || e.keyCode === 229) return;
@@ -683,6 +683,11 @@ function initDropdownController(cfg) {
     }
   }
 
+  function computeMenuSig(val, opts) {
+    const langTag = typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN';
+    return `${langTag}|${val || ''}|` + opts.map(o => `${o.value || ''}:${o.label || ''}:${o.displayLeft || ''}:${o.displayRight || ''}:${o.badgeText || ''}:${o.tooltip || ''}:${o.isGroupHeader ? 1 : 0}`).join(';');
+  }
+
   renderMenu('', { scrollSelected: false });
 
   function toggleOpen() {
@@ -696,6 +701,7 @@ function initDropdownController(cfg) {
 
       addClass(wrap, 'is-open');
       trigger.setAttribute?.('aria-expanded', 'true');
+      lastClosedMenuSig = computeMenuSig(cfg.getSelectedValue(), optsSnapshot);
       renderMenu('', { scrollSelected: true, prefetchedOptions: optsSnapshot });
       inputFocusTimer = setTimeout(() => {
         inputFocusTimer = null;
@@ -753,11 +759,30 @@ function initDropdownController(cfg) {
       label.title = label.textContent || '';
       const nextAria = cfg.getAriaLabel ? cfg.getAriaLabel() : (linkedSelect?.getAttribute?.('aria-label') || cfg.ariaLabel);
       if (nextAria) trigger.setAttribute?.('aria-label', nextAria);
-      if (!hasClass(wrap, 'is-open')) {
-        const langTag = typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN';
-        const optsSig = `${langTag}|${val || ''}|` + opts.map(o => `${o.value || ''}:${o.label || ''}:${o.displayRight || ''}:${o.badgeText || ''}:${o.isGroupHeader ? 1 : 0}`).join(';');
-        if (optsSig !== lastClosedMenuSig) {
-          lastClosedMenuSig = optsSig;
+      const isOpenNow = hasClass(wrap, 'is-open');
+      const optsSig = computeMenuSig(val, opts);
+      const needsRender = optsSig !== lastClosedMenuSig || (isOpenNow && typeof cfg.renderOptionExtras === 'function');
+      if (needsRender) {
+        lastClosedMenuSig = optsSig;
+        if (isOpenNow) {
+          const prevInput = menu.querySelector ? menu.querySelector('.ag-dropdown-search-input') : null;
+          const prevSearchVal = prevInput ? String(prevInput.value || '') : '';
+          const rootActive = typeof wrap.getRootNode === 'function' ? wrap.getRootNode()?.activeElement : null;
+          const docActive = typeof document !== 'undefined' ? document.activeElement : null;
+          const wasSearchFocused = Boolean(prevInput && (prevInput === rootActive || prevInput === docActive));
+          const selStart = wasSearchFocused && typeof prevInput.selectionStart === 'number' ? prevInput.selectionStart : null;
+          const selEnd = wasSearchFocused && typeof prevInput.selectionEnd === 'number' ? prevInput.selectionEnd : null;
+          renderMenu(prevSearchVal, { scrollSelected: false, prefetchedOptions: opts });
+          if (wasSearchFocused) {
+            const nextInput = menu.querySelector ? menu.querySelector('.ag-dropdown-search-input') : null;
+            if (nextInput) {
+              focusNoScroll(nextInput);
+              if (selStart !== null && selEnd !== null && typeof nextInput.setSelectionRange === 'function') {
+                try { nextInput.setSelectionRange(selStart, selEnd); } catch { }
+              }
+            }
+          }
+        } else {
           renderMenu('', { scrollSelected: false, prefetchedOptions: opts });
         }
       }
@@ -1032,12 +1057,33 @@ function showPlanSaveFeedback(ok, message) {
 function closeOpenRegionDropdowns() {
   const roots = typeof getPluginSearchRoots === 'function'
     ? getPluginSearchRoots()
-    : [(typeof shadow !== 'undefined' && shadow && shadow.querySelectorAll) ? shadow : document].filter(Boolean);
+    : [(typeof shadow !== 'undefined' && shadow && shadow.querySelectorAll) ? shadow : (typeof document !== 'undefined' ? document : null)].filter(Boolean);
   for (const rootScope of roots) {
     try {
-      rootScope?.querySelectorAll?.('.ag-dropdown-wrapper.is-open')?.forEach(w => w.classList.remove('is-open'));
+      rootScope?.querySelectorAll?.('.ag-dropdown-wrapper.is-open')?.forEach(w => {
+        if (w._controller && typeof w._controller.close === 'function') {
+          w._controller.close({ restoreFocus: false });
+        } else {
+          removeClass(w, 'is-open');
+          const tr = w.querySelector?.('.ag-dropdown-trigger');
+          tr?.setAttribute?.('aria-expanded', 'false');
+          tr?.removeAttribute?.('aria-activedescendant');
+        }
+      });
     } catch { }
   }
+  if (typeof closeValidEndDatePicker === 'function') {
+    try { closeValidEndDatePicker(); } catch { }
+  }
+  try {
+    if (
+      typeof planPageRedesignCtrl !== 'undefined'
+      && planPageRedesignCtrl
+      && typeof planPageRedesignCtrl.closeWheel === 'function'
+    ) {
+      planPageRedesignCtrl.closeWheel({ restoreFocus: false });
+    }
+  } catch { }
 }
 
 function setPlanDetailExpanded(expanded, options = {}) {

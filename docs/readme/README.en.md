@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.59 (2026-12-25)</b> · Filtered CSV &amp; JSON exports for Request Ledger and Usage Billing (#549), CLI daily/monthly/CSV usage breakdowns with localized resilient CLI Dashboard sync (#548), quota freshness badges across IDE/sidebar/accounts, daily &amp; monthly USD spend-cap webhook alerts with Slack support, and continued performance and stability optimizations · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.60 (2026-12-25)</b> · Normalizes query-string routing &amp; IPv6 <code>[::1]</code> health handshakes across Live Host and Sidecar, indexes Antigravity 2.43.1 structured <code>CORTEX_STEP_TYPE</code> chats &amp; unifies session tag directories, guards fallback quota pools against concurrent double-billing &amp; honors isolated ASAR state directories, keeps minimized toolbars paused and scopes 2.43.1 split-pane aux tab styles per sheet, aggregates 5+ quota pools with localized plan region wheels, caches Swarm JSONL fingerprints, and delivers continued performance and stability optimizations · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
