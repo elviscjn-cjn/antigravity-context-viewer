@@ -1481,6 +1481,41 @@ const {
     };
 
     const expandedPricingKeys = new Set();
+    let modelUiKeySeq = 0;
+
+    function ensureModelUiKey(model) {
+      if (!model || typeof model !== 'object') return '';
+      if (!model._uiKey) {
+        const nextKey = `u${++modelUiKeySeq}`;
+        try {
+          Object.defineProperty(model, '_uiKey', {
+            value: nextKey,
+            writable: true,
+            enumerable: false,
+            configurable: true
+          });
+        } catch {
+          model._uiKey = nextKey;
+        }
+      }
+      return model._uiKey;
+    }
+
+    function getModelCardKey(providerKey, model, fallbackIdx) {
+      if (model && model.slot != null) return `${providerKey}:${model.slot}`;
+      const uiKey = ensureModelUiKey(model);
+      return `${providerKey}:${uiKey || fallbackIdx}`;
+    }
+
+    function findElementByAttr(container, attrName, expectedValue) {
+      if (!container || typeof container.querySelectorAll !== 'function') return null;
+      const target = String(expectedValue);
+      for (const el of container.querySelectorAll(`[${attrName}]`)) {
+        if (el.getAttribute?.(attrName) === target) return el;
+      }
+      return null;
+    }
+
     let inPlaceSwitchProviderFn = null;
     const detectFilterMemo = {
       entriesRef: null,
@@ -1523,7 +1558,7 @@ const {
       const langMarker = trExt('extModels.title', null, 'External Models & Independent Billing');
       const provSig = workingProviders.map((p) => {
         const modelsSig = (p.models || []).map((m, idx) => [
-          m.slot ?? idx,
+          m.slot != null ? m.slot : (ensureModelUiKey(m) || idx),
           m.id || '',
           m.upstreamId || '',
           m.label || '',
@@ -1588,20 +1623,26 @@ const {
       const active = rootNode?.activeElement || container.ownerDocument?.activeElement || null;
       if (!active || !container.contains?.(active)) return null;
       let selector = '';
+      let attrName = '';
+      let attrValue = '';
       if (active.id) {
         selector = `#${active.id}`;
       } else if (active.getAttribute?.('data-ext-field')) {
-        selector = `[data-ext-field="${active.getAttribute('data-ext-field')}"]`;
+        attrName = 'data-ext-field';
+        attrValue = active.getAttribute('data-ext-field');
       } else if (active.getAttribute?.('data-provider-tab')) {
-        selector = `[data-provider-tab="${active.getAttribute('data-provider-tab')}"]`;
+        attrName = 'data-provider-tab';
+        attrValue = active.getAttribute('data-provider-tab');
       } else if (active.getAttribute?.('data-subagent-mode')) {
-        selector = `[data-subagent-mode="${active.getAttribute('data-subagent-mode')}"]`;
+        attrName = 'data-subagent-mode';
+        attrValue = active.getAttribute('data-subagent-mode');
       } else if (active.classList?.contains?.('ctx-ext-detect-search')) {
         selector = '.ctx-ext-detect-search';
       } else if (active.getAttribute?.('data-ext-model-input')) {
-        selector = `[data-ext-model-input="${active.getAttribute('data-ext-model-input')}"]`;
+        attrName = 'data-ext-model-input';
+        attrValue = active.getAttribute('data-ext-model-input');
       }
-      if (!selector) return null;
+      if (!selector && !attrName) return null;
       let selStart = null;
       let selEnd = null;
       try {
@@ -1610,13 +1651,15 @@ const {
           selEnd = active.selectionEnd;
         }
       } catch { }
-      return { selector, selStart, selEnd };
+      return { selector, attrName, attrValue, selStart, selEnd };
     }
 
     function restoreFocusSnapshot(container, snap) {
-      if (!container || !snap || !snap.selector) return;
+      if (!container || !snap || (!snap.selector && !snap.attrName)) return;
       try {
-        const nextEl = container.querySelector?.(snap.selector);
+        const nextEl = snap.attrName
+          ? findElementByAttr(container, snap.attrName, snap.attrValue)
+          : container.querySelector?.(snap.selector);
         if (!nextEl || typeof nextEl.focus !== 'function') return;
         nextEl.focus({ preventScroll: true });
         if (snap.selStart !== null && typeof nextEl.setSelectionRange === 'function') {
@@ -1663,7 +1706,7 @@ const {
     function syncProviderCountInPlace(container, provider) {
       if (!container || !provider) return;
       const doc = container.ownerDocument || document;
-      const activePill = container.querySelector?.(`[data-provider-tab="${provider._key}"]`);
+      const activePill = findElementByAttr(container, 'data-provider-tab', provider._key);
       if (!activePill) return;
       const enabledCnt = (provider.models || []).filter((item) => item.enabled !== false).length;
       let cntEl = activePill.querySelector?.('.ctx-ext-provider-count');
@@ -1971,12 +2014,20 @@ const {
         }
       };
       const onGlobalSelectKeyDown = (ev) => {
+        if (ev.isComposing || ev.keyCode === 229) return;
         if (ev.key !== 'Escape') return;
+        let closedAny = false;
         for (const entry of managedSelects) {
           if (entry.isOpen()) {
+            closedAny = true;
             entry.close();
-            entry.trigger.focus?.();
+            entry.trigger.focus?.({ preventScroll: true });
           }
+        }
+        if (closedAny) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          ev.stopImmediatePropagation?.();
         }
       };
       doc.addEventListener('pointerdown', onGlobalSelectPointerDown, true);
@@ -2134,6 +2185,7 @@ const {
               if (typeof onChange === 'function') onChange(item.value, item);
             });
             optBtn.addEventListener('keydown', (ev) => {
+              if (ev.isComposing || ev.keyCode === 229) return;
               const allOpts = Array.from(menu.querySelectorAll('.ctx-ext-select-option'));
               const curIdx = allOpts.indexOf(optBtn);
               if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'Home' || ev.key === 'End') {
@@ -2149,6 +2201,7 @@ const {
               } else if (ev.key === 'Escape') {
                 ev.preventDefault();
                 ev.stopPropagation();
+                ev.stopImmediatePropagation?.();
                 entry.close();
                 trigger.focus?.({ preventScroll: true });
               } else if (ev.key === 'Tab') {
@@ -2165,9 +2218,12 @@ const {
           else entry.close();
         });
         trigger.addEventListener('keydown', (ev) => {
+          if (ev.isComposing || ev.keyCode === 229) return;
           if (ev.key === 'Escape') {
             if (!menu.hidden) {
               ev.preventDefault();
+              ev.stopPropagation();
+              ev.stopImmediatePropagation?.();
               entry.close();
               trigger.focus?.({ preventScroll: true });
             }
@@ -2860,7 +2916,7 @@ const {
           };
           cur.models = cur.models || [];
           cur.models.push(m);
-          expandedModelKeys.add(`${cur._key}:${cur.models.length - 1}`);
+          expandedModelKeys.add(getModelCardKey(cur._key, m, cur.models.length - 1));
           syncProviderCountInPlace(container, cur);
           renderModelsListInPlace();
           if (subCfg.mode === 'custom') renderSubagentBodyInPlace();
@@ -3155,7 +3211,7 @@ const {
             return;
           }
           rows.forEach((m, idx) => {
-            const cardKey = `${cur._key}:${m.slot != null ? m.slot : idx}`;
+            const cardKey = getModelCardKey(cur._key, m, idx);
             const isOpen = expandedModelKeys.has(cardKey);
             const card = doc.createElement('div');
             card.className = 'ctx-ext-model-card';
@@ -3319,8 +3375,11 @@ const {
 
             head.addEventListener('click', toggleDrawerInPlace);
             head.addEventListener('keydown', (ev) => {
+              if (ev.isComposing || ev.keyCode === 229) return;
               if (ev.key === 'Escape' && expandedModelKeys.has(cardKey)) {
                 ev.preventDefault();
+                ev.stopPropagation();
+                ev.stopImmediatePropagation?.();
                 toggleDrawerInPlace();
               }
             });
@@ -3373,6 +3432,9 @@ const {
                   if (idx >= 0) {
                     const rm = cur.models[idx];
                     if (rm.slot != null) removedRecords.push({ provider: cur.id, id: rm.id, slot: rm.slot });
+                    const rmCardKey = getModelCardKey(cur._key, rm, idx);
+                    expandedModelKeys.delete(rmCardKey);
+                    expandedPricingKeys.delete(rmCardKey);
                     cur.models.splice(idx, 1);
                   }
                 }
