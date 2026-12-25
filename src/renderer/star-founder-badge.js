@@ -1908,6 +1908,10 @@
     return null;
   }
 
+  function isImeComposingKeyEvent(ev) {
+    return Boolean(ev && (ev.isComposing || ev.keyCode === 229));
+  }
+
   function bindStarBadgeUnclaimedControls(root, callbacks = {}) {
     if (!root) return;
     const openRepoBtn = byId(root, 'ag-star-btn-open-repo');
@@ -1949,6 +1953,7 @@
     if (usernameInput && !usernameInput.__agStarControlBound) {
       usernameInput.__agStarControlBound = true;
       usernameInput.addEventListener?.('keydown', (e) => {
+        if (isImeComposingKeyEvent(e)) return;
         if (e && e.key === 'Enter') {
           e.preventDefault?.();
           triggerVerify();
@@ -2278,6 +2283,7 @@
 
     function onInlineKeyDown(e) {
       if (!inlineOpen || disposed) return;
+      if (isImeComposingKeyEvent(e)) return;
       const k = e?.key || e?.code || '';
       if (k === 'Escape' || k === 'Esc') {
         e?.preventDefault?.();
@@ -2297,8 +2303,14 @@
         pillEl.id = 'ag-star-corner-pill';
         pillEl.className = 'ag-star-corner-pill';
         pillEl.setAttribute('data-testid', 'ag-star-corner-pill');
-        const ghBtn = resolveGithubBtn();
-        if (ghBtn && ghBtn.parentElement === actions) {
+      }
+
+      if (pillEl.parentElement !== actions || (pillEl.isConnected === false && actions.isConnected !== false)) {
+        const quickPortalEl = actions.querySelector?.('#acv-quick-portal-topbar') || null;
+        const ghBtn = actions.querySelector?.('#btn-github-repo') || resolveGithubBtn();
+        if (quickPortalEl && quickPortalEl.parentElement === actions && quickPortalEl !== pillEl) {
+          actions.insertBefore(pillEl, quickPortalEl);
+        } else if (ghBtn && ghBtn.parentElement === actions && ghBtn !== pillEl) {
           actions.insertBefore(pillEl, ghBtn);
         } else {
           actions.appendChild(pillEl);
@@ -2313,8 +2325,11 @@
         inlineBarEl.setAttribute('role', 'region');
         inlineBarEl.hidden = true;
         inlineBarEl.addEventListener('keydown', onInlineKeyDown);
+      }
+
+      if (inlineBarEl.parentElement !== panelEl || (inlineBarEl.isConnected === false && panelEl.isConnected !== false)) {
         const headerBar = panelEl.querySelector?.('.panel-header-bar');
-        if (headerBar && headerBar.nextSibling) {
+        if (headerBar && headerBar.parentElement === panelEl && headerBar.nextSibling && headerBar.nextSibling !== inlineBarEl) {
           panelEl.insertBefore(inlineBarEl, headerBar.nextSibling);
         } else {
           panelEl.appendChild(inlineBarEl);
@@ -2627,6 +2642,7 @@
         verifyBtn.addEventListener('click', submitInlineVerify);
         input.addEventListener('keydown', (e) => {
           if (!e) return;
+          if (isImeComposingKeyEvent(e)) return;
           if (e.key === 'Enter') {
             e.preventDefault?.();
             submitInlineVerify();
