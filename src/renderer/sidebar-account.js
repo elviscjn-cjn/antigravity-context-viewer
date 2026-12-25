@@ -5099,13 +5099,13 @@ ${sharedTierBadgeCss}
             listEl.appendChild(empty);
           } else {
             const shouldAnimateCheck = Boolean(opts.animateOpen || switchedAccount);
-            for (const acc of accounts) {
-              const accKey = String(acc.accountId || acc.email || '');
+            for (const initAcc of accounts) {
+              const accKey = String(initAcc.accountId || initAcc.email || '');
               const row = doc.createElement('div');
               row.setAttribute('role', 'presentation');
               row.setAttribute('data-sa-magnetic', 'true');
               row.setAttribute('data-account-key', accKey);
-              row._agSaAcc = acc;
+              row._agSaAcc = initAcc;
 
               const btn = doc.createElement('button');
               btn.type = 'button';
@@ -5152,24 +5152,24 @@ ${sharedTierBadgeCss}
 
               btn.addEventListener('click', (ev) => {
                 ev?.stopPropagation?.();
-                const curAcc = row._agSaAcc || acc;
+                const acc = row._agSaAcc || initAcc;
                 if (busy || switchingEmail) {
                   setFeedback(t('sidebarAccount.busyBlocked'), 'idle');
                   return;
                 }
-                if (curAcc.isActive) {
+                if (acc.isActive) {
                   setFeedback(t('sidebarAccount.alreadyActive'), 'idle');
                   return;
                 }
-                if (curAcc.suspended) {
+                if (acc.suspended) {
                   setFeedback(t('sidebarAccount.suspendedSwitchBlocked'), 'error');
                   return;
                 }
-                void executeDirectSwitch(curAcc);
+                void executeDirectSwitch(acc);
               });
 
               row.appendChild(btn);
-              patchSingleAccountRowInPlace(row, acc, shouldAnimateCheck);
+              patchSingleAccountRowInPlace(row, initAcc, shouldAnimateCheck);
               listEl.appendChild(row);
             }
           }

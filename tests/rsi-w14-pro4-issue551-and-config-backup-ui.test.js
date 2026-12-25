@@ -391,10 +391,12 @@ function createMiniDom(htmlText) {
   return { doc, root, win, dispatchedEvents, getFocused: () => focusedEl };
 }
 
-test('modules-config: 回退版本升级至 1.1.40 且 geminiResetAnnouncementEnabled 默认严格关闭并做布尔校验', () => {
+test('modules-config: 回退版本与当前 package.json 一致且 geminiResetAnnouncementEnabled 默认严格关闭并做布尔校验', () => {
   const src = fs.readFileSync(path.join(ROOT, 'lib', 'modules-config.js'), 'utf8');
-  assert.match(src, /const FALLBACK_PROJECT_VERSION = '1\.1\.40';/);
-  assert.match(src, /const FALLBACK_DISPLAY_VERSION = '1\.1\.40';/);
+  const pkgVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+  const escapedVer = pkgVer.replace(/\./g, '\\.');
+  assert.match(src, new RegExp(`const FALLBACK_PROJECT_VERSION = '${escapedVer}';`));
+  assert.match(src, new RegExp(`const FALLBACK_DISPLAY_VERSION = '${escapedVer}';`));
   assert.equal(modulesConfig.DEFAULT_CONFIG.modules.meter.geminiResetAnnouncementEnabled, false);
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-w14-pro4-mc-'));
@@ -483,14 +485,17 @@ test('Issue #551: 默认关闭零网络请求，开启后桥接优先与只读�
   const quotaGroup = nsRoot.getElementById('ag-ns-sec-quota-prefs');
   quotaGroup.hidden = false;
 
+  const fixedFirstNowMs = Date.parse('2026-12-25T10:00:00.000Z');
   settingsUi.renderHostAccountsPage(acRoot, {
     lang: 'zh-CN',
+    nowMs: fixedFirstNowMs,
     rendererVersion: '1.1.40',
     accounts: [],
     geminiResetAnnouncementEnabled: false
   });
   settingsUi.renderContextSettingsUI(nsRoot, {
     lang: 'zh-CN',
+    nowMs: fixedFirstNowMs,
     rendererVersion: '1.1.40',
     settings: { geminiResetAnnouncementEnabled: false }
   });
@@ -553,6 +558,7 @@ test('Issue #551: 默认关闭零网络请求，开启后桥接优先与只读�
   assert.equal(settingsUi.validateGeminiResetHttpsUrl('https://gemini-resets.com/post'), 'https://gemini-resets.com/post');
 
   settingsUi.resetGeminiResetAnnouncementStateForTest();
+  const twoHoursAgoIso = new Date(Date.now() - 2 * 3600 * 1000).toISOString();
   await settingsUi.syncGeminiResetAnnouncementCards(acRoot, {
     enabled: true,
     force: true,
@@ -565,7 +571,7 @@ test('Issue #551: 默认关闭零网络请求，开启后桥接优先与只读�
         status: 200,
         json: async () => ({
           latest_reset: {
-            announced_at: '2026-12-25T01:00:00.000Z',
+            announced_at: twoHoursAgoIso,
             scope: 'all',
             days_since_last: 0,
             text: 'Unsafe URL should be dropped',
@@ -581,7 +587,8 @@ test('Issue #551: 默认关闭零网络请求，开启后桥接优先与只读�
   assert.equal(fetchCalls[0].url, 'https://gemini-resets.com/api/v1/status?ref=gh-agy-context-viewer');
   assert.deepEqual(fetchCalls[0].init, { credentials: 'omit' });
   assert.equal(acCard.querySelector('[data-gemini-reset-action="open-post"]'), null);
-  assert.match(acCard.textContent, /Today/);
+  assert.match(acCard.textContent, /2h ago/);
+  assert.doesNotMatch(acCard.textContent, /Loading latest reset announcement/);
   assert.equal(acCard.querySelector('[data-gemini-reset-action="open-source"]').getAttribute('data-href'), 'https://gemini-resets.com/?ref=gh-agy-context-viewer');
 
   const rollbackDom = createMiniDom(settingsUi.buildHostAccountsPageHtml());

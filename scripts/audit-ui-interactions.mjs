@@ -372,7 +372,7 @@ const SCAN_INTERACTIVE_FN = `function scanInteractiveElements(pageName, rootCont
       if (!matchesCore && !isPointerLike) continue;
       const ownL = window.__agGetListeners(el);
       // 跳过纯展示子元素（继承父级可交互容器的 cursor: pointer / grab / resize 但自身非原生控件且无独立事件）
-      if (!matchesCore && ownL.length === 0 && el.parentElement && el.parentElement.closest('button, a, summary, [role="button"], [role="tab"], [role="menuitem"], [role="switch"], [role="option"], label, #panel-quota > .panel-header-bar, .ag-quota-win-resizer, .ag-ns-row.is-switch-row, .ag-ns-shortcut-row.is-switch-row, .ctx-ext-header, .ag-dropdown-trigger, .ag-ns-dd-trigger, .plan-summary-price-badge, .ctx-trend-quick-row, .ag-ns-color-item, tr.rt-row, tr.r, .wb-t, .sgd.fsp-seg, #heat-legend-scale, .fsp-k > div, .fsp-tbl tbody tr[data-fsp-f], .fsp-tbl th, .fsp-catpill, .fsp-ppill, .fsp-ag-card, .fsp-wchip, .fsp-dnode, .fsp-droot, .fsp-dc, .fsp-qitem, .fsp-lk, .fsp-h, .fsp-sumb, .fsp-pbtn')) {
+      if (!matchesCore && ownL.length === 0 && el.parentElement && el.parentElement.closest('button, a, summary, [role="button"], [role="tab"], [role="menuitem"], [role="switch"], [role="option"], label, #panel-quota > .panel-header-bar, .ag-quota-win-resizer, .ag-ns-row.is-switch-row, .ag-ns-shortcut-row.is-switch-row, .ag-social-reset-head-row, .ctx-ext-header, .ag-dropdown-trigger, .ag-ns-dd-trigger, .plan-summary-price-badge, .ctx-trend-quick-row, .ag-ns-color-item, tr.rt-row, tr.r, .wb-t, .sgd.fsp-seg, #heat-legend-scale, .fsp-k > div, .fsp-tbl tbody tr[data-fsp-f], .fsp-tbl th, .fsp-catpill, .fsp-ppill, .fsp-ag-card, .fsp-wchip, .fsp-dnode, .fsp-droot, .fsp-dc, .fsp-qitem, .fsp-lk, .fsp-h, .fsp-sumb, .fsp-pbtn')) {
         continue;
       }
       if (seen.has(el)) continue;

@@ -364,6 +364,17 @@ const {
   padding: 12px 16px;
   cursor: pointer;
   user-select: none;
+  transition: background-color 140ms ease;
+}
+.ag-social-reset-head-row:hover {
+  background: var(--ag-ns-bg-card-subtle);
+}
+.ag-social-reset-head-row:active {
+  background: color-mix(in srgb, var(--ag-ns-text-primary) 5%, transparent);
+}
+.ag-social-reset-head-row:focus-visible {
+  outline: 2px solid var(--ag-ns-accent);
+  outline-offset: -2px;
 }
 .ag-social-reset-head-main {
   min-width: 0;
@@ -390,6 +401,18 @@ const {
   gap: 8px;
   min-width: 0;
   text-align: start;
+  border-radius: 6px;
+  transition: opacity 130ms ease, transform 120ms ease;
+}
+.ag-social-reset-head-btn:hover {
+  opacity: 0.92;
+}
+.ag-social-reset-head-btn:active {
+  transform: scale(0.985);
+}
+.ag-social-reset-head-btn:focus-visible {
+  outline: 2px solid var(--ag-ns-accent);
+  outline-offset: 3px;
 }
 .ag-social-reset-broadcast-icon {
   display: inline-flex;
@@ -405,7 +428,7 @@ const {
 }
 .ag-social-reset-big-title {
   font-size: 15px !important;
-  font-weight: 600 !important;
+  font-weight: 550 !important;
   letter-spacing: -0.01em;
   line-height: 1.3;
   color: var(--ag-ns-text-primary);
@@ -462,6 +485,17 @@ const {
 .ag-social-reset-chevron-btn:hover {
   background: var(--ag-ns-bg-btn-hover);
   color: var(--ag-ns-text-primary);
+}
+.ag-social-reset-chevron-btn:active {
+  transform: scale(0.94);
+}
+.ag-social-reset-chevron-btn:focus-visible,
+.ag-gemini-reset-source-btn:focus-visible {
+  outline: 2px solid var(--ag-ns-accent);
+  outline-offset: 2px;
+}
+.ag-gemini-reset-source-btn:active {
+  transform: scale(0.97);
 }
 .ag-social-reset-chevron-btn svg {
   transform: rotate(0deg);
@@ -1127,10 +1161,12 @@ const {
         dom.bodyEl.hidden = false;
         if (dom.bodyEl.textContent !== rec.text) dom.bodyEl.textContent = rec.text;
         dom.statusEl.hidden = true;
+        if (dom.statusEl.textContent) dom.statusEl.textContent = '';
         dom.statusEl.removeAttribute?.('data-gemini-reset-state');
         cardEl.classList?.add?.('is-refreshing');
       } else {
         dom.bodyEl.hidden = true;
+        if (dom.bodyEl.textContent) dom.bodyEl.textContent = '';
         dom.statusEl.hidden = false;
         dom.statusEl.setAttribute('data-gemini-reset-state', 'loading');
         var loadingTxt = geminiResetTr(tFn, 'ns.geminiReset.loading', null, 'Loading latest reset announcement...');
@@ -1142,6 +1178,7 @@ const {
         if (dom.bodyEl.textContent !== rec.text) dom.bodyEl.textContent = rec.text;
       } else {
         dom.bodyEl.hidden = true;
+        if (dom.bodyEl.textContent) dom.bodyEl.textContent = '';
       }
       dom.statusEl.hidden = false;
       dom.statusEl.setAttribute('data-gemini-reset-state', 'error');
@@ -1149,18 +1186,21 @@ const {
       if (dom.statusEl.textContent !== errTxt) dom.statusEl.textContent = errTxt;
     } else if (!rec) {
       dom.bodyEl.hidden = true;
+      if (dom.bodyEl.textContent) dom.bodyEl.textContent = '';
       dom.statusEl.hidden = false;
       dom.statusEl.setAttribute('data-gemini-reset-state', 'empty');
       var emptyTxt = geminiResetTr(tFn, 'ns.geminiReset.empty', null, 'No global quota reset record yet');
       if (dom.statusEl.textContent !== emptyTxt) dom.statusEl.textContent = emptyTxt;
     } else {
       dom.statusEl.hidden = true;
+      if (dom.statusEl.textContent) dom.statusEl.textContent = '';
       dom.statusEl.removeAttribute?.('data-gemini-reset-state');
       if (rec.text) {
         dom.bodyEl.hidden = false;
         if (dom.bodyEl.textContent !== rec.text) dom.bodyEl.textContent = rec.text;
       } else {
         dom.bodyEl.hidden = true;
+        if (dom.bodyEl.textContent) dom.bodyEl.textContent = '';
       }
     }
 
@@ -5450,6 +5490,8 @@ svg[hidden] {
   white-space: nowrap;
 }
 .ag-ac-filter-btn:hover { color: var(--ag-ns-text-primary); }
+.ag-ac-filter-btn:active { transform: scale(0.96); }
+.ag-ac-filter-btn:focus-visible { outline: 2px solid var(--ag-ns-accent); outline-offset: 1px; }
 .ag-ac-filter-btn.is-active {
   background: var(--ag-ns-bg-seg-active);
   color: var(--ag-ns-text-primary);
@@ -5495,6 +5537,17 @@ svg[hidden] {
 .ag-ac-note-pill:hover {
   border-color: var(--ag-ns-accent-border);
   color: var(--ag-ns-text-primary);
+}
+.ag-ac-note-tag-pill:active,
+.ag-ac-note-pill:active,
+.ag-ac-note-tag-opt:active {
+  transform: scale(0.96);
+}
+.ag-ac-note-tag-pill:focus-visible,
+.ag-ac-note-pill:focus-visible,
+.ag-ac-note-tag-opt:focus-visible {
+  outline: 2px solid var(--ag-ns-accent);
+  outline-offset: 2px;
 }
 .ag-ac-note-tag-pill[data-ac-note-tag="primary"] {
   color: var(--ag-ns-accent-text);

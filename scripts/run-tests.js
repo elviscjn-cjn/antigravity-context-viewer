@@ -493,7 +493,11 @@ const TEST_FILES = [
   'tests/meter-w36-typing-fx-single-reflow.test.js',
   'tests/meter-w36-pr559-fsp-compaction-i18n.test.js',
   'tests/meter-w36-pr559-core-and-nav.test.js',
-  'tests/rsi-r36-live-cdp-frozen-backdrop-skip.test.js'
+  'tests/rsi-r36-live-cdp-frozen-backdrop-skip.test.js',
+  'tests/meter-w39-accounts-note-concurrency-and-bridge.test.js',
+  'tests/meter-w39-accounts-sort-note-social-reset-smooth.test.js',
+  'tests/meter-w39-global-smooth-refresh-motion-audit.test.js',
+  'tests/meter-w39-lounge-compact-storage-smooth-refresh.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

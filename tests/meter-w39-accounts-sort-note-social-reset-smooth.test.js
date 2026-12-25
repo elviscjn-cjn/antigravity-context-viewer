@@ -1385,23 +1385,33 @@ test('W39-07 真实浏览器计算样式与 IDE 精简构建兼容性：备注�
     cdp = new CdpClient(page.webSocketDebuggerUrl);
     await cdp.connect();
 
-    const styleCheck = await cdp.evaluate(`(async () => {
-      for (let tries = 0; tries < 50 && !document.getElementById('probe-note-input'); tries += 1) {
-        await new Promise((r) => setTimeout(r, 20));
+    let styleCheck = null;
+    for (let attempt = 0; attempt < 40 && !styleCheck; attempt += 1) {
+      try {
+        const res = await cdp.evaluate(`(() => {
+          const social = document.getElementById('ag-ac-social-reset-panel');
+          const hero = document.getElementById('ag-ac-hero-card');
+          const inp = document.getElementById('probe-note-input');
+          if (!social || !hero || !inp) return null;
+          inp.focus();
+          const cs = getComputedStyle(inp);
+          return {
+            socialTop: social.getBoundingClientRect().top,
+            heroTop: hero.getBoundingClientRect().top,
+            outlineStyle: cs.outlineStyle,
+            outlineWidth: cs.outlineWidth,
+            boxShadow: cs.boxShadow
+          };
+        })()`);
+        if (res) styleCheck = res;
+      } catch (err) {
+        if (!/Execution context was destroyed|Cannot find context/i.test(String(err?.message || err))) {
+          throw err;
+        }
       }
-      const social = document.getElementById('ag-ac-social-reset-panel');
-      const hero = document.getElementById('ag-ac-hero-card');
-      const inp = document.getElementById('probe-note-input');
-      inp.focus();
-      const cs = getComputedStyle(inp);
-      return {
-        socialTop: social.getBoundingClientRect().top,
-        heroTop: hero.getBoundingClientRect().top,
-        outlineStyle: cs.outlineStyle,
-        outlineWidth: cs.outlineWidth,
-        boxShadow: cs.boxShadow
-      };
-    })()`);
+      if (!styleCheck) await new Promise((r) => setTimeout(r, 40));
+    }
+    assert.ok(styleCheck, '必须成功读取真实浏览器计算样式');
 
     assert.ok(styleCheck.socialTop < styleCheck.heroTop, '真实布局中社交媒体重置面板必须位于当前账号卡上方');
     assert.equal(styleCheck.outlineStyle, 'none', '备注文本输入框聚焦时严禁出现 outline');
