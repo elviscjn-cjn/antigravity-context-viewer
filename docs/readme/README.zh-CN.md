@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.46 (2026-12-25)</b> · 提速本地代理 Brotli 重压缩并限制解压上限、加固 CLI 特权令牌 <code>0o600</code> 原子写盘与 <code>--state-dir</code> 隔离、消除主对话区 <code>Ctrl</code> 悬停命中测试风暴、对齐 Antigravity 2.43.1 双栏存储胶囊与书签焦点窗格、保护超长会话时间线瀑布画布尺寸并继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.47 (2026-12-25)</b> · 合并多数据目录会话清理候选与追加写日志体积校验、加固宿主恢复配置隔离与 macOS 语言服务祖先进程保护、补齐代理隧道 WebDAV 内网预检与 Webhook 代理转发、升级 CDP 热汉化同源缓存、消除 120Hz 内核徽章全页扫描并对齐完整面板缓存写入水位口径及继续优化 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>

@@ -1,21 +1,21 @@
-# v1.1.46
+# v1.1.47
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.46_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.46_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.46_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.46.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.47_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.47_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.47_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.47.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **本地代理 Brotli 轻量重压缩、解压上限保护与自定义模型多轮兼容**. 为代理载荷解压补齐 `maxOutputLength` 阈值保护并将 Brotli 重压缩调优至轻量质量档以降低主线程阻塞, 区分上下文覆盖开关与自定义模型代理状态以避免关闭开关回弹, 兼容远端同端口网关; 修复 OpenAI Responses 协议 `assistant` 轮次内联文本块类型与带网关前缀的 Claude 思考预算匹配.
-- **CLI 特权文件 0o600 原子落盘、--state-dir 全子命令隔离与看板进程校验**. 为 `.live-session.json`、`watch-meta.json` 与 `.cli-ui-server.json` 统一补齐 `0o600` 权限原子写入, 为 `enhance`、`modules` 及 `proxy:*` 子命令透传 `--state-dir` 隔离目录; 为 TLS 代理探活开启默认证书校验与 4KB 缓冲上限, 保留 `EPERM` 存活锁, 并为 CLI 本地看板补齐无 shell 浏览器唤起与 PID 身份复核.
-- **构成条未知分组聚合、120Hz 横向滚轮合帧与多面板闲置监听清理**. 防止多个未知上下文分组在构成条中同键覆盖并支持 21 国语言动态缓存, 为横向标签导航引入单帧 `rAF` 滚轮合并与祖先脱树自动销毁, 支持多套餐页实例独立收起滚轮; 为模型速度对比与上下文洞察全屏页补齐拖拽失焦自愈、隐藏态零滚动重算、按需挂载拖拽监听与流式吐字观察短路.
-- **主区 Ctrl 悬停零命中风暴、Antigravity 2.43.1 双栏存储/书签锚定与时间线超长画布保护**. 为侧栏批量扫选增加侧栏边界预筛以消除主对话区按住 `Ctrl` 时的 `elementFromPoint` 高频调用; 在 Antigravity 2.43.1 左右双栏模式下将顶部存储体积胶囊与书签星标准确锚定至当前聚焦窗格, 并优化会话时间线按需拖拽监听与超长会话瀑布画布高度上限保护, 继续优化整体流畅性与稳定性.
+- **跨目录会话存储合并清理、追加写体积刷新与空子树回收**. 合并桌面客户端与 CLI 多数据目录的同会话清理候选文件并支持跨目录软删还原, 为高频追加写的步骤与任务子目录补充文件级体积指纹核验, 并在清理后一并裁剪 `tasks`、`tmp` 与 `cache` 空子目录.
+- **宿主恢复状态隔离、安装清单文件锁与 macOS 语言服务祖先保护**. 为宿主漂移恢复统一透传 `stateDir` 隔离目录并对 `installation.json` 采用文件锁增量合并写回; 在 macOS 重启语言服务时采集当前祖先 PID 链与目标安装根目录避免误伤当前宿主实例, 并在 Linux 平台保持二进制缓存键区分大小写.
+- **WebDAV 代理隧道 SSRF 预检、Webhook 代理转发与 CDP 热汉化同源缓存**. 在本地代理转发 WebDAV 前执行目标主机内网与云元数据地址预检并阻断无口令含凭据自动同步配置, 支持外部 Webhook 告警经系统代理隧道投递; 为 `5h` 配额账本导出透传窗口键并补齐 `claude-opus-4-7` 归池, 将 CDP 热汉化缓存升级至同源 Origin 级以减少切会话开销.
+- **120Hz 流式零通配扫描、Antigravity 2.43.1 双栏侧栏/画廊隔离与完整面板缓存写口径对齐**. 为内核微徽章加入空命中负缓存并按双栏会话容器隔离挂载, 升级侧栏观察器多容器集合缓存以阻断右栏深层代码块流式击穿, 放宽三态主题开关多联 4K 副屏负坐标阈值; 在双栏切换左右焦点时保留在树图片画廊队列, 并为完整面板补齐 `cacheWrite` 上下文水位与命中率分母计算及搜索框输入法保活, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
@@ -23,28 +23,42 @@
 
 </details>
 
-<details id="v1146-en">
+<details id="v1147-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.46_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.46_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.46_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.46.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.47_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.47_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.47_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.47.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Fast CloudCode Brotli Recompression, Decompression Caps & Multi-Turn Custom Protocol Fixes**. Bounded proxy payload decompression with `maxOutputLength`, tuned Brotli recompression quality to eliminate main-thread stalls, decoupled context-override toggles from custom-model proxy liveness, checked loopback hosts before reporting proxy loops, and fixed OpenAI Responses `assistant` `output_text` parts plus namespaced Claude budget matching.
-- **0o600 Atomic CLI Session Files, Full --state-dir Subcommand Isolation & Verified UI Reuse**. Enforced `0o600` atomic writes for `.live-session.json`, `watch-meta.json`, and `.cli-ui-server.json`, propagated `--state-dir` across `enhance`, `modules`, and `proxy:*` commands, enabled TLS certificate verification and 4KB buffer caps on proxy probes, preserved `EPERM` live locks, and replaced shell `start` browser launches with shell-free handlers and PID-verified server reuse.
-- **Context Breakdown Group Preservation, 120Hz rAF Wheel Coalescing & Zero-Idle Listeners**. Prevented multiple unknown context groups from colliding on a single DOM key while keying category caches by active locale, coalesced 120Hz horizontal wheel scrolling into single `rAF` frames with detached-root self-cleanup, isolated multi-instance plan wheel listeners, and added drag blur self-healing plus on-demand sash listeners across Model Speed Arena and Context Insights.
-- **Sidebar-Bounded Ctrl Sweep Guards, Antigravity 2.43.1 Split-Pane Anchoring & Timeline Canvas Caps**. Short-circuited `Ctrl` sweep hit-testing outside the left sidebar to eliminate main-area `elementFromPoint` churn, anchored topbar storage pills and bookmark stars to the active `data-focused` split pane in Antigravity 2.43.1, and guarded Session Timeline waterfall canvas dimensions on ultra-long sessions with continued performance and stability optimizations.
+- **Multi-Directory Session Cleanup Merging, Append-Log Size Probes & Empty Subtree Pruning**. Preserved per-source cleanup candidates and cross-directory vault restores when merging desktop and CLI session directories, added file-level size/mtime verification for append-heavy step directories, and pruned empty `tasks`, `tmp`, and `cache` subtrees.
+- **Isolated Host Recovery State, File-Locked Manifests & macOS Ancestor Process Guards**. Propagated `stateDir` through host recovery flows with file-locked incremental `installation.json` merges, protected ancestor PID chains and target install roots when restarting macOS Language Servers, and preserved case-sensitive binary probe cache keys on Linux.
+- **Proxy-Tunnel WebDAV SSRF Prechecks, Proxy-Aware Webhooks & Origin-Level CDP i18n Caching**. Enforced DNS private/cloud-metadata SSRF checks before opening WebDAV proxy tunnels while blocking passwordless credential auto-sync configs, added proxy tunnel delivery for external Webhooks, passed `windowKey` during `5h` quota-ledger export checks with `claude-opus-4-7` pool mapping, and upgraded CDP live-i18n caching to origin scope.
+- **Zero-Wildcard 120Hz Kernel Badges, Antigravity 2.43.1 Split-Pane Guards & Full Panel Cache-Write Accounting**. Added negative caching and per-pane scoping to Kernel X-Ray badges, tracked all active split-pane conversation containers in Sidebar Account observers, raised Theme Tri-Switch multi-4K negative-coordinate thresholds to `-30000`, preserved active Media Lightbox queues on `?focused=` switches, and included `cacheWrite` tokens in Full Panel context watermarks and cache-hit denominators with continued performance and stability optimizations.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.47 - 2026-12-25
+
+### 简体中文
+- 合并桌面与 CLI 多数据目录的同会话清理候选与跨目录还原, 补齐追加写步骤目录体积校验与空临时子目录清理.
+- 为宿主恢复透传 `stateDir` 并对 `installation.json` 加文件锁增量合并, 补齐 macOS 语言服务重启祖先 PID 保护与 Linux 大小写缓存键.
+- 为代理隧道 WebDAV 增加内网与云元数据 SSRF 预检, 支持外部 Webhook 经系统代理投递, 并升级 `5h` 账本窗口校验与 CDP 热汉化同源缓存.
+- 消除 120Hz 内核徽章无状态词全页扫描与双栏右屏侧栏观察击穿, 保留双栏切焦点图片画廊队列, 对齐完整面板 `cacheWrite` 水位命中率口径并继续优化.
+
+### English
+- Merged multi-directory session cleanup candidates with cross-directory vault restores, append-log size probes, and empty `tasks`/`tmp`/`cache` subtree pruning.
+- Propagated `stateDir` in host recovery with file-locked `installation.json` merges, macOS Language Server ancestor protection, and Linux case-sensitive cache keys.
+- Added WebDAV proxy-tunnel SSRF prechecks, proxy-aware Webhook delivery, `5h` quota-ledger `windowKey` export validation, and origin-scoped CDP live-i18n caching.
+- Eliminated 120Hz Kernel X-Ray wildcard scans and split-pane sidebar observer leaks, preserved Media Lightbox queues across `?focused=` switches, aligned Full Panel `cacheWrite` context ratios, and delivered continued optimizations.
 
 ## v1.1.46 - 2026-12-25
 
