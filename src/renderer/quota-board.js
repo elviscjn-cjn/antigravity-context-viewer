@@ -14,7 +14,7 @@
   const QUOTA_BOARD_MOTION_CSS = [
     '.quota-row {',
     '  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;',
-    '  will-change: transform, opacity;',
+    '  will-change: auto;',
     '}',
     '.quota-row .row-top {',
     '  min-width: 0;',
@@ -25,7 +25,7 @@
     '}',
     '.quota-row .row-token-caption {',
     '  transition: transform 170ms cubic-bezier(0.22, 1, 0.36, 1), opacity 170ms ease;',
-    '  will-change: transform, opacity;',
+    '  will-change: auto;',
     '}',
     '.quota-row.is-expanded .row-token-caption {',
     '  opacity: 1;',
@@ -38,7 +38,7 @@
     '#btn-quota-refresh,',
     '[data-quota-color-mode] {',
     '  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease;',
-    '  will-change: transform, opacity;',
+    '  will-change: auto;',
     '}',
     '.qb-autostart-chip:active,',
     '.row-color-dot:active,',
@@ -717,6 +717,10 @@
   function qbIsQuickHidden(boardNode) {
     const ownerDoc = boardNode?.ownerDocument || (typeof document !== 'undefined' ? document : null);
     if (ownerDoc && (ownerDoc.hidden === true || ownerDoc.visibilityState === 'hidden')) {
+      return true;
+    }
+    const ownerWin = ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    if (ownerWin && (Number(ownerWin.screenX) <= -30000 || Number(ownerWin.screenY) <= -30000)) {
       return true;
     }
     if (!boardNode || typeof boardNode !== 'object') return false;
@@ -2777,13 +2781,6 @@
 
         const maxDuration = Math.max(...configs.map(c => c.duration), 0);
         if (maxDuration <= 0) {
-          for (const { row, startSpec } of configs) {
-            for (let i = 0; i < QB_CELL_COUNT; i += 1) setCellEmpty(row.cells[i], false);
-            setPacingRailEmpty(row);
-            setRingAndPct(row, 0, { ...startSpec, isZero: false }, { isPending: false });
-            row.visualLitCount = 0;
-            row.visualPct = 0;
-          }
           recordEvent('drain_complete', { durationMs: 0 });
           return resolve(true);
         }
@@ -2795,35 +2792,15 @@
           let allDone = true;
 
           for (const cfg of configs) {
-            const { row, startLit, startPct, startBench, startSpec, duration } = cfg;
+            const { duration } = cfg;
             if (duration <= 0) continue;
             const progress = qbClamp(elapsed / duration, 0, 1);
             if (progress < 1) allDone = false;
-
-            const targetLit = progress >= 1 ? 0 : Math.ceil(startLit * (1 - progress));
-            while (row.visualLitCount > targetLit) {
-              row.visualLitCount -= 1;
-              setCellEmpty(row.cells[row.visualLitCount], true);
-            }
-
-            const curPct = startPct * (1 - progress);
-            const curBench = startBench * (1 - progress);
-            const markerOp = Math.max(0, 1 - progress * 1.45);
-            row.visualPct = curPct;
-            setRingAndPct(row, curPct, { ...startSpec, isZero: false }, { isPending: false });
-            renderPacingRailFrame(row, curPct, curBench, markerOp, startSpec);
           }
 
           if (!allDone) {
             scheduleRaf(tick);
           } else {
-            for (const cfg of configs) {
-              for (let i = 0; i < QB_CELL_COUNT; i += 1) setCellEmpty(cfg.row.cells[i], false);
-              setPacingRailEmpty(cfg.row);
-              cfg.row.visualLitCount = 0;
-              cfg.row.visualPct = 0;
-              setRingAndPct(cfg.row, 0, { ...cfg.startSpec, isZero: false }, { isPending: false });
-            }
             recordEvent('drain_complete', { durationMs: Math.round(now - startTime) });
             resolve(true);
           }
@@ -2840,11 +2817,6 @@
 
       const sweepCycle = 740 * Math.min(QB_PROD_SPEED_SCALE, 1.8);
       const startTime = nowPerf();
-
-      for (const row of ctrlState.rows) {
-        setRingAndPct(row, 0, { hex: 'transparent', isZero: false }, { isPending: true });
-        setPacingRailEmpty(row);
-      }
 
       let stopped = false;
       let paused = false;
@@ -2966,7 +2938,6 @@
         setDialsFetching(false);
         for (const row of ctrlState.rows) {
           clearRowScan(row);
-          setRingAndPct(row, 0, { hex: 'transparent', isZero: false }, { isPending: false });
         }
         recordEvent('scan_stop', { durationMs: Math.round(nowPerf() - startTime) });
       };
@@ -3005,15 +2976,13 @@
 
           row.pacingRailWrap.classList?.add?.('is-animating-rail');
 
-          let stepMs = 0;
-          let syncDuration = 0;
-          if (cellSpec.activeCells > 0) {
-            stepMs = qbClamp(Math.round(380 / cellSpec.activeCells), 20, 42) * k;
-            syncDuration = cellSpec.activeCells * stepMs;
-          } else {
-            syncDuration = 320 * k;
-          }
-          return { row, target, colorSpec, cellSpec, stepMs, syncDuration, metaRevealed: false };
+          const startPct = Number.isFinite(Number(row.visualPct)) ? Number(row.visualPct) : 0;
+          const startLit = Number.isFinite(Number(row.visualLitCount)) ? Number(row.visualLitCount) : 0;
+          const startBench = Number.isFinite(Number(row.visualBenchPct)) ? Number(row.visualBenchPct) : null;
+          const targetPct = target.pct === null || target.pct === undefined ? 0 : Number(target.pct);
+          const deltaCells = Math.abs(cellSpec.activeCells - startLit);
+          const syncDuration = qbClamp(deltaCells > 0 ? Math.max(260, deltaCells * 24) : 240, 220, 420) * Math.min(k, 2.2);
+          return { row, target, colorSpec, cellSpec, startPct, startLit, startBench, targetPct, syncDuration, metaRevealed: false };
         });
 
         const startTime = nowPerf();
@@ -3024,51 +2993,41 @@
           let allDone = true;
 
           for (const cfg of configs) {
-            const { row, target, colorSpec, cellSpec, stepMs, syncDuration } = cfg;
+            const { row, target, colorSpec, cellSpec, startPct, startLit, startBench, targetPct, syncDuration } = cfg;
             const progress = syncDuration > 0 ? qbClamp(elapsed / syncDuration, 0, 1) : 1;
             if (progress < 1) allDone = false;
 
-            if (cellSpec.activeCells === 0) {
-              const eased = qbEaseOutCubic(progress);
-              const curBench = target.benchmarkPct === null ? null : target.benchmarkPct * eased;
-              const markerOp = qbClamp((progress - 0.15) / 0.5, 0, 1);
-              renderPacingRailFrame(row, 0, curBench, markerOp, colorSpec);
-              if (!cfg.metaRevealed && progress >= 0.82) {
-                setRingAndPct(row, target.pct, colorSpec, { isPending: false, percentText: target.percentText });
-                applyRowMetaAndBadges(row, target, colorSpec);
-                setMetaSoftened(row, false);
-                row.visualSpec = colorSpec;
-                row.committed = { ...target };
-                cfg.metaRevealed = true;
-              }
-              continue;
-            }
+            const eased = qbEaseOutCubic(progress);
+            const curPct = progress >= 1 ? targetPct : (startPct + (targetPct - startPct) * eased);
+            const curBench = target.benchmarkPct === null
+              ? null
+              : (progress >= 1
+                ? target.benchmarkPct
+                : ((startBench ?? target.benchmarkPct) + (target.benchmarkPct - (startBench ?? target.benchmarkPct)) * eased));
 
             const expectedLit = progress >= 1
               ? cellSpec.activeCells
-              : qbClamp(Math.floor(elapsed / stepMs) + 1, 0, cellSpec.activeCells);
+              : qbClamp(Math.round(startLit + (cellSpec.activeCells - startLit) * eased), 0, QB_CELL_COUNT);
 
             while (row.visualLitCount < expectedLit) {
               const idx = row.visualLitCount;
               const isTail = idx === cellSpec.activeCells - 1 && cellSpec.fullCells < cellSpec.activeCells;
-              const cellHex = resolveCellColor(row.paletteId, idx, target.pct, ctrlState.colorMode, surfaceOpts);
+              const cellHex = resolveCellColor(row.paletteId, idx, targetPct, ctrlState.colorMode, surfaceOpts);
               setCellLit(row.cells[idx], cellHex, isTail ? cellSpec.tailRatio : 1, true);
               row.visualLitCount += 1;
             }
-
-            const curPct = progress >= 1 ? target.pct : target.pct * progress;
-            const curBench = target.benchmarkPct === null
-              ? null
-              : (progress >= 1 ? target.benchmarkPct : target.benchmarkPct * qbEaseOutCubic(progress));
-            const markerOp = qbClamp((progress - 0.12) / 0.48, 0, 1);
+            while (row.visualLitCount > expectedLit) {
+              row.visualLitCount -= 1;
+              setCellEmpty(row.cells[row.visualLitCount], true);
+            }
 
             row.visualPct = curPct;
             row.visualSpec = colorSpec;
-            setRingAndPct(row, curPct, colorSpec, {
+            setRingAndPct(row, target.pct === null ? null : curPct, colorSpec, {
               isPending: false,
-              percentText: progress >= 1 ? target.percentText : `${Math.round(curPct)}%`
+              percentText: progress >= 1 ? target.percentText : (target.pct === null ? target.percentText : `${Math.round(curPct)}%`)
             });
-            renderPacingRailFrame(row, curPct, curBench, markerOp, colorSpec);
+            renderPacingRailFrame(row, curPct, curBench, 1, colorSpec);
 
             if (!cfg.metaRevealed && progress >= 0.82) {
               applyRowMetaAndBadges(row, target, colorSpec);
@@ -3083,6 +3042,15 @@
             for (const cfg of configs) {
               const { row, target, colorSpec, cellSpec } = cfg;
               row.pacingRailWrap.classList?.remove?.('is-animating-rail');
+              for (let i = 0; i < QB_CELL_COUNT; i += 1) {
+                if (i < cellSpec.activeCells) {
+                  const isTail = i === cellSpec.activeCells - 1 && cellSpec.fullCells < cellSpec.activeCells;
+                  const cellHex = resolveCellColor(row.paletteId, i, target.pct, ctrlState.colorMode, surfaceOpts);
+                  setCellLit(row.cells[i], cellHex, isTail ? cellSpec.tailRatio : 1, false);
+                } else {
+                  setCellEmpty(row.cells[i], false);
+                }
+              }
               renderPacingRailFrame(row, target.pct, target.benchmarkPct, 1, colorSpec);
               applyRowMetaAndBadges(row, target, colorSpec);
               setMetaSoftened(row, false);
@@ -3472,6 +3440,11 @@
     }
 
     const ownerWinForObs = ownerDocForVis?.defaultView || (typeof window !== 'undefined' ? window : null);
+    if (ownerWinForObs && typeof ownerWinForObs.addEventListener === 'function') {
+      for (const evtName of ['focus', 'resize']) {
+        try { ownerWinForObs.addEventListener(evtName, onDocVisibilityChange, { passive: true }); } catch { ownerWinForObs.addEventListener(evtName, onDocVisibilityChange); }
+      }
+    }
     const BoardRO = ownerWinForObs?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
     let boardResizeObs = null;
     if (boardEl && typeof BoardRO === 'function') {
@@ -3510,6 +3483,11 @@
       disposeActivePoolColorPicker(uidPrefix);
       if (ownerDocForVis && typeof ownerDocForVis.removeEventListener === 'function') {
         ownerDocForVis.removeEventListener('visibilitychange', onDocVisibilityChange);
+      }
+      if (ownerWinForObs && typeof ownerWinForObs.removeEventListener === 'function') {
+        for (const evtName of ['focus', 'resize']) {
+          try { ownerWinForObs.removeEventListener(evtName, onDocVisibilityChange); } catch { }
+        }
       }
       try { boardResizeObs?.disconnect?.(); } catch { }
       boardResizeObs = null;

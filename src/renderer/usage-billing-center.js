@@ -116,27 +116,65 @@ function createUsageBillingCenter(deps) {
     ).join(locale().startsWith('zh') ? '' : ' ');
   }
 
-  function spin(btn, pending) {
+  function spin(btn, pending, opts = {}) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__agSpinRefreshIcon === 'function') {
+      return globalThis.__agSpinRefreshIcon(btn, pending, opts);
+    }
     const svg = btn?.querySelector?.('svg');
+    const ownerDoc = btn?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const ownerWin = ownerDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const isHidden = Boolean(
+      (ownerDoc && (ownerDoc.hidden === true || ownerDoc.visibilityState === 'hidden'))
+      || (ownerWin && (Number(ownerWin.screenX) <= -30000 || Number(ownerWin.screenY) <= -30000))
+    );
     let settled = false;
-    Promise.resolve(pending).catch(() => {}).then(() => { settled = true; });
+    let failed = false;
+    Promise.resolve(pending).then((res) => {
+      if (res && res.ok === false) failed = true;
+      settled = true;
+    }, () => {
+      failed = true;
+      settled = true;
+    });
+    if (reduced() || isHidden) {
+      return Promise.resolve(pending).catch(() => {}).then(() => {});
+    }
     btn?.classList?.add('is-spin-once');
     return new Promise(resolve => {
       let finished = false;
-      const done = () => {
+      const done = (cancelled = false) => {
         if (finished) return;
         finished = true;
         btn?.classList?.remove('is-spin-once');
+        const hasErr = failed || btn?.getAttribute?.('data-refresh-error') === 'true';
+        if (!cancelled && !hasErr && opts?.showDoneCheck !== false && btn?.classList) {
+          btn.classList.add('is-ag-refresh-done');
+          if (btn.__ubDoneTimer) clearTimeout(btn.__ubDoneTimer);
+          btn.__ubDoneTimer = setTimeout(() => {
+            btn.__ubDoneTimer = null;
+            btn.classList?.remove?.('is-ag-refresh-done');
+          }, 400);
+        }
         resolve();
       };
-      if (!svg?.animate || reduced()) { Promise.resolve(pending).catch(() => {}).then(done); return; }
+      if (!svg?.animate) {
+        const startedAt = Date.now();
+        const wait = () => {
+          const remain = 540 - (Date.now() - startedAt);
+          if (remain > 0) setTimeout(wait, remain);
+          else if (!settled) setTimeout(wait, 120);
+          else done(false);
+        };
+        setTimeout(wait, 540);
+        return;
+      }
       let turns = 0;
       const turn = () => {
         const a = svg.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
-          { duration: turns ? 720 : 560, easing: turns ? 'linear' : EASE });
+          { duration: turns ? 640 : 540, easing: turns ? 'linear' : EASE });
         turns++;
-        a.onfinish = () => (settled || turns > 40 ? done() : turn());
-        a.oncancel = done;
+        a.onfinish = () => (settled || turns > 40 ? done(false) : turn());
+        a.oncancel = () => done(true);
       };
       turn();
     });
@@ -647,7 +685,7 @@ function createUsageBillingCenter(deps) {
     .ub .limit+.limit {margin-top:22px}
     .ub .limit .row+.row {margin-top:2px}
     .ub .meter {margin-top:8px;height:7px;border-radius:12px;background:var(--track);overflow:hidden}
-    .ub .meter i {display:block;background:var(--fill);height:100%;border-radius:12px}
+    .ub .meter i {display:block;background:var(--fill);height:100%;border-radius:12px;transition:width 240ms var(--ease)}
     .ub .limit .bare {padding:0 6px;min-height:24px}
     .ub .limit-meta {display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:100%}
     .ub .ub-cap-hint {font-size:12px;color:var(--dim);max-width:100%;overflow-wrap:anywhere}
@@ -766,7 +804,7 @@ function createUsageBillingCenter(deps) {
     }
     @media (prefers-reduced-motion:reduce) {
       .ub button,.ub .ub-seg-thumb,.ub .dd-menu,.ub .dd-chev,.ub .chev-r,.ub input,.ub input:before,
-      .ub .tip,.ub .open-chat,.ub .open-chat svg,.ub .more,.ub .chat-row,.ub .cy-row {transition:none !important}
+      .ub .meter i,.ub .tip,.ub .open-chat,.ub .open-chat svg,.ub .more,.ub .chat-row,.ub .cy-row {transition:none !important}
       .ub button:active:not(:disabled),.ub .seg button:active:not(:disabled),.ub .dd-trigger:active,
       .ub .open-chat:active:not(:disabled),.ub .open-chat:hover svg,.ub .more:active:not(:disabled),
       .ub .chat-row:active:not(:disabled),.ub .cy-row:active:not(:disabled) {transform:none !important}
@@ -2175,17 +2213,30 @@ function createUsageBillingCenter(deps) {
       const t = trend();
       const charts = [];
       if (t.m) charts.push(() => mountBalance(t.w, t.m));
-      return { charts, html: `<div class="notice row">${gauge}<div class="grow"><div>${tr('shared')}</div><p>${tr('detail')}</p></div>
-          <div class="sync"><small>${tr('sync')} · ${synced ? stamp(synced, now) : '—'}</small>
-          ${button('refresh', refreshIcon, `class="pill refresh" title="${tr('refresh')}" aria-label="${tr('refresh')}"${s.loading ? ' aria-busy="true"' : ''}`)}</div></div>
-        <section><h2>${tr('plan')}</h2><div class="row rule"><div>${esc(title)}${p.multiplier && !/\d+x/i.test(title) ? ' (' + esc(p.multiplier) + '×)' : ''}
-          <p>${tr('month')} ${esc(fee)}</p></div>${button('plan', tr('view'), 'class="pill"')}</div>
-          <p>${tr('value')} · Est. ${sum.missing && sum.cost != null ? '≥ ' : ''}${usd(sum.cost)}
-          ${safeRatio != null && Number.isFinite(safeRatio) ? ' · ' + tr('ratio') + ' ' + safeRatio.toFixed(2) + '×' : ''}</p></section>
-        <section><h2>${tr('limits')}</h2><div class="card limits">${limits.map(limit).join('') || empty()}</div></section>
+      const syncStampText = `${tr('sync')} · ${synced ? stamp(synced, now) : '—'}`;
+      const planHeadHtml = `${esc(title)}${p.multiplier && !/\d+x/i.test(title) ? ' (' + esc(p.multiplier) + '×)' : ''}<p>${tr('month')} ${esc(fee)}</p>`;
+      const planValueHtml = `${tr('value')} · Est. ${sum.missing && sum.cost != null ? '≥ ' : ''}${usd(sum.cost)}${safeRatio != null && Number.isFinite(safeRatio) ? ' · ' + tr('ratio') + ' ' + safeRatio.toFixed(2) + '×' : ''}`;
+      const limitsHtml = limits.map(limit).join('') || empty();
+      return {
+        charts,
+        overviewPatch: {
+          syncStampText,
+          planHeadHtml,
+          planValueHtml,
+          limitsHtml,
+          trendObj: typeof t === 'object' ? t : null,
+          historyHtml: historyListHtml()
+        },
+        html: `<div class="row notice">${gauge}<div class="grow"><div>${tr('shared')}</div><p>${tr('detail')}</p></div>
+          <div class="sync"><small data-ub-slot="sync-stamp">${syncStampText}</small>
+          ${button('refresh', refreshIcon, `class="pill refresh ub-refresh-btn" data-ub-action="refresh" data-ag-refresh-spin="true" title="${tr('refresh')}" aria-label="${tr('refresh')}"${s.loading ? ' aria-busy="true"' : ''}`)}</div></div>
+        <section><h2>${tr('plan')}</h2><div class="row rule"><div data-ub-slot="plan-head">${planHeadHtml}</div>${button('plan', tr('view'), 'class="pill"')}</div>
+          <p data-ub-slot="plan-value">${planValueHtml}</p></section>
+        <section><h2>${tr('limits')}</h2><div class="card limits" data-ub-slot="limits-card">${limitsHtml}</div></section>
         <section><div class="row"><div><h2>${tr('trend')}</h2><p>${tr('trendSub')}</p></div><div class="set">
           ${pools.length > 1 ? dd('trend', pools.map(p => p.pool), k => pools.find(p => p.pool === k)?.label || k, tr('poolPick')) : ''}
-          ${seg('period', ['five', 'week'], k => tr(k + 'Short'))}</div></div>${typeof t === 'string' ? t : t.html}</section>${history()}` };
+          ${seg('period', ['five', 'week'], k => tr(k + 'Short'))}</div></div>${typeof t === 'string' ? t : t.html}</section>${history()}`
+      };
     }
     function mountBalance(w, m) {
       const c = root.querySelector('.bh-canvas');
@@ -2723,6 +2774,79 @@ function createUsageBillingCenter(deps) {
         }
         return;
       }
+      if (opts.inPlaceRefresh === true && !opts.tabChanged && !opts.accountChanged && s.tab === 'overview' && body.overviewPatch && root.firstElementChild) {
+        const stampEl = root.querySelector('[data-ub-slot="sync-stamp"]');
+        const limitsEl = root.querySelector('[data-ub-slot="limits-card"]');
+        const refreshBtnEl = root.querySelector('[data-action="refresh"]');
+        if (stampEl && limitsEl && refreshBtnEl) {
+          syncErrorBanner();
+          if (stampEl.textContent !== body.overviewPatch.syncStampText) {
+            stampEl.textContent = body.overviewPatch.syncStampText;
+          }
+          const planHeadEl = root.querySelector('[data-ub-slot="plan-head"]');
+          if (planHeadEl && planHeadEl.innerHTML !== body.overviewPatch.planHeadHtml) {
+            planHeadEl.innerHTML = body.overviewPatch.planHeadHtml;
+          }
+          const planValueEl = root.querySelector('[data-ub-slot="plan-value"]');
+          if (planValueEl && planValueEl.innerHTML !== body.overviewPatch.planValueHtml) {
+            planValueEl.innerHTML = body.overviewPatch.planValueHtml;
+          }
+          const existingLimitNodes = Array.from(limitsEl.querySelectorAll('.limit[data-limit-pool]'));
+          const nonSharedLimits = limits.filter(w => !w.shared);
+          const samePools = existingLimitNodes.length === nonSharedLimits.length
+            && nonSharedLimits.length === limits.length
+            && nonSharedLimits.length > 0
+            && existingLimitNodes.every((n, i) => n.dataset.limitPool === nonSharedLimits[i].pool);
+          if (samePools) {
+            for (let i = 0; i < nonSharedLimits.length; i++) {
+              const w = nonSharedLimits[i];
+              const node = existingLimitNodes[i];
+              const value = s.used ? 100 - w.remaining : w.remaining;
+              const reset = w.valid ? tr('reset') + ' ' + countdown(w.end - now) : tr('resetSoon');
+              const smallEl = node.querySelector('small');
+              const nextSmall = `${reset} · ${tr('last')} ${w.valid ? stamp(w.start, now) : '—'}`;
+              if (smallEl && smallEl.textContent !== nextSmall) smallEl.textContent = nextSmall;
+              const usedBtn = node.querySelector('[data-action="used"]');
+              if (usedBtn) {
+                const nextBtnTxt = tr(s.used ? 'used' : 'remaining') + ' ' + value + '%';
+                if (usedBtn.textContent !== nextBtnTxt) usedBtn.textContent = nextBtnTxt;
+                usedBtn.title = tr(s.used ? 'remaining' : 'used') + ' ' + (100 - value) + '%';
+              }
+              const bar = node.querySelector('.meter i');
+              if (bar) {
+                bar.style.width = `${Math.max(0, Math.min(value, 100))}%`;
+                bar.classList?.toggle?.('low', w.remaining <= 15);
+              }
+            }
+          } else {
+            limitsEl.innerHTML = body.overviewPatch.limitsHtml;
+          }
+          const tObj = body.overviewPatch.trendObj;
+          const bhCanvas = root.querySelector('.bh-canvas');
+          if (tObj && tObj.m && bhCanvas) {
+            paints.forEach(p => p?.cancel?.());
+            const vEl = root.querySelector('.bh-v');
+            const cEl = root.querySelector('.bh-c');
+            if (vEl) vEl.textContent = tObj.w.remaining + '%';
+            if (cEl) cEl.textContent = balanceCaption(tObj.m);
+            const axisSmalls = root.querySelectorAll('.bh-axis small');
+            if (axisSmalls.length >= 2) {
+              const showYear = isBalanceCrossYear(tObj.m);
+              axisSmalls[0].textContent = monthDay(tObj.m.start, showYear);
+              axisSmalls[1].textContent = monthDay((tObj.m.start + tObj.m.end) / 2, showYear);
+            }
+            const nextPaint = mountBalance(tObj.w, tObj.m);
+            paints = nextPaint ? [nextPaint] : [];
+          }
+          const histBox = root.querySelector('[data-ub-list="allHistory"]');
+          if (histBox) histBox.innerHTML = body.overviewPatch.historyHtml;
+          dirtyPollRender = false;
+          dirtyThemePaint = false;
+          lastRenderedHtml = nextHtml;
+          lastRenderSig = renderSig;
+          return;
+        }
+      }
       const preserveScroll = !opts.resetScroll && !opts.tabChanged && !opts.accountChanged;
       const scrollSnap = preserveScroll ? captureUbScrollSnapshot() : null;
       s.open = null;
@@ -2824,6 +2948,7 @@ function createUsageBillingCenter(deps) {
       if (s.loading) return { ok: false, busy: true };
       s.loading = true;
       const targetBtn = btnEl || (opts.spinButton === false ? null : root.querySelector('[data-action="refresh"]'));
+      targetBtn?.removeAttribute?.('data-refresh-error');
       targetBtn?.setAttribute?.('aria-busy', 'true');
       let result = { ok: true };
       const pending = Promise.resolve()
@@ -2831,9 +2956,11 @@ function createUsageBillingCenter(deps) {
         .then(res => {
           result = res === undefined ? { ok: true } : res;
           s.error = result?.ok === false;
+          if (s.error) targetBtn?.setAttribute?.('data-refresh-error', 'true');
           return result;
         }, (err) => {
           s.error = true;
+          targetBtn?.setAttribute?.('data-refresh-error', 'true');
           result = { ok: false, error: err?.message || String(err || 'refresh_failed') };
           return result;
         });
@@ -2847,7 +2974,7 @@ function createUsageBillingCenter(deps) {
       if (!disposed) {
         quotaLedgerRev += 1;
         if (activeScope) quotaLedgerCache.delete(activeScope);
-        render();
+        render({ inPlaceRefresh: true });
       }
       return result;
     }

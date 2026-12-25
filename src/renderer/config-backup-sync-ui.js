@@ -1578,7 +1578,7 @@
 
         <div id="ag-cbs-snapshots-body" class="ag-cbs-snap-body" hidden>
           <div class="ag-cbs-actions">
-            <button type="button" id="ag-cbs-btn-refresh-snapshots" class="ag-cbs-btn is-compact">
+            <button type="button" id="ag-cbs-btn-refresh-snapshots" data-cbs-action="refresh" data-ag-refresh-spin="true" class="ag-cbs-btn is-compact">
               ${SVG_ICONS.sync}
               <span data-i18n="cfgSync.snapRefreshBtn">${tx('cfgSync.snapRefreshBtn')}</span>
             </button>
@@ -1963,35 +1963,64 @@
         }
         return;
       }
+      const existingMap = new Map();
+      const existingItems = listEl.querySelectorAll ? Array.from(listEl.querySelectorAll('.ag-cbs-snap-item[data-snapshot-id]')) : [];
+      for (const item of existingItems) {
+        const sid = item.getAttribute?.('data-snapshot-id');
+        if (sid) existingMap.set(sid, item);
+      }
       const rows = visible.map((snap) => {
+        const sid = String(snap.id || '');
+        const reasonKey = SNAPSHOT_REASON_I18N_MAP[String(snap.reason || '').toLowerCase()] || 'cfgSync.snapReasonImport';
+        const reasonText = msg(reasonKey);
+        const verText = snap.appVersion ? ('v' + String(snap.appVersion).replace(/^v/i, '')) : '';
+        const metaText = [
+          formatTimestamp(snap.createdAt, currentLocale),
+          formatBytesCompact(snap.sizeBytes),
+          sid
+        ].filter(Boolean).join(' · ');
+        const restoreText = msg('cfgSync.snapRestoreBtn');
+
+        const reused = sid && existingMap.get(sid);
+        if (reused) {
+          existingMap.delete(sid);
+          const topSpan = reused.querySelector?.('.ag-cbs-snap-top > span');
+          if (topSpan && topSpan.textContent !== reasonText) topSpan.textContent = reasonText;
+          const verPill = reused.querySelector?.('.ag-cbs-pill');
+          if (verPill && verText && verPill.textContent !== verText) verPill.textContent = verText;
+          const metaEl = reused.querySelector?.('.ag-cbs-snap-meta');
+          if (metaEl && metaEl.textContent !== metaText) metaEl.textContent = metaText;
+          const btnEl = reused.querySelector?.('[data-snapshot-restore]');
+          if (btnEl) {
+            btnEl.disabled = state.busy;
+            if (btnEl.textContent !== restoreText) btnEl.textContent = restoreText;
+          }
+          return reused;
+        }
+
         const row = doc.createElement('div');
         row.className = 'ag-cbs-snap-item';
-        row.setAttribute('data-snapshot-id', String(snap.id || ''));
+        row.setAttribute('data-snapshot-id', sid);
 
         const info = doc.createElement('div');
         info.className = 'ag-cbs-snap-info';
 
         const top = doc.createElement('div');
         top.className = 'ag-cbs-snap-top';
-        const reasonKey = SNAPSHOT_REASON_I18N_MAP[String(snap.reason || '').toLowerCase()] || 'cfgSync.snapReasonImport';
         const reasonSpan = doc.createElement('span');
-        reasonSpan.textContent = msg(reasonKey);
+        reasonSpan.textContent = reasonText;
         top.appendChild(reasonSpan);
 
-        if (snap.appVersion) {
+        if (verText) {
           const verPill = doc.createElement('span');
           verPill.className = 'ag-cbs-pill';
-          verPill.textContent = 'v' + String(snap.appVersion).replace(/^v/i, '');
+          verPill.textContent = verText;
           top.appendChild(verPill);
         }
 
         const meta = doc.createElement('div');
         meta.className = 'ag-cbs-snap-meta';
-        meta.textContent = [
-          formatTimestamp(snap.createdAt, currentLocale),
-          formatBytesCompact(snap.sizeBytes),
-          String(snap.id || '')
-        ].filter(Boolean).join(' · ');
+        meta.textContent = metaText;
 
         info.appendChild(top);
         info.appendChild(meta);
@@ -2000,20 +2029,24 @@
         restoreBtn.type = 'button';
         restoreBtn.className = 'ag-cbs-btn is-compact';
         restoreBtn.disabled = state.busy;
-        restoreBtn.setAttribute('data-snapshot-restore', String(snap.id || ''));
-        restoreBtn.textContent = msg('cfgSync.snapRestoreBtn');
+        restoreBtn.setAttribute('data-snapshot-restore', sid);
+        restoreBtn.textContent = restoreText;
         restoreBtn.addEventListener('click', () => {
-          void handleRestoreSnapshot(String(snap.id || ''));
+          void handleRestoreSnapshot(sid);
         });
 
         row.appendChild(info);
         row.appendChild(restoreBtn);
         return row;
       });
-      if (typeof listEl.replaceChildren === 'function') listEl.replaceChildren(...rows);
-      else {
-        listEl.innerHTML = '';
-        rows.forEach((r) => listEl.appendChild(r));
+      const canPatchInPlace = existingItems.length === rows.length
+        && rows.every((r, idx) => existingItems[idx] === r);
+      if (!canPatchInPlace) {
+        if (typeof listEl.replaceChildren === 'function') listEl.replaceChildren(...rows);
+        else {
+          listEl.innerHTML = '';
+          rows.forEach((r) => listEl.appendChild(r));
+        }
       }
     };
 
@@ -2164,27 +2197,66 @@
 
     async function loadSnapshots(opts = {}) {
       if (disposed) return null;
-      if (opts.showLoading) {
+      if (state.snapshotsRefreshing) return null;
+      state.snapshotsRefreshing = true;
+      const hadExistingList = Array.isArray(state.snapshots) && state.snapshots.length > 0;
+      const refreshBtn = byId(root, 'ag-cbs-btn-refresh-snapshots');
+      const spinOnBtn = Boolean(refreshBtn && (opts.showLoading || opts.fromButton));
+      if (spinOnBtn) {
+        refreshBtn.removeAttribute?.('data-refresh-error');
+        refreshBtn.setAttribute?.('aria-busy', 'true');
+        refreshBtn.setAttribute?.('data-ag-fb-loading', 'true');
+        refreshBtn.setAttribute?.('data-ag-fb-has-spinner', 'true');
+        refreshBtn.classList?.add?.('ag-fb-loading');
+      }
+      if (opts.showLoading && !hadExistingList) {
         setFeedback('ag-cbs-snapshots-feedback', 'snapshots', 'busy', { key: 'cfgSync.snapLoading' });
       }
+      let result = null;
+      const workPromise = (async () => {
+        try {
+          const res = await transport.request('/config-backup-snapshots', {});
+          if (disposed) return null;
+          if (res && res.ok) {
+            state.snapshots = Array.isArray(res.snapshots) ? res.snapshots.slice(0, MAX_VISIBLE_SNAPSHOTS) : [];
+            state.snapshotsLoaded = true;
+            renderSnapshotsList();
+            if (opts.showLoading) setFeedback('ag-cbs-snapshots-feedback', 'snapshots', 'idle', null);
+          } else {
+            if (spinOnBtn) refreshBtn.setAttribute?.('data-refresh-error', 'true');
+            if (opts.showLoading) {
+              setFeedback('ag-cbs-snapshots-feedback', 'snapshots', 'error', resolveErrorMessage(res));
+            }
+          }
+          result = res;
+          return res;
+        } catch (err) {
+          if (spinOnBtn) refreshBtn.setAttribute?.('data-refresh-error', 'true');
+          if (opts.showLoading) {
+            setFeedback('ag-cbs-snapshots-feedback', 'snapshots', 'error', resolveErrorMessage(err));
+          }
+          result = null;
+          return { ok: false, error: err?.message || String(err || '') };
+        }
+      })();
+      const spinPromise = (spinOnBtn && typeof globalThis !== 'undefined' && typeof globalThis.__agSpinRefreshIcon === 'function')
+        ? globalThis.__agSpinRefreshIcon(refreshBtn, workPromise)
+        : null;
       try {
-        const res = await transport.request('/config-backup-snapshots', {});
-        if (disposed) return null;
-        if (res && res.ok) {
-          state.snapshots = Array.isArray(res.snapshots) ? res.snapshots.slice(0, MAX_VISIBLE_SNAPSHOTS) : [];
-          state.snapshotsLoaded = true;
-          renderSnapshotsList();
-          if (opts.showLoading) setFeedback('ag-cbs-snapshots-feedback', 'snapshots', 'idle', null);
-        } else if (opts.showLoading) {
-          setFeedback('ag-cbs-snapshots-feedback', 'snapshots', 'error', resolveErrorMessage(res));
+        await workPromise;
+      } finally {
+        state.snapshotsRefreshing = false;
+        if (!disposed && spinOnBtn) {
+          refreshBtn.removeAttribute?.('aria-busy');
+          refreshBtn.removeAttribute?.('data-ag-fb-loading');
+          refreshBtn.removeAttribute?.('data-ag-fb-has-spinner');
+          refreshBtn.classList?.remove?.('ag-fb-loading');
         }
-        return res;
-      } catch (err) {
-        if (opts.showLoading) {
-          setFeedback('ag-cbs-snapshots-feedback', 'snapshots', 'error', resolveErrorMessage(err));
-        }
-        return null;
       }
+      if (spinPromise) {
+        try { await spinPromise; } catch { }
+      }
+      return result;
     }
 
     async function handleExport(mode) {
@@ -2612,7 +2684,7 @@
       }
     });
     byId(root, 'ag-cbs-btn-refresh-snapshots')?.addEventListener?.('click', () => {
-      void loadSnapshots({ showLoading: true });
+      void loadSnapshots({ showLoading: true, fromButton: true });
     });
 
     const swRead = byId(root, 'ag-cbs-sw-remoteControlMcpEnabled');

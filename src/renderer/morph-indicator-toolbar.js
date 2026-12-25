@@ -709,11 +709,14 @@
     }
     @keyframes ag-v2-mtb-ring-spin-pulse {
       0% { transform: rotate(0deg) scale(1); }
-      45% { transform: rotate(180deg) scale(1.08); }
+      45% { transform: rotate(180deg) scale(1.06); }
       100% { transform: rotate(360deg) scale(1); }
     }
     .ag-v2-mtb-slot[data-refreshing="true"] .ag-v2-mtb-svg--ring {
-      animation: ag-v2-mtb-ring-spin-pulse 620ms cubic-bezier(0.22, 1, 0.36, 1);
+      animation: ag-v2-mtb-ring-spin-pulse 540ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+    }
+    #ag-v2-mtb-root[data-page-hidden="true"] .ag-v2-mtb-slot[data-refreshing="true"] .ag-v2-mtb-svg--ring {
+      animation: none !important;
     }
     .ag-v2-mtb-sub-btn[data-pinned="true"]::after {
       content: "";
@@ -2924,7 +2927,13 @@
           if (b7El) setAttrIfChanged(b7El, 'data-active', aw === '7d' || aw === 'weekly' || aw === 'both' ? 'true' : 'false');
         }
         if (typeof data.primaryRing.refreshing === 'boolean') {
-          setAttrIfChanged(slot, 'data-refreshing', data.primaryRing.refreshing ? 'true' : 'false');
+          const pulseProtected = !data.primaryRing.refreshing && (
+            Boolean(slot.__agSpinActive)
+            || (Number(slot.__agPulseUntilMs || 0) > Date.now())
+          );
+          if (!pulseProtected) {
+            setAttrIfChanged(slot, 'data-refreshing', data.primaryRing.refreshing ? 'true' : 'false');
+          }
         }
         if (typeof data.primaryRing.tooltip === 'string') {
           const preview = getCachedEl(st, root, 'ag-v2-mtb-quota-preview');
@@ -3164,21 +3173,56 @@
       return clean;
     }
 
-    function triggerQuotaRefreshPulse() {
+    function isControllerReducedMotion() {
+      try {
+        if (win && typeof win.matchMedia === 'function') {
+          return Boolean(win.matchMedia('(prefers-reduced-motion: reduce)')?.matches);
+        }
+        if (typeof matchMedia === 'function') {
+          return Boolean(matchMedia('(prefers-reduced-motion: reduce)')?.matches);
+        }
+      } catch { }
+      return false;
+    }
+
+    function triggerQuotaRefreshPulse(pending = null) {
       if (!rootEl) return;
       const slot = byId(rootEl, 'ag-v2-mtb-slot-ring-primary');
       if (!slot) return;
+      if (isControllerDocHidden() || isControllerReducedMotion()) {
+        slot.setAttribute('data-refreshing', 'false');
+        return;
+      }
       if (quotaPulseTimer) {
         try { clearTimeout(quotaPulseTimer); } catch { }
         quotaPulseTimer = null;
       }
+      const minPulseMs = 540;
+      slot.__agPulseUntilMs = Date.now() + minPulseMs;
+      slot.removeAttribute?.('data-refresh-error');
+      const useGlobalSpin = typeof globalThis !== 'undefined' && typeof globalThis.__agSpinRefreshIcon === 'function';
+      if (useGlobalSpin && slot.querySelector?.('svg')?.animate) {
+        slot.setAttribute('data-refreshing', 'true');
+        void globalThis.__agSpinRefreshIcon(slot, pending, { firstTurnMs: minPulseMs }).finally(() => {
+          slot.__agPulseUntilMs = 0;
+          if (!disposed && rootEl) {
+            byId(rootEl, 'ag-v2-mtb-slot-ring-primary')?.setAttribute('data-refreshing', 'false');
+          }
+        });
+        return;
+      }
       slot.setAttribute('data-refreshing', 'true');
       quotaPulseTimer = setTimeout(() => {
         quotaPulseTimer = null;
+        slot.__agPulseUntilMs = 0;
         if (!disposed && rootEl) {
-          byId(rootEl, 'ag-v2-mtb-slot-ring-primary')?.setAttribute('data-refreshing', 'false');
+          const curSlot = byId(rootEl, 'ag-v2-mtb-slot-ring-primary');
+          curSlot?.setAttribute('data-refreshing', 'false');
+          if (curSlot && typeof globalThis !== 'undefined' && typeof globalThis.__agFlashRefreshSuccessCheck === 'function') {
+            void globalThis.__agFlashRefreshSuccessCheck(curSlot);
+          }
         }
-      }, 650);
+      }, minPulseMs);
     }
 
     function ensureStyle(styleRoot) {
@@ -3491,9 +3535,19 @@
       const q7Txt = q7?.status === 'no_permission' ? copy.noPermShort
         : (q7?.status === 'stale' ? copy.staleShort
           : (q7?.remainingFraction != null ? formatQuotaPct(q7.remainingFraction) : copy.unknownShort));
-      const primaryFrac = activeQuotaWindow === '7d'
+      const rawPrimaryFrac = activeQuotaWindow === '7d'
         ? (q7?.remainingFraction != null ? Number(q7.remainingFraction) : (q5?.remainingFraction != null ? Number(q5.remainingFraction) : null))
         : (q5?.remainingFraction != null ? Number(q5.remainingFraction) : (q7?.remainingFraction != null ? Number(q7.remainingFraction) : null));
+      const isRefreshingPrimary = Boolean(
+        snapshot.refreshing
+        || (byId(rootEl, 'ag-v2-mtb-slot-ring-primary')?.getAttribute?.('data-refreshing') === 'true')
+      );
+      const primaryFrac = (rawPrimaryFrac != null && Number.isFinite(rawPrimaryFrac))
+        ? rawPrimaryFrac
+        : (isRefreshingPrimary && Number.isFinite(morphSt.lastValidPrimaryFrac) ? morphSt.lastValidPrimaryFrac : null);
+      if (rawPrimaryFrac != null && Number.isFinite(rawPrimaryFrac)) {
+        morphSt.lastValidPrimaryFrac = rawPrimaryFrac;
+      }
       const primaryPct = primaryFrac != null && Number.isFinite(primaryFrac) ? clamp(primaryFrac * 100, 0, 100) : 0;
       const primaryStatus = q5?.status === 'no_permission' || q7?.status === 'no_permission'
         ? 'accent'
