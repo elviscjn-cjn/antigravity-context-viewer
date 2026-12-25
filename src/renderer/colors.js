@@ -89,6 +89,10 @@ let pickerCloseTimer = null;
 let pickerDragDirtySlot = null;
 let pickerPointerMoveHandler = null;
 let pickerPointerUpHandler = null;
+let pickerWindowBlurHandler = null;
+let pickerVisibilityChangeHandler = null;
+let pickerPointerListenersAttached = false;
+let pickerDragGuardListenersAttached = false;
 let pickerDisposerRegistered = false;
 
 function syncColorsToLocalStorageCache() {
@@ -4680,7 +4684,7 @@ function cycleTheme() {
 
 let themeObserver = null;
 let headStyleObserver = null;
-let cachedThemeConvView = null;
+const cachedThemeConvViews = new Set();
 let headStyleDebounceTimer = null;
 let syncObservedHeadHostColors = null;
 let accentPollTimer = null;
@@ -4811,18 +4815,63 @@ try {
         if (!state.disposed) syncNativeOverlayTheme();
       }, 60);
     };
+    const THEME_CONV_VIEW_SELECTOR = '[data-testid="conversation-view"], [data-testid="autoscroll-viewport"]';
+    const isThemeConvViewContainer = (node) => {
+      const testId = node?.getAttribute?.('data-testid');
+      return testId === 'conversation-view' || testId === 'autoscroll-viewport';
+    };
+    const syncThemeConvViewCache = (forceQuery = false) => {
+      for (const view of cachedThemeConvViews) {
+        if (!view || view.isConnected === false) {
+          cachedThemeConvViews.delete(view);
+        }
+      }
+      if (forceQuery || cachedThemeConvViews.size === 0) {
+        try {
+          if (typeof document.querySelectorAll === 'function') {
+            const nodes = document.querySelectorAll(THEME_CONV_VIEW_SELECTOR);
+            if (nodes && typeof nodes.length === 'number') {
+              for (let i = 0; i < nodes.length; i += 1) {
+                const candidate = nodes[i];
+                if (candidate && candidate.isConnected !== false) {
+                  cachedThemeConvViews.add(candidate);
+                }
+              }
+            }
+          } else if (typeof document.querySelector === 'function') {
+            const single = document.querySelector(THEME_CONV_VIEW_SELECTOR);
+            if (single && single.isConnected !== false) {
+              cachedThemeConvViews.add(single);
+            }
+          }
+        } catch { }
+      }
+    };
     const isInThemeConversationViewFast = (node) => {
       if (!node || node === document.documentElement || node === document.body || node === document.head) return false;
       const elNode = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
       if (!elNode || elNode.nodeType !== 1 || elNode === document.documentElement || elNode === document.body || elNode === document.head) return false;
-      if (cachedThemeConvView && cachedThemeConvView.isConnected) {
-        if (elNode === cachedThemeConvView || cachedThemeConvView.contains?.(elNode)) return true;
+      for (const view of cachedThemeConvViews) {
+        if (!view || view.isConnected === false) {
+          cachedThemeConvViews.delete(view);
+          continue;
+        }
+        if (elNode === view || view.contains?.(elNode)) return true;
+      }
+      if (typeof elNode.closest === 'function') {
+        try {
+          const matched = elNode.closest(THEME_CONV_VIEW_SELECTOR);
+          if (matched && matched !== document.body && matched !== document.documentElement && matched !== document.head) {
+            if (matched.isConnected !== false) cachedThemeConvViews.add(matched);
+            return true;
+          }
+        } catch { }
       }
       let cur = elNode;
-      for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+      for (let step = 0; step < 48 && cur && cur.nodeType === 1; step += 1) {
         if (cur === document.body || cur === document.documentElement || cur === document.head) return false;
-        if (cur.getAttribute?.('data-testid') === 'conversation-view') {
-          cachedThemeConvView = cur;
+        if (isThemeConvViewContainer(cur)) {
+          if (cur.isConnected !== false) cachedThemeConvViews.add(cur);
           return true;
         }
         cur = cur.parentElement;
@@ -4835,9 +4884,7 @@ try {
       if (firstTarget === document.documentElement || firstTarget === document.body || firstTarget === document.head) {
         return false;
       }
-      if (!cachedThemeConvView || !cachedThemeConvView.isConnected) {
-        cachedThemeConvView = document.querySelector?.('[data-testid="conversation-view"]') || null;
-      }
+      syncThemeConvViewCache(false);
       for (let i = 0; i < records.length; i += 1) {
         if (!isInThemeConversationViewFast(records[i]?.target)) return false;
       }
@@ -5106,6 +5153,14 @@ try {
       if (pickerPointerUpHandler) {
         try { window.removeEventListener?.('mouseup', pickerPointerUpHandler); } catch { }
       }
+      pickerPointerListenersAttached = false;
+      if (pickerWindowBlurHandler) {
+        try { window.removeEventListener?.('blur', pickerWindowBlurHandler); } catch { }
+      }
+      if (pickerVisibilityChangeHandler) {
+        try { document.removeEventListener?.('visibilitychange', pickerVisibilityChangeHandler); } catch { }
+      }
+      pickerDragGuardListenersAttached = false;
       pendingHostThemeFlip = null;
       cancelDeferredThemeSubQueues();
       clearInstantThemeSwitchFrame();
@@ -5133,7 +5188,7 @@ try {
       themeObserver = null;
       try { headStyleObserver?.disconnect?.(); } catch { }
       headStyleObserver = null;
-      cachedThemeConvView = null;
+      cachedThemeConvViews.clear();
       for (const tid of overlaySyncTimers) clearTimeout(tid);
       overlaySyncTimers.length = 0;
       if (overlayMediaCleanup) { overlayMediaCleanup(); overlayMediaCleanup = null; }
@@ -5529,7 +5584,47 @@ function flushPickerDragFrame() {
   else if (pending.mode === 'hue') applyHueSample(pending.clientX, pickerDragRect);
 }
 
-function resetColorPickerDragState(commitPending = false) {
+function attachPickerPointerListeners() {
+  if (pickerPointerListenersAttached) return;
+  if (!pickerPointerMoveHandler || !pickerPointerUpHandler) return;
+  try {
+    window.addEventListener?.('mousemove', pickerPointerMoveHandler);
+    window.addEventListener?.('mouseup', pickerPointerUpHandler);
+    pickerPointerListenersAttached = true;
+  } catch { }
+}
+
+function detachPickerPointerListeners() {
+  if (pickerPointerMoveHandler) {
+    try { window.removeEventListener?.('mousemove', pickerPointerMoveHandler); } catch { }
+  }
+  if (pickerPointerUpHandler) {
+    try { window.removeEventListener?.('mouseup', pickerPointerUpHandler); } catch { }
+  }
+  pickerPointerListenersAttached = false;
+}
+
+function attachPickerDragGuardListeners() {
+  if (pickerDragGuardListenersAttached) return;
+  if (!pickerWindowBlurHandler || !pickerVisibilityChangeHandler) return;
+  try {
+    window.addEventListener?.('blur', pickerWindowBlurHandler);
+    document.addEventListener?.('visibilitychange', pickerVisibilityChangeHandler);
+    pickerDragGuardListenersAttached = true;
+  } catch { }
+}
+
+function detachPickerDragGuardListeners() {
+  if (pickerWindowBlurHandler) {
+    try { window.removeEventListener?.('blur', pickerWindowBlurHandler); } catch { }
+  }
+  if (pickerVisibilityChangeHandler) {
+    try { document.removeEventListener?.('visibilitychange', pickerVisibilityChangeHandler); } catch { }
+  }
+  pickerDragGuardListenersAttached = false;
+}
+
+function resetColorPickerDragState(commitPending = false, options = null) {
   if (pickerDragRafId != null && typeof cancelAnimationFrame === 'function') {
     try { cancelAnimationFrame(pickerDragRafId); } catch { }
     pickerDragRafId = null;
@@ -5545,6 +5640,10 @@ function resetColorPickerDragState(commitPending = false) {
   draggingSv = false;
   draggingHue = false;
   pickerDragRect = null;
+  detachPickerDragGuardListeners();
+  if (options && options.detachPointerListeners === true) {
+    detachPickerPointerListeners();
+  }
   if (commitPending) {
     commitPendingPickerDragStorage();
   } else {
@@ -5570,12 +5669,16 @@ svAreaEl?.addEventListener('mousedown', e => {
   draggingSv = true;
   draggingHue = false;
   pickerDragRect = svAreaEl?.getBoundingClientRect?.() || null;
+  attachPickerPointerListeners();
+  attachPickerDragGuardListeners();
   updateSvFromPointer(e);
 });
 hueWrapEl?.addEventListener('mousedown', e => {
   draggingHue = true;
   draggingSv = false;
   pickerDragRect = hueWrapEl?.getBoundingClientRect?.() || null;
+  attachPickerPointerListeners();
+  attachPickerDragGuardListeners();
   updateHueFromPointer(e);
 });
 const onPointerMove = e => {
@@ -5594,24 +5697,42 @@ const onPointerMove = e => {
   }
 };
 const onPointerUp = () => {
-  if (!draggingSv && !draggingHue && !pickerDragDirtySlot) return;
+  if (!draggingSv && !draggingHue && !pickerDragDirtySlot) {
+    detachPickerDragGuardListeners();
+    return;
+  }
   resetColorPickerDragState(true);
+};
+const onPickerWindowBlur = () => {
+  if (!draggingSv && !draggingHue && !pickerDragDirtySlot) {
+    detachPickerDragGuardListeners();
+    return;
+  }
+  resetColorPickerDragState(true, { detachPointerListeners: true });
+};
+const onPickerVisibilityChange = () => {
+  const isHidden = document?.hidden === true || document?.visibilityState === 'hidden';
+  if (!isHidden) return;
+  if (!draggingSv && !draggingHue && !pickerDragDirtySlot) {
+    detachPickerDragGuardListeners();
+    return;
+  }
+  resetColorPickerDragState(true, { detachPointerListeners: true });
 };
 pickerPointerMoveHandler = onPointerMove;
 pickerPointerUpHandler = onPointerUp;
-try {
-  window.addEventListener?.('mousemove', onPointerMove);
-  window.addEventListener?.('mouseup', onPointerUp);
-} catch { }
+pickerWindowBlurHandler = onPickerWindowBlur;
+pickerVisibilityChangeHandler = onPickerVisibilityChange;
+attachPickerPointerListeners();
 if (!pickerDisposerRegistered && typeof activeDisposers?.add === 'function') {
   pickerDisposerRegistered = true;
   activeDisposers.add(() => {
     if (overlaySyncDebounceTimer) { clearTimeout(overlaySyncDebounceTimer); overlaySyncDebounceTimer = null; }
     if (customColorsPersistTimer) { clearTimeout(customColorsPersistTimer); customColorsPersistTimer = null; }
     if (pickerCloseTimer) { clearTimeout(pickerCloseTimer); pickerCloseTimer = null; }
-    resetColorPickerDragState(false);
-    try { window.removeEventListener?.('mousemove', onPointerMove); } catch { }
-    try { window.removeEventListener?.('mouseup', onPointerUp); } catch { }
+    resetColorPickerDragState(false, { detachPointerListeners: true });
+    detachPickerPointerListeners();
+    detachPickerDragGuardListeners();
   });
 }
 
