@@ -1047,6 +1047,168 @@ test('W39-04 账号多元排序四档控件（默认 / 最快重置优先 / 高�
   assert.equal(getRenderedEmailsAllPages()[0], 'unsynced@example.com');
 });
 
+test('W39-04B fastest_reset 严格按 shared_gemini_main 7D 周重置排序：排除 shared_gemini_carbon 子池与 5H 假抢跑、同批次 <=60s 先比 7D 余量再比 <100% 5H 兜底', () => {
+  const i18n = loadI18nRuntime();
+  i18n.installGlobalLang('zh-CN');
+
+  const env = createVirtualDomFromHtml(settingsUi.buildHostAccountsPageHtml(), {
+    initialStorage: { ag_ac_sort_mode: 'fastest_reset' }
+  });
+  const baseNow = Date.parse('2026-12-26T00:00:00.000Z');
+
+  settingsUi.initHostAccountsPage(env.root, {
+    t: i18n.makeT('zh-CN'),
+    onAction: () => {}
+  });
+
+  const make7dAcc = (email, opts) => ({
+    accountId: email,
+    email,
+    name: email.split('@')[0],
+    isActive: Boolean(opts.isActive),
+    hasRefreshToken: true,
+    tierCode: opts.tierCode || 'PRO',
+    quotaSnapshot: {
+      fetchedAtMs: baseNow,
+      pools: [
+        {
+          poolKey: 'shared_gemini_main',
+          title: 'Gemini',
+          buckets: [
+            {
+              windowKey: '5h',
+              windowShort: '5h',
+              remainingFraction: opts.rem5h,
+              resetTimeIso: opts.reset5h
+            },
+            {
+              windowKey: 'weekly',
+              windowShort: '7d',
+              remainingFraction: opts.rem7d,
+              resetTimeIso: opts.reset7d
+            }
+          ]
+        },
+        ...(opts.carbonResetIso ? [{
+          poolKey: 'shared_gemini_carbon',
+          title: 'Gemini 4 Carbon',
+          buckets: [
+            {
+              windowKey: 'weekly',
+              windowShort: '7d',
+              remainingFraction: 0.85,
+              resetTimeIso: opts.carbonResetIso
+            }
+          ]
+        }] : [])
+      ]
+    }
+  });
+
+  const real7Accounts = [
+    make7dAcc('elvistryoneofthemail1129@gmail.com', {
+      rem7d: 0.999,
+      reset7d: '2027-01-01T18:44:54.000Z',
+      rem5h: 0.82,
+      reset5h: '2026-12-26T00:36:00.000Z',
+      carbonResetIso: '2026-12-26T00:36:00.000Z'
+    }),
+    make7dAcc('qq2049313189@gmail.com', {
+      rem7d: 0.999,
+      reset7d: '2027-01-01T18:50:07.000Z',
+      rem5h: 0.88,
+      reset5h: '2026-12-26T00:37:00.000Z',
+      carbonResetIso: '2026-12-26T00:37:00.000Z'
+    }),
+    make7dAcc('qq2049323189@gmail.com', {
+      rem7d: 0.442,
+      reset7d: '2026-12-29T17:45:00.000Z',
+      rem5h: 1.0,
+      reset5h: '2026-12-26T05:00:00.000Z'
+    }),
+    make7dAcc('jpchen0319@gmail.com', {
+      rem7d: 0.309,
+      reset7d: '2026-12-28T07:42:25.000Z',
+      rem5h: 0.60,
+      reset5h: '2026-12-26T01:10:00.000Z'
+    }),
+    make7dAcc('1213811112222elvis@gmail.com', {
+      rem7d: 0.302,
+      reset7d: '2026-12-28T10:17:00.000Z',
+      rem5h: 1.0,
+      reset5h: '2026-12-26T05:00:00.000Z'
+    }),
+    make7dAcc('echenge0209@gmail.com', {
+      isActive: true,
+      tierCode: 'ULTRA',
+      rem7d: 0.559,
+      reset7d: '2026-12-27T07:18:00.000Z',
+      rem5h: 0.913,
+      reset5h: '2026-12-26T04:56:00.000Z',
+      carbonResetIso: '2026-12-26T04:56:00.000Z'
+    }),
+    make7dAcc('elvisbeiyong123@gmail.com', {
+      rem7d: 0.657,
+      reset7d: '2026-12-28T07:42:05.000Z',
+      rem5h: 1.0,
+      reset5h: '2026-12-26T05:00:00.000Z'
+    })
+  ];
+
+  settingsUi.renderHostAccountsPage(env.root, {
+    lang: 'zh-CN',
+    nowMs: baseNow,
+    accountsSortMode: 'fastest_reset',
+    accounts: real7Accounts
+  });
+
+  const ordered7 = env.root.querySelectorAll('#ag-ac-rows .ag-ac-item').map((n) => n.getAttribute('data-account-email'));
+
+  assert.deepEqual(ordered7, [
+    'echenge0209@gmail.com',
+    'elvisbeiyong123@gmail.com',
+    'jpchen0319@gmail.com',
+    '1213811112222elvis@gmail.com',
+    'qq2049323189@gmail.com',
+    'elvistryoneofthemail1129@gmail.com',
+    'qq2049313189@gmail.com'
+  ]);
+
+  const tieAccounts = [
+    make7dAcc('tie-100pct-fake5h@example.com', {
+      rem7d: 0.50,
+      reset7d: '2026-12-27T10:00:00.000Z',
+      rem5h: 1.0,
+      reset5h: '2026-12-26T01:00:00.000Z'
+    }),
+    make7dAcc('tie-active5h-sooner@example.com', {
+      rem7d: 0.50,
+      reset7d: '2026-12-27T10:00:20.000Z',
+      rem5h: 0.70,
+      reset5h: '2026-12-26T02:00:00.000Z'
+    }),
+    make7dAcc('weekly-zero-but-5h-fake@example.com', {
+      rem7d: 0,
+      reset7d: '2026-12-27T04:00:00.000Z',
+      rem5h: 0,
+      reset5h: '2026-12-26T00:15:00.000Z'
+    })
+  ];
+
+  settingsUi.renderHostAccountsPage(env.root, {
+    lang: 'zh-CN',
+    nowMs: baseNow,
+    accountsSortMode: 'fastest_reset',
+    accounts: tieAccounts
+  });
+  const tieOrder = env.root.querySelectorAll('#ag-ac-rows .ag-ac-item').map((n) => n.getAttribute('data-account-email'));
+  assert.deepEqual(tieOrder, [
+    'tie-active5h-sooner@example.com',
+    'tie-100pct-fake5h@example.com',
+    'weekly-zero-but-5h-fake@example.com'
+  ]);
+});
+
 test('W39-05 账号备注与 4 种纯线条 SVG 小标签：内联编辑、IME 保护、失败回滚、防 XSS 纯文本、hideEmail 掩码无泄露、搜索联动', async () => {
   const i18n = loadI18nRuntime();
   i18n.installGlobalLang('zh-CN');
