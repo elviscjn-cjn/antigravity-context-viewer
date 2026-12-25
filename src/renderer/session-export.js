@@ -1054,6 +1054,7 @@
     let lastCornerRectSig = '';
     let resizeRafId = 0;
     let resizeHandler = null;
+    let focusInHandler = null;
     let turnClickBound = false;
     let turnClickHandler = null;
     let domIdentitySeq = 0;
@@ -1073,6 +1074,7 @@
     function readFocusedQueryInfo() {
       const loc = win?.location || doc?.defaultView?.location || null;
       let search = '';
+      let pathname = '';
       if (loc) {
         if (typeof loc.search === 'string' && loc.search) {
           search = loc.search;
@@ -1081,18 +1083,28 @@
           const hIdx = loc.href.indexOf('#', qIdx);
           search = hIdx >= 0 ? loc.href.slice(qIdx, hIdx) : loc.href.slice(qIdx);
         }
+        if (typeof loc.pathname === 'string' && loc.pathname) {
+          pathname = loc.pathname;
+        } else if (typeof loc.href === 'string' && loc.href) {
+          try { pathname = new URL(loc.href).pathname || ''; } catch { }
+        }
       }
-      if (!search) return { focusedId: '', paneIds: [] };
       const decodeParam = (raw) => {
         try { return decodeURIComponent(raw).trim(); } catch { return String(raw || '').trim(); }
       };
-      const focusMatch = search.match(/[?&]focused=([^&#]*)/i);
+      const focusMatch = search ? search.match(/[?&]focused=([^&#]*)/i) : null;
       const rawFocused = focusMatch ? decodeParam(focusMatch[1]) : '';
       const focusedId = rawFocused && rawFocused !== '_new' ? rawFocused : '';
-      const panesMatch = search.match(/[?&]panes=([^&#]*)/i);
-      const paneIds = panesMatch
+      const panesMatch = search ? search.match(/[?&]panes=([^&#]*)/i) : null;
+      let paneIds = panesMatch
         ? decodeParam(panesMatch[1]).split(',').map((s) => s.trim()).filter(Boolean)
         : [];
+      if (paneIds.length === 0 && pathname) {
+        const pathMatch = pathname.match(/^\/c\/([^/?#]+)/);
+        if (pathMatch && pathMatch[1]) {
+          paneIds = pathMatch[1].split('+').map((s) => decodeParam(s)).filter(Boolean);
+        }
+      }
       return { focusedId, paneIds };
     }
 
@@ -1230,6 +1242,50 @@
       return convViews[0];
     }
 
+    function resolveFocusedPaneContext(activeConvView, fallbackSid = '') {
+      const convViews = listVisibleConversationViews();
+      const slotIndex = activeConvView ? convViews.indexOf(activeConvView) : -1;
+      const paneHost = activeConvView?.closest?.('[data-pane-id], [data-pane-slot], [data-slot-id]') || null;
+      const explicitSlotAttr = String(
+        activeConvView?.getAttribute?.('data-pane-slot')
+        || activeConvView?.getAttribute?.('data-pane-id')
+        || paneHost?.getAttribute?.('data-pane-slot')
+        || paneHost?.getAttribute?.('data-pane-id')
+        || paneHost?.getAttribute?.('data-slot-id')
+        || ''
+      ).trim();
+      const nodeId = getNodeIdentity(activeConvView);
+      const slotKey = `${slotIndex >= 0 ? slotIndex : 'none'}:${explicitSlotAttr || 'anon'}:${nodeId}`;
+      let paneSid = resolvePaneSessionIdForContainer(activeConvView, null, '');
+      if (!paneSid || paneSid === '_new' || paneSid === 'default') {
+        const paneAttrId = String(
+          activeConvView?.getAttribute?.('data-pane-id')
+          || paneHost?.getAttribute?.('data-pane-id')
+          || ''
+        ).trim();
+        if (paneAttrId && paneAttrId !== '_new' && paneAttrId !== 'default') {
+          paneSid = paneAttrId;
+        }
+      }
+      if ((!paneSid || paneSid === '_new' || paneSid === 'default') && slotIndex >= 0) {
+        const { paneIds } = readFocusedQueryInfo();
+        const bySlot = String(paneIds[slotIndex] || '').trim();
+        if (bySlot && bySlot !== '_new' && bySlot !== 'default') {
+          paneSid = bySlot;
+        }
+      }
+      const cleanFallback = String(fallbackSid || '').trim();
+      const sessionId = (paneSid && paneSid !== '_new' && paneSid !== 'default')
+        ? paneSid
+        : cleanFallback;
+      return {
+        conversationView: activeConvView || null,
+        slotIndex,
+        slotKey,
+        sessionId
+      };
+    }
+
     function findHeaderForConversationView(convView) {
       if (!convView || convView.isConnected === false) return null;
       const headerSel = '[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header';
@@ -1316,10 +1372,12 @@
       } catch { }
     }
 
-    function findShareMountAnchor(position, preferredSessionId = '') {
+    function findShareMountAnchor(position, preferredSessionId = '', precomputedConvView = null) {
       if (!doc || typeof doc.querySelector !== 'function') return null;
       const pos = normalizeShareButtonPosition(position);
-      const activeConvView = resolveActiveConversationView(preferredSessionId);
+      const activeConvView = (precomputedConvView && precomputedConvView.isConnected !== false)
+        ? precomputedConvView
+        : resolveActiveConversationView(preferredSessionId);
 
       if (pos === 'bottom-left' || pos === 'bottom-right') {
         const bodyHost = doc.body || doc.documentElement;
@@ -1829,7 +1887,9 @@
         return { topbarMounted: false, turnButtonsMounted: 0 };
       }
       const activeConvView = resolveActiveConversationView(sid);
-      const baseSyncSig = `${sid}|${langNow}|${themeNow}|${posNow}|${showLabelNow ? '1' : '0'}`;
+      const paneCtx = resolveFocusedPaneContext(activeConvView, sid);
+      const effectiveSid = paneCtx.sessionId || sid;
+      const baseSyncSig = `${sid}|${effectiveSid}|${paneCtx.slotKey}|${langNow}|${themeNow}|${posNow}|${showLabelNow ? '1' : '0'}`;
       const syncSig = `${baseSyncSig}|${computeToolbarSyncToken(activeConvView)}`;
       const nowMs = Date.now();
       if (
@@ -1848,7 +1908,7 @@
 
       const copy = getExportCopy(langNow);
       let topbarMounted = false;
-      const anchor = findShareMountAnchor(posNow, sid);
+      const anchor = findShareMountAnchor(posNow, effectiveSid, activeConvView);
       if (anchor && anchor.parent) {
         ensureHostShareStyles();
         if (!topbarShareBtn || !topbarShareBtn.isConnected) {
@@ -1864,12 +1924,22 @@
           btn.addEventListener('click', (ev) => {
             ev.preventDefault?.();
             ev.stopPropagation?.();
-            openExportModal({ triggerElement: btn });
+            const btnSid = String(btn.getAttribute?.('data-ag-share-session-id') || '').trim();
+            openExportModal({
+              triggerElement: btn,
+              ...(btnSid ? { sessionId: btnSid } : {})
+            });
           });
           topbarShareBtn = btn;
         }
         if (topbarShareBtn.getAttribute('data-ag-share-pos') !== posNow) {
           topbarShareBtn.setAttribute('data-ag-share-pos', posNow);
+        }
+        if (topbarShareBtn.getAttribute('data-ag-share-session-id') !== effectiveSid) {
+          topbarShareBtn.setAttribute('data-ag-share-session-id', effectiveSid);
+        }
+        if (topbarShareBtn.getAttribute('data-ag-share-pane-slot') !== paneCtx.slotKey) {
+          topbarShareBtn.setAttribute('data-ag-share-pane-slot', paneCtx.slotKey);
         }
         const labelFlag = showLabelNow ? 'true' : 'false';
         if (topbarShareBtn.getAttribute('data-show-label') !== labelFlag) {
@@ -1906,7 +1976,7 @@
         removeTopbarShareButton();
       }
 
-      const turnButtonsMounted = syncTurnShareButtons(copy, sid);
+      const turnButtonsMounted = syncTurnShareButtons(copy, effectiveSid);
       lastShareSyncSig = `${baseSyncSig}|${computeToolbarSyncToken(activeConvView)}`;
       lastShareTurnSyncAt = nowMs;
       return { topbarMounted, turnButtonsMounted };
@@ -1991,7 +2061,9 @@
       const copy = getExportCopy(lang);
       const fallbackSid = typeof options.getActiveSessionId === 'function' ? options.getActiveSessionId() : '';
       const fallbackTitle = typeof options.getActiveSessionTitle === 'function' ? options.getActiveSessionTitle() : '';
-      const sessionId = String(params.sessionId || fallbackSid || '').trim();
+      const activeConvForModal = !params.sessionId ? resolveActiveConversationView(fallbackSid) : null;
+      const activePaneCtxForModal = activeConvForModal ? resolveFocusedPaneContext(activeConvForModal, fallbackSid) : null;
+      const sessionId = String(params.sessionId || activePaneCtxForModal?.sessionId || fallbackSid || '').trim();
       const sessionTitle = String(params.sessionTitle || fallbackTitle || '').trim();
       const initialFormatRaw = String(params.initialFormat || 'pdf').trim().toLowerCase();
       const initialFormat = (initialFormatRaw === 'md' || initialFormatRaw === 'html' || initialFormatRaw === 'pdf') ? initialFormatRaw : 'pdf';
@@ -2250,6 +2322,7 @@
       fmtHtmlBtn.addEventListener('click', () => setFormat('html'));
 
       formatListEl?.addEventListener('keydown', (ev) => {
+        if (!ev || ev.isComposing || ev.keyCode === 229) return;
         const key = ev.key;
         let delta = 0;
         if (key === 'ArrowRight' || key === 'ArrowDown') delta = 1;
@@ -2353,6 +2426,7 @@
 
       keydownHandler = (ev) => {
         if (activeModalGen !== modalGeneration || modalHost !== currentHost) return;
+        if (!ev || ev.isComposing || ev.keyCode === 229) return;
         if (ev.key === 'Escape' && !state.busy) {
           ev.preventDefault?.();
           ev.stopPropagation?.();
@@ -2571,6 +2645,18 @@
         };
         try { win.addEventListener('resize', resizeHandler, { passive: true }); } catch { }
       }
+      if (doc && typeof doc.addEventListener === 'function' && !focusInHandler) {
+        focusInHandler = (ev) => {
+          if (!started) return;
+          const target = ev?.target || doc.activeElement;
+          if (!target || isNodeInsidePluginUi(target)) return;
+          if (listVisibleConversationViews().length <= 1) return;
+          if (target.closest?.('[data-testid="conversation-view"], [data-pane-id]')) {
+            syncShareEntrypoints();
+          }
+        };
+        try { doc.addEventListener('focusin', focusInHandler, true); } catch { }
+      }
       syncShareEntrypoints();
     }
 
@@ -2624,6 +2710,10 @@
         try { win.cancelAnimationFrame(resizeRafId); } catch { }
       }
       resizeRafId = 0;
+      if (focusInHandler && doc && typeof doc.removeEventListener === 'function') {
+        try { doc.removeEventListener('focusin', focusInHandler, true); } catch { }
+      }
+      focusInHandler = null;
       if (turnClickBound && turnClickHandler && doc) {
         try { doc.removeEventListener('click', turnClickHandler, true); } catch { }
       }
