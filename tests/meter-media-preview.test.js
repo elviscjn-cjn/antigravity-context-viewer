@@ -31,7 +31,7 @@ test('local file links select the naturally sorted sibling set and retain the cu
   assert.deepEqual(out.items.map(x => x.name), ['Frame 2.JPG', 'frame 3.webm', 'Frame 10.mkv', 'Frame 11 #.png']);
   assert.equal(out.items[out.index].path, file);
   const limited = await listSiblingMedia(link, { maxItems: 2 });
-  assert.deepEqual(limited.items.map(x => x.name), ['Frame 2.JPG', 'Frame 11 #.png']);
+  assert.deepEqual(limited.items.map(x => x.name), ['Frame 10.mkv', 'Frame 11 #.png']);
   assert.equal(limited.truncated, true);
 });
 
@@ -93,7 +93,9 @@ test('directory result is bounded even when the caller requests more than 500 en
   const out = await listSiblingMedia(current, { maxItems: 20000 });
   assert.equal(out.items.length, 500);
   assert.equal(out.items[499].path, current);
-  assert.equal(out.items[45].name, 'item45.webp');
+  assert.equal(out.index, 499);
+  assert.deepEqual(out.items.slice(0, -1).map(x => x.name),
+    Array.from({ length: 499 }, (_, i) => 'item' + (i + 8) + '.webp'));
   assert.equal(out.truncated, true);
 });
 
@@ -654,7 +656,12 @@ test('Windows directory navigation omits hidden, system and reparse entries and 
   }
   const result = await listSiblingMedia(selected);
   assert.deepEqual(result.items.map(x => x.name), ['图 2.png', '图 4 & (test).png']);
-  assert.equal((await listSiblingMedia(file('other.png'))).ok, false);
+  // An explicitly opened hidden file appears only in that result, never in the shared listing.
+  const direct = await listSiblingMedia(file('other.png'));
+  assert.equal(direct.ok, true);
+  assert.deepEqual(direct.items.map(x => x.name), ['other.png', '图 2.png', '图 4 & (test).png']);
+  assert.equal(direct.items[direct.index].path, file('other.png'));
+  assert.deepEqual((await listSiblingMedia(selected)).items, result.items);
 });
 
 test('built renderer: the plugin gate releases the dialog and its observers and mounts one gallery on resume', { timeout: 35000 }, async t => {
@@ -719,8 +726,8 @@ test('built renderer: the full session file drawer shares the viewer, reveal and
   }.toString() + ')()');
   assert.deepEqual(await evaluate('panel.buildSearchIndex("chart.png", "file").map(x=>x.f)'),
     ['file:/a/chart.png', 'file:/b/chart.png']);
-  await waitFor('panelRoot.querySelector(\'tr[data-fsp-f="file:/b/chart.png"]\')');
-  await evaluate('panelRoot.querySelector(\'tr[data-fsp-f="file:/b/chart.png"]\').click()');
+  await evaluate('panel.applyAction(panel.buildSearchIndex("chart.png","file")[1].f,{fromSearch:true,openDrawer:true})');
+  await waitFor('!!action("media")');
   assert.equal(await evaluate('!!action("reveal") && !!action("media")'), true);
   await evaluate('action("reveal").click()');
   await waitFor('action("feedback")?.textContent.length>0');
@@ -1691,7 +1698,7 @@ test('Review regression 2: video ticket rejects ancestor junction redirect (410)
   assert.ok(result.revokedCount >= 4, `expected evicted blob URLs to be revoked (got ${result.revokedCount})`);
 });
 
-test('listSiblingMedia caches unchanged directory scans (avoiding repeated Windows cmd.exe spawns) and invalidates on folder mtime change', async () => {
+test('listSiblingMedia caches unchanged directory scans (one opendir call, no shell) and invalidates on folder mtime change', async () => {
   const { dir } = mediaFixture();
   const folder = path.join(dir, 'cache-check');
   fs.mkdirSync(folder);
@@ -1706,17 +1713,15 @@ test('listSiblingMedia caches unchanged directory scans (avoiding repeated Windo
   const origSpawn = cp.spawn;
   const origOpendir = fs.promises.opendir;
   let scanInvocations = 0;
-  if (process.platform === 'win32') {
-    cp.spawn = function wrappedSpawn(...args) {
-      scanInvocations += 1;
-      return origSpawn.apply(cp, args);
-    };
-  } else {
-    fs.promises.opendir = function wrappedOpendir(...args) {
-      scanInvocations += 1;
-      return origOpendir.apply(fs.promises, args);
-    };
-  }
+  let spawnCount = 0;
+  cp.spawn = function wrappedSpawn(...args) {
+    spawnCount += 1;
+    return origSpawn.apply(cp, args);
+  };
+  fs.promises.opendir = function wrappedOpendir(...args) {
+    scanInvocations += 1;
+    return origOpendir.apply(fs.promises, args);
+  };
   try {
     const r1 = await listSiblingMedia(f1);
     assert.equal(r1.ok, true);
@@ -1732,7 +1737,7 @@ test('listSiblingMedia caches unchanged directory scans (avoiding repeated Windo
     const rLimited = await listSiblingMedia(f3, { maxItems: 2 });
     assert.equal(rLimited.ok, true);
     assert.equal(rLimited.truncated, true);
-    assert.deepEqual(rLimited.items.map(x => x.name), ['01.png', '03.png']);
+    assert.deepEqual(rLimited.items.map(x => x.name), ['02.png', '03.png']);
     assert.equal(scanInvocations, 1, 'cached complete listing should also serve smaller maxItems slices accurately');
 
     const f4 = path.join(folder, '04.png');
@@ -1766,6 +1771,7 @@ test('listSiblingMedia caches unchanged directory scans (avoiding repeated Windo
     assert.equal(c3.ok, true);
     assert.deepEqual(c2.items.map(x => x.name), ['Alpha_01.PNG', 'Beta_02.PNG', 'Gamma_03.PNG'], 'caller case mismatch on Windows must NEVER pollute cached real disk filenames');
 
+    assert.equal(spawnCount, 0);
     if (process.platform === 'win32') {
       const hiddenOnlyDir = path.join(dir, 'hidden-only');
       fs.mkdirSync(hiddenOnlyDir);
@@ -1773,8 +1779,9 @@ test('listSiblingMedia caches unchanged directory scans (avoiding repeated Windo
       fs.writeFileSync(soleHidden, Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'));
       cp.execFileSync(path.join(process.env.SystemRoot, 'System32', 'attrib.exe'), ['+H', soleHidden], { windowsHide: true });
       const hiddenRes = await listSiblingMedia(soleHidden);
-      assert.equal(hiddenRes.ok, false);
-      assert.equal(hiddenRes.reason, 'file_not_found', 'sole hidden file in readable folder must return file_not_found instead of directory_unavailable');
+      assert.equal(hiddenRes.ok, true);
+      assert.deepEqual(hiddenRes.items.map(x => x.name), ['secret.png']);
+      assert.equal(hiddenRes.index, 0);
     }
   } finally {
     cp.spawn = origSpawn;
