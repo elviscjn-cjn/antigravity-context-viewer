@@ -686,6 +686,62 @@
   const SIDEBAR_ROW_SELECTOR = '[data-testid="conversation-row-sidebar"], [data-ag-sb-result-row="true"], [data-ag-recent-row="true"]';
   const SIDEBAR_CONTEXT_MENU_MODES = Object.freeze(['enhanced', 'compat', 'native']);
   const VALID_SIDEBAR_CONTEXT_MENU_MODES = new Set(SIDEBAR_CONTEXT_MENU_MODES);
+  const activeContextMenuHubsByDoc = new WeakMap();
+  const delegatedNativeContextEvents = new WeakSet();
+  let dispatchingDelegatedNativeCtxDepth = 0;
+
+  function getContextMenuHubForDocument(doc) {
+    if (!doc || typeof doc !== 'object') return null;
+    return activeContextMenuHubsByDoc.get(doc) || null;
+  }
+
+  function resolveSidebarRecentApi(winObj = null) {
+    if (typeof AGSidebarRecent !== 'undefined' && AGSidebarRecent) return AGSidebarRecent;
+    if (rootScope && rootScope.AGSidebarRecent) return rootScope.AGSidebarRecent;
+    if (winObj && winObj.AGSidebarRecent) return winObj.AGSidebarRecent;
+    if (typeof require === 'function') {
+      try { return require('./sidebar-recent.js'); } catch { }
+    }
+    return null;
+  }
+
+  function buildDelegatedContextMenuEvent(winObj, srcEv) {
+    const init = {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+      buttons: 2,
+      clientX: Number(srcEv?.clientX) || 0,
+      clientY: Number(srcEv?.clientY) || 0,
+      screenX: Number(srcEv?.screenX) || 0,
+      screenY: Number(srcEv?.screenY) || 0
+    };
+    const MouseCtor = winObj?.MouseEvent || (typeof MouseEvent === 'function' ? MouseEvent : null);
+    if (typeof MouseCtor === 'function') {
+      try {
+        return new MouseCtor('contextmenu', { ...init, view: winObj });
+      } catch {
+        try {
+          return new MouseCtor('contextmenu', init);
+        } catch { }
+      }
+    }
+    return { type: 'contextmenu', view: winObj, ...init };
+  }
+
+  const RECENT_MENU_ITEM_ICONS = Object.freeze({
+    rename: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    pin: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(45 12 12)"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></g></svg>',
+    pinProject: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>',
+    unread: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>',
+    copy: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    fork: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 7.5v9"/><path d="M18 11.5c0 3-2.5 4.5-12 4.5"/></svg>',
+    split: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>',
+    archive: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="5" rx="1.5"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>',
+    trash: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 1 16 4v2"/><path d="M19 6v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>',
+    status: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 14c.8 1 2 1.5 3 1.5s2.2-.5 3-1.5" stroke-linecap="round"/><circle cx="9.2" cy="10" r="1" fill="currentColor"/><circle cx="14.8" cy="10" r="1" fill="currentColor"/></svg>',
+    exportDoc: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>'
+  });
 
   function normalizeSidebarContextMenuMode(raw, fallbackEnabled = true) {
     if (typeof raw === 'string') {
@@ -1722,6 +1778,9 @@
     let activeSubmenuOpenFn = null;
     let activeSubmenuCloseFn = null;
     let activeSubmenuTriggerEl = null;
+    let activeMenuAnchorEl = null;
+    let activeMenuRowEl = null;
+    const submenuTriggersMap = new WeakMap();
     let previousFocusEl = null;
     let currentMenuKind = '';
     let htmlGuardHost = null;
@@ -1913,6 +1972,16 @@
       if (!menuHost) return;
       const pathArr = typeof ev.composedPath === 'function' ? ev.composedPath() : [ev.target];
       if (pathArr.includes(menuHost)) return;
+      if (activeMenuAnchorEl) {
+        const tgt = ev?.target;
+        if (
+          pathArr.includes(activeMenuAnchorEl)
+          || tgt === activeMenuAnchorEl
+          || activeMenuAnchorEl.contains?.(tgt)
+        ) {
+          return;
+        }
+      }
       closeMenu();
     }
 
@@ -1950,18 +2019,22 @@
         setFocusedMenuItem(targetMenu, items.length - 1, inSubmenu);
       } else if (key === 'ArrowRight' && !inSubmenu) {
         const curItem = curIdx >= 0 ? items[curIdx] : null;
-        if (curItem && curItem.getAttribute?.('aria-haspopup') === 'menu' && typeof activeSubmenuOpenFn === 'function') {
-          ev.preventDefault?.();
-          ev.stopPropagation?.();
-          activeSubmenuOpenFn({ focusFirst: true });
+        if (curItem && curItem.getAttribute?.('aria-haspopup') === 'menu') {
+          const itemOpenFn = submenuTriggersMap.get(curItem) || activeSubmenuOpenFn;
+          if (typeof itemOpenFn === 'function') {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            itemOpenFn({ focusFirst: true });
+          }
         }
       } else if (key === 'ArrowLeft' && inSubmenu && typeof activeSubmenuCloseFn === 'function') {
+        const returnTrigger = activeSubmenuTriggerEl;
         ev.preventDefault?.();
         ev.stopPropagation?.();
         activeSubmenuCloseFn();
-        if (activeMenuEl && activeSubmenuTriggerEl) {
+        if (activeMenuEl && returnTrigger) {
           const mainItems = getMenuItems(activeMenuEl);
-          const triggerIdx = mainItems.indexOf(activeSubmenuTriggerEl);
+          const triggerIdx = mainItems.indexOf(returnTrigger);
           if (triggerIdx >= 0) setFocusedMenuItem(activeMenuEl, triggerIdx, false);
         }
       } else if (key === 'Enter' || key === ' ') {
@@ -1969,8 +2042,11 @@
         if (curItem) {
           ev.preventDefault?.();
           ev.stopPropagation?.();
-          if (curItem.getAttribute?.('aria-haspopup') === 'menu' && !inSubmenu && typeof activeSubmenuOpenFn === 'function') {
-            activeSubmenuOpenFn({ focusFirst: true });
+          if (curItem.getAttribute?.('aria-haspopup') === 'menu' && !inSubmenu) {
+            const itemOpenFn = submenuTriggersMap.get(curItem) || activeSubmenuOpenFn;
+            if (typeof itemOpenFn === 'function') {
+              itemOpenFn({ focusFirst: true });
+            }
           } else {
             curItem.click?.();
           }
@@ -2004,10 +2080,18 @@
 
     function closeMenu(opts = {}) {
       workspaceTreeMenuSeq += 1;
-      const prevFocus = previousFocusEl;
+      const prevFocus = (activeMenuAnchorEl && activeMenuAnchorEl.isConnected !== false)
+        ? activeMenuAnchorEl
+        : previousFocusEl;
       unbindCloseListeners();
       if (typeof activeSubmenuCloseFn === 'function') {
         try { activeSubmenuCloseFn(); } catch { }
+      }
+      if (activeMenuAnchorEl) {
+        try { activeMenuAnchorEl.setAttribute?.('aria-expanded', 'false'); } catch { }
+      }
+      if (activeMenuRowEl) {
+        try { activeMenuRowEl.removeAttribute?.('data-menu-open'); } catch { }
       }
       activeMenuEl = null;
       activeSubmenuEl = null;
@@ -2016,6 +2100,8 @@
       activeSubmenuOpenFn = null;
       activeSubmenuCloseFn = null;
       activeSubmenuTriggerEl = null;
+      activeMenuAnchorEl = null;
+      activeMenuRowEl = null;
       previousFocusEl = null;
       currentMenuKind = '';
       if (menuHost) {
@@ -3677,8 +3763,14 @@
       clearBtn.className = 'ag-cm-item is-danger';
       clearBtn.setAttribute('role', 'menuitem');
       clearBtn.setAttribute('data-testid', 'ag-cm-clear-status');
-      clearBtn.innerHTML = `<span class="ag-cm-item-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></span><span class="ag-cm-item-label"></span>`;
-      clearBtn.querySelector('.ag-cm-item-label').textContent = copy.clearStatus;
+      const clearIco = doc.createElement('span');
+      clearIco.className = 'ag-cm-item-icon';
+      clearIco.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+      const clearLbl = doc.createElement('span');
+      clearLbl.className = 'ag-cm-item-label';
+      clearLbl.textContent = copy.clearStatus;
+      clearBtn.appendChild(clearIco);
+      clearBtn.appendChild(clearLbl);
       clearBtn.addEventListener('mouseenter', () => syncMenuHoverIndex(submenu, clearBtn, true));
       clearBtn.addEventListener('click', () => {
         closeMenu();
@@ -3867,17 +3959,560 @@
       }
     }
 
+    function createStandardMenuItemButton({ testId, label, iconSvg = '', hasSubmenu = false, danger = false, disabled = false }) {
+      const btn = doc.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ag-cm-item' + (danger ? ' is-danger' : '');
+      btn.setAttribute('role', 'menuitem');
+      if (testId) btn.setAttribute('data-testid', testId);
+      if (hasSubmenu) btn.setAttribute('aria-haspopup', 'menu');
+      if (disabled) {
+        btn.disabled = true;
+        btn.setAttribute('aria-disabled', 'true');
+      }
+      if (iconSvg) {
+        const ico = doc.createElement('span');
+        ico.className = 'ag-cm-item-icon';
+        ico.innerHTML = iconSvg;
+        btn.appendChild(ico);
+      }
+      const lbl = doc.createElement('span');
+      lbl.className = 'ag-cm-item-label';
+      lbl.textContent = String(label || '');
+      btn.appendChild(lbl);
+      if (hasSubmenu) {
+        const arr = doc.createElement('span');
+        arr.className = 'ag-cm-item-arrow';
+        arr.textContent = '\u203a';
+        btn.appendChild(arr);
+      }
+      return btn;
+    }
+
+    function resolveRecentIconForItem(itemId) {
+      if (itemId === 'ag_recent_rename') return RECENT_MENU_ITEM_ICONS.rename;
+      if (itemId === 'ag_recent_pin_conv') return RECENT_MENU_ITEM_ICONS.pin;
+      if (itemId === 'ag_recent_pin_project') return RECENT_MENU_ITEM_ICONS.pinProject;
+      if (itemId === 'ag_recent_toggle_unread') return RECENT_MENU_ITEM_ICONS.unread;
+      if (itemId === 'ag_recent_copy_menu') return RECENT_MENU_ITEM_ICONS.copy;
+      if (itemId === 'ag_recent_fork') return RECENT_MENU_ITEM_ICONS.fork;
+      if (itemId === 'ag_recent_split_menu') return RECENT_MENU_ITEM_ICONS.split;
+      if (itemId === 'ag_recent_archive') return RECENT_MENU_ITEM_ICONS.archive;
+      if (itemId === 'ag_recent_delete') return RECENT_MENU_ITEM_ICONS.trash;
+      return '';
+    }
+
+    function computeAnchorMenuPlacement(anchorRect, width, height) {
+      const vw = Math.max(120, Number(win?.innerWidth) || 1280);
+      const vh = Math.max(120, Number(win?.innerHeight) || 800);
+      const margin = 8;
+      const gap = 4;
+      const safeW = Math.max(1, Math.min(Math.round(Number(width) || 216), vw - margin * 2));
+      const safeH = Math.max(1, Math.min(Math.round(Number(height) || 320), vh - margin * 2));
+      const aLeft = Number(anchorRect?.left) || 0;
+      const aRight = Number(anchorRect?.right) || (aLeft + 24);
+      const aTop = Number(anchorRect?.top) || 0;
+      const aBottom = Number(anchorRect?.bottom) || (aTop + 24);
+
+      const overflowRight = aLeft + safeW + margin > vw;
+      const flippedX = overflowRight && (aRight - safeW >= margin || aLeft > vw - aRight);
+      const rawLeft = flippedX ? (aRight - safeW) : aLeft;
+      const left = Math.max(margin, Math.min(Math.round(rawLeft), Math.max(margin, vw - safeW - margin)));
+
+      const belowTop = aBottom + gap;
+      const aboveTop = aTop - safeH - gap;
+      const overflowBottom = belowTop + safeH + margin > vh;
+      const flippedY = overflowBottom && (aboveTop >= margin || aTop > vh - aBottom);
+      const rawTop = flippedY ? aboveTop : belowTop;
+      const top = Math.max(margin, Math.min(Math.round(rawTop), Math.max(margin, vh - safeH - margin)));
+
+      return {
+        left,
+        top,
+        flippedX,
+        flippedY,
+        transformOrigin: `${flippedX ? 'right' : 'left'} ${flippedY ? 'bottom' : 'top'}`
+      };
+    }
+
+    function showRecentSessionFullMenu({
+      x = 0,
+      y = 0,
+      anchorEl = null,
+      row = null,
+      sessionId = '',
+      sessionTitle = '',
+      includePluginItems = true,
+      focusFirst = false
+    }) {
+      const recentMod = resolveSidebarRecentApi(win);
+      if (!recentMod || typeof recentMod.buildRecentNativeMenuSpec !== 'function') {
+        showSidebarSessionMenu({ x, y, row, sessionId, sessionTitle });
+        return true;
+      }
+
+      const activeLocale = getLangNow();
+      const copy = getMenuCopy(activeLocale);
+      const theme = getThemeNow();
+      const spec = recentMod.buildRecentNativeMenuSpec(sessionId, row, doc, win, activeLocale, options);
+      const resolvedTitle = spec.meta?.title || sessionTitle;
+
+      const sr = createHostShadow('sidebar-recent');
+      if (anchorEl) {
+        activeMenuAnchorEl = anchorEl;
+        try { anchorEl.setAttribute?.('aria-expanded', 'true'); } catch { }
+      }
+      if (row) {
+        activeMenuRowEl = row;
+        try { row.setAttribute?.('data-menu-open', 'true'); } catch { }
+      }
+
+      const menu = doc.createElement('div');
+      menu.className = 'ag-cm-menu';
+      menu.setAttribute('role', 'menu');
+      menu.setAttribute('data-theme', theme);
+      menu.setAttribute('data-testid', 'ag-recent-session-context-menu');
+
+      let currentSubmenu = null;
+      let currentSubmenuOwner = null;
+      let submenuCloseTimer = null;
+      let menuPos = { left: 0, top: 0 };
+
+      const cancelSubmenuClose = () => {
+        if (submenuCloseTimer) {
+          clearTimeout(submenuCloseTimer);
+          submenuCloseTimer = null;
+        }
+      };
+
+      const closeCurrentSubmenu = () => {
+        cancelSubmenuClose();
+        if (currentSubmenu) {
+          try { currentSubmenu.remove(); } catch { }
+          currentSubmenu = null;
+        }
+        currentSubmenuOwner = null;
+        activeSubmenuEl = null;
+        activeSubmenuIndex = -1;
+      };
+
+      const scheduleSubmenuClose = () => {
+        cancelSubmenuClose();
+        submenuCloseTimer = setTimeout(() => {
+          submenuCloseTimer = null;
+          closeCurrentSubmenu();
+        }, 140);
+      };
+
+      const resolveTriggerAnchorRect = (triggerEl) => {
+        const mRect = menu.getBoundingClientRect
+          ? menu.getBoundingClientRect()
+          : { right: menuPos.left + 216, left: menuPos.left, top: menuPos.top, bottom: menuPos.top + 36 };
+        const tRect = triggerEl && typeof triggerEl.getBoundingClientRect === 'function'
+          ? triggerEl.getBoundingClientRect()
+          : null;
+        const validTrigger = Boolean(
+          tRect
+          && Number.isFinite(Number(tRect.top))
+          && ((Number.isFinite(Number(tRect.bottom)) && Number(tRect.bottom) > Number(tRect.top)) || Number(tRect.height) > 0)
+        );
+        const anchorLeft = Number.isFinite(Number(mRect?.left)) ? Number(mRect.left) : menuPos.left;
+        const anchorRight = Number.isFinite(Number(mRect?.right)) ? Number(mRect.right) : (menuPos.left + 216);
+        const anchorTop = validTrigger ? Number(tRect.top) : (Number.isFinite(Number(mRect?.top)) ? Number(mRect.top) : menuPos.top);
+        const anchorBottom = validTrigger
+          ? (Number(tRect.bottom) > Number(tRect.top) ? Number(tRect.bottom) : Number(tRect.top) + Number(tRect.height || 32))
+          : (Number.isFinite(Number(mRect?.bottom)) ? Number(mRect.bottom) : (anchorTop + 32));
+        return { left: anchorLeft, right: anchorRight, top: anchorTop, bottom: anchorBottom };
+      };
+
+      const bindSubmenuTrigger = (triggerBtn, buildSubmenuDomFn, estHeight = 160) => {
+        const openForTrigger = (openOpts = {}) => {
+          cancelSubmenuClose();
+          if (currentSubmenu && currentSubmenuOwner !== triggerBtn) {
+            closeCurrentSubmenu();
+          }
+          if (!currentSubmenu) {
+            const anchorRect = resolveTriggerAnchorRect(triggerBtn);
+            const subEl = buildSubmenuDomFn(anchorRect);
+            subEl.addEventListener('mouseenter', cancelSubmenuClose);
+            subEl.addEventListener('mouseleave', scheduleSubmenuClose);
+            sr.appendChild(subEl);
+            const subDims = measureMenuDimensions(subEl, 196, estHeight);
+            applyMenuPlacement(subEl, computeSubmenuPlacement(anchorRect, subDims.width, subDims.height, win, 8));
+            currentSubmenu = subEl;
+            currentSubmenuOwner = triggerBtn;
+          }
+          activeSubmenuEl = currentSubmenu;
+          activeSubmenuTriggerEl = triggerBtn;
+          activeSubmenuOpenFn = openForTrigger;
+          activeSubmenuCloseFn = closeCurrentSubmenu;
+          if (openOpts && openOpts.focusFirst) {
+            const subItems = getMenuItems(currentSubmenu);
+            const selectedIdx = subItems.findIndex((it) => it.getAttribute?.('aria-selected') === 'true');
+            setFocusedMenuItem(currentSubmenu, selectedIdx >= 0 ? selectedIdx : 0, true);
+          }
+        };
+        submenuTriggersMap.set(triggerBtn, openForTrigger);
+        triggerBtn.addEventListener('mouseenter', () => {
+          syncMenuHoverIndex(menu, triggerBtn, false);
+          openForTrigger();
+        });
+        triggerBtn.addEventListener('mouseleave', scheduleSubmenuClose);
+        triggerBtn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          openForTrigger({ focusFirst: false });
+        });
+        return openForTrigger;
+      };
+
+      const invokeNativeAction = (actionKey) => {
+        closeMenu({ restoreFocus: false });
+        void recentMod.executeRecentHostNativeAction(
+          actionKey,
+          { sessionId, sessionTitle: resolvedTitle, row },
+          { ...options, document: doc, window: win, services: spec.services }
+        );
+      };
+
+      for (const item of spec.hostItems) {
+        if (item.type === 'separator') {
+          const sep = doc.createElement('div');
+          sep.className = 'ag-cm-sep';
+          menu.appendChild(sep);
+          continue;
+        }
+        if (item.type === 'submenu' && Array.isArray(item.submenu)) {
+          const subTrigger = createStandardMenuItemButton({
+            testId: item.testId,
+            label: item.label,
+            iconSvg: resolveRecentIconForItem(item.id),
+            hasSubmenu: true,
+            disabled: item.disabled === true
+          });
+          bindSubmenuTrigger(subTrigger, (anchorRect) => {
+            const subEl = doc.createElement('div');
+            subEl.className = 'ag-cm-submenu';
+            subEl.setAttribute('role', 'menu');
+            subEl.setAttribute('data-theme', theme);
+            if (item.submenuTestId) subEl.setAttribute('data-testid', item.submenuTestId);
+            for (const subItem of item.submenu) {
+              if (subItem.type === 'separator') {
+                const sSep = doc.createElement('div');
+                sSep.className = 'ag-cm-sep';
+                subEl.appendChild(sSep);
+                continue;
+              }
+              const subBtn = createStandardMenuItemButton({
+                testId: subItem.testId,
+                label: subItem.label,
+                disabled: subItem.disabled === true,
+                danger: subItem.danger === true
+              });
+              if (!subItem.disabled) {
+                subBtn.addEventListener('mouseenter', () => syncMenuHoverIndex(subEl, subBtn, true));
+                subBtn.addEventListener('click', (ev) => {
+                  ev?.stopPropagation?.();
+                  invokeNativeAction(subItem.actionKey || subItem.id);
+                });
+              }
+              subEl.appendChild(subBtn);
+            }
+            applyMenuPlacement(subEl, computeSubmenuPlacement(anchorRect, 196, 156, win, 8));
+            return subEl;
+          }, 156);
+          menu.appendChild(subTrigger);
+          continue;
+        }
+
+        const btn = createStandardMenuItemButton({
+          testId: item.testId,
+          label: item.label,
+          iconSvg: resolveRecentIconForItem(item.id),
+          danger: item.danger === true,
+          disabled: item.disabled === true
+        });
+        if (!item.disabled) {
+          btn.addEventListener('mouseenter', () => {
+            syncMenuHoverIndex(menu, btn, false);
+            closeCurrentSubmenu();
+          });
+          btn.addEventListener('click', (ev) => {
+            ev?.stopPropagation?.();
+            invokeNativeAction(item.actionKey || item.id);
+          });
+        }
+        menu.appendChild(btn);
+      }
+
+      if (includePluginItems) {
+        const pluginSep = doc.createElement('div');
+        pluginSep.className = 'ag-cm-sep';
+        menu.appendChild(pluginSep);
+
+        const statusTrigger = createStandardMenuItemButton({
+          testId: 'ag-cm-set-status-trigger',
+          label: copy.setStatus,
+          iconSvg: RECENT_MENU_ITEM_ICONS.status,
+          hasSubmenu: true
+        });
+        bindSubmenuTrigger(
+          statusTrigger,
+          (anchorRect) => buildStatusSubmenu({ sessionId, lang: activeLocale, theme, copy, anchorRect }),
+          340
+        );
+        menu.appendChild(statusTrigger);
+
+        const exportBtn = createStandardMenuItemButton({
+          testId: 'ag-cm-export-session',
+          label: copy.exportSession,
+          iconSvg: RECENT_MENU_ITEM_ICONS.exportDoc
+        });
+        exportBtn.addEventListener('mouseenter', () => {
+          syncMenuHoverIndex(menu, exportBtn, false);
+          closeCurrentSubmenu();
+        });
+        exportBtn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          closeMenu({ restoreFocus: false });
+          if (typeof options.onExportSession === 'function') {
+            options.onExportSession({ sessionId, sessionTitle: resolvedTitle });
+          }
+        });
+        menu.appendChild(exportBtn);
+
+        const mountedNativeForMore = typeof recentMod.findMountedNativeSidebarRow === 'function'
+          ? recentMod.findMountedNativeSidebarRow(doc, sessionId, row)
+          : null;
+        const nativeKebabBtn = mountedNativeForMore?.querySelector?.('button[data-testid="conversation-kebab"]') || null;
+        if (nativeKebabBtn) {
+          const moreSep = doc.createElement('div');
+          moreSep.className = 'ag-cm-sep';
+          menu.appendChild(moreSep);
+
+          const nativeMoreBtn = createStandardMenuItemButton({
+            testId: 'ag-cm-native-more',
+            label: copy.nativeMoreOptions,
+            iconSvg: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>'
+          });
+          nativeMoreBtn.addEventListener('mouseenter', () => {
+            syncMenuHoverIndex(menu, nativeMoreBtn, false);
+            closeCurrentSubmenu();
+          });
+          nativeMoreBtn.addEventListener('click', (ev) => {
+            ev?.stopPropagation?.();
+            closeMenu({ restoreFocus: false });
+            try { nativeKebabBtn.click(); } catch { }
+          });
+          menu.appendChild(nativeMoreBtn);
+        }
+      }
+
+      activeSubmenuCloseFn = closeCurrentSubmenu;
+      const estW = 224;
+      const estH = includePluginItems ? 392 : 324;
+      const anchorRect = (anchorEl && typeof anchorEl.getBoundingClientRect === 'function')
+        ? anchorEl.getBoundingClientRect()
+        : null;
+      const hasValidAnchorRect = Boolean(
+        anchorRect
+        && (Number(anchorRect.width) > 0 || Number(anchorRect.height) > 0 || Number(anchorRect.left) > 0 || Number(anchorRect.top) > 0)
+      );
+      const initPos = hasValidAnchorRect
+        ? computeAnchorMenuPlacement(anchorRect, estW, estH)
+        : computeMenuPlacement(x, y, estW, estH, win, 8);
+      menuPos = initPos;
+      applyMenuPlacement(menu, initPos);
+      sr.appendChild(menu);
+      activeMenuEl = menu;
+      activeMenuIndex = -1;
+
+      const dims = measureMenuDimensions(menu, estW, estH);
+      const finalPos = hasValidAnchorRect
+        ? computeAnchorMenuPlacement(anchorRect, dims.width, dims.height)
+        : computeMenuPlacement(x, y, dims.width, dims.height, win, 8);
+      menuPos = finalPos;
+      if (finalPos.left !== initPos.left || finalPos.top !== initPos.top || finalPos.transformOrigin !== initPos.transformOrigin) {
+        applyMenuPlacement(menu, finalPos);
+      }
+      if (focusFirst) {
+        setFocusedMenuItem(menu, 0, false);
+      }
+      return true;
+    }
+
+    function toggleRecentSessionMenu({ anchorEl, row, sessionId, sessionTitle = '', focusFirst = false }) {
+      if (menuHost && menuHost.isConnected !== false && anchorEl && activeMenuAnchorEl === anchorEl) {
+        closeMenu({ restoreFocus: true });
+        return false;
+      }
+      return showRecentSessionFullMenu({
+        anchorEl,
+        row,
+        sessionId,
+        sessionTitle,
+        includePluginItems: true,
+        focusFirst
+      });
+    }
+
+    function buildElectronNativeMenuFromSpec(hostItems, extraTailItems = null) {
+      const convertList = (items) => {
+        const out = [];
+        for (const it of (items || [])) {
+          if (!it || typeof it !== 'object') continue;
+          if (it.type === 'separator') {
+            out.push({ type: 'separator' });
+            continue;
+          }
+          if (it.type === 'submenu' && Array.isArray(it.submenu)) {
+            out.push({
+              id: it.id,
+              label: it.label,
+              type: 'submenu',
+              disabled: it.disabled === true,
+              submenu: convertList(it.submenu)
+            });
+            continue;
+          }
+          out.push({
+            id: it.id,
+            label: it.label,
+            type: (it.type === 'radio' || it.type === 'checkbox') ? it.type : 'normal',
+            checked: it.checked === true,
+            disabled: it.disabled === true
+          });
+        }
+        return out;
+      };
+      const base = convertList(hostItems);
+      if (Array.isArray(extraTailItems) && extraTailItems.length > 0) {
+        base.push(...convertList(extraTailItems));
+      }
+      return base;
+    }
+
+    async function invokeNativeElectronMenuForVirtualRecentRow(rowHit, includeInlinePluginItems = false) {
+      const recentMod = resolveSidebarRecentApi(win);
+      const showNativeFn = win?.electronNative?.showContextMenu;
+      if (!recentMod || typeof showNativeFn !== 'function') return false;
+      const activeLocale = getLangNow();
+      const spec = recentMod.buildRecentNativeMenuSpec(rowHit.sessionId, rowHit.row, doc, win, activeLocale, options);
+      const resolvedTitle = spec.meta?.title || rowHit.sessionTitle;
+      const pluginTail = includeInlinePluginItems ? buildNativeCompatMenuItems(rowHit.sessionId) : null;
+      const items = buildElectronNativeMenuFromSpec(spec.hostItems, pluginTail);
+      let selectedId = null;
+      try {
+        selectedId = await showNativeFn(items);
+      } catch {
+        return false;
+      }
+      if (!selectedId || typeof selectedId !== 'string') return true;
+      if (selectedId.startsWith('__ag_cm_')) {
+        handleNativeCompatMenuAction({
+          actionId: selectedId,
+          sessionId: rowHit.sessionId,
+          sessionTitle: resolvedTitle
+        });
+        return true;
+      }
+      await recentMod.executeRecentHostNativeAction(
+        selectedId,
+        { sessionId: rowHit.sessionId, sessionTitle: resolvedTitle, row: rowHit.row },
+        { ...options, document: doc, window: win, services: spec.services }
+      );
+      return true;
+    }
+
+    function handleRecentRowContextMenu(ev, rowHit) {
+      const recentMod = resolveSidebarRecentApi(win);
+      const compatSupported = sidebarContextMenuMode === 'compat' && isNativeContextMenuCompatSupported(win, options);
+      if (compatSupported) {
+        closeMenu();
+        stageCompatNativeMenu(rowHit, ev.clientX || 0, ev.clientY || 0);
+      }
+
+      const nativeRow = recentMod && typeof recentMod.findMountedNativeSidebarRow === 'function'
+        ? recentMod.findMountedNativeSidebarRow(doc, rowHit.sessionId, rowHit.row)
+        : null;
+
+      if (nativeRow && (sidebarContextMenuMode === 'compat' || sidebarContextMenuMode === 'native')) {
+        if (!compatSupported) closeMenu();
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        if (recentMod && typeof recentMod.armNativeRenameBridge === 'function') {
+          recentMod.armNativeRenameBridge(rowHit.row, nativeRow, rowHit.sessionId, {
+            ...options,
+            document: doc,
+            window: win
+          });
+        }
+        const delegatedEv = buildDelegatedContextMenuEvent(win, ev);
+        if (delegatedEv && typeof delegatedEv === 'object') {
+          delegatedNativeContextEvents.add(delegatedEv);
+          try { delegatedEv.__agDelegatedRecentCtx = true; } catch { }
+        }
+        dispatchingDelegatedNativeCtxDepth += 1;
+        try {
+          nativeRow.dispatchEvent?.(delegatedEv);
+        } finally {
+          dispatchingDelegatedNativeCtxDepth = Math.max(0, dispatchingDelegatedNativeCtxDepth - 1);
+        }
+        if (recentMod && typeof recentMod.isNativeRowVisibleInViewport === 'function') {
+          const bridge = !recentMod.isNativeRowVisibleInViewport(nativeRow, doc, win);
+          if (bridge && nativeRow.querySelector?.('input') && typeof recentMod.startInlineRenameForRecentRow === 'function') {
+            recentMod.disarmNativeRenameBridge?.(doc);
+            recentMod.startInlineRenameForRecentRow(rowHit.row, rowHit.sessionId, {
+              ...options,
+              document: doc,
+              window: win,
+              nativeRow,
+              nativeInput: nativeRow.querySelector('input')
+            });
+          }
+        }
+        return;
+      }
+
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      if (sidebarContextMenuMode !== 'enhanced' && typeof win?.electronNative?.showContextMenu === 'function') {
+        if (!compatSupported) closeMenu();
+        const needInlinePluginTail = sidebarContextMenuMode === 'compat' && !compatSupported;
+        void invokeNativeElectronMenuForVirtualRecentRow(rowHit, needInlinePluginTail);
+        return;
+      }
+
+      showRecentSessionFullMenu({
+        x: ev.clientX || 0,
+        y: ev.clientY || 0,
+        row: rowHit.row,
+        sessionId: rowHit.sessionId,
+        sessionTitle: rowHit.sessionTitle,
+        includePluginItems: sidebarContextMenuMode !== 'native'
+      });
+    }
+
     function handleContextMenu(ev) {
       if (!started || !ev) return;
+      if (
+        dispatchingDelegatedNativeCtxDepth > 0
+        || ev.__agDelegatedRecentCtx === true
+        || (typeof ev === 'object' && delegatedNativeContextEvents.has(ev))
+      ) {
+        return;
+      }
       const targetEl = resolveEventTarget(ev);
 
       const rowHit = extractSidebarRowFromEvent(targetEl) || extractSidebarRowFromEvent(ev.target);
       if (rowHit) {
+        if (rowHit.row?.getAttribute?.('data-ag-recent-row') === 'true') {
+          handleRecentRowContextMenu(ev, rowHit);
+          return;
+        }
         if (sidebarContextMenuMode === 'native') {
           return;
         }
-        const isFilterResultRow = rowHit.row?.getAttribute?.('data-ag-sb-result-row') === 'true'
-          || rowHit.row?.getAttribute?.('data-ag-recent-row') === 'true';
+        const isFilterResultRow = rowHit.row?.getAttribute?.('data-ag-sb-result-row') === 'true';
         if (sidebarContextMenuMode === 'compat' && !isFilterResultRow && isNativeContextMenuCompatSupported(win, options)) {
           closeMenu();
           stageCompatNativeMenu(rowHit, ev.clientX || 0, ev.clientY || 0);
@@ -4126,6 +4761,7 @@
     function start() {
       if (started || !doc) return;
       started = true;
+      activeContextMenuHubsByDoc.set(doc, hubApi);
       try { doc.addEventListener('contextmenu', handleContextMenu, true); } catch { }
       try { doc.addEventListener('click', handleDocumentClick, true); } catch { }
       try { doc.addEventListener('dblclick', handleDocumentDblClick, true); } catch { }
@@ -4328,6 +4964,9 @@
         try { unsubNativeMenuAction(); } catch { }
         unsubNativeMenuAction = null;
       }
+      if (doc && activeContextMenuHubsByDoc.get(doc) === hubApi) {
+        activeContextMenuHubsByDoc.delete(doc);
+      }
       started = false;
       closeMenu();
       closeModalHost({ restoreFocus: false });
@@ -4336,7 +4975,7 @@
       removePanelRescueDock();
     }
 
-    return {
+    const hubApi = {
       start,
       setConfig,
       setLang,
@@ -4346,14 +4985,19 @@
       closeHtmlGuardBanner,
       syncPreviewHeaderActions,
       syncPanelRescueDock,
+      showRecentSessionFullMenu,
+      toggleRecentSessionMenu,
       dispose,
       getSidebarContextMenuMode: () => sidebarContextMenuMode,
       getPanelRescueButtonPosition: () => panelRescueButtonPosition,
+      getMenuAnchorEl: () => activeMenuAnchorEl,
       isMenuOpen: () => Boolean(menuHost && menuHost.isConnected),
       getMenuHost: () => menuHost,
       getModalHost: () => modalHost,
       getHtmlGuardHost: () => htmlGuardHost
     };
+
+    return hubApi;
   }
 
   async function resetHostSidePanels(win, store) {
@@ -4441,6 +5085,7 @@
     computeMenuPlacement,
     computeSubmenuPlacement,
     buildMenuCss,
+    getContextMenuHubForDocument,
     createContextMenuHub
   };
 
