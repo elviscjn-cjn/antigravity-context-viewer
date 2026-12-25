@@ -416,7 +416,7 @@ function createUsageBillingCenter(deps) {
   function escapeUsageCsvCell(value, isString = false) {
     if (value === null || value === undefined) return '';
     let str = String(value);
-    if (isString && /^[=+\-@]/.test(str)) {
+    if (isString && /^[\s\u0000-\u001f]*[=+\-@]/.test(str)) {
       str = `'${str}`;
     }
     if (/[",\r\n]/.test(str)) {

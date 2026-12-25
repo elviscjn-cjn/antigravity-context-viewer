@@ -201,6 +201,9 @@ test('2. CSV formatting includes UTF-8 BOM, RFC 4180 quoting, UTF-8 preservation
   assert.equal(neutralizeFormulaValue('-cmd|calc'), "'-cmd|calc");
   assert.equal(neutralizeFormulaValue('@HYPERLINK("http://x")'), "'@HYPERLINK(\"http://x\")");
   assert.equal(neutralizeFormulaValue('Normal title'), 'Normal title');
+  assert.equal(neutralizeFormulaValue(' \t=SUM(1,2)'), "' \t=SUM(1,2)");
+  assert.equal(escapeCsvCell(-1.25), '-1.25');
+  assert.equal(escapeCsvCell('  Normal title', { isString: true }), '  Normal title');
   assert.equal(escapeCsvCell('a, "b"\nc', { isString: true }), '"a, ""b""\nc"');
 
   const csv = formatLedgerCsv([
@@ -559,6 +562,8 @@ test('5. Usage & Billing Center buildUsageHistoryExport generates valid CSV and 
     'date', 'groupKey', 'groupLabel', 'metric', 'value', 'dayTotal', 'periodGroupTotal', 'periodGrandTotal', 'spanDays', 'rangeStart', 'rangeEnd'
   ]);
   assert.equal(csvExport.grandTotal, 0.205);
+  const paddedLabel = center.buildUsageHistoryExport(sd, s, 'csv', { labelOf: () => ' \t@model' });
+  assert.ok(paddedLabel.content.includes("' \t@model"), 'Padded spreadsheet formulas must stay literal');
 
   const jsonExport = center.buildUsageHistoryExport(sd, s, 'json', { labelOf: (k) => k });
   const parsed = JSON.parse(jsonExport.content);
