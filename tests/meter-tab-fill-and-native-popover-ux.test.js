@@ -87,7 +87,16 @@ class CdpClient {
     const id = ++this.seq;
     const p = new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
     this.ws.send(JSON.stringify({ id, method, params }));
-    return p;
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('CDP timeout: ' + method)), method === 'Browser.close' ? 1500 : 15000);
+    });
+    try {
+      return await Promise.race([p, timeout]);
+    } finally {
+      clearTimeout(timer);
+      this.pending.delete(id);
+    }
   }
   async evaluate(expression) {
     const res = await this.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
@@ -774,7 +783,7 @@ function buildNextPromptBootstrapScript() {
 `;
 }
 
-test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采纳双引擎）+ Bug B（双圆环浮窗单源折叠 + 横向防溢出 + 视口防切头定位）', async () => {
+test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 双引擎采纳与外部焦点保护）+ Bug B（双圆环浮窗单源折叠 + 横向防溢出 + 视口防切头定位）', async () => {
   const browserExe = findBrowserExecutable();
   assert.ok(browserExe, '本机缺少 Chrome/Edge，无法运行真实浏览器 E2E');
 
@@ -947,13 +956,14 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
     `);
     assert.equal(phRestoredAfterClear, true, 'next-prompt: 清空草稿并触发 input 后宿主原生 placeholder 必须恢复可见');
 
-    const nextPromptScenarios = ['chat-message', 'toolbar-button', 'external-selection'];
+    const nextPromptScenarios = ['editor', 'chat-message', 'toolbar-button', 'external-selection'];
     for (const sc of nextPromptScenarios) {
-      await cdp.evaluate(`
+      const shown = await cdp.evaluate(`
         (() => {
           const comp = document.getElementById('main-composer');
           const ed = document.getElementById('lexical-editor');
           ed.innerHTML = '<p><br></p>';
+          ed.focus();
           window.__agNextPromptTestApi.showSuggestion(comp, ${JSON.stringify(suggestionText)});
           window.__lastTabEvent = null;
           if (${JSON.stringify(sc)} === 'chat-message') {
@@ -973,6 +983,7 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
           return !comp.querySelector('[data-ag-next-prompt-ghost="true"]').hidden;
         })();
       `);
+      assert.equal(shown, true, 'precondition: suggestion visible before Tab in ' + sc);
       await cdp.pressTabRealKey();
       await new Promise(r => setTimeout(r, 80));
       const res = await cdp.evaluate(`
@@ -980,6 +991,7 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
           const ed = document.getElementById('lexical-editor');
           const sel = window.getSelection();
           return {
+            tabObserved: window.__lastTabEvent?.key === 'Tab',
             defaultPrevented: Boolean(window.__lastTabEvent && window.__lastTabEvent.defaultPrevented),
             activeIsEditor: document.activeElement === ed || ed.contains(document.activeElement),
             editorText: (ed.textContent || '').trim(),
@@ -988,6 +1000,13 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
           };
         })();
       `);
+      assert.equal(res.tabObserved, true, 'missing Tab event in ' + sc);
+      // Both the message (tabindex=0) and toolbar button own their keyboard navigation.
+      if (sc !== 'body' && sc !== 'editor') {
+        assert.equal(res.defaultPrevented, false, 'native Tab must be preserved in ' + sc);
+        assert.equal(res.editorText, '', 'external focus must not insert a suggestion in ' + sc);
+        continue;
+      }
       assert.equal(res.defaultPrevented, true, `next-prompt [${sc}]: Tab 应被拦截`);
       assert.equal(res.activeIsEditor, true, `next-prompt [${sc}]: 焦点应进入编辑器`);
       assert.equal(res.editorText, suggestionText, `next-prompt [${sc}]: 文本应原子填入`);
@@ -1059,7 +1078,7 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
       })();
     `);
 
-    const tpScenarios = ['body', 'chat-message', 'toolbar-button', 'external-selection'];
+    const tpScenarios = ['body', 'editor', 'chat-message', 'toolbar-button', 'external-selection'];
     const tpResults = {};
     for (const sc of tpScenarios) {
       const ghostVisibleBeforeTab = await cdp.evaluate(`
@@ -1105,6 +1124,7 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
           const ed = document.getElementById('lexical-editor');
           const sel = window.getSelection();
           return {
+            tabObserved: window.__lastTabEvent?.key === 'Tab',
             defaultPrevented: Boolean(window.__lastTabEvent && window.__lastTabEvent.defaultPrevented),
             activeIsEditor: document.activeElement === ed || ed.contains(document.activeElement),
             editorText: (ed.textContent || '').trim(),
@@ -1114,6 +1134,13 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
         })();
       `);
       tpResults[sc] = res;
+      assert.equal(res.tabObserved, true, 'missing Tab event in ' + sc);
+      // Both the message (tabindex=0) and toolbar button own their keyboard navigation.
+      if (sc !== 'body' && sc !== 'editor') {
+        assert.equal(res.defaultPrevented, false, 'native Tab must be preserved in ' + sc);
+        assert.equal(res.editorText, '', 'external focus must not insert a suggestion in ' + sc);
+        continue;
+      }
       assert.equal(res.defaultPrevented, true, `typing-predictor [${sc}]: Tab 必须被 preventDefault 拦截`);
       assert.equal(res.activeIsEditor, true, `typing-predictor [${sc}]: 焦点必须落入编辑器`);
       assert.equal(res.editorText, suggestionText, `typing-predictor [${sc}]: 必须原子填入完整文本`);
@@ -1480,12 +1507,11 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
         tabAcceptedFromBody: Boolean(npBodyRes.defaultPrevented && tpResults.body?.defaultPrevented),
         placeholderHiddenAfterTabAccept: Boolean(npBodyRes.placeholderHidden),
         placeholderRestoredAfterClear: Boolean(phRestoredAfterClear),
-        tabAcceptedFromToolbarBtn: Boolean(tpResults['toolbar-button']?.defaultPrevented),
+        toolbarTabPreserved: tpResults['toolbar-button']?.defaultPrevented === false,
         selectionCollapsedAfterAccept: Boolean(
           npBodyRes.selCollapsed
           && tpResults.body?.selCollapsed
-          && tpResults['toolbar-button']?.selCollapsed
-          && tpResults['external-selection']?.selCollapsed
+          && tpResults.editor?.selCollapsed
         ),
         topbarPopoverExpandCollapseCyclesPassed: topbarCyclesPassed,
         bottomPopoverExpandedRect: {
