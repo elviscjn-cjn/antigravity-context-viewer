@@ -7466,6 +7466,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       syncDrawerSafeRightOffset(dom.lastNavRightPx);
 
       const effectiveCollapsed = isNavCapsuleEffectivelyCollapsed();
+      const wasHoverExpanded = Boolean(state.navHoverExpanded || state.navFocused || state.bookmarksPanelOpen);
       if (!effectiveCollapsed && (state.navHoverExpanded || state.navFocused)) {
         state.navHoverExpanded = false;
         state.navFocused = false;
@@ -7481,7 +7482,8 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       const nowVisuallyExpanded = !cap.hidden && (!effectiveCollapsed || hoverExpanded);
       const wasVisuallyExpanded = Boolean(state.navVisuallyExpanded);
       const reducedMotion = isReducedMotionPreferred();
-      if (nowVisuallyExpanded || cap.hidden || reducedMotion) {
+      const isAutoLayoutSqueeze = Boolean(meta.fromGeometrySync && navCapsuleAutoCollapsed && !state.navUserCollapsed && !wasHoverExpanded);
+      if (nowVisuallyExpanded || cap.hidden || reducedMotion || isAutoLayoutSqueeze) {
         clearNavCollapsingTimer();
         state.navCollapsing = false;
       } else if (wasVisuallyExpanded && effectiveCollapsed && !hoverExpanded) {
@@ -7859,6 +7861,26 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       return false;
     }
 
+    function hasExternalNonChatHostSurface() {
+      if (!doc || !doc.body) return false;
+      const bodyChildren = Array.from(doc.body.children || []);
+      for (let i = 0; i < bodyChildren.length; i += 1) {
+        const ch = bodyChildren[i];
+        if (!isElementLike(ch) || isOwnInjectedUiNode(ch)) continue;
+        const tag = String(ch.tagName || '').toUpperCase();
+        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK' || tag === 'NOSCRIPT' || tag === 'TEMPLATE') continue;
+        if (typeof ch.getAttribute === 'function' && ch.getAttribute('role') === 'dialog' && ch.getAttribute('aria-modal') === 'false') {
+          continue;
+        }
+        if (typeof ch.matches === 'function' && ch.matches(RIGHT_OCCLUDER_SEL)) {
+          continue;
+        }
+        if (!isNodePotentiallyVisible(ch)) continue;
+        return true;
+      }
+      return false;
+    }
+
     function hasFallbackConversationEvidence(winObj) {
       const targetWin = winObj || (doc && doc.defaultView) || navWindow || null;
       const routeInfo = extractSplitPaneRouteInfo(targetWin);
@@ -7879,7 +7901,10 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
           }
         }
       } catch { }
-      return hasConnectedChatMessageElement(doc);
+      if (hasConnectedChatMessageElement(doc)) return true;
+      const hasWindowLocation = Boolean(targetWin && targetWin.location && typeof targetWin.location.pathname === 'string');
+      if (hasWindowLocation || typeof options.getCurrentSession === 'function') return false;
+      return !hasExternalNonChatHostSurface();
     }
 
     function resetNavCollapsingState() {
@@ -8014,7 +8039,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
             centerY,
             onSplitter: Boolean(onSplitter)
           };
-          const visual = applyNavCapsuleVisualState(baseRightPx, { isNarrowPane });
+          const visual = applyNavCapsuleVisualState(baseRightPx, { isNarrowPane, fromGeometrySync: true });
           syncBookmarkStarGuide();
           return {
             visible: true,
