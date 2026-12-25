@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.68 (2026-12-25)</b> · Translates expanded thinking summaries on Antigravity 2.43.1 sibling collapsible DOM structures with long-paragraph key preservation and strict formal-response isolation (#563), clears the turn-footer compacting indicator immediately when compaction finishes or a new turn begins (`PreInvocation` / new user prompt) without waiting for streaming tokens, and delivers continued thinking-state GPU, compositor, and keystroke latency optimizations · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.69 (2026-12-25)</b> · Eliminates the empty amber warning border under API Value on Accounts &amp; Quota when `[hidden]` is set, prevents the chat prompt/bookmark navigation capsule from leaking onto onboarding, login, and plan-selection screens, aligns canonical repository links to `elvisc06/antigravity-context-viewer`, hardens step-translation placeholder validation and community reaction rollback, and delivers continued 120Hz streaming and thinking-state performance optimizations · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elvisc06/antigravity-context-viewer/releases">Releases</a></b></p>

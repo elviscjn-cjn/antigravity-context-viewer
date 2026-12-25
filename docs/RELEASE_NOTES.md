@@ -1,50 +1,60 @@
-# v1.1.68
+# v1.1.69
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.68_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.68_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.68_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.68.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.69_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.69_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.69_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.69.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **修复 Antigravity 2.43.1 展开后的思考摘要正文翻译 (#563)**. 完整适配 Antigravity 2.43.1 中 `thinking-collapsible-trigger` 与 `thinking-collapsible-content` 兄弟节点结构及无标记外层容器, 支持历史思考展开零等待秒译、活跃流式思考静默聚合与完结即时冲刷, 扩展超长思考段落完整键值映射, 并对同级正式回答容器 (`planner-response-text`) 建立硬隔离保护防止误译.
-- **修复压缩完成后轮次末尾压缩提示滞留问题**. 当 `/compact` 压缩已完成、出现压缩完成横幅或用户已发出下一条新消息进入新一轮请求 (`PreInvocation` / 新步骤开始) 时, 立即核销压缩过渡态并移除上一轮末尾的旋转提示行, 无需等待新一轮模型流式正文输出才消除, 同时区分手动压缩与自动压缩提示文案.
-- **继续优化思考态 GPU 合成开销与打字输入响应流畅度**. 宿主忙碌与思考期间打字预测器直接 O(1) 短路跳过同步几何与样式读取, 实时工作步骤翻译在用户高频键入窗口主动延后 DOM 扫描与写回, 顶栏与侧栏浮层在思考期自动收敛嵌套毛玻璃并按需回收空闲合成层与隐藏画布, 同时将下一问粒子画布即时归零、长会话历史改为尾部逆序扫描并将折叠态右侧精简面板巡检改为有界退避休眠以继续优化.
+- **修复「账号与额度」页顶部隐藏横幅残留空心黄框问题**. 为 `.ag-ac-partial-history-banner` 及关联 `[hidden]` 状态徽章补齐显式隐藏规则, 消除未触发部分历史采样提示时在 `API 价值` 下方渲染空白边框条的问题.
+- **修复非会话引导页与「选择计划」页悬浮提问导航条穿透显示**. 收紧对话页悬浮提问与书签导航胶囊的挂载守卫, 在客户端登录、账号验证与套餐计划选择等非聊天页面自动隐藏导航浮条.
+- **统一规范化仓库地址至 `elvisc06/antigravity-context-viewer` 并继续优化性能与稳定性**. 对齐插件清单、社区讨论、扩展元数据与更新校验链接至规范仓库地址, 校准请求详情缓存命中统计口径, 拦截损坏翻译占位锚点写入持久化缓存, 补齐社区表情回应失败即时回滚, 并在思考期与 120Hz 流式输出期间降低导航胶囊毛玻璃、侧栏最近会话监听与长代码块扫描开销以继续优化.
 
 ### 致谢
 
-- 感谢 @Aemilia-Lia 深入反馈并协助复核 Antigravity 2.43.1 展开思考摘要 DOM 结构线索 (#563).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1168-en">
+<details id="v1169-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.68_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.68_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.68_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.68.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.69_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.69_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.69_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.69.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Expanded Thinking Summary Translation on Antigravity 2.43.1 (#563)**. Added full recognition for Antigravity 2.43.1 `thinking-collapsible-trigger` / `thinking-collapsible-content` sibling layouts and unmarked outer wrappers with zero-delay translation on historical thoughts, quiet streaming debounce with immediate completion flush, full request-key mapping for long thought paragraphs, and strict hard-forbidden isolation for sibling formal assistant responses (`planner-response-text`).
-- **Immediate Turn-Footer Compacting Indicator Cleanup**. Reconciles compaction state and clears the turn-footer compacting spinner immediately when compaction completes, a compaction banner appears, or a new user prompt enters `PreInvocation` / next-turn processing without waiting for streaming output tokens, while distinguishing manual `/compact` from automatic compaction labels.
-- **Continued Thinking-State GPU, Compositor & Keystroke Fluency Optimizations**. Short-circuited busy-host typing predictor keystrokes to zero synchronous layout/style reads, yielded work-steps translation DOM walks during active typing bursts, downgraded nested topbar/sidebar backdrop-filter layers during active thinking with automatic idle compositor and `1x1` / `0x0` canvas reclamation, switched long-session turn extraction to O(1) reverse tail scanning, and replaced folded right-pane polling with bounded backoff sleep.
+- **Fixed Empty Amber Warning Box on Accounts & Quota**. Enforced explicit `[hidden]` suppression on `.ag-ac-partial-history-banner` and companion status badges so empty warning borders no longer appear below API Value when partial-history notices are inactive.
+- **Prevented Chat Navigation Capsule Leakage on Non-Chat Screens**. Tightened route and conversation-container guards for the floating prompt/bookmark navigation capsule so it stays hidden on login, account verification, onboarding, and plan-selection screens.
+- **Canonical Repository Alignment & Continued 120Hz Streaming Optimizations**. Aligned manifests, community lounge endpoints, extension metadata, and update links to `elvisc06/antigravity-context-viewer`, refined per-request cache-hit accounting, blocked corrupted translation placeholder tokens from poisoning persistent caches, added immediate rollback on failed community reactions, and reduced thinking-state glass, sidebar observer, and streaming code-block overhead with continued optimizations.
 
 ### Credits
 
-- Thanks to @Aemilia-Lia for detailed Antigravity 2.43.1 expanded thinking DOM feedback (#563).
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.69 - 2026-12-25
+
+### 简体中文
+- 为 `.ag-ac-partial-history-banner` 及关联 `[hidden]` 元素补齐显式隐藏样式, 修复「账号与额度」页顶部残留空心黄色边框条的问题.
+- 强化对话页悬浮提问与书签导航胶囊的挂载守卫, 防止在登录、账号验证及「选择计划」等非会话拦截界面穿透显示.
+- 统一规范化官方仓库地址至 `elvisc06/antigravity-context-viewer`, 校准请求缓存命中统计口径, 拦截损坏翻译占位锚点写入缓存, 补齐社区表情回应失败回滚, 并降低思考期与 120Hz 流式输出期间的导航毛玻璃、侧栏监听与代码块扫描开销以继续优化.
+
+### English
+- Enforced explicit `[hidden]` suppression on `.ag-ac-partial-history-banner` and companion elements to eliminate the empty amber border box below API Value on Accounts & Quota.
+- Tightened conversation-view guards for the floating prompt/bookmark navigation capsule so it never leaks onto login, account-verification, or plan-selection screens.
+- Aligned canonical repository references to `elvisc06/antigravity-context-viewer`, refined request cache-hit accounting, blocked malformed translation anchors from persistent caches, added community reaction failure rollback, and reduced 120Hz streaming observer and thinking-state glass overhead with continued optimizations.
 
 ## v1.1.68 - 2026-12-25
 
