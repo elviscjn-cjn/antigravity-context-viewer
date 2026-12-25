@@ -9,7 +9,8 @@
   const FULLPAGE_Z_INDEX = 40;
   const FLOATING_CARD_Z_INDEX = 9200;
 
-  const REPO_FULL_NAME = 'elviscjn-cjn/antigravity-context-viewer';
+  const REPO_FULL_NAME = 'elvisc06/antigravity-context-viewer';
+  const LEGACY_REPO_FULL_NAME = 'elviscjn-cjn/antigravity-context-viewer';
   const KNOWN_REPO_OWNER_LOGINS = new Set(['elvisc06', 'elviscjn-cjn']);
   const isKnownRepoOwnerLogin = (login) => KNOWN_REPO_OWNER_LOGINS.has(String(login || '').trim().toLowerCase());
   const REPO_URL = `https://github.com/${REPO_FULL_NAME}`;
@@ -118,7 +119,7 @@
       statusSynced: 'GitHub Live Sync \u00b7 {openIssues} Issues \u00b7 {openPrs} PRs',
       statusSyncing: 'Syncing GitHub Issues & PRs...',
       statusOffline: 'GitHub Offline \u00b7 Open Repository',
-      statusTooltip: 'Open elviscjn-cjn/antigravity-context-viewer Issues on GitHub',
+      statusTooltip: 'Open elvisc06/antigravity-context-viewer Issues on GitHub',
       btnNewTopic: '+ New Topic',
       btnNewPr: '+ Submit PR',
       btnSyncHub: 'Sync',
@@ -169,7 +170,7 @@
       noRepliesTitle: 'No replies yet in this thread',
       noRepliesSub: 'Post the first reply below \u2014 synced directly to GitHub.',
       loadingIndexTitle: 'Syncing Issues & Pull Requests from GitHub...',
-      loadingIndexSub: 'Connecting to elviscjn-cjn/antigravity-context-viewer',
+      loadingIndexSub: 'Connecting to elvisc06/antigravity-context-viewer',
       loadingThreadTitle: 'Loading thread #{number}...',
       loadingThreadSub: 'Fetching opening post and latest comments from GitHub',
       errorIndexTitle: 'Unable to reach GitHub right now',
@@ -377,7 +378,7 @@
       noRepliesTitle: '\u8be5\u8bdd\u9898\u6682\u65e0\u8ddf\u5e16\u697c\u5c42',
       noRepliesSub: '\u76f4\u63a5\u5728\u4e0b\u65b9\u56de\u5e16\u5f00\u804a\uff0c\u5185\u5bb9\u5b9e\u65f6\u53cc\u5411\u540c\u6b65\u81f3 GitHub\u3002',
       loadingIndexTitle: '\u6b63\u5728\u8fde\u63a5 GitHub \u540c\u6b65\u5168\u4ed3\u5e93 Issues \u4e0e PRs...',
-      loadingIndexSub: '\u6b63\u5728\u62c9\u53d6 elviscjn-cjn/antigravity-context-viewer \u6700\u65b0\u52a8\u6001',
+      loadingIndexSub: '\u6b63\u5728\u62c9\u53d6 elvisc06/antigravity-context-viewer \u6700\u65b0\u52a8\u6001',
       loadingThreadTitle: '\u6b63\u5728\u52a0\u8f7d #{number} \u4e3b\u697c\u4e0e\u697c\u5c42\u8bc4\u8bba...',
       loadingThreadSub: '\u6b63\u5728\u4ece GitHub \u540c\u6b65\u6700\u65b0\u5b8c\u6574\u8ba8\u8bba\u4e32',
       errorIndexTitle: '\u6682\u672a\u8fde\u4e0a GitHub\uff0c\u8bf7\u70b9\u51fb\u91cd\u8bd5\u6216\u524d\u5f80\u4ed3\u5e93\u67e5\u770b',
@@ -585,7 +586,7 @@
       noRepliesTitle: '\u8a72\u8a71\u984c\u66ab\u7121\u8ddf\u5e16\u6a13\u5c64',
       noRepliesSub: '\u76f4\u63a5\u5728\u4e0b\u65b9\u56de\u5e16\u958b\u804a\uff0c\u5167\u5bb9\u5373\u6642\u96d9\u5411\u540c\u6b65\u81f3 GitHub\u3002',
       loadingIndexTitle: '\u6b63\u5728\u9023\u63a5 GitHub \u540c\u6b65\u5168\u5009\u5eab Issues \u8207 PRs...',
-      loadingIndexSub: '\u6b63\u5728\u62c9\u53d6 elviscjn-cjn/antigravity-context-viewer \u6700\u65b0\u52d5\u614b',
+      loadingIndexSub: '\u6b63\u5728\u62c9\u53d6 elvisc06/antigravity-context-viewer \u6700\u65b0\u52d5\u614b',
       loadingThreadTitle: '\u6b63\u5728\u8f09\u5165 #{number} \u4e3b\u6a13\u8207\u6a13\u5c64\u8a55\u8ad6...',
       loadingThreadSub: '\u6b63\u5728\u5f9e GitHub \u540c\u6b65\u6700\u65b0\u5b8c\u6574\u8a0e\u8ad6\u4e32',
       errorIndexTitle: '\u66ab\u672a\u9023\u4e0a GitHub\uff0c\u8acb\u9ede\u64ca\u91cd\u8a66\u6216\u524d\u5f80\u5009\u5eab\u67e5\u770b',
@@ -5976,16 +5977,39 @@
     }
 
     async function fetchHubIndexViaFrontendFallback(force) {
-      const repoBase = getFrontendRepoApiBase();
-      const issuesBase = `${repoBase}/issues?state=all&sort=updated&direction=desc&per_page=${INDEX_PER_PAGE}`;
-      const pullsBase = `${repoBase}/pulls?state=all&sort=updated&direction=desc&per_page=${INDEX_PER_PAGE}`;
-      const recentUrl = `${repoBase}/issues/comments?sort=created&direction=desc&per_page=35`;
+      let repoBase = getFrontendRepoApiBase();
+      let issuesBase = `${repoBase}/issues?state=all&sort=updated&direction=desc&per_page=${INDEX_PER_PAGE}`;
+      let pullsBase = `${repoBase}/pulls?state=all&sort=updated&direction=desc&per_page=${INDEX_PER_PAGE}`;
+      let recentUrl = `${repoBase}/issues/comments?sort=created&direction=desc&per_page=35`;
 
-      const [issuesP1, pullsP1, recentRes] = await Promise.all([
+      let [issuesP1, pullsP1, recentRes] = await Promise.all([
         fetchJsonDirect(`${issuesBase}&page=1`, storeState.indexEtag, force),
         fetchJsonDirect(`${pullsBase}&page=1`, '', true),
         fetchJsonDirect(recentUrl, '', true)
       ]);
+
+      if (!issuesP1.ok && issuesP1.status === 404 && !frontendCanonicalRepoPrefix) {
+        const legacyPrefix = `/repos/${LEGACY_REPO_FULL_NAME}`;
+        const legacyBase = `${apiBaseUrl}${legacyPrefix}`;
+        const legacyIssuesBase = `${legacyBase}/issues?state=all&sort=updated&direction=desc&per_page=${INDEX_PER_PAGE}`;
+        const legacyPullsBase = `${legacyBase}/pulls?state=all&sort=updated&direction=desc&per_page=${INDEX_PER_PAGE}`;
+        const legacyRecentUrl = `${legacyBase}/issues/comments?sort=created&direction=desc&per_page=35`;
+        const [legacyIssuesP1, legacyPullsP1, legacyRecentRes] = await Promise.all([
+          fetchJsonDirect(`${legacyIssuesBase}&page=1`, storeState.indexEtag, force),
+          fetchJsonDirect(`${legacyPullsBase}&page=1`, '', true),
+          fetchJsonDirect(legacyRecentUrl, '', true)
+        ]);
+        if (legacyIssuesP1.ok || legacyIssuesP1.status === 304) {
+          frontendCanonicalRepoPrefix = legacyPrefix;
+          repoBase = legacyBase;
+          issuesBase = legacyIssuesBase;
+          pullsBase = legacyPullsBase;
+          recentUrl = legacyRecentUrl;
+          issuesP1 = legacyIssuesP1;
+          pullsP1 = legacyPullsP1;
+          recentRes = legacyRecentRes;
+        }
+      }
 
       if (!force && issuesP1.status === 304 && storeState.threads.length > 0) {
         return {
@@ -6115,7 +6139,15 @@
       const num = Number(number);
       const cached = threadDetailsMap.get(num) || null;
       const repoBase = getFrontendRepoApiBase();
-      const issueRes = await fetchJsonDirect(`${repoBase}/issues/${num}`, cached?.etag || '', force);
+      let issueRes = await fetchJsonDirect(`${repoBase}/issues/${num}`, cached?.etag || '', force);
+      if (!issueRes.ok && issueRes.status === 404 && !frontendCanonicalRepoPrefix) {
+        const legacyPrefix = `/repos/${LEGACY_REPO_FULL_NAME}`;
+        const legacyIssueRes = await fetchJsonDirect(`${apiBaseUrl}${legacyPrefix}/issues/${num}`, cached?.etag || '', force);
+        if (legacyIssueRes.ok || legacyIssueRes.status === 304) {
+          frontendCanonicalRepoPrefix = legacyPrefix;
+          issueRes = legacyIssueRes;
+        }
+      }
       if (!force && issueRes.status === 304 && cached && cached.thread) {
         return {
           ok: true,
@@ -6283,7 +6315,7 @@
                 state: 'open',
                 title: `Community Discussion #${ISSUE_NUMBER}`,
                 body: '',
-                author: 'elviscjn-cjn',
+                author: 'elvisc06',
                 authorAssociation: 'OWNER',
                 commentsCount: Number(res.totalComments) || legacyComments.length,
                 updatedMs: legacyComments[0]?.createdMs || nowMs,

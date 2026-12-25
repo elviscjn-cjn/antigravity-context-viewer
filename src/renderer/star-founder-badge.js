@@ -1,7 +1,7 @@
 (function (rootScope) {
   'use strict';
 
-  const STAR_BADGE_REPO_URL = 'https://github.com/elviscjn-cjn/antigravity-context-viewer';
+  const STAR_BADGE_REPO_URL = 'https://github.com/elvisc06/antigravity-context-viewer';
   const STAR_BADGE_FOUNDER_LIMIT = 5000;
   const STAR_BADGE_LOCAL_KEY = 'ag_star_founder_badge_v1';
   const GITHUB_USERNAME_RE = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
