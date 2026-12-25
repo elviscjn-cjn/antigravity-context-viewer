@@ -9,6 +9,13 @@
   const MAX_TRACKED_NODES = 2000;
   const MAX_MARKED_ELEMENTS = 1500;
   const MAX_PENDING_SCAN_ROOTS = 1000;
+  const NODE_FILTER_SHOW_ELEMENT = 1;
+  const NODE_FILTER_SHOW_TEXT = 4;
+  const TREE_WALKER_SHOW_MASK = NODE_FILTER_SHOW_ELEMENT | NODE_FILTER_SHOW_TEXT;
+  const NODE_FILTER_ACCEPT = 1;
+  const NODE_FILTER_REJECT = 2;
+  const NODE_FILTER_SKIP = 3;
+  const WINDOWS_MINIMIZED_COORD_THRESHOLD = -30000;
 
   const ACTION_PREFIX_MAP = {
     'zh-CN': {
@@ -756,23 +763,81 @@
     return parent;
   }
 
+  function hasWalkableDescendant(rootNode) {
+    if (!rootNode) return false;
+    const kids = rootNode.childNodes || rootNode.children;
+    if (!kids || kids.length === 0) return false;
+    for (let i = 0; i < kids.length; i++) {
+      const ch = kids[i];
+      if (ch && (ch.nodeType === 1 || ch.nodeType === 3 || ch.nodeType === 11)) return true;
+    }
+    return false;
+  }
+
+  function createDualNodeFilter(acceptFn) {
+    const filterFn = (node) => acceptFn(node);
+    filterFn.acceptNode = filterFn;
+    return filterFn;
+  }
+
   function findFollowingTextNodesInRow(rowEl, afterNode) {
     if (!rowEl || typeof rowEl.ownerDocument?.createTreeWalker !== 'function') return [];
     const doc = rowEl.ownerDocument;
-    const walker = doc.createTreeWalker(rowEl, 4 );
+    let filterInvoked = false;
+    const filter = createDualNodeFilter((node) => {
+      filterInvoked = true;
+      if (!node) return NODE_FILTER_SKIP;
+      if (node.nodeType === 1) {
+        const tag = node.tagName ? String(node.tagName).toUpperCase() : '';
+        if (FORBIDDEN_TAGS.has(tag) || isForbiddenElement(node)) return NODE_FILTER_REJECT;
+        return NODE_FILTER_SKIP;
+      }
+      if (node.nodeType === 3) {
+        if (!String(node.nodeValue || '').trim()) return NODE_FILTER_SKIP;
+        return NODE_FILTER_ACCEPT;
+      }
+      return NODE_FILTER_SKIP;
+    });
+    const walker = doc.createTreeWalker(rowEl, TREE_WALKER_SHOW_MASK, filter);
     const out = [];
     let seenAnchor = false;
+    let yieldedAny = false;
     let cur = walker.nextNode();
     while (cur) {
-      if (cur === afterNode) {
-        seenAnchor = true;
-      } else if (seenAnchor) {
-        const parentEl = cur.parentElement;
-        if (parentEl && !isForbiddenElement(parentEl) && String(cur.nodeValue || '').trim()) {
-          out.push(cur);
+      yieldedAny = true;
+      if (cur.nodeType === 3) {
+        if (cur === afterNode) {
+          seenAnchor = true;
+        } else if (seenAnchor) {
+          const parentEl = cur.parentElement;
+          if (parentEl && !isForbiddenElement(parentEl) && String(cur.nodeValue || '').trim()) {
+            out.push(cur);
+          }
         }
       }
       cur = walker.nextNode();
+    }
+    if (!yieldedAny && !filterInvoked && hasWalkableDescendant(rowEl)) {
+      const stack = [rowEl];
+      while (stack.length > 0) {
+        const n = stack.pop();
+        if (!n) continue;
+        if (n.nodeType === 3) {
+          if (n === afterNode) {
+            seenAnchor = true;
+          } else if (seenAnchor) {
+            const parentEl = n.parentElement;
+            if (parentEl && !isForbiddenElement(parentEl) && String(n.nodeValue || '').trim()) {
+              out.push(n);
+            }
+          }
+        } else if (n.nodeType === 1) {
+          const tag = n.tagName ? String(n.tagName).toUpperCase() : '';
+          if (n !== rowEl && (FORBIDDEN_TAGS.has(tag) || isForbiddenElement(n))) continue;
+          const kids = n.childNodes || n.children || [];
+          for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i]);
+        }
+      }
     }
     return out;
   }
@@ -966,7 +1031,9 @@
     let translationEpoch = 0;
     let observer = null;
     let visibilityListenerAttached = false;
+    let windowVisibilityListenersAttached = false;
     let storageListenerAttached = false;
+    let pendingRescanOnVisible = false;
     let scanScheduled = false;
     let scanTimer = null;
     let sliceRafHandle = null;
@@ -1025,8 +1092,52 @@
         : Date.now();
     }
 
+    function isWindowMinimizedOrZeroSized() {
+      if (!win) return false;
+      try {
+        const sx = win.screenX;
+        const sy = win.screenY;
+        if (
+          (typeof sx === 'number' && Number.isFinite(sx) && sx <= WINDOWS_MINIMIZED_COORD_THRESHOLD)
+          || (typeof sy === 'number' && Number.isFinite(sy) && sy <= WINDOWS_MINIMIZED_COORD_THRESHOLD)
+        ) {
+          return true;
+        }
+        const ow = win.outerWidth;
+        const oh = win.outerHeight;
+        if (typeof ow === 'number' && typeof oh === 'number' && ow === 0 && oh === 0) {
+          return true;
+        }
+      } catch { }
+      return false;
+    }
+
     function isDocumentHidden() {
-      return Boolean(doc && (doc.hidden === true || doc.visibilityState === 'hidden'));
+      if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+      return isWindowMinimizedOrZeroSized();
+    }
+
+    function suspendScanningWhileHidden(markPendingRescan = false) {
+      if (markPendingRescan) {
+        pendingRescanOnVisible = true;
+      }
+      if (scanTimer) {
+        clearTimeout(scanTimer);
+        scanTimer = null;
+      }
+      scanScheduled = false;
+      cancelSliceCallback();
+      if (batchTimer) {
+        clearTimeout(batchTimer);
+        batchTimer = null;
+      }
+      if (streamDebounceTimers.size > 0) {
+        for (const tmr of streamDebounceTimers.values()) {
+          clearTimeout(tmr);
+        }
+        streamDebounceTimers.clear();
+        pendingRescanOnVisible = true;
+      }
     }
 
     function resetForbiddenCaches() {
@@ -1584,10 +1695,14 @@
       pendingJobsByText.get(cacheKey).jobs.push(jobWithMeta);
 
       if (!batchTimer) {
-        batchTimer = setTimeout(() => {
-          batchTimer = null;
-          void flushMicroBatch();
-        }, microBatchDelayMs);
+        if (isDocumentHidden()) {
+          pendingRescanOnVisible = true;
+        } else {
+          batchTimer = setTimeout(() => {
+            batchTimer = null;
+            void flushMicroBatch();
+          }, microBatchDelayMs);
+        }
       }
     }
 
@@ -1636,6 +1751,10 @@
     async function flushMicroBatch() {
       if (!isActivelyEnabled() || !translateBatchFn) {
         clearInFlightAndPendingTranslations(false);
+        return;
+      }
+      if (isDocumentHidden()) {
+        suspendScanningWhileHidden(true);
         return;
       }
       const batchTargetLang = getEffectiveTargetLang();
@@ -2051,6 +2170,43 @@
       return enqueueRootForScanDirect(rootNode);
     }
 
+    function evaluateTreeWalkerNode(node) {
+      if (!node) return NODE_FILTER_SKIP;
+      if (node.nodeType === 1) {
+        const tag = node.tagName ? String(node.tagName).toUpperCase() : '';
+        if (FORBIDDEN_TAGS.has(tag)) return NODE_FILTER_REJECT;
+        if (isElementForbiddenCached(node)) return NODE_FILTER_REJECT;
+        if (isNodeOutsideActiveRouteSessions(node)) return NODE_FILTER_REJECT;
+        return NODE_FILTER_SKIP;
+      }
+      if (node.nodeType === 3) {
+        const raw = node.nodeValue;
+        if (!raw || !String(raw).trim()) return NODE_FILTER_SKIP;
+        const parentEl = node.parentElement
+          || (node.parentNode && node.parentNode.nodeType === 1 ? node.parentNode : null);
+        if (!parentEl || isElementForbiddenCached(parentEl) || isNodeOutsideActiveRouteSessions(parentEl)) {
+          return NODE_FILTER_REJECT;
+        }
+        return NODE_FILTER_ACCEPT;
+      }
+      return NODE_FILTER_SKIP;
+    }
+
+    function createPrunedTreeWalkerState(rootNode) {
+      const state = {
+        walker: null,
+        root: rootNode,
+        filterInvoked: false,
+        yieldedAny: false
+      };
+      const filter = createDualNodeFilter((node) => {
+        state.filterInvoked = true;
+        return evaluateTreeWalkerNode(node);
+      });
+      state.walker = doc.createTreeWalker(rootNode, TREE_WALKER_SHOW_MASK, filter);
+      return state;
+    }
+
     function drainScanSlice() {
       sliceRafHandle = null;
       if (!isActivelyEnabled() || !doc) {
@@ -2060,7 +2216,7 @@
         return;
       }
       if (isDocumentHidden()) {
-        cancelSliceCallback();
+        suspendScanningWhileHidden(true);
         return;
       }
       if (checkRouteChangedAndDiscard()) return;
@@ -2070,26 +2226,33 @@
 
       while ((nowPerfMs() - sliceStart) < sliceBudgetMs) {
         if (isDocumentHidden()) {
-          cancelSliceCallback();
+          suspendScanningWhileHidden(true);
           return;
         }
         if (activeWalker) {
           let steps = 0;
-          let cur = activeWalker.nextNode();
+          let cur = activeWalker.walker.nextNode();
           while (cur) {
-            processTextNode(cur);
+            activeWalker.yieldedAny = true;
+            if (cur.nodeType === 3) {
+              processTextNode(cur);
+            }
             steps++;
             if (isDocumentHidden()) {
-              cancelSliceCallback();
+              suspendScanningWhileHidden(true);
               return;
             }
             if ((steps & 7) === 0 && (nowPerfMs() - sliceStart) >= sliceBudgetMs) {
               break;
             }
-            cur = activeWalker.nextNode();
+            cur = activeWalker.walker.nextNode();
           }
           if (!cur) {
+            const finished = activeWalker;
             activeWalker = null;
+            if (!finished.yieldedAny && !finished.filterInvoked && hasWalkableDescendant(finished.root)) {
+              activeWalkStack = [finished.root];
+            }
           } else {
             break;
           }
@@ -2112,7 +2275,7 @@
             }
             steps++;
             if (isDocumentHidden()) {
-              cancelSliceCallback();
+              suspendScanningWhileHidden(true);
               return;
             }
             if ((steps & 7) === 0 && (nowPerfMs() - sliceStart) >= sliceBudgetMs) {
@@ -2139,13 +2302,17 @@
         if (nextRoot.nodeType === 1 && (isElementForbiddenCached(nextRoot) || isNodeOutsideActiveRouteSessions(nextRoot))) continue;
 
         if (typeof doc.createTreeWalker === 'function') {
-          activeWalker = doc.createTreeWalker(nextRoot, 4 );
+          activeWalker = createPrunedTreeWalkerState(nextRoot);
         } else {
           activeWalkStack = [nextRoot];
         }
       }
 
-      if (routeEpochChangedOrInactive(epochAtStart) || isDocumentHidden()) return;
+      if (routeEpochChangedOrInactive(epochAtStart)) return;
+      if (isDocumentHidden()) {
+        suspendScanningWhileHidden(true);
+        return;
+      }
       if (activeWalker || (activeWalkStack && activeWalkStack.length > 0) || pendingScanRoots.size > 0) {
         if (!sliceRafHandle) {
           sliceRafHandle = scheduleSliceCallback(drainScanSlice);
@@ -2161,7 +2328,11 @@
     }
 
     function armScanTimer() {
-      if (isDocumentHidden() || scanScheduled || sliceRafHandle) return;
+      if (isDocumentHidden()) {
+        suspendScanningWhileHidden(true);
+        return;
+      }
+      if (scanScheduled || sliceRafHandle) return;
       scanScheduled = true;
       scanTimer = setTimeout(() => {
         scanScheduled = false;
@@ -2172,7 +2343,10 @@
           activeWalkStack = null;
           return;
         }
-        if (isDocumentHidden()) return;
+        if (isDocumentHidden()) {
+          suspendScanningWhileHidden(true);
+          return;
+        }
         drainScanSlice();
       }, 40);
       scanTimer?.unref?.();
@@ -2180,6 +2354,10 @@
 
     function scheduleScan(dirtyRoot = null) {
       if (!isActivelyEnabled()) return;
+      if (isDocumentHidden()) {
+        suspendScanningWhileHidden(true);
+        return;
+      }
       if (dirtyRoot) {
         if (!enqueueRootForScan(dirtyRoot)) return;
       } else {
@@ -2191,6 +2369,10 @@
 
     function handleCharacterDataMutation(textNode) {
       if (!isActivelyEnabled() || !textNode || textNode.nodeType !== 3) return;
+      if (isDocumentHidden()) {
+        suspendScanningWhileHidden(true);
+        return;
+      }
       const curVal = String(textNode.nodeValue ?? '');
       const prevProcessed = processedStateByNode.get(textNode);
       if (
@@ -2210,7 +2392,7 @@
         streamDebounceTimers.delete(textNode);
         if (!isActivelyEnabled() || textNode.isConnected === false) return;
         if (isDocumentHidden()) {
-          enqueueRootForScan(textNode);
+          suspendScanningWhileHidden(true);
           return;
         }
         const liveParent = textNode.parentElement
@@ -2229,6 +2411,7 @@
         scanTimer = null;
       }
       scanScheduled = false;
+      pendingRescanOnVisible = false;
       cancelSliceCallback();
       activeWalker = null;
       activeWalkStack = null;
@@ -2277,15 +2460,43 @@
     function onVisibilityChange() {
       if (disposed || !started) return;
       if (isDocumentHidden()) {
+        const hadPendingWork = Boolean(
+          scanScheduled
+          || sliceRafHandle
+          || activeWalker
+          || (activeWalkStack && activeWalkStack.length > 0)
+          || pendingScanRoots.size > 0
+          || streamDebounceTimers.size > 0
+          || pendingJobsByText.size > 0
+        );
+        suspendScanningWhileHidden(hadPendingWork);
+        return;
+      }
+      if (!isActivelyEnabled()) return;
+      if (pendingJobsByText.size > 0 && !batchTimer) {
+        batchTimer = setTimeout(() => {
+          batchTimer = null;
+          void flushMicroBatch();
+        }, microBatchDelayMs);
+      }
+      if (pendingRescanOnVisible) {
+        pendingRescanOnVisible = false;
         if (scanTimer) {
           clearTimeout(scanTimer);
           scanTimer = null;
         }
         scanScheduled = false;
         cancelSliceCallback();
+        activeWalker = null;
+        activeWalkStack = null;
+        pendingScanRoots.clear();
+        const rootEl = doc?.body || doc?.documentElement;
+        if (rootEl) {
+          enqueueRootForScan(rootEl);
+          drainScanSlice();
+        }
         return;
       }
-      if (!isActivelyEnabled()) return;
       if (activeWalker || (activeWalkStack && activeWalkStack.length > 0) || pendingScanRoots.size > 0) {
         if (!sliceRafHandle) {
           drainScanSlice();
@@ -2313,15 +2524,29 @@
     }
 
     function attachVisibilityListener() {
-      if (visibilityListenerAttached || !doc || typeof doc.addEventListener !== 'function') return;
-      doc.addEventListener('visibilitychange', onVisibilityChange);
-      visibilityListenerAttached = true;
+      if (!visibilityListenerAttached && doc && typeof doc.addEventListener === 'function') {
+        doc.addEventListener('visibilitychange', onVisibilityChange);
+        visibilityListenerAttached = true;
+      }
+      if (!windowVisibilityListenersAttached && win && typeof win.addEventListener === 'function') {
+        win.addEventListener('focus', onVisibilityChange);
+        win.addEventListener('blur', onVisibilityChange);
+        win.addEventListener('resize', onVisibilityChange);
+        windowVisibilityListenersAttached = true;
+      }
     }
 
     function detachVisibilityListener() {
-      if (!visibilityListenerAttached || !doc || typeof doc.removeEventListener !== 'function') return;
-      doc.removeEventListener('visibilitychange', onVisibilityChange);
-      visibilityListenerAttached = false;
+      if (visibilityListenerAttached && doc && typeof doc.removeEventListener === 'function') {
+        doc.removeEventListener('visibilitychange', onVisibilityChange);
+        visibilityListenerAttached = false;
+      }
+      if (windowVisibilityListenersAttached && win && typeof win.removeEventListener === 'function') {
+        win.removeEventListener('focus', onVisibilityChange);
+        win.removeEventListener('blur', onVisibilityChange);
+        win.removeEventListener('resize', onVisibilityChange);
+        windowVisibilityListenersAttached = false;
+      }
     }
 
     function ensureObserver() {
@@ -2333,6 +2558,11 @@
       syncInitialRouteBaseline();
       observer = new MutationObserver((mutations) => {
         if (isApplyingTranslation || !isActivelyEnabled()) return;
+        if (isDocumentHidden()) {
+          syncRouteStateOnChange();
+          suspendScanningWhileHidden(true);
+          return;
+        }
         const routeSync = syncRouteStateOnChange();
         let hasChildAdditions = false;
         for (let i = 0; i < mutations.length; i++) {
@@ -2398,8 +2628,12 @@
         ensureObserver();
         const rootEl = doc?.body || doc?.documentElement;
         if (rootEl) {
-          enqueueRootForScan(rootEl);
-          if (!isDocumentHidden()) drainScanSlice();
+          if (isDocumentHidden()) {
+            pendingRescanOnVisible = true;
+          } else {
+            enqueueRootForScan(rootEl);
+            drainScanSlice();
+          }
         }
       }
     }
@@ -2412,8 +2646,12 @@
           ensureObserver();
           const rootEl = doc?.body || doc?.documentElement;
           if (rootEl) {
-            enqueueRootForScan(rootEl);
-            if (!isDocumentHidden()) drainScanSlice();
+            if (isDocumentHidden()) {
+              pendingRescanOnVisible = true;
+            } else {
+              enqueueRootForScan(rootEl);
+              drainScanSlice();
+            }
           }
         }
         return enabled;
@@ -2429,8 +2667,12 @@
         ensureObserver();
         const rootEl = doc?.body || doc?.documentElement;
         if (rootEl) {
-          enqueueRootForScan(rootEl);
-          if (!isDocumentHidden()) drainScanSlice();
+          if (isDocumentHidden()) {
+            pendingRescanOnVisible = true;
+          } else {
+            enqueueRootForScan(rootEl);
+            drainScanSlice();
+          }
         }
       }
       return enabled;
@@ -2453,8 +2695,12 @@
         ensureObserver();
         const rootEl = doc?.body || doc?.documentElement;
         if (rootEl) {
-          enqueueRootForScan(rootEl);
-          if (!isDocumentHidden()) drainScanSlice();
+          if (isDocumentHidden()) {
+            pendingRescanOnVisible = true;
+          } else {
+            enqueueRootForScan(rootEl);
+            drainScanSlice();
+          }
         }
       } else if (!isActivelyEnabled()) {
         disconnectObserver();
@@ -2466,8 +2712,11 @@
       if (!isActivelyEnabled() || !doc) return;
       const target = rootNode || doc.body || doc.documentElement;
       if (!target) return;
+      if (isDocumentHidden()) {
+        suspendScanningWhileHidden(true);
+        return;
+      }
       enqueueRootForScan(target);
-      if (isDocumentHidden()) return;
       if (scanTimer) {
         clearTimeout(scanTimer);
         scanTimer = null;
@@ -2492,7 +2741,9 @@
         active: isActivelyEnabled(),
         observerActive: Boolean(observer),
         visibilityListenerAttached,
+        windowVisibilityListenersAttached,
         pausedByVisibility: isDocumentHidden(),
+        pendingRescanOnVisible,
         trackedNodeCount: trackedNodes.size,
         markedElementCount: markedElements.size,
         pendingScanRootCount: pendingScanRoots.size,
