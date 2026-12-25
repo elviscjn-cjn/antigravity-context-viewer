@@ -610,7 +610,8 @@ function createSidebarAccountController(deps = {}) {
     }
 
     const resolvedPoolKey = String(pool?.poolKey || '').trim();
-    const isFallbackPool = Boolean(resolvedPoolKey && (!canUseLiveView || (curPoolKey && resolvedPoolKey !== curPoolKey)));
+    // Snapshot freshness is separate from substituting the current model's pool.
+    const isFallbackPool = Boolean(curPoolKey && resolvedPoolKey && resolvedPoolKey !== curPoolKey);
     const resolvedInfo = inspectPoolBuckets(pool);
     if (!pool || !resolvedInfo.permitted) {
       return {
