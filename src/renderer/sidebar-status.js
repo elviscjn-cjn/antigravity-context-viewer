@@ -3535,10 +3535,25 @@
           }
           return pruned;
         };
-        const refreshCachedConvViews = (force = false) => {
-          const pruned = pruneDisconnectedConvViews();
+        const absorbConvViewsFromMutations = (mutations) => {
+          if (!mutations) return;
+          for (let i = 0; i < mutations.length; i += 1) {
+            const added = mutations[i]?.addedNodes;
+            if (!added) continue;
+            for (let j = 0; j < added.length; j += 1) {
+              const n = added[j];
+              if (n && n.nodeType === 1 && n.isConnected !== false && n.getAttribute?.('data-testid') === 'conversation-view') {
+                cachedConvViews.add(n);
+                cachedConvViewsScanAt = Date.now();
+              }
+            }
+          }
+        };
+        const refreshCachedConvViews = (force = false, mutations = null) => {
+          pruneDisconnectedConvViews();
+          if (mutations) absorbConvViewsFromMutations(mutations);
           const now = Date.now();
-          const shouldScan = force || pruned || cachedConvViews.size === 0 || (now - cachedConvViewsScanAt) >= 400;
+          const shouldScan = force || (cachedConvViews.size === 0 && (cachedConvViewsScanAt === 0 || (now - cachedConvViewsScanAt) >= 400));
           if (shouldScan && doc) {
             cachedConvViewsScanAt = now;
             try {
@@ -3633,7 +3648,7 @@
 
         fallbackObserver = new MO((mutations) => {
           if (disposed || !started || !mutations || mutations.length === 0) return;
-          refreshCachedConvViews();
+          refreshCachedConvViews(false, mutations);
           refreshCachedSidebarEl();
           if (isPageHiddenNow()) {
             let hasNonChat = false;
