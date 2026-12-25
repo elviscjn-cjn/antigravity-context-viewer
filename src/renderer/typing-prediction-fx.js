@@ -10,6 +10,8 @@
   const TYPING_PREDICTION_FX_ACCEPT_WINDOW_MS = 180;
   const TYPING_PREDICTION_FX_MAX_BLUR = 20;
   const TYPING_PREDICTION_FX_CANVAS_PAD = 48;
+  const TYPING_PREDICTION_FX_MAX_DPR = 1.5;
+  const TYPING_PREDICTION_FX_CANVAS_RECLAIM_DELAY_MS = 1800;
   const TYPING_PREDICTION_FX_CHAT_FLOW_MAX_ANCESTOR_DEPTH = 48;
   const TYPING_PREDICTION_FX_CHAT_FLOW_CACHE_TTL_MS = 1200;
   const TYPING_PREDICTION_FX_CHAT_FLOW_FORCE_REFRESH_MIN_MS = 150;
@@ -2795,7 +2797,9 @@
     let keystrokeEnergy = 0;
     let sweepAnim = null;
     let rafId = null;
-    let postKeyMeasureRafId = null;
+    let canvasReclaimTimerId = null;
+    let canvasBufferDirty = false;
+    let canvasReclaimed = false;
     let staticReducedFrameDrawn = false;
     let overlayW = 0;
     let overlayH = 0;
@@ -2816,6 +2820,8 @@
       imeSuppressedCount: 0,
       chatFlowSkippedMutations: 0,
       siblingLayoutTriggers: 0,
+      caretSyncCount: 0,
+      canvasReclaimCount: 0,
       lastDpr: 1,
       lastCanvasWidth: 0,
       lastCanvasHeight: 0
@@ -2836,6 +2842,60 @@
       if (win && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(id);
       else clearTimeout(id);
     };
+
+    const setTimer = (fn, ms) => (
+      win && typeof win.setTimeout === 'function' ? win.setTimeout(fn, ms) : setTimeout(fn, ms)
+    );
+
+    const clearTimer = (id) => {
+      if (id === null || id === undefined) return;
+      if (win && typeof win.clearTimeout === 'function') win.clearTimeout(id);
+      else clearTimeout(id);
+    };
+
+    function cancelCanvasReclaimTimer() {
+      if (canvasReclaimTimerId !== null) {
+        clearTimer(canvasReclaimTimerId);
+        canvasReclaimTimerId = null;
+      }
+    }
+
+    function reclaimOffscreenCanvasBuffer() {
+      canvasReclaimTimerId = null;
+      if (disposed || isFocused || rafId !== null) return;
+      if (
+        beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON
+        || lineAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON
+        || particles.length > 0
+        || sweepAnim !== null
+      ) {
+        return;
+      }
+      if (canvasEl.width !== 1 || canvasEl.height !== 1) {
+        canvasEl.width = 1;
+        canvasEl.height = 1;
+      }
+      canvasBufferDirty = true;
+      canvasReclaimed = true;
+      metrics.lastCanvasWidth = 1;
+      metrics.lastCanvasHeight = 1;
+      metrics.canvasReclaimCount += 1;
+    }
+
+    function scheduleCanvasReclaimIfIdle() {
+      if (disposed || isFocused || rafId !== null) return;
+      if (canvasReclaimed && canvasEl.width === 1 && canvasEl.height === 1) return;
+      if (
+        beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON
+        || lineAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON
+        || particles.length > 0
+        || sweepAnim !== null
+      ) {
+        return;
+      }
+      cancelCanvasReclaimTimer();
+      canvasReclaimTimerId = setTimer(reclaimOffscreenCanvasBuffer, TYPING_PREDICTION_FX_CANVAS_RECLAIM_DELAY_MS);
+    }
 
     function getThemePalette() {
       const cfg = getConfig();
@@ -2926,7 +2986,7 @@
       const nextStyleKey = `${relLeft.toFixed(1)}|${relTop.toFixed(1)}|${edRect.width.toFixed(1)}|${edRect.height.toFixed(1)}|${clipVal}`;
       const pad = TYPING_PREDICTION_FX_CANVAS_PAD;
       const rawDpr = Number(win?.devicePixelRatio) || 1;
-      const dpr = Math.min(Math.max(rawDpr, 1), 2);
+      const dpr = Math.min(Math.max(rawDpr, 1), TYPING_PREDICTION_FX_MAX_DPR);
       const w = Math.max(1, Math.round((edRect.width + pad * 2) * dpr));
       const h = Math.max(1, Math.round((edRect.height + pad * 2) * dpr));
 
@@ -2971,7 +3031,7 @@
       metrics.lastCanvasWidth = w;
       metrics.lastCanvasHeight = h;
 
-      if (canvasEl.width !== w || canvasEl.height !== h || dprChanged) {
+      if (canvasBufferDirty || canvasEl.width !== w || canvasEl.height !== h || dprChanged) {
         if (canvasEl.width !== w || canvasEl.height !== h) {
           canvasEl.width = w;
           canvasEl.height = h;
@@ -2979,6 +3039,8 @@
         if (ctx2d && typeof ctx2d.setTransform === 'function') {
           ctx2d.setTransform(dpr, 0, 0, dpr, pad * dpr, pad * dpr);
         }
+        canvasBufferDirty = false;
+        canvasReclaimed = false;
       }
       return edRect;
     }
@@ -3451,8 +3513,13 @@
       if (disposed) return null;
       if (isHostPaused()) {
         stopLoop();
+        scheduleCanvasReclaimIfIdle();
         return null;
       }
+      if (isFocused) {
+        cancelCanvasReclaimTimer();
+      }
+      metrics.caretSyncCount += 1;
       const layerSnap = readLayerGeometrySnapshot();
       if (!layerSnap) {
         if (alsoRefreshPrediction) refreshPredictionState(instantHide);
@@ -3522,26 +3589,12 @@
       ctx2d.clearRect(-pad, -pad, (overlayW || canvasEl.width || 1) + pad * 2, (overlayH || canvasEl.height || 1) + pad * 2);
     }
 
-    function cancelPostKeyMeasure() {
-      if (postKeyMeasureRafId !== null) {
-        cancelRaf(postKeyMeasureRafId);
-        postKeyMeasureRafId = null;
-      }
-    }
-
     function schedulePostKeyMeasure() {
       if (disposed || !isFocused || isGloballyPaused() || getReducedMotion()) return;
-      if (postKeyMeasureRafId !== null) return;
-      postKeyMeasureRafId = scheduleRaf(() => {
-        postKeyMeasureRafId = null;
-        if (disposed || !isFocused) return;
-        bumpFrameReadEpoch(win);
-        syncEditorFrameState(false, true, false);
-      });
+      scheduleCaretSync({ refresh: true });
     }
 
     function stopLoop() {
-      cancelPostKeyMeasure();
       if (rafId !== null) {
         cancelRaf(rafId);
         rafId = null;
@@ -3586,6 +3639,7 @@
     let steadyStaticSig = '';
 
     function markInteractiveActivity() {
+      cancelCanvasReclaimTimer();
       lastInteractiveAtMs = nowMs();
       steadyStaticSig = '';
     }
@@ -3603,6 +3657,7 @@
         sweepAnim = null;
         clearCanvas();
         metrics.rafRunning = false;
+        scheduleCanvasReclaimIfIdle();
         return;
       }
       bumpFrameReadEpoch(win);
@@ -3616,6 +3671,10 @@
         sweepAnim = null;
         beamAlpha = active ? 1 : 0;
         lineAlpha = (active && currentPrediction.hasPrediction) ? 1 : 0;
+        if (active) {
+          cancelCanvasReclaimTimer();
+          if (canvasBufferDirty) syncLayerGeometry();
+        }
         if (!staticReducedFrameDrawn) {
           drawStaticReducedFrame();
           staticReducedFrameDrawn = true;
@@ -3623,6 +3682,7 @@
           onFrameRendered?.(false);
         }
         metrics.rafRunning = false;
+        if (!active) scheduleCanvasReclaimIfIdle();
         return;
       }
 
@@ -3658,6 +3718,7 @@
         lineAlpha = 0;
         clearCanvas();
         metrics.rafRunning = false;
+        scheduleCanvasReclaimIfIdle();
         return;
       }
 
@@ -3697,6 +3758,10 @@
           || (currentPrediction.hasPrediction && revealProgress < 0.995)
         )
       );
+
+      if (canvasBufferDirty) {
+        syncLayerGeometry();
+      }
 
       if (ctx2d && overlayW > 0 && overlayH > 0) {
         const { def: activeDef, theme: pal, isDark } = getThemePalette();
@@ -3753,6 +3818,7 @@
         lineAlpha = 0;
         clearCanvas();
         metrics.rafRunning = false;
+        scheduleCanvasReclaimIfIdle();
       }
     }
 
@@ -3761,25 +3827,38 @@
       if (isGloballyPaused()) {
         stopLoop();
         clearCanvas();
+        scheduleCanvasReclaimIfIdle();
         return;
       }
       const reduced = getReducedMotion();
       const active = shouldEmitBeam();
       if (reduced) {
         stopLoop();
+        particles.length = 0;
+        sweepAnim = null;
+        beamAlpha = active ? 1 : 0;
+        lineAlpha = (active && currentPrediction.hasPrediction) ? 1 : 0;
+        if (active) {
+          cancelCanvasReclaimTimer();
+          if (canvasBufferDirty) syncLayerGeometry();
+        }
         if (!staticReducedFrameDrawn) {
           drawStaticReducedFrame();
           staticReducedFrameDrawn = true;
           metrics.framesRendered += 1;
           onFrameRendered?.(false);
         }
+        if (!active) scheduleCanvasReclaimIfIdle();
         return;
       }
       if (!active && beamAlpha <= TYPING_PREDICTION_FX_IDLE_EPSILON && particles.length === 0 && !sweepAnim) {
         stopLoop();
         clearCanvas();
+        scheduleCanvasReclaimIfIdle();
         return;
       }
+      cancelCanvasReclaimTimer();
+      if (canvasBufferDirty) syncLayerGeometry();
       if (rafId === null) {
         metrics.rafRunning = true;
         rafId = scheduleRaf(renderFrame);
@@ -3809,6 +3888,7 @@
 
     const onFocus = () => {
       isFocused = true;
+      cancelCanvasReclaimTimer();
       syncEditorFrameState(true, true, false);
     };
 
@@ -3816,7 +3896,7 @@
       isFocused = false;
       isComposing = false;
       pendingAccept = null;
-      cancelPostKeyMeasure();
+      cancelCaretSyncRaf();
       const keepFollowupGhost = Boolean(
         externalPrediction.hasPrediction
         && externalPrediction.mode === 'followup'
@@ -3902,6 +3982,8 @@
         caretSyncPendingSparks = false;
         inputCoalescedInFrame = false;
         if (disposed || !getConfig().enabled || isGloballyPaused()) return;
+        lastObservedChildCount = editorEl.childNodes ? editorEl.childNodes.length : 0;
+        lastObservedScrollSig = `${Number(editorEl.scrollTop) || 0}:${Number(editorEl.scrollLeft) || 0}`;
         bumpFrameReadEpoch(win);
         syncEditorFrameState(force, needRefresh, false);
         if (needSparks && !isComposing) spawnKeystrokeSparks();
@@ -3911,25 +3993,18 @@
 
     const onInput = () => {
       if (disposed || !getConfig().enabled) return;
-      markInteractiveActivity();
-      const childCountNow = editorEl.childNodes ? editorEl.childNodes.length : 0;
-      const scrollSigNow = `${Number(editorEl.scrollTop) || 0}:${Number(editorEl.scrollLeft) || 0}`;
-      if (childCountNow !== lastObservedChildCount || scrollSigNow !== lastObservedScrollSig) {
-        lastObservedChildCount = childCountNow;
-        lastObservedScrollSig = scrollSigNow;
-        bumpFrameReadEpoch(win);
+      if (isGloballyPaused()) {
+        stopLoop();
+        clearCanvas();
+        return;
       }
+      markInteractiveActivity();
       if (!isComposing) {
         keystrokeEnergy = Math.min(1, keystrokeEnergy + 0.50);
       }
-      syncEditorFrameState(false, true, false);
-      if (!isComposing) {
-        spawnKeystrokeSparks();
-      }
-      checkPendingAcceptance();
-      ensureLoopRunning();
       inputCoalescedInFrame = true;
-      scheduleCaretSync({});
+      scheduleCaretSync({ refresh: true, accept: true, sparks: !isComposing });
+      ensureLoopRunning();
     };
 
     const onKeyDown = (e) => {
@@ -3971,7 +4046,7 @@
 
     const onCaretEvent = () => {
       if (disposed || !getConfig().enabled) return;
-      if (inputCoalescedInFrame && !pendingAccept) {
+      if (caretSyncRafId !== null || inputCoalescedInFrame) {
         scheduleCaretSync({ refresh: true, accept: true });
         return;
       }
@@ -3980,13 +4055,9 @@
     };
 
     const onSelectionChange = () => {
-      if (disposed || !getConfig().enabled) return;
+      if (disposed || !getConfig().enabled || isGloballyPaused()) return;
       if (!isFocused && doc.activeElement !== editorEl && !editorEl.contains?.(doc.activeElement)) return;
-      if (inputCoalescedInFrame) {
-        scheduleCaretSync({});
-        return;
-      }
-      measureAndSyncCaret(false);
+      scheduleCaretSync({});
     };
 
     editorEl.addEventListener?.('focus', onFocus);
@@ -4357,7 +4428,9 @@
         restoreEditorMinHeight();
         syncGhostOverlayLayout(null, true);
         stopLoop();
+        cancelCaretSyncRaf();
         clearCanvas();
+        scheduleCanvasReclaimIfIdle();
       },
       getStateForTest() {
         return {
@@ -4376,6 +4449,11 @@
           particleCount: particles.length,
           sweepActive: sweepAnim !== null,
           rafRunning: metrics.rafRunning,
+          caretSyncPending: caretSyncRafId !== null,
+          inputCoalescedInFrame,
+          canvasBufferDirty,
+          canvasReclaimed,
+          canvasReclaimTimerPending: canvasReclaimTimerId !== null,
           lastDpr,
           overlayW,
           overlayH,
@@ -4390,6 +4468,8 @@
         metrics.imeSuppressedCount = 0;
         metrics.chatFlowSkippedMutations = 0;
         metrics.siblingLayoutTriggers = 0;
+        metrics.caretSyncCount = 0;
+        metrics.canvasReclaimCount = 0;
       },
       dispose() {
         if (disposed) return;
@@ -4397,6 +4477,7 @@
         isComposing = false;
         stopLoop();
         cancelCaretSyncRaf();
+        cancelCanvasReclaimTimer();
         particles.length = 0;
         sweepAnim = null;
         pendingAccept = null;
@@ -4969,7 +5050,7 @@
         if (r && r.height > 28) h = Math.round(r.height);
       } catch { }
       const pad = TYPING_PREDICTION_FX_CANVAS_PAD;
-      const dpr = Math.min(Math.max(Number(win?.devicePixelRatio) || 1, 1), 2);
+      const dpr = Math.min(Math.max(Number(win?.devicePixelRatio) || 1, 1), TYPING_PREDICTION_FX_MAX_DPR);
       const pw = Math.max(1, Math.round((w + pad * 2) * dpr));
       const ph = Math.max(1, Math.round((h + pad * 2) * dpr));
       if (canvasEl.width !== pw || canvasEl.height !== ph) {
@@ -6938,6 +7019,8 @@
     TYPING_PREDICTION_FX_IME_GRACE_MS,
     TYPING_PREDICTION_FX_MAX_BLUR,
     TYPING_PREDICTION_FX_CANVAS_PAD,
+    TYPING_PREDICTION_FX_MAX_DPR,
+    TYPING_PREDICTION_FX_CANVAS_RECLAIM_DELAY_MS,
     TYPING_PREDICTION_FX_DEFAULTS,
     TYPING_PREDICTION_FX_BOUNDS,
     TYPING_PREDICTION_FX_PALETTES,
