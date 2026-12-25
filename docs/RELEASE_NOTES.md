@@ -1,21 +1,21 @@
-# v1.1.47
+# v1.1.48
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.47_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.47_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.47_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.47.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.48_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.48_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.48_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.48.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **跨目录会话存储合并清理、追加写体积刷新与空子树回收**. 合并桌面客户端与 CLI 多数据目录的同会话清理候选文件并支持跨目录软删还原, 为高频追加写的步骤与任务子目录补充文件级体积指纹核验, 并在清理后一并裁剪 `tasks`、`tmp` 与 `cache` 空子目录.
-- **宿主恢复状态隔离、安装清单文件锁与 macOS 语言服务祖先保护**. 为宿主漂移恢复统一透传 `stateDir` 隔离目录并对 `installation.json` 采用文件锁增量合并写回; 在 macOS 重启语言服务时采集当前祖先 PID 链与目标安装根目录避免误伤当前宿主实例, 并在 Linux 平台保持二进制缓存键区分大小写.
-- **WebDAV 代理隧道 SSRF 预检、Webhook 代理转发与 CDP 热汉化同源缓存**. 在本地代理转发 WebDAV 前执行目标主机内网与云元数据地址预检并阻断无口令含凭据自动同步配置, 支持外部 Webhook 告警经系统代理隧道投递; 为 `5h` 配额账本导出透传窗口键并补齐 `claude-opus-4-7` 归池, 将 CDP 热汉化缓存升级至同源 Origin 级以减少切会话开销.
-- **120Hz 流式零通配扫描、Antigravity 2.43.1 双栏侧栏/画廊隔离与完整面板缓存写口径对齐**. 为内核微徽章加入空命中负缓存并按双栏会话容器隔离挂载, 升级侧栏观察器多容器集合缓存以阻断右栏深层代码块流式击穿, 放宽三态主题开关多联 4K 副屏负坐标阈值; 在双栏切换左右焦点时保留在树图片画廊队列, 并为完整面板补齐 `cacheWrite` 上下文水位与命中率分母计算及搜索框输入法保活, 继续优化整体流畅性与稳定性.
+- **Antigravity 2.43.1 双栏空白槽位保留与 4 槽 MRU 流式容器缓存**. 在 `/c/_new+<uuid>` 等含空白新对话窗格的双栏路由中保留有序槽位下标以防止右侧会话错绑左侧输入框, 支持 `focused=_new` 真实焦点感知, 并将主 DOM 观察器升级为 4 槽位 MRU 对话容器缓存以加速右分栏 120Hz 流式输出短路.
+- **独立 Gemini Helium 配额池全链路余量对齐与模型计费槽位隔离**. 当账号存在独立 `shared_gemini_helium` 配额组时同步打通 `baseModels`、`resolveModelQuota` 与多账号快照中的 `m556`~`m559` 配额映射; 在计费索引中仅对有效整数槽位注册 `model_placeholder_m*` 以避免退役无槽位条目干扰 `cv-*` 自定义模型单价, 并补齐多协议缓存读写 Token 非负钳制.
+- **IPv6 [::1] 环回通信、社区授权状态复核与原生 Gemini 步骤翻译**. 为本地 API、CDP WebSocket 与 Swarm 侧车探针补齐 `[::1]` 环回支持并将 `GetSidecars` 纳入只读白名单; 复核 `gh` 网页登录实际认证状态与代理环境变量透传, 为外部模型步骤翻译补齐原生 Gemini `generateContent` 请求分支, 并完善 SQLite 查询参数透传与游标回收.
+- **协同面板惰性子页签重绘、配额拾色器保活与完整面板同名文件消歧**. 协同面板仅同步重绘当前激活子页签并对隐藏页签采用脏位惰性渲染; 修复配额看板唤醒系统原生拾色器时因 `blur` 提前销毁节点导致选色失效的问题, 在完整面板文件雷达中改用唯一文件路径作为选中与预览主键以区分跨目录同名文件, 并收敛草稿恢复横幅观察器至分栏局部子树, 继续优化整体流畅性与稳定性.
 
 ### 致谢
 
@@ -23,28 +23,42 @@
 
 </details>
 
-<details id="v1147-en">
+<details id="v1148-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.47_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.47_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.47_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.47.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.48_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.48_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.48_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.48.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Multi-Directory Session Cleanup Merging, Append-Log Size Probes & Empty Subtree Pruning**. Preserved per-source cleanup candidates and cross-directory vault restores when merging desktop and CLI session directories, added file-level size/mtime verification for append-heavy step directories, and pruned empty `tasks`, `tmp`, and `cache` subtrees.
-- **Isolated Host Recovery State, File-Locked Manifests & macOS Ancestor Process Guards**. Propagated `stateDir` through host recovery flows with file-locked incremental `installation.json` merges, protected ancestor PID chains and target install roots when restarting macOS Language Servers, and preserved case-sensitive binary probe cache keys on Linux.
-- **Proxy-Tunnel WebDAV SSRF Prechecks, Proxy-Aware Webhooks & Origin-Level CDP i18n Caching**. Enforced DNS private/cloud-metadata SSRF checks before opening WebDAV proxy tunnels while blocking passwordless credential auto-sync configs, added proxy tunnel delivery for external Webhooks, passed `windowKey` during `5h` quota-ledger export checks with `claude-opus-4-7` pool mapping, and upgraded CDP live-i18n caching to origin scope.
-- **Zero-Wildcard 120Hz Kernel Badges, Antigravity 2.43.1 Split-Pane Guards & Full Panel Cache-Write Accounting**. Added negative caching and per-pane scoping to Kernel X-Ray badges, tracked all active split-pane conversation containers in Sidebar Account observers, raised Theme Tri-Switch multi-4K negative-coordinate thresholds to `-30000`, preserved active Media Lightbox queues on `?focused=` switches, and included `cacheWrite` tokens in Full Panel context watermarks and cache-hit denominators with continued performance and stability optimizations.
+- **Antigravity 2.43.1 Split-Pane Blank-Slot Preservation & 4-Slot MRU Streaming Caches**. Preserved ordered `_new` placeholders in `/c/_new+<uuid>` split-pane routes so right-pane sessions never misbind to left-pane blank composers, exposed true `focused=_new` states, and upgraded `hostDomObserver` to a 4-slot MRU `conversation-view` cache for fast right-pane 120Hz streaming short-circuits.
+- **Dedicated Gemini Helium Pool Propagation & Pricing Slot Isolation**. Routed `m556`-`m559` `baseModels`, `resolveModelQuota`, and multi-account pool snapshots to `shared_gemini_helium` whenever a dedicated Helium quota group is present, restricted `model_placeholder_m*` indexing to valid non-negative integer slots so slotless retired entries never collide with `cv-*` custom models, and clamped multi-vendor cache token counts.
+- **IPv6 [::1] Loopback Support, Verified gh Web Auth & Native Gemini Step Translation**. Added `[::1]` loopback support across `local-api`, CDP WebSockets, and Swarm sidecar discovery while whitelisting `GetSidecars` as read-only, verified post-login `ghAuthenticated` status with proxy env forwarding, added native Gemini `generateContent` translation requests in `meter-step-translator`, and forwarded SQLite query options with safe iterator teardown.
+- **Lazy Collab Sub-Tab Rendering, Color-Picker Focus Retention & Full Panel Path Keys**. Rendered only the active Agent Collaboration sub-tab while deferring hidden tabs via dirty flags, removed premature `blur` teardown on native Quota Board color inputs, keyed Full Panel File Radar selection and previews by normalized full path to disambiguate duplicate basenames, and scoped Composer Draft layout observers to local pane containers with continued performance and stability optimizations.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.48 - 2026-12-25
+
+### 简体中文
+- 保留 Antigravity 2.43.1 双栏 `/c/_new+<uuid>` 空白槽位顺序并升级主观察器 4 槽 MRU 容器缓存.
+- 打通独立 `Gemini Helium` 配额组在 `baseModels` 与多账号快照中的余量映射, 隔离无槽位退役模型单价并钳制多协议缓存 Token.
+- 支持本地 API 与 Swarm 探针 IPv6 `[::1]` 环回通信, 复核社区 `gh` 网页授权状态并补齐外部原生 Gemini 步骤翻译协议.
+- 优化协同面板激活子页签惰性重绘与草稿横幅局部观察范围, 修复配额看板拾色器失焦销毁与完整面板文件雷达同名碰撞并继续优化.
+
+### English
+- Preserved ordered `_new` slots in Antigravity 2.43.1 split-pane routes and upgraded `hostDomObserver` to a 4-slot MRU container cache.
+- Propagated dedicated `Gemini Helium` quota percentages across `baseModels` and account snapshots, isolated slotless retired pricing entries, and clamped multi-vendor cache tokens.
+- Enabled IPv6 `[::1]` loopbacks across `local-api` and Swarm discovery, verified `gh` web login status with proxy env forwarding, and added native Gemini `generateContent` step translation.
+- Deferred hidden Collaboration Hub sub-tab renders, scoped Composer Draft observers to local panes, fixed Quota Board native color-picker `blur` teardown, disambiguated duplicate basenames in Full Panel File Radar, and delivered continued optimizations.
 
 ## v1.1.47 - 2026-12-25
 

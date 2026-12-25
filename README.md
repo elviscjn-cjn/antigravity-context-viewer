@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.47 (2026-12-25)</b> · Merges multi-directory session cleanup candidates &amp; append-log size probes, enforces file-locked host recovery manifests &amp; macOS Language Server ancestor protection, adds proxy-tunnel WebDAV SSRF prechecks &amp; proxy-aware Webhooks, upgrades CDP live-i18n to origin-level caching, eliminates 120Hz kernel-xray wildcard DOM scans, aligns Full Panel cache-write context ratios, and delivers continued performance and stability optimizations · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.48 (2026-12-25)</b> · Preserves Antigravity 2.43.1 split-pane <code>_new</code> blank slots &amp; 4-pane MRU streaming caches, routes dedicated <code>Gemini Helium</code> quota percentages across <code>baseModels</code> &amp; account snapshots, isolates slotless retired pricing from custom models, supports native Gemini external step translation &amp; IPv6 <code>[::1]</code> loopbacks, disambiguates duplicate basenames in Full Panel File Radar, and delivers continued performance and stability optimizations · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>

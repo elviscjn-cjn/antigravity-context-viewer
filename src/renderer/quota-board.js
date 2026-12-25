@@ -537,8 +537,8 @@
       ? pool.models.map((m) => (typeof m === 'string' ? m : `${m?.modelId || ''} ${m?.productKey || ''} ${m?.label || ''}`)).join(' ')
       : '';
     const sig = `${pool.poolKey || ''} ${pool.title || ''} ${pool.primaryBucket?.bucketId || ''} ${pool.unavailabilityReason || ''} ${modelSignals}`.toLowerCase();
-    if (/(?:weekly|7d|7day|7_day|argon|m417|m668|m681|周限|週限|每周|每週)/.test(sig)) return 'weekly';
-    if (/(?:5h|five_hour|five-hour|5hour|5小时|5小時)/.test(sig)) return '5h';
+    if (/(?:weekly|7d|7day|7_day|argon|m417|m668|m681|\u5468\u9650|\u9031\u9650|\u6bcf\u5468|\u6bcf\u9031)/.test(sig)) return 'weekly';
+    if (/(?:5h|five_hour|five-hour|5hour|5\u5c0f\u65f6|5\u5c0f\u6642)/.test(sig)) return '5h';
     return '5h';
   }
 
