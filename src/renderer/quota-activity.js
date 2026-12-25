@@ -666,6 +666,19 @@ function omCreateQuotaActivity({ doc, wrap, st, renderAll, notifyNavState, creat
         try { doc.removeEventListener('visibilitychange', onResumeCheck); } catch { }
       });
     }
+    const winRef = (doc && doc.defaultView) || (typeof window !== 'undefined' ? window : null);
+    if (winRef && typeof winRef.addEventListener === 'function') {
+      for (const evName of ['focus', 'resize']) {
+        try {
+          winRef.addEventListener(evName, onResumeCheck, { passive: true });
+        } catch {
+          winRef.addEventListener(evName, onResumeCheck);
+        }
+        cleanups.push(() => {
+          try { winRef.removeEventListener(evName, onResumeCheck); } catch { }
+        });
+      }
+    }
     if (typeof MutationObserver === 'function' && wrap) {
       try {
         const attrObserver = new MutationObserver(onResumeCheck);
