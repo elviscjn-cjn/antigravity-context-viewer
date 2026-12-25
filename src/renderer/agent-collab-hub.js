@@ -7,6 +7,9 @@ const COLLAB_STATUS_COLORS = {
 };
 
 const OM_COLLAB_STYLE_ID = 'ag-om-agent-collab-view-style';
+const OM_COLLAB_SUBTABS = ['overview', 'board', 'members', 'graph'];
+const OM_COLLAB_DEFAULT_SEARCH_DEBOUNCE_MS = 120;
+let omCollabInstanceSeq = 0;
 
 const OM_COLLAB_I18N = {
   'zh-CN': {
@@ -1066,6 +1069,13 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
 
   omCollabEnsureStyles(containerEl);
 
+  const instanceUid = `om-collab-${++omCollabInstanceSeq}`;
+  const resolveDebounceMs = (raw) => {
+    if (raw === undefined || raw === null || raw === '') return OM_COLLAB_DEFAULT_SEARCH_DEBOUNCE_MS;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : OM_COLLAB_DEFAULT_SEARCH_DEBOUNCE_MS;
+  };
+
   const st = {
     lang: omCollabResolveLang(opts.lang),
     active: opts.active !== false,
@@ -1079,18 +1089,88 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     eventFilter: 'all',
     eventQuery: '',
     selectedEventId: null,
-    subTab: 'overview',
+    subTab: OM_COLLAB_SUBTABS.includes(opts.initialSubTab) ? opts.initialSubTab : 'overview',
     crossComposing: false,
     eventComposing: false,
+    crossSearchTimer: null,
+    eventSearchTimer: null,
+    pendingCrossQuery: null,
+    pendingEventQuery: null,
+    searchDebounceMs: resolveDebounceMs(opts.searchDebounceMs),
+    dirtyPanes: { overview: true, board: true, members: true, graph: true },
+    paneRenderCounts: { overview: 0, board: 0, members: 0, graph: 0 },
+    cachedSnap: null,
     lastDataSig: '',
     renderCount: 0,
     pendingRenderOnVisible: false
   };
 
+  const shell = {
+    mounted: false,
+    subBar: null,
+    tabs: {},
+    panes: {},
+    boardRefs: null
+  };
+
+  function getTimerApi() {
+    const view = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+    const setFn = (view && typeof view.setTimeout === 'function')
+      ? view.setTimeout.bind(view)
+      : (typeof setTimeout === 'function' ? setTimeout : null);
+    const clearFn = (view && typeof view.clearTimeout === 'function')
+      ? view.clearTimeout.bind(view)
+      : (typeof clearTimeout === 'function' ? clearTimeout : null);
+    return { setFn, clearFn };
+  }
+
+  function clearSearchTimer(kind) {
+    const { clearFn } = getTimerApi();
+    if (!kind || kind === 'cross') {
+      if (st.crossSearchTimer != null) {
+        try { clearFn?.(st.crossSearchTimer); } catch { }
+        st.crossSearchTimer = null;
+      }
+      st.pendingCrossQuery = null;
+    }
+    if (!kind || kind === 'event') {
+      if (st.eventSearchTimer != null) {
+        try { clearFn?.(st.eventSearchTimer); } catch { }
+        st.eventSearchTimer = null;
+      }
+      st.pendingEventQuery = null;
+    }
+  }
+
+  function markPaneDirty(tabKey) {
+    if (!OM_COLLAB_SUBTABS.includes(tabKey)) return;
+    st.dirtyPanes[tabKey] = true;
+    const pane = shell.panes[tabKey];
+    if (pane) pane.setAttribute('data-om-collab-pane-dirty', 'true');
+  }
+
+  function markPanesDirty(tabKeys) {
+    const list = Array.isArray(tabKeys) ? tabKeys : OM_COLLAB_SUBTABS;
+    for (let i = 0; i < list.length; i += 1) {
+      markPaneDirty(list[i]);
+    }
+  }
+
+  function omCollabNodeContains(parent, child) {
+    if (!parent || !child) return false;
+    if (typeof parent.contains === 'function') return parent.contains(child);
+    let cur = child;
+    while (cur) {
+      if (cur === parent) return true;
+      cur = cur.parentNode || cur.parentElement || null;
+    }
+    return false;
+  }
+
   function captureFocusSnapshot() {
     const rootNode = typeof scrollRoot.getRootNode === 'function' ? scrollRoot.getRootNode() : doc;
     const activeEl = (rootNode && rootNode.activeElement) || doc.activeElement;
-    if (!activeEl || !scrollRoot.contains(activeEl)) return null;
+    if (!activeEl || !omCollabNodeContains(scrollRoot, activeEl)) return null;
     const searchKind = activeEl.getAttribute?.('data-om-collab-search');
     if (searchKind) {
       return {
@@ -1190,7 +1270,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     if (st.subTab !== 'board') return null;
     const rootNode = typeof scrollRoot.getRootNode === 'function' ? scrollRoot.getRootNode() : doc;
     const activeEl = (rootNode && rootNode.activeElement) || doc.activeElement;
-    if (activeEl && scrollRoot.contains(activeEl)) {
+    if (activeEl && omCollabNodeContains(scrollRoot, activeEl)) {
       const kind = activeEl.getAttribute?.('data-om-collab-search');
       if (kind === 'cross' || kind === 'event') {
         return { el: activeEl, kind };
@@ -1207,47 +1287,143 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     return null;
   }
 
-  function buildSubBarContent(snap, copy) {
-    const f = doc.createDocumentFragment();
+  function buildSubTabMeta(snap, copy) {
     const subCounts = {
       overview: null,
       board: snap.crossEvents.length + snap.delegatedTasks.length,
       members: snap.nodes.length,
       graph: null
     };
-    const subTabDefs = [
-      ['overview', copy.subOverview],
-      ['board', copy.subBoard],
-      ['members', copy.subMembers],
-      ['graph', copy.subGraph]
+    return [
+      ['overview', copy.subOverview, subCounts.overview],
+      ['board', copy.subBoard, subCounts.board],
+      ['members', copy.subMembers, subCounts.members],
+      ['graph', copy.subGraph, subCounts.graph]
     ];
-    for (let sIdx = 0; sIdx < subTabDefs.length; sIdx += 1) {
-      const [sk, label] = subTabDefs[sIdx];
+  }
+
+  function syncSubBar(snap, copy) {
+    if (!shell.mounted || !shell.subBar) return;
+    shell.subBar.setAttribute('aria-label', copy.bannerTitle);
+    const defs = buildSubTabMeta(snap, copy);
+    for (let i = 0; i < defs.length; i += 1) {
+      const [sk, label, count] = defs[i];
+      const sb = shell.tabs[sk];
+      const pane = shell.panes[sk];
+      const isActive = st.subTab === sk;
+      if (sb) {
+        sb.className = `om-collab-pill om-collab-subtab${isActive ? ' is-active' : ''}`;
+        sb.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        sb.tabIndex = isActive ? 0 : -1;
+        sb.setAttribute('tabindex', isActive ? '0' : '-1');
+        sb.textContent = count == null ? label : `${label} ${count}`;
+      }
+      if (pane) {
+        pane.hidden = !isActive;
+      }
+    }
+  }
+
+  function switchSubTab(nextTab, focusTab = false) {
+    if (st.disposed || !OM_COLLAB_SUBTABS.includes(nextTab)) return;
+    if (st.subTab === 'board' && nextTab !== 'board') {
+      if (st.pendingCrossQuery !== null) {
+        const nextCross = st.pendingCrossQuery;
+        clearSearchTimer('cross');
+        if (nextCross !== st.crossQuery) {
+          st.crossQuery = nextCross;
+          markPaneDirty('board');
+        }
+      }
+      if (st.pendingEventQuery !== null) {
+        const nextEvent = st.pendingEventQuery;
+        clearSearchTimer('event');
+        if (nextEvent !== st.eventQuery) {
+          st.eventQuery = nextEvent;
+          markPaneDirty('board');
+        }
+      }
+      resetComposingFlags();
+    }
+    st.subTab = nextTab;
+    const copy = omCollabGetCopy(st.lang);
+    const snap = st.cachedSnap || omCollabNormalizeData(st.data, copy);
+    st.cachedSnap = snap;
+    ensureShell();
+    syncSubBar(snap, copy);
+    if (st.dirtyPanes[nextTab]) {
+      const selectedAgent = st.selectedAgentId
+        ? snap.nodes.find((n) => n.id === st.selectedAgentId) || null
+        : null;
+      renderPane(nextTab, snap, selectedAgent, copy);
+      st.renderCount += 1;
+    }
+    if (focusTab && shell.tabs[nextTab]) {
+      try { shell.tabs[nextTab].focus?.({ preventScroll: true }); } catch { }
+    }
+  }
+
+  function ensureShell() {
+    if (shell.mounted && shell.subBar && omCollabNodeContains(scrollRoot, shell.subBar)) return;
+    const frag = doc.createDocumentFragment();
+    const subBar = doc.createElement('div');
+    subBar.className = 'om-collab-subtabs';
+    subBar.setAttribute('data-om-collab-subtabs', 'true');
+    subBar.setAttribute('role', 'tablist');
+    subBar.setAttribute('aria-orientation', 'horizontal');
+    shell.subBar = subBar;
+    shell.tabs = {};
+    shell.panes = {};
+    shell.boardRefs = null;
+
+    for (let sIdx = 0; sIdx < OM_COLLAB_SUBTABS.length; sIdx += 1) {
+      const sk = OM_COLLAB_SUBTABS[sIdx];
+      const tabId = `${instanceUid}-tab-${sk}`;
+      const paneId = `${instanceUid}-pane-${sk}`;
+      const isActive = st.subTab === sk;
+
       const sb = doc.createElement('button');
       sb.type = 'button';
-      sb.className = `om-collab-pill om-collab-subtab${st.subTab === sk ? ' is-active' : ''}`;
+      sb.id = tabId;
+      sb.className = `om-collab-pill om-collab-subtab${isActive ? ' is-active' : ''}`;
       sb.setAttribute('role', 'tab');
       sb.setAttribute('data-om-collab-subtab', sk);
-      sb.setAttribute('aria-selected', st.subTab === sk ? 'true' : 'false');
-      sb.textContent = subCounts[sk] == null ? label : `${label} ${subCounts[sk]}`;
+      sb.setAttribute('aria-controls', paneId);
+      sb.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      sb.tabIndex = isActive ? 0 : -1;
+      sb.setAttribute('tabindex', isActive ? '0' : '-1');
       sb.addEventListener('click', () => {
-        st.subTab = sk;
-        renderAll(null, { kind: 'subtab', key: sk });
+        switchSubTab(sk, true);
       });
       sb.addEventListener('keydown', (ev) => {
         const k = String(ev?.key || '');
         if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
         ev.preventDefault?.();
         const nextIdx = k === 'Home' ? 0
-          : (k === 'End' ? subTabDefs.length - 1
-            : (k === 'ArrowRight' ? (sIdx + 1) % subTabDefs.length : (sIdx - 1 + subTabDefs.length) % subTabDefs.length));
-        const nextSk = subTabDefs[nextIdx][0];
-        st.subTab = nextSk;
-        renderAll(null, { kind: 'subtab', key: nextSk });
+          : (k === 'End' ? OM_COLLAB_SUBTABS.length - 1
+            : (k === 'ArrowRight' ? (sIdx + 1) % OM_COLLAB_SUBTABS.length : (sIdx - 1 + OM_COLLAB_SUBTABS.length) % OM_COLLAB_SUBTABS.length));
+        switchSubTab(OM_COLLAB_SUBTABS[nextIdx], true);
       });
-      f.appendChild(sb);
+      shell.tabs[sk] = sb;
+      subBar.appendChild(sb);
+
+      const pane = doc.createElement('div');
+      pane.id = paneId;
+      pane.className = 'om-collab-pane';
+      pane.setAttribute('role', 'tabpanel');
+      pane.setAttribute('aria-labelledby', tabId);
+      pane.setAttribute('data-om-collab-pane', sk);
+      pane.setAttribute('data-om-collab-pane-dirty', st.dirtyPanes[sk] ? 'true' : 'false');
+      pane.hidden = !isActive;
+      shell.panes[sk] = pane;
     }
-    return f;
+
+    frag.appendChild(subBar);
+    for (let i = 0; i < OM_COLLAB_SUBTABS.length; i += 1) {
+      frag.appendChild(shell.panes[OM_COLLAB_SUBTABS[i]]);
+    }
+    scrollRoot.replaceChildren(frag);
+    shell.mounted = true;
   }
 
   function buildOverviewPaneContent(snap, copy) {
@@ -1440,7 +1616,10 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     rootChip.textContent = snap.nodes[0]?.title || copy.mainAgentFallback;
     rootChip.addEventListener('click', () => {
       st.selectedAgentId = (st.selectedAgentId === 'main' && omCollabSecondClickDismissEnabled()) ? null : 'main';
-      renderAll();
+      renderAll(null, null, {
+        dirtyTargets: ['members', 'board'],
+        extraRenderTabs: st.subTab === 'members' ? null : ['members', 'board']
+      });
     });
     graphRow.appendChild(rootChip);
     if (snap.hasSubagents) {
@@ -1464,7 +1643,10 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
         chip.appendChild(tok);
         chip.addEventListener('click', () => {
           st.selectedAgentId = (isSel && omCollabSecondClickDismissEnabled()) ? null : sub.id;
-          renderAll();
+          renderAll(null, null, {
+            dirtyTargets: ['members', 'board'],
+            extraRenderTabs: st.subTab === 'members' ? null : ['members', 'board']
+          });
         });
         kids.appendChild(chip);
       }
@@ -1533,13 +1715,19 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       card.appendChild(foot);
       card.addEventListener('click', () => {
         st.selectedAgentId = (isSel && omCollabSecondClickDismissEnabled()) ? null : ag.id;
-        renderAll(null, { kind: 'node', key: ag.id });
+        renderAll(null, { kind: 'node', key: ag.id }, {
+          dirtyTargets: ['members', 'board'],
+          extraRenderTabs: st.subTab === 'members' ? null : ['members', 'board']
+        });
       });
       card.addEventListener('keydown', (ev) => {
         if (ev?.key === 'Enter' || ev?.key === ' ') {
           ev.preventDefault?.();
           st.selectedAgentId = (isSel && omCollabSecondClickDismissEnabled()) ? null : ag.id;
-          renderAll(null, { kind: 'node', key: ag.id });
+          renderAll(null, { kind: 'node', key: ag.id }, {
+            dirtyTargets: ['members', 'board'],
+            extraRenderTabs: st.subTab === 'members' ? null : ['members', 'board']
+          });
         }
       });
       nodesGrid.appendChild(card);
@@ -1571,7 +1759,10 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       closeBtn.textContent = copy.closeLabel;
       closeBtn.addEventListener('click', () => {
         st.selectedAgentId = null;
-        renderAll();
+        renderAll(null, null, {
+          dirtyTargets: ['members', 'board'],
+          extraRenderTabs: st.subTab === 'members' ? null : ['members', 'board']
+        });
       });
       insHdr.appendChild(insTitle);
       insHdr.appendChild(closeBtn);
@@ -1651,7 +1842,10 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       sb.textContent = sl;
       sb.addEventListener('click', () => {
         st.crossSort = sv;
-        renderAll();
+        renderAll(null, null, {
+          dirtyTargets: ['board'],
+          extraRenderTabs: st.subTab === 'board' ? null : ['board']
+        });
       });
       f.appendChild(sb);
     }
@@ -1720,7 +1914,10 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       pb.textContent = `${fl} ${fc}`;
       pb.addEventListener('click', () => {
         st.taskFilter = (fk !== 'all' && st.taskFilter === fk && omCollabSecondClickDismissEnabled()) ? 'all' : fk;
-        renderAll();
+        renderAll(null, null, {
+          dirtyTargets: ['board'],
+          extraRenderTabs: st.subTab === 'board' ? null : ['board']
+        });
       });
       tFilterSeg.appendChild(pb);
     }
@@ -1899,7 +2096,10 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       eb.textContent = `${elbl} ${ec}`;
       eb.addEventListener('click', () => {
         st.eventFilter = (ek !== 'all' && st.eventFilter === ek && omCollabSecondClickDismissEnabled()) ? 'all' : ek;
-        renderAll();
+        renderAll(null, null, {
+          dirtyTargets: ['board'],
+          extraRenderTabs: st.subTab === 'board' ? null : ['board']
+        });
       });
       f.appendChild(eb);
     }
@@ -1953,14 +2153,20 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
         row.appendChild(sum);
         row.addEventListener('click', () => {
           st.selectedEventId = (st.selectedEventId === rid && omCollabSecondClickDismissEnabled()) ? null : rid;
-          renderAll(null, { kind: 'eventRow', key: rid });
+          renderAll(null, { kind: 'eventRow', key: rid }, {
+            dirtyTargets: ['board'],
+            extraRenderTabs: st.subTab === 'board' ? null : ['board']
+          });
         });
         row.addEventListener('keydown', (ev) => {
           const k = String(ev?.key || '');
           if (k === 'Enter' || k === ' ') {
             ev.preventDefault?.();
             st.selectedEventId = (st.selectedEventId === rid && omCollabSecondClickDismissEnabled()) ? null : rid;
-            renderAll(null, { kind: 'eventRow', key: rid });
+            renderAll(null, { kind: 'eventRow', key: rid }, {
+              dirtyTargets: ['board'],
+              extraRenderTabs: st.subTab === 'board' ? null : ['board']
+            });
           } else if (k === 'ArrowDown' || k === 'ArrowUp') {
             const rows = Array.from(eList.querySelectorAll('[data-om-collab-event-row]'));
             const cur = rows.indexOf(row);
@@ -2002,118 +2208,88 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     return evSplit;
   }
 
-  function patchWhileSearchActive(snap, selectedAgent, copy) {
-    if (st.subTab !== 'board') return false;
-    const subBar = scrollRoot.querySelector?.('[data-om-collab-subtabs="true"]') || null;
-    const paneOverview = scrollRoot.querySelector?.('[data-om-collab-pane="overview"]') || null;
-    const paneBoard = scrollRoot.querySelector?.('[data-om-collab-pane="board"]') || null;
-    const paneMembers = scrollRoot.querySelector?.('[data-om-collab-pane="members"]') || null;
-    const paneGraph = scrollRoot.querySelector?.('[data-om-collab-pane="graph"]') || null;
-    const crossTitle = scrollRoot.querySelector?.('[data-om-collab-cross-title="true"]') || null;
-    const crossMeta = scrollRoot.querySelector?.('[data-om-collab-cross-meta="true"]') || null;
-    const crossSort = scrollRoot.querySelector?.('[data-om-collab-cross-sort="true"]') || null;
-    const crossBody = scrollRoot.querySelector?.('[data-om-collab-cross-body="true"]') || null;
-    const tasksTitle = scrollRoot.querySelector?.('[data-om-collab-tasks-title="true"]') || null;
-    const tasksTotal = scrollRoot.querySelector?.('[data-om-collab-tasks-total="true"]') || null;
-    const tasksBody = scrollRoot.querySelector?.('[data-om-collab-tasks-body="true"]') || null;
-    const eventTitle = scrollRoot.querySelector?.('[data-om-collab-event-title="true"]') || null;
-    const eventFilters = scrollRoot.querySelector?.('[data-om-collab-event-filters="true"]') || null;
-    const eventBody = scrollRoot.querySelector?.('[data-om-collab-event-body="true"]') || null;
-    const cSearch = scrollRoot.querySelector?.('[data-om-collab-search="cross"]') || null;
-    const eSearch = scrollRoot.querySelector?.('[data-om-collab-search="event"]') || null;
-    if (
-      !subBar || !paneOverview || !paneBoard || !paneMembers || !paneGraph
-      || !crossBody || !tasksBody || !eventBody || !cSearch || !eSearch
-    ) {
-      return false;
+  function applySearchQueryChange(kind, rawValue, focusOverride = null) {
+    if (st.disposed) return;
+    const normalized = String(rawValue || '');
+    const prevValue = kind === 'cross' ? st.crossQuery : st.eventQuery;
+    if (kind === 'cross') st.crossQuery = normalized;
+    else st.eventQuery = normalized;
+    if (normalized === prevValue && !focusOverride) return;
+    const copy = omCollabGetCopy(st.lang);
+    const snap = st.cachedSnap || omCollabNormalizeData(st.data, copy);
+    st.cachedSnap = snap;
+    const selectedAgent = st.selectedAgentId
+      ? snap.nodes.find((n) => n.id === st.selectedAgentId) || null
+      : null;
+    const prevTop = scrollRoot.scrollTop;
+    st.renderCount += 1;
+    if (st.subTab === 'board' && shell.boardRefs) {
+      if (kind === 'cross') {
+        shell.boardRefs.crossBody.replaceChildren(buildCrossBodyContent(snap, selectedAgent, copy));
+      } else {
+        shell.boardRefs.eventBody.replaceChildren(buildEventBodyContent(snap, selectedAgent, copy));
+      }
+      st.paneRenderCounts.board += 1;
+      st.dirtyPanes.board = false;
+      shell.panes.board.setAttribute('data-om-collab-pane-dirty', 'false');
+    } else {
+      markPaneDirty('board');
     }
-
-    subBar.replaceChildren(buildSubBarContent(snap, copy));
-    paneOverview.hidden = true;
-    paneBoard.hidden = false;
-    paneMembers.hidden = true;
-    paneGraph.hidden = true;
-
-    paneOverview.replaceChildren(buildOverviewPaneContent(snap, copy));
-    paneMembers.replaceChildren(buildMembersPaneContent(snap, selectedAgent, copy));
-    paneGraph.replaceChildren(buildGraphPaneContent(snap, copy));
-
-    if (crossTitle) crossTitle.textContent = copy.crossTitle;
-    if (crossMeta) crossMeta.textContent = `${snap.crossEvents.length} ${copy.recordsLabel} · ${snap.nodes.length} ${copy.lanesLabel}`;
-    cSearch.placeholder = copy.searchAgent;
-    cSearch.setAttribute('aria-label', copy.searchAgent);
-    if (!st.crossComposing && cSearch.value !== st.crossQuery) {
-      cSearch.value = st.crossQuery;
-    }
-    if (crossSort) crossSort.replaceChildren(buildCrossSortContent(copy));
-    crossBody.replaceChildren(buildCrossBodyContent(snap, selectedAgent, copy));
-
-    if (tasksTitle) tasksTitle.textContent = copy.tasksTitle;
-    if (tasksTotal) tasksTotal.textContent = `${snap.delegatedTasks.length} ${copy.tasksTotalSuffix}`;
-    tasksBody.replaceChildren(buildTasksBodyContent(snap, selectedAgent, copy));
-
-    if (eventTitle) eventTitle.textContent = copy.eventsTitle;
-    if (eventFilters) eventFilters.replaceChildren(buildEventFilterContent(snap, copy));
-    eSearch.placeholder = copy.searchEvent;
-    eSearch.setAttribute('aria-label', copy.searchEvent);
-    if (!st.eventComposing && eSearch.value !== st.eventQuery) {
-      eSearch.value = st.eventQuery;
-    }
-    eventBody.replaceChildren(buildEventBodyContent(snap, selectedAgent, copy));
-    return true;
+    scrollRoot.scrollTop = prevTop;
+    if (focusOverride) restoreFocusSnapshot(focusOverride);
   }
 
-  function renderAll(prebuiltSnap = null, focusOverride = null) {
-    if (st.disposed) return;
-    const focusSnap = focusOverride || captureFocusSnapshot();
-    const copy = omCollabGetCopy(st.lang);
-    const snap = prebuiltSnap || omCollabNormalizeData(st.data, copy);
-    st.lastDataSig = buildCollabDataSignature(snap, st.lang);
-    st.renderCount += 1;
-    const prevTop = scrollRoot.scrollTop;
-    const selectedAgent = st.selectedAgentId
-      ? snap.nodes.find(n => n.id === st.selectedAgentId) || null
-      : null;
+  function commitSearchImmediate(kind, rawValue, focusOverride = null) {
+    clearSearchTimer(kind);
+    applySearchQueryChange(kind, rawValue, focusOverride);
+  }
 
-    const activeSearch = getActiveSearchContext();
-    if (activeSearch && patchWhileSearchActive(snap, selectedAgent, copy)) {
-      scrollRoot.scrollTop = prevTop;
-      if (focusOverride) restoreFocusSnapshot(focusOverride);
+  function scheduleDebouncedSearch(kind, rawValue) {
+    const nextValue = String(rawValue || '');
+    clearSearchTimer(kind);
+    const delay = st.searchDebounceMs;
+    const { setFn } = getTimerApi();
+    if (delay <= 0 || !setFn) {
+      applySearchQueryChange(kind, nextValue);
       return;
     }
+    if (kind === 'cross') {
+      st.pendingCrossQuery = nextValue;
+      st.crossSearchTimer = setFn(() => {
+        const queued = st.pendingCrossQuery;
+        st.crossSearchTimer = null;
+        st.pendingCrossQuery = null;
+        if (st.disposed || st.crossComposing) return;
+        applySearchQueryChange('cross', queued != null ? queued : (shell.boardRefs?.cSearch?.value || ''));
+      }, delay);
+    } else {
+      st.pendingEventQuery = nextValue;
+      st.eventSearchTimer = setFn(() => {
+        const queued = st.pendingEventQuery;
+        st.eventSearchTimer = null;
+        st.pendingEventQuery = null;
+        if (st.disposed || st.eventComposing) return;
+        applySearchQueryChange('event', queued != null ? queued : (shell.boardRefs?.eSearch?.value || ''));
+      }, delay);
+    }
+  }
 
-    resetComposingFlags();
+  function flushSearch() {
+    if (st.disposed) return;
+    if (st.crossSearchTimer != null || st.pendingCrossQuery !== null) {
+      const val = st.pendingCrossQuery != null ? st.pendingCrossQuery : (shell.boardRefs?.cSearch?.value || '');
+      commitSearchImmediate('cross', val);
+    }
+    if (st.eventSearchTimer != null || st.pendingEventQuery !== null) {
+      const val = st.pendingEventQuery != null ? st.pendingEventQuery : (shell.boardRefs?.eSearch?.value || '');
+      commitSearchImmediate('event', val);
+    }
+  }
 
-    const frag = doc.createDocumentFragment();
-
-    const paneOverview = doc.createElement('div');
-    paneOverview.className = 'om-collab-pane';
-    paneOverview.setAttribute('data-om-collab-pane', 'overview');
-    paneOverview.hidden = st.subTab !== 'overview';
-    const paneBoard = doc.createElement('div');
-    paneBoard.className = 'om-collab-pane';
-    paneBoard.setAttribute('data-om-collab-pane', 'board');
-    paneBoard.hidden = st.subTab !== 'board';
-    const paneMembers = doc.createElement('div');
-    paneMembers.className = 'om-collab-pane';
-    paneMembers.setAttribute('data-om-collab-pane', 'members');
-    paneMembers.hidden = st.subTab !== 'members';
-    const paneGraph = doc.createElement('div');
-    paneGraph.className = 'om-collab-pane';
-    paneGraph.setAttribute('data-om-collab-pane', 'graph');
-    paneGraph.hidden = st.subTab !== 'graph';
-
-    paneOverview.appendChild(buildOverviewPaneContent(snap, copy));
-
-    const subBar = doc.createElement('div');
-    subBar.className = 'om-collab-subtabs';
-    subBar.setAttribute('data-om-collab-subtabs', 'true');
-    subBar.setAttribute('role', 'tablist');
-    subBar.appendChild(buildSubBarContent(snap, copy));
-    frag.appendChild(subBar);
-
-    const netCard = buildMembersPaneContent(snap, selectedAgent, copy);
-
+  function ensureBoardShell() {
+    if (shell.boardRefs && shell.panes.board && omCollabNodeContains(shell.panes.board, shell.boardRefs.cSearch)) {
+      return shell.boardRefs;
+    }
     const rightStack = doc.createElement('div');
     rightStack.className = 'om-collab-right-stack';
 
@@ -2125,57 +2301,48 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     const cTitle = doc.createElement('div');
     cTitle.className = 'om-collab-card-title';
     cTitle.setAttribute('data-om-collab-cross-title', 'true');
-    cTitle.textContent = copy.crossTitle;
 
     const cTools = doc.createElement('div');
     cTools.style.cssText = 'display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;';
     const cMeta = doc.createElement('span');
     cMeta.className = 'om-collab-subtle';
     cMeta.setAttribute('data-om-collab-cross-meta', 'true');
-    cMeta.textContent = `${snap.crossEvents.length} ${copy.recordsLabel} · ${snap.nodes.length} ${copy.lanesLabel}`;
     const cSearch = doc.createElement('input');
     cSearch.type = 'search';
     cSearch.className = 'om-collab-input';
     cSearch.setAttribute('data-om-collab-search', 'cross');
-    cSearch.placeholder = copy.searchAgent;
-    cSearch.setAttribute('aria-label', copy.searchAgent);
     cSearch.value = st.crossQuery;
-    cSearch.addEventListener('compositionstart', () => { st.crossComposing = true; });
+    cSearch.addEventListener('compositionstart', () => {
+      st.crossComposing = true;
+      clearSearchTimer('cross');
+    });
     cSearch.addEventListener('compositionend', () => {
       st.crossComposing = false;
-      st.crossQuery = String(cSearch.value || '');
-      renderAll();
+      commitSearchImmediate('cross', cSearch.value);
     });
     cSearch.addEventListener('blur', () => {
       if (st.disposed) return;
-      if (st.crossComposing) {
+      if (st.crossComposing || st.crossSearchTimer != null || st.pendingCrossQuery !== null) {
         st.crossComposing = false;
-        const nextVal = String(cSearch.value || '');
-        if (nextVal !== st.crossQuery) {
-          st.crossQuery = nextVal;
-          renderAll();
-        }
+        commitSearchImmediate('cross', cSearch.value);
       }
     });
     cSearch.addEventListener('input', (ev) => {
       if (st.crossComposing || ev?.isComposing || ev?.inputType === 'insertCompositionText') return;
-      st.crossQuery = String(cSearch.value || '');
-      renderAll();
+      scheduleDebouncedSearch('cross', cSearch.value);
     });
     cSearch.addEventListener('keydown', (ev) => {
       if (isImeKeyEvent(ev, st.crossComposing)) return;
-      if (ev?.key === 'Escape' && (cSearch.value || st.crossQuery)) {
+      if (ev?.key === 'Escape' && (cSearch.value || st.crossQuery || st.pendingCrossQuery)) {
         ev.preventDefault?.();
         ev.stopPropagation?.();
-        st.crossQuery = '';
         cSearch.value = '';
-        renderAll(null, { kind: 'search', key: 'cross', selStart: 0, selEnd: 0 });
+        commitSearchImmediate('cross', '', { kind: 'search', key: 'cross', selStart: 0, selEnd: 0 });
       }
     });
     const sortSeg = doc.createElement('div');
     sortSeg.className = 'om-collab-seg';
     sortSeg.setAttribute('data-om-collab-cross-sort', 'true');
-    sortSeg.appendChild(buildCrossSortContent(copy));
     cTools.appendChild(cMeta);
     cTools.appendChild(cSearch);
     cTools.appendChild(sortSeg);
@@ -2185,7 +2352,6 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
 
     const crossBody = doc.createElement('div');
     crossBody.setAttribute('data-om-collab-cross-body', 'true');
-    crossBody.appendChild(buildCrossBodyContent(snap, selectedAgent, copy));
     crossCard.appendChild(crossBody);
 
     const tasksCard = doc.createElement('section');
@@ -2196,30 +2362,19 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     const tTitle = doc.createElement('div');
     tTitle.className = 'om-collab-card-title';
     tTitle.setAttribute('data-om-collab-tasks-title', 'true');
-    tTitle.textContent = copy.tasksTitle;
     const tTotal = doc.createElement('span');
     tTotal.className = 'om-collab-subtle';
     tTotal.setAttribute('data-om-collab-tasks-total', 'true');
-    tTotal.textContent = `${snap.delegatedTasks.length} ${copy.tasksTotalSuffix}`;
     tHdr.appendChild(tTitle);
     tHdr.appendChild(tTotal);
     tasksCard.appendChild(tHdr);
 
     const tasksBody = doc.createElement('div');
     tasksBody.setAttribute('data-om-collab-tasks-body', 'true');
-    tasksBody.appendChild(buildTasksBodyContent(snap, selectedAgent, copy));
     tasksCard.appendChild(tasksBody);
 
-    const graphCard = buildGraphPaneContent(snap, copy);
     rightStack.appendChild(crossCard);
     rightStack.appendChild(tasksCard);
-    paneMembers.appendChild(netCard);
-    paneBoard.appendChild(rightStack);
-    paneGraph.appendChild(graphCard);
-    frag.appendChild(paneOverview);
-    frag.appendChild(paneBoard);
-    frag.appendChild(paneMembers);
-    frag.appendChild(paneGraph);
 
     const evCard = doc.createElement('section');
     evCard.className = 'om-collab-card';
@@ -2229,50 +2384,42 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     const eTitle = doc.createElement('div');
     eTitle.className = 'om-collab-card-title';
     eTitle.setAttribute('data-om-collab-event-title', 'true');
-    eTitle.textContent = copy.eventsTitle;
 
     const eSeg = doc.createElement('div');
     eSeg.className = 'om-collab-seg';
     eSeg.setAttribute('data-om-collab-event-filters', 'true');
-    eSeg.appendChild(buildEventFilterContent(snap, copy));
 
     const eSearch = doc.createElement('input');
     eSearch.type = 'search';
     eSearch.className = 'om-collab-input';
     eSearch.setAttribute('data-om-collab-search', 'event');
-    eSearch.placeholder = copy.searchEvent;
-    eSearch.setAttribute('aria-label', copy.searchEvent);
     eSearch.value = st.eventQuery;
-    eSearch.addEventListener('compositionstart', () => { st.eventComposing = true; });
+    eSearch.addEventListener('compositionstart', () => {
+      st.eventComposing = true;
+      clearSearchTimer('event');
+    });
     eSearch.addEventListener('compositionend', () => {
       st.eventComposing = false;
-      st.eventQuery = String(eSearch.value || '');
-      renderAll();
+      commitSearchImmediate('event', eSearch.value);
     });
     eSearch.addEventListener('blur', () => {
       if (st.disposed) return;
-      if (st.eventComposing) {
+      if (st.eventComposing || st.eventSearchTimer != null || st.pendingEventQuery !== null) {
         st.eventComposing = false;
-        const nextVal = String(eSearch.value || '');
-        if (nextVal !== st.eventQuery) {
-          st.eventQuery = nextVal;
-          renderAll();
-        }
+        commitSearchImmediate('event', eSearch.value);
       }
     });
     eSearch.addEventListener('input', (ev) => {
       if (st.eventComposing || ev?.isComposing || ev?.inputType === 'insertCompositionText') return;
-      st.eventQuery = String(eSearch.value || '');
-      renderAll();
+      scheduleDebouncedSearch('event', eSearch.value);
     });
     eSearch.addEventListener('keydown', (ev) => {
       if (isImeKeyEvent(ev, st.eventComposing)) return;
-      if (ev?.key === 'Escape' && (eSearch.value || st.eventQuery)) {
+      if (ev?.key === 'Escape' && (eSearch.value || st.eventQuery || st.pendingEventQuery)) {
         ev.preventDefault?.();
         ev.stopPropagation?.();
-        st.eventQuery = '';
         eSearch.value = '';
-        renderAll(null, { kind: 'search', key: 'event', selStart: 0, selEnd: 0 });
+        commitSearchImmediate('event', '', { kind: 'search', key: 'event', selStart: 0, selEnd: 0 });
       }
     });
     const eTools = doc.createElement('div');
@@ -2285,13 +2432,127 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
 
     const eventBody = doc.createElement('div');
     eventBody.setAttribute('data-om-collab-event-body', 'true');
-    eventBody.appendChild(buildEventBodyContent(snap, selectedAgent, copy));
     evCard.appendChild(eventBody);
-    paneBoard.appendChild(evCard);
 
-    scrollRoot.replaceChildren(frag);
+    shell.panes.board.replaceChildren(rightStack, evCard);
+    shell.boardRefs = {
+      crossTitle: cTitle,
+      crossMeta: cMeta,
+      crossSort: sortSeg,
+      crossBody,
+      cSearch,
+      tasksTitle: tTitle,
+      tasksTotal: tTotal,
+      tasksBody,
+      eventTitle: eTitle,
+      eventFilters: eSeg,
+      eventBody,
+      eSearch
+    };
+    return shell.boardRefs;
+  }
+
+  function renderPane(tabKey, snap, selectedAgent, copy) {
+    const pane = shell.panes[tabKey];
+    if (!pane) return;
+    if (tabKey === 'overview') {
+      pane.replaceChildren(buildOverviewPaneContent(snap, copy));
+    } else if (tabKey === 'members') {
+      pane.replaceChildren(buildMembersPaneContent(snap, selectedAgent, copy));
+    } else if (tabKey === 'graph') {
+      pane.replaceChildren(buildGraphPaneContent(snap, copy));
+    } else if (tabKey === 'board') {
+      const refs = ensureBoardShell();
+      refs.crossTitle.textContent = copy.crossTitle;
+      refs.crossMeta.textContent = `${snap.crossEvents.length} ${copy.recordsLabel} · ${snap.nodes.length} ${copy.lanesLabel}`;
+      refs.cSearch.placeholder = copy.searchAgent;
+      refs.cSearch.setAttribute('aria-label', copy.searchAgent);
+      if (!st.crossComposing && st.crossSearchTimer == null && refs.cSearch.value !== st.crossQuery) {
+        refs.cSearch.value = st.crossQuery;
+      }
+      refs.crossSort.replaceChildren(buildCrossSortContent(copy));
+      refs.crossBody.replaceChildren(buildCrossBodyContent(snap, selectedAgent, copy));
+
+      refs.tasksTitle.textContent = copy.tasksTitle;
+      refs.tasksTotal.textContent = `${snap.delegatedTasks.length} ${copy.tasksTotalSuffix}`;
+      refs.tasksBody.replaceChildren(buildTasksBodyContent(snap, selectedAgent, copy));
+
+      refs.eventTitle.textContent = copy.eventsTitle;
+      refs.eventFilters.replaceChildren(buildEventFilterContent(snap, copy));
+      refs.eSearch.placeholder = copy.searchEvent;
+      refs.eSearch.setAttribute('aria-label', copy.searchEvent);
+      if (!st.eventComposing && st.eventSearchTimer == null && refs.eSearch.value !== st.eventQuery) {
+        refs.eSearch.value = st.eventQuery;
+      }
+      refs.eventBody.replaceChildren(buildEventBodyContent(snap, selectedAgent, copy));
+    }
+    st.dirtyPanes[tabKey] = false;
+    st.paneRenderCounts[tabKey] += 1;
+    pane.setAttribute('data-om-collab-pane-dirty', 'false');
+  }
+
+  function patchWhileSearchActive(snap, selectedAgent, copy) {
+    if (st.subTab !== 'board' || !shell.mounted || !shell.boardRefs) return false;
+    syncSubBar(snap, copy);
+    renderPane('board', snap, selectedAgent, copy);
+    return true;
+  }
+
+  function renderAll(prebuiltSnap = null, focusOverride = null, renderOpts = null) {
+    if (st.disposed) return;
+    const focusSnap = focusOverride || captureFocusSnapshot();
+    const copy = omCollabGetCopy(st.lang);
+    const snap = prebuiltSnap || omCollabNormalizeData(st.data, copy);
+    st.cachedSnap = snap;
+    st.lastDataSig = buildCollabDataSignature(snap, st.lang);
+    st.renderCount += 1;
+    const prevTop = scrollRoot.scrollTop;
+    const selectedAgent = st.selectedAgentId
+      ? snap.nodes.find((n) => n.id === st.selectedAgentId) || null
+      : null;
+
+    const isInitialMount = !shell.mounted || Boolean(renderOpts?.isInitialMount);
+    ensureShell();
+    const dirtyTargets = Array.isArray(renderOpts?.dirtyTargets) ? renderOpts.dirtyTargets : OM_COLLAB_SUBTABS;
+    markPanesDirty(dirtyTargets);
+
+    const activeSearch = getActiveSearchContext();
+    if (activeSearch && patchWhileSearchActive(snap, selectedAgent, copy)) {
+      scrollRoot.scrollTop = prevTop;
+      if (focusOverride) restoreFocusSnapshot(focusOverride);
+      return;
+    }
+
+    if (st.subTab !== 'board') {
+      resetComposingFlags();
+    }
+
+    syncSubBar(snap, copy);
+
+    const tabsToRender = new Set();
+    if (st.dirtyPanes[st.subTab]) {
+      tabsToRender.add(st.subTab);
+    }
+    if (isInitialMount && st.opts?.lazyInitialMount !== true) {
+      tabsToRender.add('overview');
+      tabsToRender.add('members');
+      tabsToRender.add('board');
+    }
+    if (Array.isArray(renderOpts?.extraRenderTabs)) {
+      for (let i = 0; i < renderOpts.extraRenderTabs.length; i += 1) {
+        const extra = renderOpts.extraRenderTabs[i];
+        if (OM_COLLAB_SUBTABS.includes(extra)) tabsToRender.add(extra);
+      }
+    }
+
+    for (const tabKey of tabsToRender) {
+      renderPane(tabKey, snap, selectedAgent, copy);
+    }
+
     scrollRoot.scrollTop = prevTop;
-    restoreFocusSnapshot(focusSnap);
+    if (focusOverride || (focusSnap && (focusSnap.kind === 'node' || focusSnap.kind === 'eventRow'))) {
+      restoreFocusSnapshot(focusOverride || focusSnap);
+    }
   }
 
   function setActive(active) {
@@ -2312,6 +2573,9 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       st.opts = { ...st.opts, ...nextOpts };
       if (nextOpts.lang) st.lang = omCollabResolveLang(nextOpts.lang);
       if (typeof nextOpts.active === 'boolean') st.active = nextOpts.active;
+      if (nextOpts.searchDebounceMs !== undefined) {
+        st.searchDebounceMs = resolveDebounceMs(nextOpts.searchDebounceMs);
+      }
     }
     if (!st.active) return;
     if (doc.visibilityState === 'hidden' && nextOpts?.force !== true) {
@@ -2330,6 +2594,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     if (st.disposed) return;
     st.disposed = true;
     st.active = false;
+    clearSearchTimer();
     resetComposingFlags();
     try { doc.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
     if (containerEl.__omCollabCtrl === handle) {
@@ -2341,11 +2606,13 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     update,
     setActive,
     setLang,
+    flushSearch,
     cleanup,
     destroy: cleanup,
     getState: () => ({
       lang: st.lang,
       active: st.active,
+      subTab: st.subTab,
       selectedAgentId: st.selectedAgentId,
       selectedEventId: st.selectedEventId,
       taskFilter: st.taskFilter,
@@ -2354,13 +2621,16 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       eventComposing: st.eventComposing,
       crossQuery: st.crossQuery,
       eventQuery: st.eventQuery,
+      searchDebounceMs: st.searchDebounceMs,
+      dirtyPanes: { ...st.dirtyPanes },
+      paneRenderCounts: { ...st.paneRenderCounts },
       renderCount: st.renderCount,
       motionPaused: scrollRoot.getAttribute('data-om-motion-paused') === 'true'
     })
   };
 
   containerEl.__omCollabCtrl = handle;
-  renderAll();
+  renderAll(null, null, { isInitialMount: true });
   return handle;
 }
 
