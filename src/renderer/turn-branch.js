@@ -397,7 +397,11 @@
   }
 
   function extractPanesFromPathname(pathname) {
-    const raw = String(pathname || '').trim();
+    let raw = String(pathname || '').trim();
+    if (!raw) return [];
+    if (raw.includes('://')) {
+      try { raw = new URL(raw).pathname || ''; } catch { }
+    }
     const match = raw.match(/^\/c\/([^/?#]+)/);
     if (!match || !match[1]) return [];
     return match[1]
@@ -417,8 +421,23 @@
       ? opts.sameRouteId
       : (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
-    const layoutPanes = Array.isArray(layout?.panes) ? layout.panes.filter(Boolean) : [];
-    const panes = layoutPanes.length > 0 ? layoutPanes : extractPanesFromPathname(opts.pathname);
+    const layoutSlots = Array.isArray(layout?.paneSlots)
+      ? layout.paneSlots.map((s) => String(s || '').trim()).filter(Boolean)
+      : [];
+    const layoutPanes = Array.isArray(layout?.panes)
+      ? layout.panes.map((s) => String(s || '').trim()).filter(Boolean)
+      : [];
+    const pathSlots = extractPanesFromPathname(opts.pathname || layout?.pathname);
+    let panes = layoutSlots;
+    if (panes.length === 0) {
+      if (pathSlots.length > 1 && (!sourceCascadeId || pathSlots.some((p) => sameId(p, sourceCascadeId)))) {
+        panes = pathSlots;
+      } else if (layoutPanes.length > 0) {
+        panes = layoutPanes;
+      } else {
+        panes = pathSlots;
+      }
+    }
     const inSplit = panes.length > 1 && Boolean(sourceCascadeId) && panes.some(p => sameId(p, sourceCascadeId));
     const targetParam = inSplit
       ? panes.map(p => (sameId(p, sourceCascadeId) ? newCascadeId : p)).join('+')
@@ -864,7 +883,8 @@
           newCascadeId,
           newProjectId,
           parseLayout,
-          sameRouteId
+          sameRouteId,
+          pathname: win?.location?.pathname
         });
         if (disposed) return { ok: false, skipped: true, disposed: true };
         resultRecord.navigated = Boolean(navRes.ok);
@@ -1300,8 +1320,25 @@
           if (!inMenu) closeMenu({ restoreFocus: false });
         }
       };
+      const onPointerDown = (ev) => {
+        if (disposed || !menuEl || menuEl.hidden) return;
+        const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : null;
+        const target = ev?.target;
+        const inMenu = (path && path.includes(menuEl)) || target === menuEl || Boolean(menuEl.contains?.(target));
+        if (inMenu) return;
+        const onAnchor = Boolean(
+          activeMenuAnchor && (
+            (path && path.includes(activeMenuAnchor))
+            || target === activeMenuAnchor
+            || activeMenuAnchor.contains?.(target)
+          )
+        );
+        if (onAnchor) return;
+        closeMenu({ restoreFocus: false });
+      };
       const onKeyDown = (ev) => {
-        if (disposed) return;
+        if (disposed || !ev) return;
+        if (ev.isComposing || ev.keyCode === 229) return;
         if ((ev.key === 'Escape' || ev.key === 'Tab') && menuEl && !menuEl.hidden) {
           ev.preventDefault?.();
           ev.stopPropagation?.();
@@ -1349,6 +1386,7 @@
           }
         }
       };
+      doc.addEventListener('pointerdown', onPointerDown, true);
       doc.addEventListener('click', onClick, true);
       doc.addEventListener('contextmenu', onContextMenu, true);
       doc.addEventListener('keydown', onKeyDown, true);
@@ -1357,6 +1395,7 @@
       doc.addEventListener('visibilitychange', onVisibilityChange);
       disposers.push(() => {
         listenersBound = false;
+        doc.removeEventListener?.('pointerdown', onPointerDown, true);
         doc.removeEventListener?.('click', onClick, true);
         doc.removeEventListener?.('contextmenu', onContextMenu, true);
         doc.removeEventListener?.('keydown', onKeyDown, true);
@@ -1431,6 +1470,8 @@
     extractStepIndex,
     resolveTurnTargetFromToolbar,
     resolveSafeForkStepIndex,
+    resolveForkRouteTarget,
+    buildForkFallbackUrl,
     navigateToForkedConversation,
     describeForkFailure,
     hasNativeTurnForkOrMore,

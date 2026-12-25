@@ -955,7 +955,6 @@ const AGStatusPill = (function () {
     btn.type = 'button';
     btn.className = 'ag-status-pill-btn';
     btn.setAttribute('data-ag-status-pill-cycle', 'true');
-    btn.setAttribute('aria-live', 'polite');
 
     const iconWrap = doc.createElement('span');
     iconWrap.className = 'ag-status-pill-icon-wrap';
@@ -1575,6 +1574,7 @@ const AGStatusPill = (function () {
 
     function onMenuKeyDown(ev) {
       if (!menuOpen || !ev) return;
+      if (ev.isComposing || ev.keyCode === 229) return;
       const key = ev.key;
       if (key === 'Escape') {
         ev.preventDefault?.();
@@ -1649,6 +1649,7 @@ const AGStatusPill = (function () {
       else openMenu({ triggerEl: btn });
     });
     btn.addEventListener('keydown', (ev) => {
+      if (!ev || ev.isComposing || ev.keyCode === 229) return;
       if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
         ev.preventDefault?.();
         cycleNextStatus('keyboard', ev.key === 'ArrowRight' ? 1 : -1);
@@ -1666,6 +1667,7 @@ const AGStatusPill = (function () {
       else openMenu({ triggerEl: caretBtn });
     });
     caretBtn.addEventListener('keydown', (ev) => {
+      if (!ev || ev.isComposing || ev.keyCode === 229) return;
       if (ev.key === 'ArrowDown' || ev.key === 'Enter' || ev.key === ' ') {
         ev.preventDefault?.();
         if (menuOpen) closeMenu({ restoreFocus: false });
