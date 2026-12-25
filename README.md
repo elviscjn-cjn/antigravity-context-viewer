@@ -377,6 +377,16 @@ antigravity-context-viewer/
 
 Want to contribute? Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a PR. Open-source licenses and upstream attributions (including [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) by aabbWei and antigravity-cn-community, and optional global quota-reset announcement data from [Gemini Resets](https://gemini-resets.com/zh-CN?ref=gh-agy-context-viewer)) are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
+<a id="sponsor"></a>
+
+## Buy Me a Coffee
+
+This project started purely out of passion. As more people rely on it every day, I want to keep developing and refining it — maintaining multiple Ultra / Pro / Plus subscriptions for multi-account and multi-model testing, with over 20 billion tokens consumed so far.
+
+If this tool helps your workflow, feel free to buy me a coffee on [Afdian](https://afdian.com/a/elvis06). Every bit of support goes toward renewing subscriptions and covering ongoing development costs. Thank you!
+
+---
+
 ## Author
 
-[ELVISCHEN](https://github.com/elvisc06) · [X @nan_elvis](https://x.com/nan_elvis).
+[ELVISCHEN](https://github.com/elvisc06) · [X @nan_elvis](https://x.com/nan_elvis) · [Afdian](https://afdian.com/a/elvis06).

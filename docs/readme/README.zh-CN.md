@@ -377,6 +377,16 @@ antigravity-context-viewer/
 
 欢迎参与共建. 提交 PR 前请先阅读 [`CONTRIBUTING.md`](../../CONTRIBUTING.md). 开源许可与上游署名（含 [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) 作者 aabbWei 与 antigravity-cn-community, 以及可选全员额度重置公告数据源 [Gemini Resets](https://gemini-resets.com/zh-CN?ref=gh-agy-context-viewer)）详见 [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md).
 
+<a id="sponsor"></a>
+
+## 请我喝杯咖啡
+
+这个项目本身就是为爱发电. 随着使用人数越来越多. 后面想持续开发迭代把它做得更好. 平时为了多账号和多模型环境实测维护养了不少 Ultra / Pro 和 Plus 订阅. 目前累计已经用了 200 多亿 Token.
+
+如果这个工具帮到了你. 欢迎通过 [爱发电 (Afdian)](https://afdian.com/a/elvis06) 请我喝杯咖啡. 赞赏都会用来回血续会员和贴补开发成本. 非常感谢支持.
+
+---
+
 ## 作者
 
-[ELVISCHEN](https://github.com/elvisc06) · [X @nan_elvis](https://x.com/nan_elvis).
+[ELVISCHEN](https://github.com/elvisc06) · [X @nan_elvis](https://x.com/nan_elvis) · [爱发电](https://afdian.com/a/elvis06).
