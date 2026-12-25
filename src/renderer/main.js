@@ -33283,11 +33283,9 @@
       if (threshold) threshold.disabled = true;
       syncHostSettingsUi?.();
     }, 450);
-    let compactSaveOk = false;
     try {
       const result = await saveSettingsPayloadBridge({ uiPreferences: next });
       if (result?.ok) {
-        compactSaveOk = true;
         autoCompactEnabled = next.autoCompactEnabled;
         autoCompactThreshold = next.autoCompactThreshold;
         if (typeof window !== 'undefined' && window.__AGContextMeterSettings?.uiPreferences) {
@@ -33309,7 +33307,6 @@
       showNativeSettingsToast(errMsg);
       return { ok: false, error: err?.message || errMsg };
     } finally {
-      const hadSlowBusy = compactPrefsSlowBusy;
       if (compactPrefsSlowTimer) {
         clearTimeout(compactPrefsSlowTimer);
         compactPrefsSlowTimer = null;
@@ -33318,9 +33315,7 @@
       compactPrefsEditInFlight = false;
       if (check) check.disabled = false;
       if (threshold) threshold.disabled = false;
-      if (hadSlowBusy || !compactSaveOk) {
-        syncCompactPreferencesControls();
-      }
+      syncCompactPreferencesControls();
     }
   }
 
@@ -54673,7 +54668,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             nudgeBadgeClass: ndBadgeClass,
             nudgeFeedbackText: antiSilenceNudgeActionFeedback.text || '',
             nudgeFeedbackTone: antiSilenceNudgeActionFeedback.tone || 'idle',
-            autoCompactBusy: Boolean(compactPrefsEditInFlight || isRehydrateBusy),
+            autoCompactBusy: Boolean(compactPrefsSlowBusy || isRehydrateBusy),
             autoGuardBadgeText: agBadgeText,
             autoGuardBadgeClass: agBadgeClass,
             autoGuardBusy: Boolean(isAutoGuardBusy),
@@ -54923,10 +54918,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           return;
         }
         if (key === 'autoCompactThreshold') {
+          if (meta?.eventType === 'input') return;
           const parsedTh = Number(value);
           if (Number.isInteger(parsedTh) && parsedTh >= 50 && parsedTh <= 99) {
-            void saveCompactPreferencesOverride({ enabled: autoCompactEnabled, threshold: parsedTh }).then((ok) => {
-              if (meta?.eventType === 'commit' && ok !== false) {
+            if (parsedTh === autoCompactThreshold) return;
+            void saveCompactPreferencesOverride({ enabled: autoCompactEnabled, threshold: parsedTh }).then((res) => {
+              if (meta?.eventType === 'commit' && res?.ok === true) {
                 showNativeSettingsToast(t('ns.autoCompact.thresholdSaved', { pct: parsedTh }));
               }
             });
