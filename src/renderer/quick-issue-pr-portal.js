@@ -2230,6 +2230,7 @@
 
     const onKeyDown = (ev) => {
       if (!state.open || disposed) return;
+      if (ev && (ev.isComposing || ev.keyCode === 229)) return;
       if (ev && handledKeyEvents) {
         if (handledKeyEvents.has(ev)) return;
         handledKeyEvents.add(ev);
@@ -2964,6 +2965,7 @@
 
       const onTabKeyDown = (ev) => {
         if (disposed || !refs) return;
+        if (ev && (ev.isComposing || ev.keyCode === 229)) return;
         const k = ev?.key || ev?.code || '';
         if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
         if (ev && handledKeyEvents) {

@@ -8,6 +8,8 @@
     scrollBoxW: new WeakMap(),
     colsGeom: new WeakMap(),
     nodeRects: new WeakMap(),
+    rectEpoch: 0,
+    sizeEpoch: 0,
     tipSize: null,
     tipSig: '',
     viewportDirty: true,
@@ -16,13 +18,73 @@
     bound: false
   };
 
+  function invalidateCompactHeatRects() {
+    _compactGeomCache.rectEpoch += 1;
+  }
+
   function invalidateCompactHeatGeom() {
-    _compactGeomCache.scrollBoxW = new WeakMap();
-    _compactGeomCache.colsGeom = new WeakMap();
-    _compactGeomCache.nodeRects = new WeakMap();
+    _compactGeomCache.sizeEpoch += 1;
+    _compactGeomCache.rectEpoch += 1;
     _compactGeomCache.tipSize = null;
     _compactGeomCache.tipSig = '';
     _compactGeomCache.viewportDirty = true;
+  }
+
+  var _compactScrollBoxRo = null;
+  var _compactObservedScrollBoxes = new Set();
+
+  function isCompactScrollTargetRelatedToNode(target, node) {
+    if (!target || !node) return false;
+    if (node.isConnected === false) return false;
+    if (target === node) return true;
+    const canContains = typeof target.contains === 'function';
+    if (canContains) {
+      try {
+        if (target.contains(node)) return true;
+      } catch { }
+    }
+    let cur = node;
+    let depth = 0;
+    while (cur && depth < 6 && typeof cur.getRootNode === 'function') {
+      depth += 1;
+      let host = null;
+      try {
+        const rootNode = cur.getRootNode();
+        host = rootNode && rootNode.host;
+      } catch {
+        host = null;
+      }
+      if (!host || host === cur) break;
+      if (target === host) return true;
+      if (canContains) {
+        try {
+          if (target.contains(host)) return true;
+        } catch { }
+      }
+      cur = host;
+    }
+    return false;
+  }
+
+  function isCompactHeatScrollRelevant(ev) {
+    if (!ev || !ev.target) return true;
+    const target = ev.target;
+    if (typeof window !== 'undefined' && target === window) return true;
+    if (typeof document !== 'undefined' && target === document) return true;
+    if (target.nodeType !== 1) return true;
+    const scrollBox = typeof el === 'function' ? el('h-scroll-box') : null;
+    if (isCompactScrollTargetRelatedToNode(target, scrollBox)) return true;
+    const colsBox = typeof el === 'function' ? el('h-grid-cols') : null;
+    if (colsBox && colsBox !== scrollBox && isCompactScrollTargetRelatedToNode(target, colsBox)) return true;
+    for (const obsNode of _compactObservedScrollBoxes) {
+      if (obsNode && obsNode !== scrollBox && isCompactScrollTargetRelatedToNode(target, obsNode)) return true;
+    }
+    return false;
+  }
+
+  function handleCompactHeatScroll(ev) {
+    if (!isCompactHeatScrollRelevant(ev)) return;
+    invalidateCompactHeatRects();
   }
 
   function ensureCompactHeatGeomListeners() {
@@ -31,41 +93,87 @@
     try {
       if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
         window.addEventListener('resize', invalidateCompactHeatGeom, { passive: true });
-        window.addEventListener('scroll', invalidateCompactHeatGeom, { passive: true });
+        window.addEventListener('scroll', handleCompactHeatScroll, { passive: true });
       }
       if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-        document.addEventListener('scroll', invalidateCompactHeatGeom, { passive: true, capture: true });
+        document.addEventListener('scroll', handleCompactHeatScroll, { passive: true, capture: true });
       }
     } catch { }
   }
 
-  var _compactScrollBoxRo = null;
-  var _compactObservedScrollBoxes = typeof WeakSet === 'function' ? new WeakSet() : null;
+  function unobserveCompactScrollBoxNode(node) {
+    if (!node) return;
+    try {
+      if (_compactScrollBoxRo && typeof _compactScrollBoxRo.unobserve === 'function') {
+        _compactScrollBoxRo.unobserve(node);
+      }
+    } catch { }
+    _compactObservedScrollBoxes.delete(node);
+    _compactGeomCache.scrollBoxW.delete(node);
+  }
+
+  function pruneCompactObservedScrollBoxes(activeScrollBox) {
+    if (!_compactObservedScrollBoxes.size) return;
+    if (
+      activeScrollBox
+      && _compactObservedScrollBoxes.size === 1
+      && _compactObservedScrollBoxes.has(activeScrollBox)
+      && activeScrollBox.isConnected !== false
+    ) {
+      return;
+    }
+    for (const prev of _compactObservedScrollBoxes) {
+      if (!prev) {
+        _compactObservedScrollBoxes.delete(prev);
+        continue;
+      }
+      const isDisconnected = prev.isConnected === false;
+      const isReplacedSameId = Boolean(
+        activeScrollBox
+        && prev !== activeScrollBox
+        && prev.id
+        && activeScrollBox.id
+        && prev.id === activeScrollBox.id
+      );
+      if (isDisconnected || isReplacedSameId) {
+        unobserveCompactScrollBoxNode(prev);
+      }
+    }
+  }
 
   function ensureCompactScrollBoxResizeObserver(scrollBox) {
     if (!scrollBox || typeof ResizeObserver !== 'function') return;
-    if (_compactObservedScrollBoxes && _compactObservedScrollBoxes.has(scrollBox)) return;
+    pruneCompactObservedScrollBoxes(scrollBox);
+    if (scrollBox.isConnected === false) return;
+    if (_compactObservedScrollBoxes.has(scrollBox)) return;
     try {
       if (!_compactScrollBoxRo) {
         _compactScrollBoxRo = new ResizeObserver((entries) => {
+          let anyUpdated = false;
           for (const entry of entries || []) {
             const target = entry && entry.target;
             if (!target) continue;
+            if (target.isConnected === false) {
+              unobserveCompactScrollBoxNode(target);
+              continue;
+            }
             const nextW = entry.contentRect && Number.isFinite(entry.contentRect.width)
               ? Number(entry.contentRect.width)
               : 0;
             if (nextW > 0) {
-              _compactGeomCache.scrollBoxW.set(target, nextW);
+              _compactGeomCache.scrollBoxW.set(target, { epoch: _compactGeomCache.sizeEpoch, width: nextW });
             } else {
               _compactGeomCache.scrollBoxW.delete(target);
             }
+            anyUpdated = true;
           }
-          _compactGeomCache.colsGeom = new WeakMap();
-          _compactGeomCache.nodeRects = new WeakMap();
+          if (anyUpdated) {
+            _compactGeomCache.rectEpoch += 1;
+          }
         });
       }
       _compactScrollBoxRo.observe(scrollBox);
-      if (_compactObservedScrollBoxes) _compactObservedScrollBoxes.add(scrollBox);
+      _compactObservedScrollBoxes.add(scrollBox);
     } catch { }
   }
 
@@ -76,12 +184,15 @@
       _compactGeomCache.scrollBoxW.delete(scrollBox);
     } else {
       const cached = _compactGeomCache.scrollBoxW.get(scrollBox);
-      if (Number.isFinite(cached) && cached > 0) return cached;
+      if (cached && cached.epoch === _compactGeomCache.sizeEpoch && Number.isFinite(cached.width) && cached.width > 0) {
+        if (_compactObservedScrollBoxes.size > 1) pruneCompactObservedScrollBoxes(scrollBox);
+        return cached.width;
+      }
     }
     ensureCompactScrollBoxResizeObserver(scrollBox);
     const rect = typeof scrollBox.getBoundingClientRect === 'function' ? scrollBox.getBoundingClientRect() : null;
     if (rect && Number.isFinite(rect.width) && rect.width > 0) {
-      _compactGeomCache.scrollBoxW.set(scrollBox, rect.width);
+      _compactGeomCache.scrollBoxW.set(scrollBox, { epoch: _compactGeomCache.sizeEpoch, width: rect.width });
       return rect.width;
     }
     return fallback;
@@ -91,12 +202,12 @@
     ensureCompactHeatGeomListeners();
     if (!node) return fallbackRect;
     const cached = _compactGeomCache.nodeRects.get(node);
-    if (cached) return cached;
+    if (cached && cached.epoch === _compactGeomCache.rectEpoch) return cached.rect;
     const raw = typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
     const rect = (raw && Number.isFinite(raw.left) && Number.isFinite(raw.top))
       ? { left: raw.left, top: raw.top, width: Number(raw.width) || 0, height: Number(raw.height) || 0 }
       : fallbackRect;
-    _compactGeomCache.nodeRects.set(node, rect);
+    _compactGeomCache.nodeRects.set(node, { epoch: _compactGeomCache.rectEpoch, rect });
     return rect;
   }
 
@@ -373,8 +484,8 @@
       pool = [];
       const measureColsGridGeom = () => {
         ensureCompactHeatGeomListeners();
-        let g = _compactGeomCache.colsGeom.get(colsBox);
-        if (g) return g;
+        const cached = _compactGeomCache.colsGeom.get(colsBox);
+        if (cached && cached.epoch === _compactGeomCache.rectEpoch) return cached.geom;
         const firstCol = colsBox.children?.[0];
         const secondCol = colsBox.children?.[1];
         const firstCell = firstCol?.children?.[0];
@@ -390,7 +501,7 @@
         const rowPitch = (r1Rect && Number.isFinite(r1Rect.top) && r1Rect.top > c0Rect.top)
           ? (r1Rect.top - c0Rect.top)
           : ((Number(c0Rect.height) || 10) + 3);
-        g = {
+        const g = {
           originLeft: c0Rect.left,
           originTop: c0Rect.top,
           cellW: Number(c0Rect.width) || 10,
@@ -399,7 +510,7 @@
           rowPitch,
           boxRect
         };
-        _compactGeomCache.colsGeom.set(colsBox, g);
+        _compactGeomCache.colsGeom.set(colsBox, { epoch: _compactGeomCache.rectEpoch, geom: g });
         return g;
       };
       if (!colsBox._compactGeomBound) {
