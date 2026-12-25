@@ -4276,8 +4276,199 @@
     if (cpRoot && !roots.includes(cpRoot)) roots.push(cpRoot);
     return roots;
   };
+  let _syncingSessionTabsTone = false;
+  let _sessionTabsToneBarObserver = null;
+  let _sessionTabsToneObservedBar = null;
+  let _sessionTabsToneRootObserver = null;
+  let _sessionTabsToneMediaMql = null;
+  let _sessionTabsToneMediaHandler = null;
+
+  const readExplicitHostDomTone = () => {
+    if (typeof document === 'undefined') return '';
+    const docEl = document.documentElement;
+    const bodyEl = document.body;
+    const docPanelTone = String(docEl?.getAttribute?.('data-panel-tone') || '').trim().toLowerCase();
+    if (docPanelTone === 'light' || docPanelTone === 'dark') return docPanelTone;
+    const bodyPanelTone = String(bodyEl?.getAttribute?.('data-panel-tone') || '').trim().toLowerCase();
+    if (bodyPanelTone === 'light' || bodyPanelTone === 'dark') return bodyPanelTone;
+    const bodyTheme = String(bodyEl?.getAttribute?.('data-theme') || '').trim().toLowerCase();
+    if (bodyTheme === 'light' || bodyTheme === 'dark') return bodyTheme;
+    if (bodyEl?.classList?.contains?.('dark') || bodyEl?.classList?.contains?.('dark-theme') || bodyEl?.classList?.contains?.('theme-dark') || bodyEl?.classList?.contains?.('vscode-dark')) return 'dark';
+    if (bodyEl?.classList?.contains?.('light') || bodyEl?.classList?.contains?.('light-theme') || bodyEl?.classList?.contains?.('theme-light') || bodyEl?.classList?.contains?.('vscode-light')) return 'light';
+    const docTheme = String(docEl?.getAttribute?.('data-theme') || '').trim().toLowerCase();
+    if (docTheme === 'light' || docTheme === 'dark') return docTheme;
+    if (docEl?.classList?.contains?.('dark') || docEl?.classList?.contains?.('dark-theme') || docEl?.classList?.contains?.('theme-dark') || docEl?.classList?.contains?.('vscode-dark')) return 'dark';
+    if (docEl?.classList?.contains?.('light') || docEl?.classList?.contains?.('light-theme') || docEl?.classList?.contains?.('theme-light') || docEl?.classList?.contains?.('vscode-light')) return 'light';
+    const agyTheme = String(docEl?.getAttribute?.('data-agy-theme') || bodyEl?.getAttribute?.('data-agy-theme') || '').trim().toLowerCase();
+    if (agyTheme.includes('dark')) return 'dark';
+    if (agyTheme.includes('light')) return 'light';
+    const styleRaw = `${String(docEl?.getAttribute?.('style') || '')};${String(docEl?.style?.colorScheme || '')};${String(bodyEl?.getAttribute?.('style') || '')};${String(bodyEl?.style?.colorScheme || '')}`;
+    if (/color-scheme\s*:\s*dark\b/i.test(styleRaw) || /^\s*dark\s*$/i.test(String(docEl?.style?.colorScheme || ''))) return 'dark';
+    if (/color-scheme\s*:\s*light\b/i.test(styleRaw) || /^\s*light\s*$/i.test(String(docEl?.style?.colorScheme || ''))) return 'light';
+    return '';
+  };
+
+  const resolveSessionTabsEffectiveTone = (targetBar = null, opts = {}) => {
+    const isLightHint = typeof opts === 'boolean' ? opts : (typeof opts?.isLightHint === 'boolean' ? opts.isLightHint : null);
+    const preferBarAttr = Boolean(opts && typeof opts === 'object' && opts.preferBarAttr === true);
+    const bar = targetBar
+      || (typeof sessionTabsHostEl !== 'undefined' ? sessionTabsHostEl : null)
+      || (typeof document?.querySelector === 'function' ? document.querySelector('[data-om-session-tabs="true"]') : null);
+    if (preferBarAttr && bar) {
+      const directBarTone = String(bar.getAttribute?.('data-panel-tone') || bar.getAttribute?.('data-theme') || '').trim().toLowerCase();
+      if (directBarTone === 'light' || directBarTone === 'dark') return directBarTone;
+    }
+    if (typeof customColors === 'object' && customColors?.panelBg && typeof prefersDarkPanelInk === 'function') {
+      return prefersDarkPanelInk(customColors.panelBg) ? 'light' : 'dark';
+    }
+    if (typeof currentThemeMode === 'string' && (currentThemeMode === 'light' || currentThemeMode === 'dark')) {
+      return currentThemeMode;
+    }
+    const explicitDomTone = readExplicitHostDomTone();
+    if (explicitDomTone === 'light' || explicitDomTone === 'dark') return explicitDomTone;
+    const barTone = String(bar?.getAttribute?.('data-panel-tone') || host?.getAttribute?.('data-panel-tone') || '').trim().toLowerCase();
+    if (barTone === 'light' || barTone === 'dark') return barTone;
+    const barTheme = String(bar?.getAttribute?.('data-theme') || '').trim().toLowerCase();
+    if (barTheme === 'light' || barTheme === 'dark') return barTheme;
+    if (typeof isLightHint === 'boolean') return isLightHint ? 'light' : 'dark';
+    const resolvedNow = typeof resolveTheme === 'function' ? String(resolveTheme() || '').trim().toLowerCase() : '';
+    if (resolvedNow === 'light' || resolvedNow === 'dark') return resolvedNow;
+    const hostTheme = String(host?.getAttribute?.('data-theme') || '').trim().toLowerCase();
+    if (hostTheme === 'light' || hostTheme === 'dark') return hostTheme;
+    try {
+      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: light)').matches) {
+        return 'light';
+      }
+    } catch { }
+    return 'dark';
+  };
+
+  const disconnectSessionTabsBarToneObserver = () => {
+    try { _sessionTabsToneBarObserver?.disconnect?.(); } catch { }
+    _sessionTabsToneBarObserver = null;
+    _sessionTabsToneObservedBar = null;
+  };
+
+  const disconnectAllSessionTabsToneObservers = () => {
+    disconnectSessionTabsBarToneObserver();
+    try { _sessionTabsToneRootObserver?.disconnect?.(); } catch { }
+    _sessionTabsToneRootObserver = null;
+    if (_sessionTabsToneMediaMql && _sessionTabsToneMediaHandler) {
+      try {
+        if (typeof _sessionTabsToneMediaMql.removeEventListener === 'function') {
+          _sessionTabsToneMediaMql.removeEventListener('change', _sessionTabsToneMediaHandler);
+        } else if (typeof _sessionTabsToneMediaMql.removeListener === 'function') {
+          _sessionTabsToneMediaMql.removeListener(_sessionTabsToneMediaHandler);
+        }
+      } catch { }
+    }
+    _sessionTabsToneMediaMql = null;
+    _sessionTabsToneMediaHandler = null;
+  };
+
+  const syncSessionTabsToneAttr = (targetBar = null, opts = {}) => {
+    if (typeof document === 'undefined' || !document.documentElement) return '';
+    if (state.disposed) {
+      try { document.documentElement.removeAttribute?.('data-om-session-tabs-tone'); } catch { }
+      return '';
+    }
+    const docEl = document.documentElement;
+    const bar = targetBar
+      || (typeof sessionTabsHostEl !== 'undefined' ? sessionTabsHostEl : null)
+      || (typeof document.querySelector === 'function' ? document.querySelector('[data-om-session-tabs="true"]') : null);
+    const tabsVisible = docEl.getAttribute?.('data-om-session-tabs-visible') === 'true'
+      || Boolean(bar && bar.isConnected !== false);
+    if (!tabsVisible && !targetBar) {
+      try { docEl.removeAttribute?.('data-om-session-tabs-tone'); } catch { }
+      return '';
+    }
+    const tone = resolveSessionTabsEffectiveTone(bar, opts);
+    if (docEl.getAttribute?.('data-om-session-tabs-tone') !== tone) {
+      try { docEl.setAttribute?.('data-om-session-tabs-tone', tone); } catch { }
+    }
+    const preferBarAttr = Boolean(opts && typeof opts === 'object' && opts.preferBarAttr === true);
+    if (bar && !preferBarAttr && !_syncingSessionTabsTone) {
+      const explicitDomTone = readExplicitHostDomTone();
+      const autoMode = typeof currentThemeMode !== 'string' || currentThemeMode === 'auto';
+      const hasCustomPanelBg = Boolean(typeof customColors === 'object' && customColors?.panelBg);
+      if (autoMode && !hasCustomPanelBg && (explicitDomTone === 'light' || explicitDomTone === 'dark')) {
+        _syncingSessionTabsTone = true;
+        try {
+          if (bar.getAttribute?.('data-theme') !== explicitDomTone) bar.setAttribute?.('data-theme', explicitDomTone);
+          if (bar.getAttribute?.('data-panel-tone') !== explicitDomTone) bar.setAttribute?.('data-panel-tone', explicitDomTone);
+        } catch { } finally {
+          _syncingSessionTabsTone = false;
+        }
+      }
+    }
+    return tone;
+  };
+
+  const ensureSessionTabsToneObservers = (barEl = null) => {
+    if (typeof document === 'undefined' || state.disposed) return;
+    const bar = barEl || (typeof sessionTabsHostEl !== 'undefined' ? sessionTabsHostEl : null);
+    if (typeof MutationObserver === 'function') {
+      if (bar && _sessionTabsToneObservedBar !== bar) {
+        disconnectSessionTabsBarToneObserver();
+        _sessionTabsToneObservedBar = bar;
+        _sessionTabsToneBarObserver = new MutationObserver(() => {
+          if (_syncingSessionTabsTone || state.disposed) return;
+          syncSessionTabsToneAttr(bar, { preferBarAttr: true });
+        });
+        try {
+          _sessionTabsToneBarObserver.observe(bar, { attributes: true, attributeFilter: ['data-theme', 'data-panel-tone'] });
+        } catch { }
+      }
+      if (!_sessionTabsToneRootObserver && document.documentElement) {
+        _sessionTabsToneRootObserver = new MutationObserver(() => {
+          if (state.disposed) return;
+          syncSessionTabsToneAttr(null, { preferBarAttr: false });
+          try { cmdPaletteNavUiCtrl?.syncTheme?.(); } catch { }
+        });
+        try {
+          _sessionTabsToneRootObserver.observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ['class', 'data-theme', 'data-panel-tone', 'data-agy-theme', 'style']
+          });
+          if (document.body) {
+            _sessionTabsToneRootObserver.observe(document.body, {
+              attributes: true,
+              attributeFilter: ['class', 'data-theme', 'data-panel-tone', 'data-agy-theme', 'style']
+            });
+          }
+        } catch { }
+      }
+    }
+    if (!_sessionTabsToneMediaMql && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      try {
+        const mql = window.matchMedia('(prefers-color-scheme: light)');
+        if (mql) {
+          const onMediaChange = () => {
+            if (state.disposed) return;
+            syncSessionTabsToneAttr(null, { preferBarAttr: false });
+            try { cmdPaletteNavUiCtrl?.syncTheme?.(); } catch { }
+          };
+          if (typeof mql.addEventListener === 'function') mql.addEventListener('change', onMediaChange);
+          else if (typeof mql.addListener === 'function') mql.addListener(onMediaChange);
+          _sessionTabsToneMediaMql = mql;
+          _sessionTabsToneMediaHandler = onMediaChange;
+        }
+      } catch { }
+    }
+  };
+
   let _lastHostChatCanvasBgCache = { sig: '', at: 0, sampled: '' };
   const syncHostChatCanvasBg = (isLightOverride = null) => {
+    if (typeof isLightOverride === 'boolean') {
+      syncSessionTabsToneAttr(null, { isLightHint: isLightOverride });
+      if (typeof queueMicrotask === 'function') {
+        queueMicrotask(() => {
+          if (state.disposed) return;
+          syncSessionTabsToneAttr(null, { preferBarAttr: false });
+          try { cmdPaletteNavUiCtrl?.syncTheme?.(); } catch { }
+        });
+      }
+    }
     try {
       if (typeof document === 'undefined' || typeof window?.getComputedStyle !== 'function') return '';
       const hostBgNow = host.style?.getPropertyValue?.('--ag-host-bg') || '';
@@ -4508,33 +4699,42 @@
       : (rawThemeAttr || (docThemeAttr === 'light' || docThemeAttr === 'dark' ? docThemeAttr : ''));
     const toneAttr = host.getAttribute?.('data-panel-tone') || (themeAttr === 'light' ? 'light' : '');
     const customPanelBg = host.style?.getPropertyValue?.('--ag-custom-panel-bg') || '';
-    for (const target of targets) {
-      try {
-        if (themeAttr) setAttrIfChanged(target, 'data-theme', themeAttr);
-        else removeAttrIfPresent(target, 'data-theme');
-        if (toneAttr) setAttrIfChanged(target, 'data-panel-tone', toneAttr);
-        else removeAttrIfPresent(target, 'data-panel-tone');
-        if (target.__agHadLegacyVarCopy && target.style?.removeProperty) {
-          for (const vName of LEGACY_CHILD_COPY_VARS) {
-            if (target.style.getPropertyValue?.(vName)) target.style.removeProperty(vName);
+    _syncingSessionTabsTone = true;
+    try {
+      for (const target of targets) {
+        try {
+          if (themeAttr) setAttrIfChanged(target, 'data-theme', themeAttr);
+          else removeAttrIfPresent(target, 'data-theme');
+          if (toneAttr) setAttrIfChanged(target, 'data-panel-tone', toneAttr);
+          else removeAttrIfPresent(target, 'data-panel-tone');
+          if (target.__agHadLegacyVarCopy && target.style?.removeProperty) {
+            for (const vName of LEGACY_CHILD_COPY_VARS) {
+              if (target.style.getPropertyValue?.(vName)) target.style.removeProperty(vName);
+            }
+            target.__agHadLegacyVarCopy = false;
           }
-          target.__agHadLegacyVarCopy = false;
-        }
-        const isVisibleSettingsHost = Boolean(
-          !target.hidden
-          && target.style?.setProperty
-          && (String(target.id || '').startsWith('ag-cm-host-') || target.parentElement?.getAttribute?.('data-ag-cm-right-pane') === 'true')
-        );
-        if (isVisibleSettingsHost) {
-          for (const aVar of ['--ag-host-accent', '--ag-host-accent-fg', '--ag-host-accent-knob', '--ag-host-accent-border']) {
-            const aVal = host.style?.getPropertyValue?.(aVar) || '';
-            setStylePropIfChanged(target, aVar, aVal);
+          const isVisibleSettingsHost = Boolean(
+            !target.hidden
+            && target.style?.setProperty
+            && (String(target.id || '').startsWith('ag-cm-host-') || target.parentElement?.getAttribute?.('data-ag-cm-right-pane') === 'true')
+          );
+          if (isVisibleSettingsHost) {
+            for (const aVar of ['--ag-host-accent', '--ag-host-accent-fg', '--ag-host-accent-knob', '--ag-host-accent-border']) {
+              const aVal = host.style?.getPropertyValue?.(aVar) || '';
+              setStylePropIfChanged(target, aVar, aVal);
+            }
           }
-        }
-        if (targetNode && target.isConnected === false && customPanelBg) {
-          setStylePropIfChanged(target, '--ag-custom-panel-bg', customPanelBg);
-        }
-      } catch { }
+          if (targetNode && target.isConnected === false && customPanelBg) {
+            setStylePropIfChanged(target, '--ag-custom-panel-bg', customPanelBg);
+          }
+        } catch { }
+      }
+    } finally {
+      _syncingSessionTabsTone = false;
+    }
+    syncSessionTabsToneAttr(targetNode === sessionTabsHostEl ? targetNode : sessionTabsHostEl, { preferBarAttr: false });
+    if (!targetNode) {
+      try { cmdPaletteNavUiCtrl?.syncTheme?.(); } catch { }
     }
     try {
       if (!targetNode && typeof syncAutoGuardFallbackTheme === 'function') {
@@ -63580,6 +63780,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       [data-om-session-tabs="true"][data-theme="light"]:not([data-panel-tone="dark"]),
       [data-om-session-tabs="true"][data-panel-tone="light"],
+      html[data-om-session-tabs-tone="light"] [data-om-session-tabs="true"]:not([data-panel-tone="dark"]),
+      html[data-panel-tone="light"] [data-om-session-tabs="true"]:not([data-panel-tone="dark"]),
       html.light [data-om-session-tabs="true"]:not([data-panel-tone="dark"]),
       html[data-theme="light"] [data-om-session-tabs="true"]:not([data-panel-tone="dark"]) {
         --om-st-bg: rgba(244, 244, 247, 0.98);
@@ -63591,31 +63793,45 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         --om-st-more-hover-bg: rgba(232, 232, 238, 0.99);
         --om-st-menu-bg: #ffffff;
       }
-      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="scroll-to-top" i],
-      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="back-to-top" i],
-      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="jump-to-top" i],
-      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="回到顶部" i],
-      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="scroll to top" i],
-      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="back to top" i] {
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] :is([data-testid*="scroll-to-top" i], [data-testid*="back-to-top" i], [data-testid*="jump-to-top" i], [data-testid*="scroll-to-bottom" i], [data-testid*="back-to-bottom" i], [data-testid*="jump-to-bottom" i], button[aria-label*="\u56de\u5230\u9876\u90e8" i], button[aria-label*="\u56de\u5230\u9802\u90e8" i], button[aria-label*="scroll to top" i], button[aria-label*="back to top" i], button[aria-label*="jump to top" i], button[aria-label*="\u56de\u5230\u5e95\u90e8" i], button[aria-label*="scroll to bottom" i], button[aria-label*="back to bottom" i], button[aria-label*="jump to bottom" i]) {
         background-color: rgba(25, 25, 29, 0.97) !important;
+        color: #ececef !important;
         border: 1px solid rgba(255, 255, 255, 0.10) !important;
         box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32) !important;
       }
-      html.light[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="scroll-to-top" i],
-      html.light[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="back-to-top" i],
-      html.light[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="jump-to-top" i],
-      html.light[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="回到顶部" i],
-      html.light[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="scroll to top" i],
-      html.light[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="back to top" i],
-      html[data-theme="light"][data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="scroll-to-top" i],
-      html[data-theme="light"][data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="back-to-top" i],
-      html[data-theme="light"][data-om-session-tabs-visible="true"] [data-testid="conversation-view"] [data-testid*="jump-to-top" i],
-      html[data-theme="light"][data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="回到顶部" i],
-      html[data-theme="light"][data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="scroll to top" i],
-      html[data-theme="light"][data-om-session-tabs-visible="true"] [data-testid="conversation-view"] button[aria-label*="back to top" i] {
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] :is([data-testid*="scroll-to-top" i], [data-testid*="back-to-top" i], [data-testid*="jump-to-top" i], [data-testid*="scroll-to-bottom" i], [data-testid*="back-to-bottom" i], [data-testid*="jump-to-bottom" i], button[aria-label*="\u56de\u5230\u9876\u90e8" i], button[aria-label*="\u56de\u5230\u9802\u90e8" i], button[aria-label*="scroll to top" i], button[aria-label*="back to top" i], button[aria-label*="jump to top" i], button[aria-label*="\u56de\u5230\u5e95\u90e8" i], button[aria-label*="scroll to bottom" i], button[aria-label*="back to bottom" i], button[aria-label*="jump to bottom" i]) :is(svg, svg *) {
+        color: inherit !important;
+      }
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] :is([data-testid*="scroll-to-top" i], [data-testid*="back-to-top" i], [data-testid*="jump-to-top" i], [data-testid*="scroll-to-bottom" i], [data-testid*="back-to-bottom" i], [data-testid*="jump-to-bottom" i], button[aria-label*="\u56de\u5230\u9876\u90e8" i], button[aria-label*="\u56de\u5230\u9802\u90e8" i], button[aria-label*="scroll to top" i], button[aria-label*="back to top" i], button[aria-label*="jump to top" i], button[aria-label*="\u56de\u5230\u5e95\u90e8" i], button[aria-label*="scroll to bottom" i], button[aria-label*="back to bottom" i], button[aria-label*="jump to bottom" i]) svg[fill]:not([fill="none" i]):not([fill="transparent" i]),
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] :is([data-testid*="scroll-to-top" i], [data-testid*="back-to-top" i], [data-testid*="jump-to-top" i], [data-testid*="scroll-to-bottom" i], [data-testid*="back-to-bottom" i], [data-testid*="jump-to-bottom" i], button[aria-label*="\u56de\u5230\u9876\u90e8" i], button[aria-label*="\u56de\u5230\u9802\u90e8" i], button[aria-label*="scroll to top" i], button[aria-label*="back to top" i], button[aria-label*="jump to top" i], button[aria-label*="\u56de\u5230\u5e95\u90e8" i], button[aria-label*="scroll to bottom" i], button[aria-label*="back to bottom" i], button[aria-label*="jump to bottom" i]) svg [fill]:not([fill="none" i]):not([fill="transparent" i]) {
+        fill: currentColor !important;
+      }
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] :is([data-testid*="scroll-to-top" i], [data-testid*="back-to-top" i], [data-testid*="jump-to-top" i], [data-testid*="scroll-to-bottom" i], [data-testid*="back-to-bottom" i], [data-testid*="jump-to-bottom" i], button[aria-label*="\u56de\u5230\u9876\u90e8" i], button[aria-label*="\u56de\u5230\u9802\u90e8" i], button[aria-label*="scroll to top" i], button[aria-label*="back to top" i], button[aria-label*="jump to top" i], button[aria-label*="\u56de\u5230\u5e95\u90e8" i], button[aria-label*="scroll to bottom" i], button[aria-label*="back to bottom" i], button[aria-label*="jump to bottom" i]) svg[stroke]:not([stroke="none" i]):not([stroke="transparent" i]),
+      html[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] :is([data-testid*="scroll-to-top" i], [data-testid*="back-to-top" i], [data-testid*="jump-to-top" i], [data-testid*="scroll-to-bottom" i], [data-testid*="back-to-bottom" i], [data-testid*="jump-to-bottom" i], button[aria-label*="\u56de\u5230\u9876\u90e8" i], button[aria-label*="\u56de\u5230\u9802\u90e8" i], button[aria-label*="scroll to top" i], button[aria-label*="back to top" i], button[aria-label*="jump to top" i], button[aria-label*="\u56de\u5230\u5e95\u90e8" i], button[aria-label*="scroll to bottom" i], button[aria-label*="back to bottom" i], button[aria-label*="jump to bottom" i]) svg [stroke]:not([stroke="none" i]):not([stroke="transparent" i]) {
+        stroke: currentColor !important;
+      }
+      html[data-om-session-tabs-tone="light"][data-om-session-tabs-visible="true"] [data-testid="conversation-view"] :is([data-testid*="scroll-to-top" i], [data-testid*="back-to-top" i], [data-testid*="jump-to-top" i], [data-testid*="scroll-to-bottom" i], [data-testid*="back-to-bottom" i], [data-testid*="jump-to-bottom" i], button[aria-label*="\u56de\u5230\u9876\u90e8" i], button[aria-label*="\u56de\u5230\u9802\u90e8" i], button[aria-label*="scroll to top" i], button[aria-label*="back to top" i], button[aria-label*="jump to top" i], button[aria-label*="\u56de\u5230\u5e95\u90e8" i], button[aria-label*="scroll to bottom" i], button[aria-label*="back to bottom" i], button[aria-label*="jump to bottom" i]),
+      html.light:not([data-om-session-tabs-tone="dark"])[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] :is([data-testid*="scroll-to-top" i], [data-testid*="back-to-top" i], [data-testid*="jump-to-top" i], [data-testid*="scroll-to-bottom" i], [data-testid*="back-to-bottom" i], [data-testid*="jump-to-bottom" i], button[aria-label*="\u56de\u5230\u9876\u90e8" i], button[aria-label*="\u56de\u5230\u9802\u90e8" i], button[aria-label*="scroll to top" i], button[aria-label*="back to top" i], button[aria-label*="jump to top" i], button[aria-label*="\u56de\u5230\u5e95\u90e8" i], button[aria-label*="scroll to bottom" i], button[aria-label*="back to bottom" i], button[aria-label*="jump to bottom" i]),
+      html[data-theme="light"]:not([data-panel-tone="dark"]):not([data-om-session-tabs-tone="dark"])[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] :is([data-testid*="scroll-to-top" i], [data-testid*="back-to-top" i], [data-testid*="jump-to-top" i], [data-testid*="scroll-to-bottom" i], [data-testid*="back-to-bottom" i], [data-testid*="jump-to-bottom" i], button[aria-label*="\u56de\u5230\u9876\u90e8" i], button[aria-label*="\u56de\u5230\u9802\u90e8" i], button[aria-label*="scroll to top" i], button[aria-label*="back to top" i], button[aria-label*="jump to top" i], button[aria-label*="\u56de\u5230\u5e95\u90e8" i], button[aria-label*="scroll to bottom" i], button[aria-label*="back to bottom" i], button[aria-label*="jump to bottom" i]),
+      html[data-panel-tone="light"][data-om-session-tabs-visible="true"] [data-testid="conversation-view"] :is([data-testid*="scroll-to-top" i], [data-testid*="back-to-top" i], [data-testid*="jump-to-top" i], [data-testid*="scroll-to-bottom" i], [data-testid*="back-to-bottom" i], [data-testid*="jump-to-bottom" i], button[aria-label*="\u56de\u5230\u9876\u90e8" i], button[aria-label*="\u56de\u5230\u9802\u90e8" i], button[aria-label*="scroll to top" i], button[aria-label*="back to top" i], button[aria-label*="jump to top" i], button[aria-label*="\u56de\u5230\u5e95\u90e8" i], button[aria-label*="scroll to bottom" i], button[aria-label*="back to bottom" i], button[aria-label*="jump to bottom" i]),
+      html[data-agy-theme*="light" i]:not([data-panel-tone="dark"]):not([data-om-session-tabs-tone="dark"])[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] :is([data-testid*="scroll-to-top" i], [data-testid*="back-to-top" i], [data-testid*="jump-to-top" i], [data-testid*="scroll-to-bottom" i], [data-testid*="back-to-bottom" i], [data-testid*="jump-to-bottom" i], button[aria-label*="\u56de\u5230\u9876\u90e8" i], button[aria-label*="\u56de\u5230\u9802\u90e8" i], button[aria-label*="scroll to top" i], button[aria-label*="back to top" i], button[aria-label*="jump to top" i], button[aria-label*="\u56de\u5230\u5e95\u90e8" i], button[aria-label*="scroll to bottom" i], button[aria-label*="back to bottom" i], button[aria-label*="jump to bottom" i]),
+      html[style*="color-scheme: light" i]:not(.dark):not([data-theme="dark"]):not([data-panel-tone="dark"]):not([data-om-session-tabs-tone="dark"])[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] :is([data-testid*="scroll-to-top" i], [data-testid*="back-to-top" i], [data-testid*="jump-to-top" i], [data-testid*="scroll-to-bottom" i], [data-testid*="back-to-bottom" i], [data-testid*="jump-to-bottom" i], button[aria-label*="\u56de\u5230\u9876\u90e8" i], button[aria-label*="\u56de\u5230\u9802\u90e8" i], button[aria-label*="scroll to top" i], button[aria-label*="back to top" i], button[aria-label*="jump to top" i], button[aria-label*="\u56de\u5230\u5e95\u90e8" i], button[aria-label*="scroll to bottom" i], button[aria-label*="back to bottom" i], button[aria-label*="jump to bottom" i]),
+      html[style*="color-scheme:light" i]:not(.dark):not([data-theme="dark"]):not([data-panel-tone="dark"]):not([data-om-session-tabs-tone="dark"])[data-om-session-tabs-visible="true"] [data-testid="conversation-view"] :is([data-testid*="scroll-to-top" i], [data-testid*="back-to-top" i], [data-testid*="jump-to-top" i], [data-testid*="scroll-to-bottom" i], [data-testid*="back-to-bottom" i], [data-testid*="jump-to-bottom" i], button[aria-label*="\u56de\u5230\u9876\u90e8" i], button[aria-label*="\u56de\u5230\u9802\u90e8" i], button[aria-label*="scroll to top" i], button[aria-label*="back to top" i], button[aria-label*="jump to top" i], button[aria-label*="\u56de\u5230\u5e95\u90e8" i], button[aria-label*="scroll to bottom" i], button[aria-label*="back to bottom" i], button[aria-label*="jump to bottom" i]),
+      html[data-om-session-tabs-visible="true"] body.light:not([data-panel-tone="dark"]) [data-testid="conversation-view"] :is([data-testid*="scroll-to-top" i], [data-testid*="back-to-top" i], [data-testid*="jump-to-top" i], [data-testid*="scroll-to-bottom" i], [data-testid*="back-to-bottom" i], [data-testid*="jump-to-bottom" i], button[aria-label*="\u56de\u5230\u9876\u90e8" i], button[aria-label*="\u56de\u5230\u9802\u90e8" i], button[aria-label*="scroll to top" i], button[aria-label*="back to top" i], button[aria-label*="jump to top" i], button[aria-label*="\u56de\u5230\u5e95\u90e8" i], button[aria-label*="scroll to bottom" i], button[aria-label*="back to bottom" i], button[aria-label*="jump to bottom" i]),
+      html[data-om-session-tabs-visible="true"] body[data-theme="light"]:not([data-panel-tone="dark"]) [data-testid="conversation-view"] :is([data-testid*="scroll-to-top" i], [data-testid*="back-to-top" i], [data-testid*="jump-to-top" i], [data-testid*="scroll-to-bottom" i], [data-testid*="back-to-bottom" i], [data-testid*="jump-to-bottom" i], button[aria-label*="\u56de\u5230\u9876\u90e8" i], button[aria-label*="\u56de\u5230\u9802\u90e8" i], button[aria-label*="scroll to top" i], button[aria-label*="back to top" i], button[aria-label*="jump to top" i], button[aria-label*="\u56de\u5230\u5e95\u90e8" i], button[aria-label*="scroll to bottom" i], button[aria-label*="back to bottom" i], button[aria-label*="jump to bottom" i]),
+      html[data-om-session-tabs-visible="true"] body[data-panel-tone="light"] [data-testid="conversation-view"] :is([data-testid*="scroll-to-top" i], [data-testid*="back-to-top" i], [data-testid*="jump-to-top" i], [data-testid*="scroll-to-bottom" i], [data-testid*="back-to-bottom" i], [data-testid*="jump-to-bottom" i], button[aria-label*="\u56de\u5230\u9876\u90e8" i], button[aria-label*="\u56de\u5230\u9802\u90e8" i], button[aria-label*="scroll to top" i], button[aria-label*="back to top" i], button[aria-label*="jump to top" i], button[aria-label*="\u56de\u5230\u5e95\u90e8" i], button[aria-label*="scroll to bottom" i], button[aria-label*="back to bottom" i], button[aria-label*="jump to bottom" i]) {
         background-color: rgba(244, 244, 247, 0.98) !important;
-        border: 1px solid rgba(0, 0, 0, 0.09) !important;
+        color: #18181b !important;
+        border: 1px solid rgba(0, 0, 0, 0.12) !important;
         box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08) !important;
+      }
+      @media (prefers-color-scheme: light) {
+        html:not(.dark):not([data-theme="dark"]):not([data-panel-tone="dark"]):not([data-agy-theme*="dark" i]):not([style*="color-scheme: dark" i]):not([style*="color-scheme:dark" i]):not([data-om-session-tabs-tone="dark"])[data-om-session-tabs-visible="true"] body:not(.dark):not([data-theme="dark"]):not([data-panel-tone="dark"]) [data-testid="conversation-view"] :is([data-testid*="scroll-to-top" i], [data-testid*="back-to-top" i], [data-testid*="jump-to-top" i], [data-testid*="scroll-to-bottom" i], [data-testid*="back-to-bottom" i], [data-testid*="jump-to-bottom" i], button[aria-label*="\u56de\u5230\u9876\u90e8" i], button[aria-label*="\u56de\u5230\u9802\u90e8" i], button[aria-label*="scroll to top" i], button[aria-label*="back to top" i], button[aria-label*="jump to top" i], button[aria-label*="\u56de\u5230\u5e95\u90e8" i], button[aria-label*="scroll to bottom" i], button[aria-label*="back to bottom" i], button[aria-label*="jump to bottom" i]) {
+          background-color: rgba(244, 244, 247, 0.98) !important;
+          color: #18181b !important;
+          border: 1px solid rgba(0, 0, 0, 0.12) !important;
+          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08) !important;
+        }
       }
       .om-st-tablist {
         position: relative;
@@ -64636,12 +64852,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const scroller = resolveSessionChatScroller(convView);
     if (!scroller) {
       try { document.documentElement?.setAttribute?.('data-om-session-tabs-visible', 'true'); } catch { }
+      syncSessionTabsToneAttr(sessionTabsHostEl, { preferBarAttr: false });
+      ensureSessionTabsToneObservers(sessionTabsHostEl);
       try { syncFourViewsPageBackVisibility(); } catch { }
       return;
     }
     const safeInsetPx = SESSION_VIEWS_BAR_HEIGHT + 6;
     if (sessionViewsAppliedInset && sessionViewsAppliedInset.el === scroller) {
       try { document.documentElement?.setAttribute?.('data-om-session-tabs-visible', 'true'); } catch { }
+      syncSessionTabsToneAttr(sessionTabsHostEl, { preferBarAttr: false });
+      ensureSessionTabsToneObservers(sessionTabsHostEl);
       try { syncFourViewsPageBackVisibility(); } catch { }
       if (
         scroller.getAttribute?.('data-om-session-inset-target') === 'true'
@@ -64654,6 +64874,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     releaseSessionViewsContentInset();
     try { document.documentElement?.setAttribute?.('data-om-session-tabs-visible', 'true'); } catch { }
+    syncSessionTabsToneAttr(sessionTabsHostEl, { preferBarAttr: false });
+    ensureSessionTabsToneObservers(sessionTabsHostEl);
     try { syncFourViewsPageBackVisibility(); } catch { }
     const hasRecordedOrig = scroller.hasAttribute?.('data-om-inset-orig-pt');
     const prevPadding = hasRecordedOrig
@@ -64702,6 +64924,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function releaseSessionViewsContentInset() {
     try { document.documentElement?.removeAttribute?.('data-om-session-tabs-visible'); } catch { }
+    try { document.documentElement?.removeAttribute?.('data-om-session-tabs-tone'); } catch { }
     try { syncFourViewsPageBackVisibility(); } catch { }
     const rec = sessionViewsAppliedInset;
     sessionViewsAppliedInset = null;
@@ -66735,6 +66958,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     sessionViewsObservedEls = [];
     try { sessionTabsHostEl?.remove?.(); } catch { }
     sessionTabsHostEl = null;
+    disconnectSessionTabsBarToneObserver();
+    try { document.documentElement?.removeAttribute?.('data-om-session-tabs-tone'); } catch { }
     try { sessionViewsStageEl?.remove?.(); } catch { }
     sessionViewsStageEl = null;
     try { sessionViewsOverlayRootEl?.remove?.(); } catch { }
@@ -67452,6 +67677,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       try {
         syncHostSettingsThemeAttrs(bar);
         syncHostSettingsThemeAttrs(stage);
+        ensureSessionTabsToneObservers(bar);
       } catch { }
 
       if (!sessionViewsGlobalListenersBound && typeof document !== 'undefined') {
@@ -67532,6 +67758,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
 
     syncHostSettingsThemeAttrs?.();
+    ensureSessionTabsToneObservers(sessionTabsHostEl);
+    syncSessionTabsToneAttr(sessionTabsHostEl, { preferBarAttr: false });
     syncSessionTabsUiSelection();
     if (activeSessionViewTab === 'studio') {
       const geom = positionSessionViewsOverlay();
@@ -83508,6 +83736,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     const disposeRsiProductivitySuite = () => {
       try { disposeRsiNavSuiteResources?.(); } catch { }
       disposeRsiNavSuiteResources = null;
+      if (state.disposed) {
+        disconnectAllSessionTabsToneObservers();
+      }
       try { sessionBatchUiCtrl?.dispose?.(); } catch { }
       try { sessionStorageUiCtrl?.dispose?.(); } catch { }
       try { cmdPaletteNavUiCtrl?.dispose?.(); } catch { }
@@ -83515,9 +83746,11 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       sessionStorageUiCtrl = null;
       cmdPaletteNavUiCtrl = null;
     };
+    activeDisposers.add(disconnectAllSessionTabsToneObservers);
     const mountRsiProductivitySuite = () => {
       if (isEmbeddedIde) return;
-      const getThemeFn = () => (typeof resolveEffectiveTheme === 'function' ? resolveEffectiveTheme() : (document.documentElement?.style?.colorScheme === 'light' ? 'light' : 'dark'));
+      ensureSessionTabsToneObservers();
+      const getThemeFn = () => (typeof resolveEffectiveTheme === 'function' ? resolveEffectiveTheme() : resolveSessionTabsEffectiveTone());
       const getLangFn = () => currentPanelLanguage || 'zh-CN';
       try {
         if (!sessionBatchUiCtrl && typeof globalThis.__AGSessionBatchManager?.createSessionBatchController === 'function') {
