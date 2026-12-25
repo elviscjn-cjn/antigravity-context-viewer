@@ -501,15 +501,66 @@
   }
 
   const SHORTCUT_BADGE_SELECTOR = '[data-testid="sidebar-row-shortcut-badge"], .agy-row-shortcut-badge, .agy-shortcut-keycap';
+  const SHORTCUT_BADGE_TEXT_RE = /^(?:(?:ctrl|cmd|meta|alt|opt|option|shift|win|super|mod|⌘|⌃|⌥|⇧|⊞)\s*[+-]?\s*)*(?:[0-9]|f(?:1[0-2]|[1-9])|[a-z]|esc|escape|tab|enter|return|space|del|delete|backspace|ins|insert|home|end|pgup|pgdn|up|down|left|right|[↑↓←→↩⌫⇥⎋+\-=/\\[\].,;`'])$/i;
+  const SHORTCUT_HEAL_STATE_KEY = '__AG_SHORTCUT_HEAL_STATE__';
+  const SHORTCUT_HEAL_SCAN_DEDUP_MS = 32;
+  const SHORTCUT_HEAL_GLOBAL_COOLDOWN_MS = 220;
 
-  function hasVisibleStuckShortcutBadge(doc, win) {
-    if (!doc || typeof doc.querySelectorAll !== 'function') return false;
+  function resolveSidebarShortcutScopeRoot(doc, scopeRoot = null) {
+    if (scopeRoot && scopeRoot.isConnected !== false && typeof scopeRoot.querySelectorAll === 'function') {
+      return scopeRoot;
+    }
+    if (!doc || typeof doc.querySelector !== 'function') return doc;
     try {
-      const badges = Array.from(doc.querySelectorAll(SHORTCUT_BADGE_SELECTOR) || []);
+      const listEl = doc.querySelector('[data-testid="conversation-list-sidebar"]') || null;
+      if (listEl && listEl.isConnected !== false) {
+        const outer = typeof listEl.closest === 'function'
+          ? listEl.closest('[data-testid="left-sidebar"], aside, [role="navigation"]')
+          : null;
+        if (outer && outer.isConnected !== false && outer !== doc.body && outer !== doc.documentElement) {
+          return outer;
+        }
+        return listEl;
+      }
+      const leftEl = doc.querySelector('[data-testid="left-sidebar"]') || null;
+      if (leftEl && leftEl.isConnected !== false) return leftEl;
+    } catch { }
+    return doc;
+  }
+
+  function isShortcutBadgeCandidateEl(el) {
+    if (!el || el.hidden === true || el.isConnected === false) return false;
+    if (el.getAttribute?.('aria-hidden') === 'true') return false;
+    if (el.style?.display === 'none' || el.style?.visibility === 'hidden' || el.style?.opacity === '0') return false;
+    if (el.offsetParent === null && el.style?.position !== 'fixed') return false;
+    const rawText = String(el.textContent || '').trim();
+    if (rawText.length > 24) return false;
+    if (rawText.length > 0) return SHORTCUT_BADGE_TEXT_RE.test(rawText);
+    return el.getAttribute?.('data-testid') === 'sidebar-row-shortcut-badge';
+  }
+
+  function getSharedShortcutHealState(win, doc) {
+    const host = (win && typeof win === 'object') ? win : ((doc && typeof doc === 'object') ? doc : null);
+    if (!host) return null;
+    try {
+      let state = host[SHORTCUT_HEAL_STATE_KEY];
+      if (!state || typeof state !== 'object') {
+        state = { lastEvent: null, lastEventType: '', lastScanAt: 0, lastHealAt: 0 };
+        host[SHORTCUT_HEAL_STATE_KEY] = state;
+      }
+      return state;
+    } catch {
+      return null;
+    }
+  }
+
+  function hasVisibleStuckShortcutBadge(doc, win, scopeRoot = null) {
+    const queryRoot = resolveSidebarShortcutScopeRoot(doc, scopeRoot);
+    if (!queryRoot || typeof queryRoot.querySelectorAll !== 'function') return false;
+    try {
+      const badges = Array.from(queryRoot.querySelectorAll(SHORTCUT_BADGE_SELECTOR) || []);
       for (const el of badges) {
-        if (!el || el.hidden || el.isConnected === false) continue;
-        if (el.getAttribute?.('aria-hidden') === 'true') continue;
-        if (el.style?.display === 'none' || el.style?.visibility === 'hidden' || el.style?.opacity === '0') continue;
+        if (!isShortcutBadgeCandidateEl(el)) continue;
         if (typeof win?.getComputedStyle === 'function') {
           try {
             const cs = win.getComputedStyle(el);
@@ -530,11 +581,29 @@
     return /^(?:Control|Meta|Alt)(?:Left|Right)?$/.test(code);
   }
 
-  function healStuckSidebarShortcutBadges(doc, win) {
+  function healStuckSidebarShortcutBadges(doc, win, opts = null) {
     const g = typeof globalThis !== 'undefined' ? globalThis : null;
     if (g && g.__AG_SHORTCUT_HEAL_IN_FLIGHT__) return false;
-    if (!hasVisibleStuckShortcutBadge(doc, win)) return false;
     const target = win || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const scopeRoot = opts && typeof opts === 'object' ? (opts.scopeRoot || null) : null;
+    const srcEvent = opts && typeof opts === 'object' ? (opts.event || null) : null;
+    const eventType = opts && typeof opts === 'object' ? String(opts.eventType || srcEvent?.type || '') : '';
+    const force = Boolean(opts && typeof opts === 'object' && opts.force === true);
+    const now = Date.now();
+    const sharedState = getSharedShortcutHealState(target, doc);
+    if (sharedState && (srcEvent || eventType)) {
+      if (srcEvent && sharedState.lastEvent === srcEvent) return false;
+      if (!force && eventType && sharedState.lastEventType === eventType && (now - sharedState.lastScanAt) < SHORTCUT_HEAL_SCAN_DEDUP_MS) {
+        return false;
+      }
+      if (!force && sharedState.lastHealAt > 0 && (now - sharedState.lastHealAt) < SHORTCUT_HEAL_GLOBAL_COOLDOWN_MS) {
+        return false;
+      }
+      if (srcEvent) sharedState.lastEvent = srcEvent;
+      if (eventType) sharedState.lastEventType = eventType;
+      sharedState.lastScanAt = now;
+    }
+    if (!hasVisibleStuckShortcutBadge(doc, target, scopeRoot)) return false;
     if (!target || typeof target.dispatchEvent !== 'function') return false;
     if (g) g.__AG_SHORTCUT_HEAL_IN_FLIGHT__ = true;
     try {
@@ -546,6 +615,7 @@
       if (doc && doc !== target && typeof doc.dispatchEvent === 'function') {
         try { doc.dispatchEvent(ev); } catch { }
       }
+      if (sharedState) sharedState.lastHealAt = now;
       return true;
     } catch {
       return false;
@@ -1185,27 +1255,33 @@
       return touched;
     }
 
-    function tryHealStuckShortcutBadges(force = false) {
+    function tryHealStuckShortcutBadges(force = false, ev = null, eventType = '') {
       if (disposed || !started) return false;
       const now = Date.now();
       if (!force && (now - lastShortcutHealAt) < SHORTCUT_HEAL_COOLDOWN_MS) return false;
-      const healed = healStuckSidebarShortcutBadges(doc, win);
+      const scopeRoot = refreshCachedSidebarEl(false);
+      const healed = healStuckSidebarShortcutBadges(doc, win, {
+        scopeRoot,
+        event: ev || null,
+        eventType: String(eventType || ev?.type || ''),
+        force: Boolean(force)
+      });
       if (healed) lastShortcutHealAt = now;
       return healed;
     }
 
-    function onWindowBlurForShortcutHeal() {
-      tryHealStuckShortcutBadges(true);
+    function onWindowBlurForShortcutHeal(ev) {
+      tryHealStuckShortcutBadges(true, ev || null, 'blur');
     }
 
-    function onWindowFocusForShortcutHeal() {
-      tryHealStuckShortcutBadges(true);
+    function onWindowFocusForShortcutHeal(ev) {
+      tryHealStuckShortcutBadges(true, ev || null, 'focus');
     }
 
     function onModifierKeyUpForShortcutHeal(ev) {
       if (!ev || ev.ctrlKey || ev.metaKey) return;
       if (!isModifierKeyReleaseEvent(ev)) return;
-      tryHealStuckShortcutBadges(false);
+      tryHealStuckShortcutBadges(false, ev, 'keyup');
     }
 
     function onRecentRenderedForQuickPin() {
@@ -1219,6 +1295,7 @@
       disposed = false;
       started = true;
       ensureQuickPinStyles(doc);
+      refreshCachedSidebarEl(true);
       if (isPageHidden()) {
         pendingHiddenSync = true;
       } else {
