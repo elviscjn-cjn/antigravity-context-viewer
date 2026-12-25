@@ -697,11 +697,13 @@
     let cumEv = 0;
     const calls = rawCalls.map((r, idx) => {
       const n = Number(r.n || (idx + 1));
-      const fresh = Math.max(0, Number(r.freshInputTokens ?? r.fresh ?? r.neu ?? r.newInputTokens ?? 0));
+      const rawFresh = Math.max(0, Number(r.freshInputTokens ?? r.fresh ?? r.neu ?? r.newInputTokens ?? 0));
       const cache = Math.max(0, Number(r.cacheReadTokens ?? r.cache ?? r.read ?? 0));
       const wr = Math.max(0, Number(r.cacheWriteTokens ?? r.wr ?? r.unc ?? r.cacheCreationInputTokens ?? 0));
+      const fresh = r.freshInputIncludesCacheWrite ? Math.max(0, rawFresh - wr) : rawFresh;
+      const totalInput = fresh + cache + wr;
       const explicitCtx = Number(r.contextTokens ?? r.ctx ?? r.inp ?? 0);
-      const inp = explicitCtx > 0 ? explicitCtx : (fresh + cache);
+      const inp = explicitCtx > 0 ? explicitCtx : totalInput;
       const ctxTok = inp;
       const out = Math.max(0, Number(r.outputTokens ?? r.out ?? 0));
       const think = Math.max(0, Number(r.thinkingTokens ?? r.think ?? 0));
@@ -715,7 +717,7 @@
       const retry = Boolean((r.retryCount || 0) > 0 || r.retry || (Array.isArray(r.flags) && r.flags.includes('retry')));
       const comp = Boolean(r.compactedFrom > 0 || r.comp || r.isCompaction);
       const live = Boolean(r.isStreaming || r.live);
-      const hit = r.cacheHitPct != null ? Number(r.cacheHitPct) : (r.hit != null ? Number(r.hit) : (fresh + cache > 0 ? (cache / (fresh + cache)) * 100 : null));
+      const hit = r.cacheHitPct != null ? Number(r.cacheHitPct) : (r.hit != null ? Number(r.hit) : (totalInput > 0 ? (cache / totalInput) * 100 : null));
       const cost = Math.max(0, Number(r.costUSD ?? r.cost ?? 0));
       const saved = Math.max(0, Number(r.cacheSavingsUSD ?? r.saved ?? (cache * 2.7e-6)));
       const steps = Math.max(0, Number(r.steps ?? r.stepCount ?? 1));
@@ -1348,6 +1350,7 @@
       const spdMean = spdArr.length ? sum(spdArr) / spdArr.length : 0;
       const spdLast = last.spd || spdMean;
       const lastCtxK = last.ctx / 1000;
+      const totalIn = read + neu + unc;
       return {
         empty: false,
         rs: list,
@@ -1361,10 +1364,10 @@
         unc,
         out,
         think,
-        tok: read + neu + unc + out + think,
+        tok: totalIn + out + think,
         cost: S('cost'),
         saved: S('saved'),
-        hit: (read + neu) > 0 ? read / (read + neu) : 0,
+        hit: totalIn > 0 ? read / totalIn : 0,
         spdLast,
         spdMean,
         n: list.length,
@@ -1645,7 +1648,7 @@
       const so = st.sortR;
       const max = Math.max(...rows.map((r) => r.k)) || 1;
       rows.sort(so.k === 'name' ? (a, b) => (a.i - b.i) * so.d : sorter(so));
-      const tr = rows.map((r) => `<tr data-seg="${r.id}" class="${st.seg === r.id ? 'on' : ''}" tabindex="0"><td><span class="cdot" style="--c:var(${r.c})"></span>${escHtml(r.name)}</td><td><span class="tag${r.type ? '' : ' r'}">${escHtml(r.type ? t('fsp.c01.dynamic') : t('fsp.c01.resident'))}</span></td><td><span class="bi" style="--c:var(${r.c});width:${Math.max(2, (r.k / max) * 44)}px"></span>${fK(r.k)}</td><td>${pctF(r.win)}%</td><td>${pctF(r.used)}%</td><td>${dlK(r.delta)}</td></tr>`).join('');
+      const tr = rows.map((r) => `<tr data-seg="${r.id}" class="${st.seg === r.id ? 'on' : ''}" tabindex="0" aria-selected="${st.seg === r.id ? 'true' : 'false'}"><td><span class="cdot" style="--c:var(${r.c})"></span>${escHtml(r.name)}</td><td><span class="tag${r.type ? '' : ' r'}">${escHtml(r.type ? t('fsp.c01.dynamic') : t('fsp.c01.resident'))}</span></td><td><span class="bi" style="--c:var(${r.c});width:${Math.max(2, (r.k / max) * 44)}px"></span>${fK(r.k)}</td><td>${pctF(r.win)}%</td><td>${pctF(r.used)}%</td><td>${dlK(r.delta)}</td></tr>`).join('');
       const tot = sum(rows.map((r) => r.delta));
       return `<div class="tph">${escHtml(t('fsp.c01.tblCtx'))}<span>${escHtml(t('fsp.c01.tblCtxSub', { res: fK(m.res), dyn: fK(Math.max(0, m.ctx - m.res)) }))}</span></div><div class="tw"><table><thead><tr>${thHTML(RCOL, 'R', so, null)}</tr></thead><tbody>${tr}</tbody><tfoot><tr><td>${escHtml(t('fsp.c01.tblTotal'))}</td><td></td><td>${fK(m.ctx)}</td><td>${pctF(m.ctx / W)}%</td><td>100%</td><td>${prev ? dlK(tot) : '—'}</td></tr></tfoot></table></div>`;
     }
@@ -1662,7 +1665,7 @@
       rows.sort(sorter(st.sortL));
       const hc = CELL2COL[st.cell];
       const td = (k, v) => `<td${hc === k ? ' class="hl"' : ''}>${v}</td>`;
-      const tr = rows.map((r) => `<tr data-round="${r.pi}" class="${st.round === r.pi ? 'on' : ''}" tabindex="0"><td>${escHtml(r.id)}${r.ev ? `<span class="evd${r.fail ? ' f' : ''}"></span>` : ''}</td>${td('n', r.n)}${td('steps', r.steps)}${td('tok', fT(r.tok))}${td('cost', '$' + r.cost.toFixed(2))}${td('hit', pctF(r.hit) + '%')}${td('spd', Math.round(r.spd))}${td('p50', r.p50.toFixed(1) + 's')}${td('ev', r.ev)}</tr>`).join('');
+      const tr = rows.map((r) => `<tr data-round="${r.pi}" class="${st.round === r.pi ? 'on' : ''}" tabindex="0" aria-selected="${st.round === r.pi ? 'true' : 'false'}"><td>${escHtml(r.id)}${r.ev ? `<span class="evd${r.fail ? ' f' : ''}"></span>` : ''}</td>${td('n', r.n)}${td('steps', r.steps)}${td('tok', fT(r.tok))}${td('cost', '$' + r.cost.toFixed(2))}${td('hit', pctF(r.hit) + '%')}${td('spd', Math.round(r.spd))}${td('p50', r.p50.toFixed(1) + 's')}${td('ev', r.ev)}</tr>`).join('');
       return `<div class="tb2"><div class="tp"><div class="tph">${escHtml(t('fsp.c01.tblPrompt'))}<span>${escHtml(t('fsp.c01.tblPromptSub', { n: N.turns.length }))}</span></div><div class="tw"><table><thead><tr>${thHTML(LCOL, 'L', st.sortL, hc)}</tr></thead><tbody>${tr}</tbody></table></div></div><div class="tp">${rightTableHTML(m)}</div></div>`;
     }
 
@@ -2336,12 +2339,37 @@
     };
     const onGridMouseLeave = () => { syncHostFloatTip(false); };
 
+    const onKeyDown = (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'Escape') {
+        if (st.seg || st.cell || st.round != null || st.rng) {
+          e.preventDefault();
+          e.stopPropagation();
+          st.seg = st.cell = st.round = st.rng = null;
+          render();
+          if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ seg: null, rng: null, round: null, cell: null });
+        }
+        return;
+      }
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const target = e.target;
+      const tag = String(target && target.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
+      const item = target && target.closest && target.closest('.cell[data-k], tr[data-seg], tr[data-round], [data-wb]');
+      if (item && String(item.tagName || '').toUpperCase() !== 'BUTTON') {
+        e.preventDefault();
+        e.stopPropagation();
+        item.click();
+      }
+    };
+
     cardEl.addEventListener('pointermove', onPointerMove);
     cardEl.addEventListener('mousemove', onGridMouseMove);
     cardEl.addEventListener('mouseleave', onGridMouseLeave);
     cardEl.addEventListener('pointerleave', onPointerLeave);
     cardEl.addEventListener('pointerdown', onPointerDown);
     cardEl.addEventListener('click', onClick);
+    cardEl.addEventListener('keydown', onKeyDown);
     if (typeof window !== 'undefined') {
       window?.addEventListener?.('pointermove', onWinPointerMove);
       window?.addEventListener?.('pointerup', onWinPointerUp);
@@ -2409,6 +2437,7 @@
         cardEl.removeEventListener('pointerleave', onPointerLeave);
         cardEl.removeEventListener('pointerdown', onPointerDown);
         cardEl.removeEventListener('click', onClick);
+        cardEl.removeEventListener('keydown', onKeyDown);
         if (typeof window !== 'undefined') {
           window?.removeEventListener?.('pointermove', onWinPointerMove);
           window?.removeEventListener?.('pointerup', onWinPointerUp);
@@ -2541,13 +2570,16 @@
     function aggStats(list) {
       const fresh = sum(list.map((r) => r.fresh));
       const cache = sum(list.map((r) => r.cache));
+      const wr = sum(list.map((r) => r.wr));
+      const totalInput = fresh + cache + wr;
       const tt = list.filter((r) => r.ttft != null).map((r) => r.ttft);
       return {
         n: list.length,
         fresh,
         cache,
-        tot: fresh + cache + sum(list.map((r) => r.wr + r.out + r.think)),
-        hit: fresh + cache > 0 ? (cache / (fresh + cache)) * 100 : null,
+        wr,
+        tot: totalInput + sum(list.map((r) => r.out + r.think)),
+        hit: totalInput > 0 ? (cache / totalInput) * 100 : null,
         p50: quantArr(tt, 0.5),
         p95: quantArr(tt, 0.95),
         cost: sum(list.map((r) => r.cost)),
@@ -2628,7 +2660,8 @@
       const [a, b, c] = segs(r);
       const tot = Math.max(0.1, a + b + c);
       const cp = w < 560;
-      const inp = Math.max(1, r.fresh + r.cache);
+      const totalInput = r.fresh + r.cache + r.wr;
+      const inp = Math.max(1, totalInput);
       const fl = flagsOf(r);
       if (r.ttft != null && r.ttft > 6) fl.push([t('fsp.c02.fSlow'), '--lv3']);
       if (r.hit != null && r.hit < 85 && !r.brk) fl.push([t('fsp.c02.fLow'), '--lv3']);
@@ -2636,10 +2669,10 @@
         `<div class="dx-h"><b><span class="sk" style="--c:var(--lv${r.stage || 1})"></span>R${r.n}</b><span>S${r.step} · P${r.p}</span><span class="md">${escHtml(r.model)}${cp ? '' : ` · ${escHtml(r.agent)} · ${clockUTC(r.ts)}`}</span>${tagHTML(fl.slice(0, cp ? 1 : 3))}<span class="sp-f"></span>` +
         `<span class="dx-nav"><button type="button" data-a="prev" ${prev ? '' : 'disabled'}>‹${cp ? '' : ' 上一次'}</button><button type="button" data-a="next" ${next ? '' : 'disabled'}>${cp ? '' : '下一次 '}›</button><button type="button" data-a="close">×</button></span></div>` +
         `<div class="dx-g">` +
-        `<div class="dx-b"><div class="dx-l">Token 对照<b>输入 ${tk(r.fresh + r.cache)}</b></div><div class="dx-k">` +
+        `<div class="dx-b"><div class="dx-l">Token 对照<b>输入 ${tk(totalInput)}</b></div><div class="dx-k">` +
         `<div><span><i style="--c:var(--t2)"></i>${escHtml(t('fsp.c02.colFresh'))}</span><b>${tk(r.fresh)}</b></div><div><span><i style="--c:var(--lv2)"></i>${escHtml(t('fsp.c02.colCache'))}</span><b>${tk(r.cache)}</b></div>` +
         `<div><span><i style="--c:var(--d-out)"></i>${escHtml(t('fsp.c02.colOut'))}</span><b>${r.fail ? '—' : tk(r.out)}</b></div><div><span><i style="--c:var(--d-ttft)"></i>${escHtml(t('fsp.c02.colThink'))}</span><b>${r.fail ? '—' : tk(r.think)}</b></div></div>` +
-        `<div class="dx-bar"><i style="width:${((r.cache / inp) * 100).toFixed(1)}%;background:var(--lv2)"></i><i style="width:${((r.fresh / inp) * 100).toFixed(1)}%;background:var(--t2)"></i></div></div>` +
+        `<div class="dx-bar"><i style="width:${((r.cache / inp) * 100).toFixed(1)}%;background:var(--lv2)"></i><i style="width:${((r.wr / inp) * 100).toFixed(1)}%;background:var(--lv3)"></i><i style="width:${((r.fresh / inp) * 100).toFixed(1)}%;background:var(--t2)"></i></div></div>` +
         `<div class="dx-b"><div class="dx-l">耗时拆解<b>总 ${sec(r.dur)}</b></div><div class="dx-bar">${barHTML(r, tot, false)}</div>` +
         `<div class="dx-s"><span><i style="--c:var(--d-ttft)"></i>${escHtml(t('fsp.c02.colTtft'))} <b>${r.ttft == null ? '—' : sec(a)}</b></span><span><i style="--c:var(--d-out)"></i>流式 <b>${sec(b)}</b></span><span><i style="--c:var(--d-tool)"></i>${escHtml(t('fsp.c02.colTool'))} <b>${c > 0.05 ? sec(c) : '—'}</b></span></div></div>` +
         `<div class="dx-b"><div class="dx-l">费用与省费<b class="${hitCls(r.hit)}">${escHtml(t('fsp.c02.colHit'))} ${r.hit == null ? '—' : r.hit.toFixed(1) + '%'}</b></div>` +
@@ -2674,7 +2707,7 @@
       }).join('');
       let body = shown.map((r) => {
         const sel = st.sel === r.n;
-        const row = `<tr class="r${sel ? ' sel' : ''}${r.live ? ' live' : ''}" data-n="${r.n}" data-fsp-f="req:${r.n}" tabindex="0" aria-expanded="${sel}">${cols.map((k) => `<td class="${k.al || ''} ${k.cls || ''}">${k.h(r, mx, lv)}</td>`).join('')}</tr>`;
+        const row = `<tr class="r${sel ? ' sel' : ''}${r.live ? ' live' : ''}" data-n="${r.n}" data-fsp-f="req:${r.n}" tabindex="0" aria-expanded="${sel}" aria-selected="${sel ? 'true' : 'false'}">${cols.map((k) => `<td class="${k.al || ''} ${k.cls || ''}">${k.h(r, mx, lv)}</td>`).join('')}</tr>`;
         return sel ? row + `<tr class="dx"><td colspan="${cols.length}">${dxHTML(r, w)}</td></tr>` : row;
       }).join('');
       if (!shown.length) body = `<tr class="none"><td colspan="${cols.length}">${escHtml(t('fsp.c02.noMatch'))}<button type="button" data-a="clr">${escHtml(t('fsp.c02.clearBtn'))}</button></td></tr>`;
@@ -3096,8 +3129,14 @@
         if (k === 'fold') { if (typeof st.opts.onFold === 'function') st.opts.onFold(true); else { st.folded = true; render(); } }
         else if (k === 'unfold') { if (typeof st.opts.onFold === 'function') st.opts.onFold(false); else { st.folded = false; render(); } }
         else if (k === 'fs' && typeof st.opts.onFullscreen === 'function') st.opts.onFullscreen();
-        else if (k === 'clr') { st.filter = 'all'; st.range = null; render(); }
-        else if (k === 'close') { st.sel = null; render(); }
+        else if (k === 'clr') {
+          st.filter = 'all'; st.range = null; render();
+          if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: st.sel });
+        }
+        else if (k === 'close') {
+          st.sel = null; render();
+          if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: null });
+        }
         else if (k === 'prev' || k === 'next') {
           const L = subset();
           const i = L.findIndex((r) => r.n === st.sel);
@@ -3106,9 +3145,70 @@
         }
         return;
       }
-      if (f) { const k = f.dataset.f; st.filter = st.filter === k && k !== 'all' ? 'all' : k; render(); return; }
+      if (f) {
+        const k = f.dataset.f;
+        st.filter = st.filter === k && k !== 'all' ? 'all' : k;
+        render();
+        if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: st.sel });
+        return;
+      }
       if (th) { const k = th.dataset.k; st.sort = st.sort.k === k ? { k, d: -st.sort.d } : { k, d: -1 }; render(); return; }
       if (tr) { const n = Number(tr.dataset.n); st.sel = st.sel === n ? null : n; render(); }
+    };
+
+    const onKeyDown02 = (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'Escape') {
+        hideSharedTip(tip);
+        if (st.sel != null) st.sel = null;
+        else if (st.range) st.range = null;
+        else if (st.filter !== 'all') st.filter = 'all';
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+        render();
+        if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: st.sel });
+        return;
+      }
+      const cv = e.target.closest && e.target.closest('canvas[data-rp]');
+      if (cv && st.pg && st.pg.bars.length) {
+        if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+          e.preventDefault();
+          e.stopPropagation();
+          const G = st.pg;
+          const n = G.bars.length;
+          const curIdx = st.sel != null ? G.bars.findIndex((b, idx) => repOf(idx).n === st.sel) : -1;
+          const k0 = curIdx >= 0 ? curIdx : n;
+          const k = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : clamp(k0 + (e.key === 'ArrowLeft' ? -1 : 1), 0, n - 1);
+          st.sel = repOf(k).n;
+          st.scrollTo = st.sel;
+          render();
+          if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: st.sel });
+          return;
+        }
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (st.sel != null) st.sel = null;
+          else {
+            const idx = st.hov >= 0 && st.hov < st.pg.bars.length ? st.hov : st.pg.bars.length - 1;
+            st.sel = repOf(idx).n;
+            st.scrollTo = st.sel;
+          }
+          render();
+          if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ filter: st.filter, range: st.range, sel: st.sel });
+          return;
+        }
+      }
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tag = String(e.target && e.target.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
+      const tr = e.target.closest && e.target.closest('tr.r[data-n]');
+      if (tr) {
+        e.preventDefault();
+        e.stopPropagation();
+        tr.click();
+      }
     };
 
     const onMouseHover02 = (e) => {
@@ -3130,6 +3230,7 @@
     cardEl.addEventListener('pointerleave', onPointerLeave);
     cardEl.addEventListener('pointerdown', onPointerDown);
     cardEl.addEventListener('click', onClick);
+    cardEl.addEventListener('keydown', onKeyDown02);
     if (typeof window !== 'undefined') {
       window?.addEventListener?.('pointermove', onWinPointerMove);
       window?.addEventListener?.('pointerup', onWinPointerUp);
@@ -3174,6 +3275,7 @@
         cardEl.removeEventListener('pointerleave', onPointerLeave);
         cardEl.removeEventListener('pointerdown', onPointerDown);
         cardEl.removeEventListener('click', onClick);
+        cardEl.removeEventListener('keydown', onKeyDown02);
         if (typeof window !== 'undefined') {
           window?.removeEventListener?.('pointermove', onWinPointerMove);
           window?.removeEventListener?.('pointerup', onWinPointerUp);
@@ -3317,8 +3419,13 @@
       const thr = THR();
       const mode = singleDim ? 'auto' : st.yAxis;
       if (!n) return { mode, full: !singleDim, singleDim: Boolean(singleDim), yMin: 0, yMax: lim, dataMin: 0, dataMax: 0 };
-      const dMax = Math.max(...vals);
-      const dMin = Math.min(...vals);
+      let dMax = -Infinity;
+      let dMin = Infinity;
+      for (let i = 0; i < n; i++) {
+        const v = vals[i];
+        if (v > dMax) dMax = v;
+        if (v < dMin) dMin = v;
+      }
       if (!singleDim && (mode === 'full' || dMax >= thr * 0.85)) {
         return { mode, full: true, singleDim: false, yMin: 0, yMax: lim, dataMin: dMin, dataMax: dMax };
       }
@@ -4060,19 +4167,43 @@
       const cv = e.target.closest && e.target.closest('canvas[data-tr]');
       if (cv && st.pg && st.pg.bars.length && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
         e.preventDefault();
+        e.stopPropagation();
         const G = st.pg;
         const n = G.bars.length;
         const k0 = G.sk >= 0 ? G.sk : n;
         const k = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : clamp(k0 + (e.key === 'ArrowLeft' ? -1 : 1), 0, n - 1);
         st.sel = G.bars[k].q.n;
         render();
+        if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ range: st.range, cat: st.cat, sel: st.sel });
+      } else if (cv && st.pg && st.pg.bars.length && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (st.sel != null) st.sel = null;
+        else {
+          const idx = st.hov >= 0 && st.hov < st.pg.bars.length ? st.hov : st.pg.bars.length - 1;
+          st.sel = st.pg.bars[idx].q.n;
+        }
+        render();
+        if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ range: st.range, cat: st.cat, sel: st.sel });
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        const tag = String(e.target && e.target.tagName || '').toUpperCase();
+        if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'A') return;
+        const row = e.target.closest && e.target.closest('tr.r[data-n], tr.r[data-cat]');
+        if (row) {
+          e.preventDefault();
+          e.stopPropagation();
+          row.click();
+        }
       } else if (e.key === 'Escape') {
         hideSharedTip(tip);
         if (st.sel != null) st.sel = null;
         else if (st.range) st.range = null;
         else if (st.cat) st.cat = null;
         else return;
+        e.preventDefault();
+        e.stopPropagation();
         render();
+        if (typeof st.opts.onFilterChange === 'function') st.opts.onFilterChange({ range: st.range, cat: st.cat, sel: st.sel });
       }
     };
 

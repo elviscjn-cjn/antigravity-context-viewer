@@ -42,9 +42,12 @@ test('release.yml supports non-publishing dry_run and verifies all 6 downloaded 
   const yml = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
 
   assert.match(yml, /workflow_dispatch:\s*\n\s+inputs:\s*\n\s+dry_run:/);
-  assert.match(yml, /publish-release:[\s\S]*?if:\s*\$\{\{\s*inputs\.dry_run\s*!=\s*true\s*\}\}/);
+  assert.match(yml, /publish-release:[\s\S]*?if:\s*\$\{\{\s*inputs\.dry_run\s*!=\s*true\s*&&\s*github\.ref_type\s*==\s*'tag'\s*\}\}/);
   assert.match(yml, /^permissions:\s*\n\s+contents:\s*read\b/m);
 
+  const checks = yml.match(/diff -u .*checksums\.txt .*\*\.zip \*\.vsix .*\r?\n\s+sha256sum --strict -c checksums\.txt/g);
+  assert.equal(checks?.length, 2, 'only files covered by the manifest may be staged and published');
+  assert.match(yml, /fail_on_unmatched_files: true/);
   for (const key of Object.keys(TARGET_MAP)) {
     assert.ok(yml.includes(key), `release.yml must explicitly verify native target ${key}`);
   }

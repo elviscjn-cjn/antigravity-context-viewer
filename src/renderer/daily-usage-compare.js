@@ -33,6 +33,46 @@
     const d = new Date(Number(ts));
     return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   }
+  function localDayDurationMs(ts, tzOffsetMinutes = null) {
+    if (isFiniteNum(tzOffsetMinutes)) return 86400000;
+    const d = new Date(Number(ts));
+    if (Number.isNaN(d.getTime())) return 86400000;
+    const start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const nextStart = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+    const span = nextStart - start;
+    return Number.isFinite(span) && span > 0 ? span : 86400000;
+  }
+  function dayKeyDurationMs(dayKey, tzOffsetMinutes = null) {
+    if (isFiniteNum(tzOffsetMinutes)) return 86400000;
+    const parts = String(dayKey || '').split('-').map(Number);
+    if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) return 86400000;
+    const start = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
+    const nextStart = new Date(parts[0], parts[1] - 1, parts[2] + 1).getTime();
+    const span = nextStart - start;
+    return Number.isFinite(span) && span > 0 ? span : 86400000;
+  }
+  function resolveDayDurationMs(dayDurationOrRef) {
+    if (isFiniteNum(dayDurationOrRef)) {
+      const n = Number(dayDurationOrRef);
+      if (n > 0 && n <= 48 * 3600000) return n;
+      if (n > 48 * 3600000) return localDayDurationMs(n);
+    }
+    if (typeof dayDurationOrRef === 'string' && dayDurationOrRef.trim()) {
+      return dayKeyDurationMs(dayDurationOrRef.trim());
+    }
+    if (dayDurationOrRef && typeof dayDurationOrRef === 'object') {
+      if (isFiniteNum(dayDurationOrRef.dayDurationMs) && Number(dayDurationOrRef.dayDurationMs) > 0) {
+        return Number(dayDurationOrRef.dayDurationMs);
+      }
+      const tz = isFiniteNum(dayDurationOrRef.tzOffsetMinutes) ? Number(dayDurationOrRef.tzOffsetMinutes) : null;
+      if (isFiniteNum(dayDurationOrRef.dayStartMs)) return localDayDurationMs(Number(dayDurationOrRef.dayStartMs), tz);
+      if (isFiniteNum(dayDurationOrRef.ts)) return localDayDurationMs(Number(dayDurationOrRef.ts), tz);
+      if (typeof dayDurationOrRef.dayKey === 'string' && dayDurationOrRef.dayKey.trim()) {
+        return dayKeyDurationMs(dayDurationOrRef.dayKey.trim(), tz);
+      }
+    }
+    return localDayDurationMs(Date.now());
+  }
   function previousDayKey(ts, tzOffsetMinutes = null) {
     const start = localDayStartMs(ts, tzOffsetMinutes);
     return localDayKey(start - 12 * 3600 * 1000, tzOffsetMinutes);
@@ -43,13 +83,16 @@
   }
 
   function resolveExistingAccountKey(state, accountKey) {
-    if (!state?.accounts || !accountKey) return accountKey;
-    if (Object.prototype.hasOwnProperty.call(state.accounts, accountKey)) return accountKey;
-    const targetLower = String(accountKey).trim().toLowerCase();
+    if (!accountKey) return accountKey;
+    const trimmed = String(accountKey).trim();
+    if (!trimmed) return '';
+    if (!state?.accounts) return trimmed;
+    if (Object.prototype.hasOwnProperty.call(state.accounts, trimmed)) return trimmed;
+    const targetLower = trimmed.toLowerCase();
     for (const k of Object.keys(state.accounts)) {
       if (k.trim().toLowerCase() === targetLower) return k;
     }
-    return accountKey;
+    return trimmed;
   }
 
   function ensureAccount(state, accountKey) {
@@ -84,20 +127,24 @@
   function applyQuotaSnapshot(state, snap) {
     const applied = [];
     if (!state || !snap || !snap.accountScopeKey || snap.isFresh === false) return applied;
+    const resolvedAcctKey = resolveExistingAccountKey(state, snap.accountScopeKey);
+    if (!resolvedAcctKey) return applied;
     const ts = Number(snap.fetchedAtMs);
     if (!Number.isFinite(ts) || ts <= 0) return applied;
-    const acct = ensureAccount(state, snap.accountScopeKey);
+    let acct = state.accounts?.[resolvedAcctKey] || null;
     const dayKey = localDayKey(ts);
-    const day = ensureDay(acct, dayKey, state);
-    day.samples += 1;
-    if (!Number.isFinite(day.firstTs) || ts < day.firstTs) day.firstTs = ts;
+    let day = acct?.days?.[dayKey] || null;
+    const getOrCreateAcct = () => (acct || (acct = ensureAccount(state, resolvedAcctKey)));
+    const getOrCreateDay = () => (day || (day = ensureDay(getOrCreateAcct(), dayKey, state)));
+    let recordedBuckets = 0;
     for (const [poolKey, pool] of Object.entries(snap.pools || {})) {
       if (!pool || pool.noPermission) continue;
       for (const wk of WINDOWS) {
         const b = pool.buckets?.[wk];
         if (!b || !isFiniteNum(b.remainingFraction)) continue;
         const key = `${poolKey}|${wk}`;
-        const prev = acct.last[key];
+        const prev = acct?.last?.[key];
+        if (prev && ts <= prev.ts) continue;
         const curResetMs = normalizeMsOrNull(b.resetAtMs)
           ?? (typeof (b.resetTimeIso || b.resetTime || b.reset_time) === 'string'
             ? normalizeMsOrNull(Date.parse(String(b.resetTimeIso || b.resetTime || b.reset_time)))
@@ -151,16 +198,17 @@
               cur.minTs = ts;
               const pp = drop * 100;
               const crossesMidnight = localDayKey(prevFloorTs) !== dayKey;
-              if (!day.quota[poolKey]) day.quota[poolKey] = {};
-              const slot = day.quota[poolKey][wk] || { pp: 0, events: 0, estimated: false };
+              const activeDay = getOrCreateDay();
+              if (!activeDay.quota[poolKey]) activeDay.quota[poolKey] = {};
+              const slot = activeDay.quota[poolKey][wk] || { pp: 0, events: 0, estimated: false };
               const pendingEst = Number(slot.pendingEstimatedPp) || 0;
               const baseRealPp = Math.max(0, (Number(slot.pp) || 0) - pendingEst);
               slot.pp = Number((baseRealPp + pp).toFixed(6));
               slot.pendingEstimatedPp = 0;
               slot.events += 1;
               slot.estimated = Boolean(crossesMidnight);
-              if (crossesMidnight) { day.estimated = true; }
-              day.quota[poolKey][wk] = slot;
+              if (crossesMidnight) { activeDay.estimated = true; }
+              activeDay.quota[poolKey][wk] = slot;
               applied.push({ dayKey, poolKey, window: wk, pp, crossesMidnight, replacedEstimatedPp: pendingEst });
             } else if (curFrac - prevFloor > 0.05) {
               cur.minFrac = curFrac;
@@ -173,30 +221,38 @@
               cur.minTs = ts;
             }
           }
-          else if (day.quota[poolKey]?.[wk]?.pendingEstimatedPp) {
+          else if (day?.quota?.[poolKey]?.[wk]?.pendingEstimatedPp) {
             day.quota[poolKey][wk].pendingEstimatedPp = 0;
           }
         }
-        if (!prev || ts >= prev.ts) acct.last[key] = cur;
+        getOrCreateAcct().last[key] = cur;
+        recordedBuckets += 1;
       }
     }
-    let anyEst = false;
-    for (const wins of Object.values(day.quota || {})) {
-      for (const s of Object.values(wins || {})) {
-        if (s && s.estimated) { anyEst = true; break; }
+    if (recordedBuckets > 0) {
+      const activeDay = getOrCreateDay();
+      activeDay.samples += 1;
+      if (!Number.isFinite(activeDay.firstTs) || ts < activeDay.firstTs) activeDay.firstTs = ts;
+      let anyEst = false;
+      for (const wins of Object.values(activeDay.quota || {})) {
+        for (const s of Object.values(wins || {})) {
+          if (s && s.estimated) { anyEst = true; break; }
+        }
+        if (anyEst) break;
       }
-      if (anyEst) break;
+      activeDay.estimated = anyEst;
     }
-    day.estimated = anyEst;
     return applied;
   }
 
   function applyEstimatedTurnQuota(state, { accountKey, poolKey, windowKey, pp, ts = Date.now() } = {}) {
     if (!state || !accountKey || !poolKey || !windowKey) return false;
+    const resolvedKey = resolveExistingAccountKey(state, accountKey);
+    if (!resolvedKey) return false;
     const val = Number(pp);
     const at = Number(ts);
     if (!Number.isFinite(val) || val <= 0 || !Number.isFinite(at) || at <= 0) return false;
-    const acct = ensureAccount(state, accountKey);
+    const acct = ensureAccount(state, resolvedKey);
     const dayKey = localDayKey(at);
     const day = ensureDay(acct, dayKey, state);
     if (!Number.isFinite(day.firstTs) || at < day.firstTs) day.firstTs = at;
@@ -212,9 +268,11 @@
 
   function reconcileDailyUsageFromRealSnapshot(state, realSnap, { adjustments = [], tokensNow = null } = {}) {
     if (!state || !realSnap || !realSnap.accountScopeKey) return { applied: [], checkpoint: null };
+    const resolvedKey = resolveExistingAccountKey(state, realSnap.accountScopeKey);
+    if (!resolvedKey) return { applied: [], checkpoint: null };
     const applied = applyQuotaSnapshot(state, realSnap);
     const ts = Number(realSnap.fetchedAtMs) || Date.now();
-    const acct = ensureAccount(state, realSnap.accountScopeKey);
+    const acct = ensureAccount(state, resolvedKey);
     const dayKey = localDayKey(ts);
     const day = ensureDay(acct, dayKey, state);
     for (const adj of (Array.isArray(adjustments) ? adjustments : [])) {
@@ -260,7 +318,9 @@
 
   function recordCheckpoint(state, accountKey, ts, tokens) {
     if (!state || !accountKey || !Number.isFinite(Number(ts))) return null;
-    const acct = ensureAccount(state, accountKey);
+    const resolvedKey = resolveExistingAccountKey(state, accountKey);
+    if (!resolvedKey) return null;
+    const acct = ensureAccount(state, resolvedKey);
     const dayKey = localDayKey(ts);
     const day = ensureDay(acct, dayKey, state);
     const point = {
@@ -292,7 +352,9 @@
   }
 
   function pruneOldDays(state, nowMs) {
-    const cutoff = localDayStartMs(nowMs) - KEEP_DAYS * 24 * 3600 * 1000;
+    const nowDate = new Date(Number(nowMs));
+    if (Number.isNaN(nowDate.getTime())) return;
+    const cutoff = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - KEEP_DAYS).getTime();
     for (const acct of Object.values(state?.accounts || {})) {
       for (const dk of Object.keys(acct.days || {})) {
         const parts = dk.split('-').map(Number);
@@ -527,13 +589,14 @@
     return false;
   }
 
-  function sumSparseBucketsUpTo(buckets, todMs, bucketMinutes = 1) {
+  function sumSparseBucketsUpTo(buckets, todMs, bucketMinutes = 1, dayDurationOrRef = null) {
     if (!buckets || typeof buckets !== 'object') return 0;
     const stepMs = Math.max(1, Number(bucketMinutes) || 1) * 60000;
-    const clampedTod = Math.max(0, Math.min(86400000, Number(todMs) || 0));
+    const daySpanMs = resolveDayDurationMs(dayDurationOrRef);
+    const clampedTod = Math.max(0, Math.min(daySpanMs, Number(todMs) || 0));
     const exactIdx = clampedTod / stepMs;
     const curIdx = Math.floor(exactIdx);
-    const partial = clampedTod >= 86400000 - 1000 ? 1 : (exactIdx - curIdx);
+    const partial = clampedTod >= daySpanMs - 1000 ? 1 : (exactIdx - curIdx);
     let sum = 0;
     for (const [k, rawVal] of Object.entries(buckets)) {
       const idx = Number(k);
@@ -543,6 +606,14 @@
       else if (idx === curIdx && partial > 0) sum += val * partial;
     }
     return sum;
+  }
+
+  function hasRecordedQuotaWindow(dayRec, windowKey) {
+    if (!dayRec || !dayRec.quota || typeof dayRec.quota !== 'object') return false;
+    for (const wins of Object.values(dayRec.quota)) {
+      if (wins && wins[windowKey]) return true;
+    }
+    return false;
   }
 
   function sumAllSparseBuckets(buckets) {
@@ -808,7 +879,9 @@
       : null;
     const bf = rawBf && (!rawBf.yesterdayKey || rawBf.yesterdayKey === yKey) ? rawBf : null;
     const bfBucketMinutes = bf
-      ? (isFiniteNum(bf.bucketMinutes) ? Number(bf.bucketMinutes) : (bf.yesterdayTokenBuckets1m ? 1 : 5))
+      ? (isFiniteNum(bf.bucketMinutes)
+        ? Number(bf.bucketMinutes)
+        : ((bf.yesterdayTokenBuckets1m || bf.todayQuota5hBuckets1m || bf.todayQuota7dBuckets1m || bf.yesterdayQuota5hBuckets1m || bf.yesterdayQuota7dBuckets1m) ? 1 : 5))
       : 1;
     const yTokBuckets = bf ? (bf.yesterdayTokenBuckets1m || bf.yesterdayTokenBuckets5m || null) : null;
     const tQ5Buckets = bf ? (bf.todayQuota5hBuckets1m || bf.todayQuota5hBuckets5m || null) : null;
@@ -819,14 +892,17 @@
     const hasYQ5Buckets = hasNonEmptySparseBuckets(yQ5Buckets);
     const hasYQ7Buckets = hasNonEmptySparseBuckets(yQ7Buckets);
 
+    const yDayDurationMs = dayKeyDurationMs(yKey, tzOffsetMinutes);
+    const hasToday5 = hasRecordedQuotaWindow(todayRec, '5h');
+    const hasToday7 = hasRecordedQuotaWindow(todayRec, 'weekly');
     const q5Live = sumQuota(todayRec, '5h');
     const q7Live = sumQuota(todayRec, 'weekly');
     const tQ5BackfillTotal = bf ? (isFiniteNum(bf.todayQuota5hTotal) ? Number(bf.todayQuota5hTotal) : sumAllSparseBuckets(tQ5Buckets)) : 0;
     const tQ7BackfillTotal = bf ? (isFiniteNum(bf.todayQuota7dTotal) ? Number(bf.todayQuota7dTotal) : sumAllSparseBuckets(tQ7Buckets)) : 0;
-    const q5 = q5Live.pp !== null
+    const q5 = hasToday5
       ? q5Live
       : (tQ5BackfillTotal > 0 ? { pp: Number(tQ5BackfillTotal.toFixed(4)), estimated: true } : q5Live);
-    const q7 = q7Live.pp !== null
+    const q7 = hasToday7
       ? q7Live
       : (tQ7BackfillTotal > 0 ? { pp: Number(tQ7BackfillTotal.toFixed(4)), estimated: true } : q7Live);
 
@@ -834,45 +910,55 @@
       ? (isFiniteNum(tokYFull.total) ? Number(tokYFull.total) : (Number(tokYFull.input || 0) + yCacheWrite + Number(tokYFull.cache || 0) + Number(tokYFull.output || 0)))
       : (hasYTokBuckets ? Math.round(sumAllSparseBuckets(yTokBuckets)) : (bf?.hasHistoryBeforeToday ? 0 : null));
 
+    const hasY5 = hasRecordedQuotaWindow(yRec, '5h');
+    const hasY7 = hasRecordedQuotaWindow(yRec, 'weekly');
     const yFull5Live = sumQuota(yRec, '5h');
     const yFull7Live = sumQuota(yRec, 'weekly');
     const yQ5BackfillTotal = bf ? (isFiniteNum(bf.yesterdayQuota5hTotal) ? Number(bf.yesterdayQuota5hTotal) : sumAllSparseBuckets(yQ5Buckets)) : 0;
     const yQ7BackfillTotal = bf ? (isFiniteNum(bf.yesterdayQuota7dTotal) ? Number(bf.yesterdayQuota7dTotal) : sumAllSparseBuckets(yQ7Buckets)) : 0;
-    const yFull5 = yFull5Live.pp !== null
+    const yFull5 = hasY5
       ? yFull5Live
       : (yQ5BackfillTotal > 0
         ? { pp: Number(yQ5BackfillTotal.toFixed(4)), estimated: true }
-        : (bf?.hasHistoryBeforeToday && yFullTokens === 0 ? { pp: 0, estimated: false } : yFull5Live));
-    const yFull7 = yFull7Live.pp !== null
+        : (yFull5Live.pp !== null
+          ? yFull5Live
+          : (bf?.hasHistoryBeforeToday && yFullTokens === 0 ? { pp: 0, estimated: false } : yFull5Live)));
+    const yFull7 = hasY7
       ? yFull7Live
       : (yQ7BackfillTotal > 0
         ? { pp: Number(yQ7BackfillTotal.toFixed(4)), estimated: true }
-        : (bf?.hasHistoryBeforeToday && yFullTokens === 0 ? { pp: 0, estimated: false } : yFull7Live));
+        : (yFull7Live.pp !== null
+          ? yFull7Live
+          : (bf?.hasHistoryBeforeToday && yFullTokens === 0 ? { pp: 0, estimated: false } : yFull7Live)));
 
     let ySameTok = valueAtTimeOfDay(yRec?.checkpoints, 'tokens', tod);
     if (bf) {
       if (hasYTokBuckets) {
-        const val = sumSparseBucketsUpTo(yTokBuckets, tod, bfBucketMinutes);
+        const val = sumSparseBucketsUpTo(yTokBuckets, tod, bfBucketMinutes, yDayDurationMs);
         ySameTok = { value: val, estimated: false };
       } else if (bf.hasHistoryBeforeToday && (yFullTokens === 0 || yFullTokens === null)) {
         ySameTok = { value: 0, estimated: false };
       }
     }
 
-    const resolveYesterdaySameQuota = (field, yBuckets, hasBuckets, yFullSlot) => {
+    const resolveYesterdaySameQuota = (field, yBuckets, hasBuckets, yFullSlot, hasRecordedWindow) => {
       const fromCp = valueAtTimeOfDay(yRec?.checkpoints, field, tod);
+      if (fromCp && (hasRecordedWindow || Number(fromCp.value) > 0)) return fromCp;
+      if (bf && hasBuckets) {
+        const bfVal = Number(sumSparseBucketsUpTo(yBuckets, tod, bfBucketMinutes, yDayDurationMs).toFixed(4));
+        if (bfVal > 0 || !fromCp) {
+          return { value: bfVal, estimated: true };
+        }
+      }
       if (fromCp) return fromCp;
       if (!bf) return null;
-      if (hasBuckets) {
-        return { value: Number(sumSparseBucketsUpTo(yBuckets, tod, bfBucketMinutes).toFixed(4)), estimated: true };
-      }
       if (ySameTok && ySameTok.value === 0 && (bf.hasHistoryBeforeToday || (yRec?.checkpoints?.length > 0) || yFullSlot.pp === 0)) {
         return { value: 0, estimated: false };
       }
       return null;
     };
-    const ySame5 = resolveYesterdaySameQuota('q5', yQ5Buckets, hasYQ5Buckets, yFull5);
-    const ySame7 = resolveYesterdaySameQuota('q7', yQ7Buckets, hasYQ7Buckets, yFull7);
+    const ySame5 = resolveYesterdaySameQuota('q5', yQ5Buckets, hasYQ5Buckets, yFull5, hasY5);
+    const ySame7 = resolveYesterdaySameQuota('q7', yQ7Buckets, hasYQ7Buckets, yFull7, hasY7);
 
     const firstCp = (todayRec?.checkpoints || []).find(p => p && isFiniteNum(p.tokens));
     const tokensSinceTracked = firstCp ? Math.max(0, todayTokens - Number(firstCp.tokens)) : todayTokens;
@@ -888,7 +974,7 @@
       };
     }
     const comparison = {
-      accountKey,
+      accountKey: resolvedAcctKey,
       todayKey,
       yesterdayKey: yKey,
       timeOfDayMs: tod,
@@ -952,6 +1038,7 @@
     VERTICAL_BAR_DEFAULTS,
     localDayKey,
     localDayStartMs,
+    localDayDurationMs,
     previousDayKey,
     createEmptyState,
     applyQuotaSnapshot,

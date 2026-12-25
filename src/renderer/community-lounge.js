@@ -9,7 +9,8 @@
   const FULLPAGE_Z_INDEX = 40;
   const FLOATING_CARD_Z_INDEX = 9200;
 
-  const REPO_FULL_NAME = 'elviscjn-cjn/antigravity-context-viewer';
+  const REPO_FULL_NAME = 'elvisc06/antigravity-context-viewer';
+  const LEGACY_REPO_FULL_NAME = 'elviscjn-cjn/antigravity-context-viewer';
   const KNOWN_REPO_OWNER_LOGINS = new Set(['elvisc06', 'elviscjn-cjn']);
   const isKnownRepoOwnerLogin = (login) => KNOWN_REPO_OWNER_LOGINS.has(String(login || '').trim().toLowerCase());
   const REPO_URL = `https://github.com/${REPO_FULL_NAME}`;
@@ -118,7 +119,7 @@
       statusSynced: 'GitHub Live Sync \u00b7 {openIssues} Issues \u00b7 {openPrs} PRs',
       statusSyncing: 'Syncing GitHub Issues & PRs...',
       statusOffline: 'GitHub Offline \u00b7 Open Repository',
-      statusTooltip: 'Open elviscjn-cjn/antigravity-context-viewer Issues on GitHub',
+      statusTooltip: 'Open elvisc06/antigravity-context-viewer Issues on GitHub',
       btnNewTopic: '+ New Topic',
       btnNewPr: '+ Submit PR',
       btnSyncHub: 'Sync',
@@ -169,7 +170,7 @@
       noRepliesTitle: 'No replies yet in this thread',
       noRepliesSub: 'Post the first reply below \u2014 synced directly to GitHub.',
       loadingIndexTitle: 'Syncing Issues & Pull Requests from GitHub...',
-      loadingIndexSub: 'Connecting to elviscjn-cjn/antigravity-context-viewer',
+      loadingIndexSub: 'Connecting to elvisc06/antigravity-context-viewer',
       loadingThreadTitle: 'Loading thread #{number}...',
       loadingThreadSub: 'Fetching opening post and latest comments from GitHub',
       errorIndexTitle: 'Unable to reach GitHub right now',
@@ -317,7 +318,9 @@
       reactRocket: 'Rocket',
       reactEyes: 'Eyes',
       reactAddAria: 'Add reaction',
-      reactSyncedToast: 'Reaction synced to GitHub'
+      reactSyncedToast: 'Reaction synced to GitHub',
+      noThreadSelectedTitle: 'No topic selected',
+      noThreadSelectedSub: 'Click any Issue or PR on the left to read details and reply.'
     }),
     'zh-cn': Object.freeze({
       hubTitle: '\u793e\u533a\u8ba8\u8bba',
@@ -375,7 +378,7 @@
       noRepliesTitle: '\u8be5\u8bdd\u9898\u6682\u65e0\u8ddf\u5e16\u697c\u5c42',
       noRepliesSub: '\u76f4\u63a5\u5728\u4e0b\u65b9\u56de\u5e16\u5f00\u804a\uff0c\u5185\u5bb9\u5b9e\u65f6\u53cc\u5411\u540c\u6b65\u81f3 GitHub\u3002',
       loadingIndexTitle: '\u6b63\u5728\u8fde\u63a5 GitHub \u540c\u6b65\u5168\u4ed3\u5e93 Issues \u4e0e PRs...',
-      loadingIndexSub: '\u6b63\u5728\u62c9\u53d6 elviscjn-cjn/antigravity-context-viewer \u6700\u65b0\u52a8\u6001',
+      loadingIndexSub: '\u6b63\u5728\u62c9\u53d6 elvisc06/antigravity-context-viewer \u6700\u65b0\u52a8\u6001',
       loadingThreadTitle: '\u6b63\u5728\u52a0\u8f7d #{number} \u4e3b\u697c\u4e0e\u697c\u5c42\u8bc4\u8bba...',
       loadingThreadSub: '\u6b63\u5728\u4ece GitHub \u540c\u6b65\u6700\u65b0\u5b8c\u6574\u8ba8\u8bba\u4e32',
       errorIndexTitle: '\u6682\u672a\u8fde\u4e0a GitHub\uff0c\u8bf7\u70b9\u51fb\u91cd\u8bd5\u6216\u524d\u5f80\u4ed3\u5e93\u67e5\u770b',
@@ -523,7 +526,9 @@
       reactRocket: '\u706b\u7bad',
       reactEyes: '\u5173\u6ce8',
       reactAddAria: '\u6dfb\u52a0\u8868\u60c5\u56de\u5e94',
-      reactSyncedToast: '\u5df2\u540c\u6b65\u8868\u60c5\u56de\u5e94\u81f3 GitHub'
+      reactSyncedToast: '\u5df2\u540c\u6b65\u8868\u60c5\u56de\u5e94\u81f3 GitHub',
+      noThreadSelectedTitle: '\u672a\u9009\u4e2d\u8bdd\u9898',
+      noThreadSelectedSub: '\u70b9\u51fb\u5de6\u4fa7\u4efb\u610f Issue \u6216 PR \u5361\u7247\u5373\u53ef\u5c55\u5f00\u8be6\u60c5\u4e0e\u56de\u5e16.'
     }),
     'zh-tw': Object.freeze({
       hubTitle: '\u793e\u7fa4\u8a0e\u8ad6',
@@ -581,7 +586,7 @@
       noRepliesTitle: '\u8a72\u8a71\u984c\u66ab\u7121\u8ddf\u5e16\u6a13\u5c64',
       noRepliesSub: '\u76f4\u63a5\u5728\u4e0b\u65b9\u56de\u5e16\u958b\u804a\uff0c\u5167\u5bb9\u5373\u6642\u96d9\u5411\u540c\u6b65\u81f3 GitHub\u3002',
       loadingIndexTitle: '\u6b63\u5728\u9023\u63a5 GitHub \u540c\u6b65\u5168\u5009\u5eab Issues \u8207 PRs...',
-      loadingIndexSub: '\u6b63\u5728\u62c9\u53d6 elviscjn-cjn/antigravity-context-viewer \u6700\u65b0\u52d5\u614b',
+      loadingIndexSub: '\u6b63\u5728\u62c9\u53d6 elvisc06/antigravity-context-viewer \u6700\u65b0\u52d5\u614b',
       loadingThreadTitle: '\u6b63\u5728\u8f09\u5165 #{number} \u4e3b\u6a13\u8207\u6a13\u5c64\u8a55\u8ad6...',
       loadingThreadSub: '\u6b63\u5728\u5f9e GitHub \u540c\u6b65\u6700\u65b0\u5b8c\u6574\u8a0e\u8ad6\u4e32',
       errorIndexTitle: '\u66ab\u672a\u9023\u4e0a GitHub\uff0c\u8acb\u9ede\u64ca\u91cd\u8a66\u6216\u524d\u5f80\u5009\u5eab\u67e5\u770b',
@@ -729,7 +734,9 @@
       reactRocket: '\u706b\u7bad',
       reactEyes: '\u95dc\u6ce8',
       reactAddAria: '\u65b0\u589e\u8868\u60c5\u56de\u61c9',
-      reactSyncedToast: '\u5df2\u540c\u6b65\u8868\u60c5\u56de\u61c9\u81f3 GitHub'
+      reactSyncedToast: '\u5df2\u540c\u6b65\u8868\u60c5\u56de\u61c9\u81f3 GitHub',
+      noThreadSelectedTitle: '\u672a\u9078\u53d6\u8a71\u984c',
+      noThreadSelectedSub: '\u9ede\u64ca\u5de6\u5074\u4efb\u610f Issue \u6216 PR \u5361\u7247\u5373\u53ef\u5c55\u958b\u8a73\u60c5\u8207\u56de\u5e16.'
     })
   });
 
@@ -5686,6 +5693,7 @@
 
     function getActiveThreadSummary() {
       const num = storeState.activeThreadNumber;
+      if (num == null) return null;
       const detail = threadDetailsMap.get(num)?.thread || null;
       const inList = storeState.threads.find((t) => t.number === num) || null;
       if (detail && inList) {
@@ -5699,6 +5707,7 @@
     }
 
     function getActiveThreadComments() {
+      if (storeState.activeThreadNumber == null) return [];
       const entry = threadDetailsMap.get(storeState.activeThreadNumber);
       const list = Array.isArray(entry?.comments) ? [...entry.comments] : [];
       if (storeState.commentSort === 'desc') {
@@ -5968,16 +5977,39 @@
     }
 
     async function fetchHubIndexViaFrontendFallback(force) {
-      const repoBase = getFrontendRepoApiBase();
-      const issuesBase = `${repoBase}/issues?state=all&sort=updated&direction=desc&per_page=${INDEX_PER_PAGE}`;
-      const pullsBase = `${repoBase}/pulls?state=all&sort=updated&direction=desc&per_page=${INDEX_PER_PAGE}`;
-      const recentUrl = `${repoBase}/issues/comments?sort=created&direction=desc&per_page=35`;
+      let repoBase = getFrontendRepoApiBase();
+      let issuesBase = `${repoBase}/issues?state=all&sort=updated&direction=desc&per_page=${INDEX_PER_PAGE}`;
+      let pullsBase = `${repoBase}/pulls?state=all&sort=updated&direction=desc&per_page=${INDEX_PER_PAGE}`;
+      let recentUrl = `${repoBase}/issues/comments?sort=created&direction=desc&per_page=35`;
 
-      const [issuesP1, pullsP1, recentRes] = await Promise.all([
+      let [issuesP1, pullsP1, recentRes] = await Promise.all([
         fetchJsonDirect(`${issuesBase}&page=1`, storeState.indexEtag, force),
         fetchJsonDirect(`${pullsBase}&page=1`, '', true),
         fetchJsonDirect(recentUrl, '', true)
       ]);
+
+      if (!issuesP1.ok && issuesP1.status === 404 && !frontendCanonicalRepoPrefix) {
+        const legacyPrefix = `/repos/${LEGACY_REPO_FULL_NAME}`;
+        const legacyBase = `${apiBaseUrl}${legacyPrefix}`;
+        const legacyIssuesBase = `${legacyBase}/issues?state=all&sort=updated&direction=desc&per_page=${INDEX_PER_PAGE}`;
+        const legacyPullsBase = `${legacyBase}/pulls?state=all&sort=updated&direction=desc&per_page=${INDEX_PER_PAGE}`;
+        const legacyRecentUrl = `${legacyBase}/issues/comments?sort=created&direction=desc&per_page=35`;
+        const [legacyIssuesP1, legacyPullsP1, legacyRecentRes] = await Promise.all([
+          fetchJsonDirect(`${legacyIssuesBase}&page=1`, storeState.indexEtag, force),
+          fetchJsonDirect(`${legacyPullsBase}&page=1`, '', true),
+          fetchJsonDirect(legacyRecentUrl, '', true)
+        ]);
+        if (legacyIssuesP1.ok || legacyIssuesP1.status === 304) {
+          frontendCanonicalRepoPrefix = legacyPrefix;
+          repoBase = legacyBase;
+          issuesBase = legacyIssuesBase;
+          pullsBase = legacyPullsBase;
+          recentUrl = legacyRecentUrl;
+          issuesP1 = legacyIssuesP1;
+          pullsP1 = legacyPullsP1;
+          recentRes = legacyRecentRes;
+        }
+      }
 
       if (!force && issuesP1.status === 304 && storeState.threads.length > 0) {
         return {
@@ -6107,7 +6139,15 @@
       const num = Number(number);
       const cached = threadDetailsMap.get(num) || null;
       const repoBase = getFrontendRepoApiBase();
-      const issueRes = await fetchJsonDirect(`${repoBase}/issues/${num}`, cached?.etag || '', force);
+      let issueRes = await fetchJsonDirect(`${repoBase}/issues/${num}`, cached?.etag || '', force);
+      if (!issueRes.ok && issueRes.status === 404 && !frontendCanonicalRepoPrefix) {
+        const legacyPrefix = `/repos/${LEGACY_REPO_FULL_NAME}`;
+        const legacyIssueRes = await fetchJsonDirect(`${apiBaseUrl}${legacyPrefix}/issues/${num}`, cached?.etag || '', force);
+        if (legacyIssueRes.ok || legacyIssueRes.status === 304) {
+          frontendCanonicalRepoPrefix = legacyPrefix;
+          issueRes = legacyIssueRes;
+        }
+      }
       if (!force && issueRes.status === 304 && cached && cached.thread) {
         return {
           ok: true,
@@ -6275,7 +6315,7 @@
                 state: 'open',
                 title: `Community Discussion #${ISSUE_NUMBER}`,
                 body: '',
-                author: 'elviscjn-cjn',
+                author: 'elvisc06',
                 authorAssociation: 'OWNER',
                 commentsCount: Number(res.totalComments) || legacyComments.length,
                 updatedMs: legacyComments[0]?.createdMs || nowMs,
@@ -6333,9 +6373,10 @@
             const activeStillValid = threads.some((t) => t.number === currentActiveNum)
               || recentlyCreatedThreads.has(currentActiveNum)
               || threadDetailsMap.has(currentActiveNum);
-            if (!activeStillValid) {
+            if (!activeStillValid && !(currentActiveNum === null && storeState.userDismissedThread)) {
               const pinned = threads.find((t) => t.number === ISSUE_NUMBER || t.isPinned);
               storeState.activeThreadNumber = pinned ? pinned.number : (threads[0]?.number || ISSUE_NUMBER);
+              storeState.userDismissedThread = false;
             }
 
             persistIndexCache();
@@ -6391,8 +6432,9 @@
               storeState.syncedAt = fallbackTs;
               storeState.cachedAtMs = fallbackTs;
               const pinned = fallbackThreads.find((t) => t.number === ISSUE_NUMBER || t.isPinned);
-              if (!fallbackThreads.some((t) => t.number === storeState.activeThreadNumber)) {
+              if (!(storeState.activeThreadNumber === null && storeState.userDismissedThread) && !fallbackThreads.some((t) => t.number === storeState.activeThreadNumber)) {
                 storeState.activeThreadNumber = pinned ? pinned.number : fallbackThreads[0].number;
+                storeState.userDismissedThread = false;
               }
               persistIndexCache();
             }
@@ -6625,12 +6667,37 @@
       }
     }
 
+    function isSecondClickToggleDismissEnabled() {
+      try {
+        const ls = win?.localStorage || (typeof localStorage !== 'undefined' ? localStorage : null);
+        return !ls || ls.getItem('ag_second_click_toggle_dismiss_enabled') !== 'false';
+      } catch {
+        return true;
+      }
+    }
+
     function selectThread(number, opts = {}) {
       if (disposed) return;
       const num = Number(number);
       if (!Number.isInteger(num) || num <= 0) return;
+      if (
+        storeState.rightMode === 'thread'
+        && storeState.activeThreadNumber === num
+        && !opts?.force
+        && isSecondClickToggleDismissEnabled()
+      ) {
+        activeThreadSelectionEpoch += 1;
+        storeState.activeThreadNumber = null;
+        storeState.userDismissedThread = true;
+        storeState.showAuthPrompt = false;
+        storeState.activeThreadStatus = 'idle';
+        storeState.activeThreadError = '';
+        rerenderActiveSurfaces();
+        return;
+      }
       activeThreadSelectionEpoch += 1;
       storeState.activeThreadNumber = num;
+      storeState.userDismissedThread = false;
       storeState.rightMode = 'thread';
       storeState.showAuthPrompt = false;
       const cached = threadDetailsMap.get(num);
@@ -7182,6 +7249,7 @@
           activeThreadSelectionEpoch += 1;
           bumpThreadMutationEpoch(createdThread.number);
           storeState.activeThreadNumber = createdThread.number;
+          storeState.userDismissedThread = false;
           storeState.activeThreadStatus = 'synced';
           storeState.activeThreadError = '';
           storeState.composerMode = 'write';
@@ -7333,6 +7401,7 @@
           activeThreadSelectionEpoch += 1;
           bumpThreadMutationEpoch(createdPr.number);
           storeState.activeThreadNumber = createdPr.number;
+          storeState.userDismissedThread = false;
           storeState.activeThreadStatus = 'synced';
           storeState.activeThreadError = '';
           storeState.composerMode = 'write';
@@ -7619,7 +7688,30 @@
     let persistentSegDisposers = [];
     let activeToastTimers = [];
     let activeDropdownCloser = null;
+    const activePointerSessionCleanups = new Set();
     let progressiveRenderHandle = null;
+
+    function isImeComposingEvent(ev) {
+      return Boolean(ev && (ev.isComposing || ev.keyCode === 229));
+    }
+
+    function isMousePrimaryButtonReleased(ev) {
+      return Boolean(
+        ev
+        && ev.isTrusted !== false
+        && ev.pointerType === 'mouse'
+        && ev.buttons === 0
+      );
+    }
+
+    function bindImeEnterGuard(inputNode) {
+      if (!inputNode) return;
+      inputNode.addEventListener('keydown', (ev) => {
+        if (ev?.key === 'Enter' && isImeComposingEvent(ev)) {
+          ev.preventDefault();
+        }
+      });
+    }
     let progressiveRenderKind = '';
     let progressiveRenderToken = 0;
 
@@ -8609,6 +8701,7 @@
         btn.className = item.id === activeId ? 'ag-cl-seg-btn is-active' : 'ag-cl-seg-btn';
         btn.setAttribute('role', 'tab');
         btn.setAttribute('aria-selected', item.id === activeId ? 'true' : 'false');
+        btn.setAttribute('aria-pressed', item.id === activeId ? 'true' : 'false');
         btn.setAttribute('data-filter-tab', item.id);
         if (item.icon) btn.appendChild(createSvg(doc, item.icon, 11));
         const sp = doc.createElement('span');
@@ -8634,6 +8727,7 @@
             const act = id === nextId;
             refs.btn.classList.toggle('is-active', act);
             refs.btn.setAttribute('aria-selected', act ? 'true' : 'false');
+            refs.btn.setAttribute('aria-pressed', act ? 'true' : 'false');
           }
           ctrl.syncActive();
         },
@@ -9716,6 +9810,7 @@
       titleInput.addEventListener('input', () => {
         storeState.issueForm.title = titleInput.value;
       });
+      bindImeEnterGuard(titleInput);
       titleField.appendChild(titleLbl);
       titleField.appendChild(titleInput);
       form.appendChild(titleField);
@@ -9894,6 +9989,7 @@
       headInput.placeholder = ex('fieldPrHeadPh');
       headInput.value = storeState.prForm.head;
       headInput.addEventListener('input', () => { storeState.prForm.head = headInput.value; });
+      bindImeEnterGuard(headInput);
       headField.appendChild(headLbl);
       headField.appendChild(headInput);
 
@@ -9908,6 +10004,7 @@
       baseInput.setAttribute('data-field', 'pr-base');
       baseInput.value = storeState.prForm.base || 'main';
       baseInput.addEventListener('input', () => { storeState.prForm.base = baseInput.value; });
+      bindImeEnterGuard(baseInput);
       baseField.appendChild(baseLbl);
       baseField.appendChild(baseInput);
 
@@ -9928,6 +10025,7 @@
       titleInput.placeholder = ex('fieldPrTitlePh');
       titleInput.value = storeState.prForm.title;
       titleInput.addEventListener('input', () => { storeState.prForm.title = titleInput.value; });
+      bindImeEnterGuard(titleInput);
       titleField.appendChild(titleLbl);
       titleField.appendChild(titleInput);
       form.appendChild(titleField);
@@ -10131,7 +10229,7 @@
         ex,
         onOpenLink: (u) => openExternalSafe(u, true),
         onOpenLightbox: (src, alt) => openMediaLightbox(src, alt),
-        onJumpThread: (num) => selectThread(num),
+        onJumpThread: (num) => selectThread(num, { force: true }),
         onCopyCode: (codeTxt) => copyTextToClipboard(codeTxt)
       }));
 
@@ -10554,11 +10652,12 @@
       };
       applyBtn.addEventListener('click', applyUrl);
       urlInput.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' && !ev.isComposing) {
-          ev.preventDefault();
-          applyUrl();
-        }
+        if (ev.key !== 'Enter') return;
+        ev.preventDefault();
+        if (isImeComposingEvent(ev)) return;
+        applyUrl();
       });
+      bindImeEnterGuard(altInput);
       closeBtn.addEventListener('click', () => { urlPop.hidden = true; });
       urlPop.appendChild(urlInput);
       urlPop.appendChild(altInput);
@@ -10644,6 +10743,7 @@
         input.addEventListener('input', () => {
           storeState.draftByThread[targetNum] = input.value;
         });
+        bindImeEnterGuard(input);
 
         const poolThreads = getFilteredThreads(storeState.floatingFilter, '');
         const listForPicker = poolThreads.length ? poolThreads : storeState.threads;
@@ -10674,7 +10774,7 @@
           direction: 'up',
           fullWidth: false,
           options,
-          onPick: (pickedNum) => selectThread(Number(pickedNum))
+          onPick: (pickedNum) => selectThread(Number(pickedNum), { force: true })
         }));
         const compactUploader = bindImageUploadHandlers({
           inputEl: input,
@@ -10843,6 +10943,7 @@
 
       let dragActive = false;
       let dragPointerId = null;
+      let dragUsePointer = false;
       let dragStartY = 0;
       let dragStartH = storeState.composerEditorHeight;
       let dragLastH = storeState.composerEditorHeight;
@@ -10867,21 +10968,15 @@
         });
       };
 
-      const onGripPointerMove = (ev) => {
+      const finishGripDrag = (ev, forceFinish = false) => {
         if (!dragActive) return;
-        if (dragPointerId !== null && ev?.pointerId !== undefined && ev.pointerId !== dragPointerId) return;
-        const curY = Number(ev?.clientY);
-        if (!Number.isFinite(curY)) return;
-        const deltaY = dragStartY - curY;
-        const maxH = getComposerDynamicMaxHeight();
-        const nextH = Math.max(COMPOSER_MIN_HEIGHT, Math.min(maxH, Math.round(dragStartH + deltaY)));
-        scheduleHeightFrame(nextH);
-      };
-
-      const finishGripDrag = (ev) => {
-        if (!dragActive) return;
-        if (dragPointerId !== null && ev?.pointerId !== undefined && ev.pointerId !== dragPointerId) return;
+        if (!forceFinish && dragPointerId !== null && ev?.pointerId !== undefined && ev.pointerId !== dragPointerId) return;
         dragActive = false;
+        const prevPointerId = dragPointerId;
+        const usedPointer = dragUsePointer;
+        dragPointerId = null;
+        dragUsePointer = false;
+        activePointerSessionCleanups.delete(forceFinishGripDrag);
         if (dragRafId && typeof win?.cancelAnimationFrame === 'function') {
           try { win.cancelAnimationFrame(dragRafId); } catch { }
         }
@@ -10892,41 +10987,84 @@
         }
         form.classList.remove('is-resizing');
         try { doc.body?.classList?.remove('ag-cl-composer-resizing-global'); } catch { }
-        if (dragPointerId !== null && typeof resizeGrip.releasePointerCapture === 'function') {
-          try { resizeGrip.releasePointerCapture(dragPointerId); } catch { }
+        if (usedPointer && prevPointerId !== null && typeof resizeGrip.releasePointerCapture === 'function') {
+          try { resizeGrip.releasePointerCapture(prevPointerId); } catch { }
         }
-        dragPointerId = null;
-        if (win && typeof win.removeEventListener === 'function') {
-          win.removeEventListener('pointermove', onGripPointerMove);
-          win.removeEventListener('pointerup', finishGripDrag);
-          win.removeEventListener('pointercancel', finishGripDrag);
+        if (usedPointer) {
+          win?.removeEventListener?.('pointermove', onGripPointerMove, true);
+          win?.removeEventListener?.('pointerup', finishGripDrag, true);
+          win?.removeEventListener?.('pointercancel', finishGripDrag, true);
+          resizeGrip.removeEventListener?.('lostpointercapture', onGripLostCapture);
+        } else {
+          win?.removeEventListener?.('mousemove', onGripPointerMove, true);
+          win?.removeEventListener?.('mouseup', finishGripDrag, true);
         }
+        win?.removeEventListener?.('blur', onGripWindowBlur);
         persistComposerHeight(dragLastH);
       };
 
-      resizeGrip.addEventListener('pointerdown', (ev) => {
+      const forceFinishGripDrag = () => {
+        finishGripDrag(null, true);
+      };
+
+      const onGripWindowBlur = () => {
+        finishGripDrag(null, true);
+      };
+
+      const onGripLostCapture = (ev) => {
+        finishGripDrag(ev, false);
+      };
+
+      const onGripPointerMove = (ev) => {
+        if (!dragActive) return;
+        if (dragPointerId !== null && ev?.pointerId !== undefined && ev.pointerId !== dragPointerId) return;
+        if (isMousePrimaryButtonReleased(ev)) {
+          finishGripDrag(ev, true);
+          return;
+        }
+        const curY = Number(ev?.clientY);
+        if (!Number.isFinite(curY)) return;
+        const deltaY = dragStartY - curY;
+        const maxH = getComposerDynamicMaxHeight();
+        const nextH = Math.max(COMPOSER_MIN_HEIGHT, Math.min(maxH, Math.round(dragStartH + deltaY)));
+        scheduleHeightFrame(nextH);
+      };
+
+      const startGripDrag = (ev) => {
         if (ev?.button !== undefined && ev.button !== 0) return;
+        if (dragActive) finishGripDrag(null, true);
         if (typeof ev?.preventDefault === 'function') ev.preventDefault();
+        const usePointer = typeof win?.PointerEvent === 'function' && String(ev?.type || '').startsWith('pointer');
         dragActive = true;
-        dragPointerId = ev?.pointerId !== undefined ? ev.pointerId : null;
+        dragUsePointer = usePointer;
+        dragPointerId = usePointer && ev?.pointerId !== undefined ? ev.pointerId : null;
         dragStartY = Number(ev?.clientY) || 0;
         dragStartH = storeState.composerEditorHeight || COMPOSER_DEFAULT_HEIGHT;
         dragLastH = dragStartH;
         dragPendingH = null;
         form.classList.add('is-resizing');
         try { doc.body?.classList?.add('ag-cl-composer-resizing-global'); } catch { }
-        if (dragPointerId !== null && typeof resizeGrip.setPointerCapture === 'function') {
+        if (usePointer && dragPointerId !== null && typeof resizeGrip.setPointerCapture === 'function') {
           try { resizeGrip.setPointerCapture(dragPointerId); } catch { }
         }
-        if (win && typeof win.addEventListener === 'function') {
-          win.addEventListener('pointermove', onGripPointerMove);
-          win.addEventListener('pointerup', finishGripDrag);
-          win.addEventListener('pointercancel', finishGripDrag);
+        if (usePointer) {
+          win?.addEventListener?.('pointermove', onGripPointerMove, true);
+          win?.addEventListener?.('pointerup', finishGripDrag, true);
+          win?.addEventListener?.('pointercancel', finishGripDrag, true);
+          resizeGrip.addEventListener?.('lostpointercapture', onGripLostCapture);
+        } else {
+          win?.addEventListener?.('mousemove', onGripPointerMove, true);
+          win?.addEventListener?.('mouseup', finishGripDrag, true);
         }
+        win?.addEventListener?.('blur', onGripWindowBlur);
+        activePointerSessionCleanups.add(forceFinishGripDrag);
+      };
+
+      resizeGrip.addEventListener('pointerdown', startGripDrag);
+      resizeGrip.addEventListener('mousedown', (ev) => {
+        if (typeof win?.PointerEvent === 'function') return;
+        startGripDrag(ev);
       });
-      resizeGrip.addEventListener('pointermove', onGripPointerMove);
-      resizeGrip.addEventListener('pointerup', finishGripDrag);
-      resizeGrip.addEventListener('pointercancel', finishGripDrag);
       resizeGrip.addEventListener('dblclick', (ev) => {
         if (typeof ev?.preventDefault === 'function') ev.preventDefault();
         applyComposerHeight(COMPOSER_DEFAULT_HEIGHT, { clearStorage: true });
@@ -11010,11 +11148,12 @@
       };
       mediaApplyBtn.addEventListener('click', applyMediaInsert);
       mediaUrlInput.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' && !ev.isComposing) {
-          ev.preventDefault();
-          applyMediaInsert();
-        }
+        if (ev.key !== 'Enter') return;
+        ev.preventDefault();
+        if (isImeComposingEvent(ev)) return;
+        applyMediaInsert();
       });
+      bindImeEnterGuard(mediaAltInput);
       mediaCloseBtn.addEventListener('click', () => {
         storeState.insertMediaOpen = false;
         insertMediaPop.hidden = true;
@@ -11047,7 +11186,7 @@
           ex,
           onOpenLink: (u) => openExternalSafe(u, true),
           onOpenLightbox: (src, alt) => openMediaLightbox(src, alt),
-          onJumpThread: (num) => selectThread(num),
+          onJumpThread: (num) => selectThread(num, { force: true }),
           onCopyCode: (codeTxt) => copyTextToClipboard(codeTxt)
         }));
       };
@@ -11125,7 +11264,7 @@
         storeState.draftByThread[curNum] = textarea.value;
       });
       textarea.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
+        if (ev.key === 'Enter' && !ev.shiftKey && !isImeComposingEvent(ev)) {
           ev.preventDefault();
           form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         }
@@ -11399,7 +11538,7 @@
           ex,
           onOpenLink: (u) => openExternalSafe(u, true),
           onOpenLightbox: (src, alt) => openMediaLightbox(src, alt),
-          onJumpThread: (num) => selectThread(num),
+          onJumpThread: (num) => selectThread(num, { force: true }),
           onCopyCode: (codeTxt) => copyTextToClipboard(codeTxt)
         }));
       } else {
@@ -11640,10 +11779,13 @@
         })),
         storeState.filterTab,
         (nextTab) => {
-          if (storeState.filterTab === nextTab) return;
-          storeState.filterTab = nextTab;
+          const targetTab = (nextTab !== 'all' && storeState.filterTab === nextTab && isSecondClickToggleDismissEnabled())
+            ? 'all'
+            : nextTab;
+          if (storeState.filterTab === targetTab) return;
+          storeState.filterTab = targetTab;
           storeState.renderedThreadLimit = LEFT_LIST_PAGE_SIZE;
-          filterSeg._agSegApi.setActive(nextTab);
+          filterSeg._agSegApi.setActive(targetTab);
           populateThreadListContainer(threadListEl, leftCountBadge, true);
         },
         tx('communityLounge.navAria'),
@@ -11757,6 +11899,7 @@
       danmakuInput.setAttribute('data-action', 'danmaku-input');
       danmakuInput.value = storeState.danmakuDraft;
       danmakuInput.addEventListener('input', () => { storeState.danmakuDraft = danmakuInput.value; });
+      bindImeEnterGuard(danmakuInput);
 
       const danmakuBtn = doc.createElement('button');
       danmakuBtn.type = 'submit';
@@ -11831,6 +11974,7 @@
       quickTopicInput.setAttribute('data-action', 'quick-new-topic-input');
       quickTopicInput.value = storeState.quickTopicDraft;
       quickTopicInput.addEventListener('input', () => { storeState.quickTopicDraft = quickTopicInput.value; });
+      bindImeEnterGuard(quickTopicInput);
 
       const quickTopicCreateBtn = doc.createElement('button');
       quickTopicCreateBtn.type = 'submit';
@@ -12326,11 +12470,58 @@
       return box;
     }
 
+    function buildRightUnselectedGuideCard() {
+      const box = doc.createElement('div');
+      box.className = 'ag-cl-state-card';
+      box.setAttribute('data-testid', 'ag-cl-right-empty-selection');
+      box.setAttribute('data-state', 'unselected');
+
+      const topRow = doc.createElement('div');
+      topRow.style.display = 'flex';
+      topRow.style.alignItems = 'center';
+      topRow.style.justifyContent = 'space-between';
+      topRow.style.gap = '8px';
+      topRow.appendChild(buildExpandLeftPaneBtn());
+      box.appendChild(topRow);
+
+      const tt = doc.createElement('div');
+      tt.className = 'ag-cl-state-title';
+      tt.appendChild(createSvg(doc, 'bubbles', 14));
+      const tSp = doc.createElement('span');
+      tSp.textContent = ex('noThreadSelectedTitle');
+      tt.appendChild(tSp);
+      box.appendChild(tt);
+
+      const sub = doc.createElement('div');
+      sub.className = 'ag-cl-state-sub';
+      sub.textContent = ex('noThreadSelectedSub');
+      box.appendChild(sub);
+
+      return box;
+    }
+
     function syncPersistentDetailPane(opts = {}) {
       if (!pageShell) return;
       const shell = pageShell;
       const activeThread = getActiveThreadSummary();
       const comments = getActiveThreadComments();
+
+      if (storeState.activeThreadNumber === null && storeState.threads.length > 0) {
+        const unselFp = `unselected|${lang}`;
+        if (opts.forceOp || shell.lastOpFp !== unselFp) {
+          shell.lastOpFp = unselFp;
+          shell.opCardHost.replaceChildren(buildRightUnselectedGuideCard());
+        }
+        shell.lastDetailNumber = null;
+        shell.lastCommentsFp = 'unselected';
+        shell.commentsListHost.replaceChildren();
+        if (shell.streamHead) shell.streamHead.hidden = true;
+        if (shell.composer) shell.composer.hidden = true;
+        shell.authBarHost.replaceChildren();
+        shell.lastAuthFp = 'unselected';
+        shell.syncDetailScrollBottomPill?.();
+        return;
+      }
 
       if (!activeThread && storeState.threads.length === 0) {
         const offlineFp = `empty|${lang}|${storeState.syncStatus}|${storeState.errorCategory || ''}|${storeState.rateLimit?.resetEpochSec || 0}`;
@@ -12583,14 +12774,17 @@
 
     function bindFloatingDrag(headEl) {
       if (!headEl || !win || !doc) return;
+      let activeEndDrag = null;
       const onStart = (ev) => {
         if (ev.button !== undefined && ev.button !== 0) return;
         if (ev.target?.closest?.('button, input, a, .ag-cl-pulse-pill')) return;
         if (!floatingEl) return;
+        if (activeEndDrag) activeEndDrag();
         ev.preventDefault();
         closeOpenDropdown();
         clampFloatingCardGeom();
 
+        const usePointer = typeof win?.PointerEvent === 'function' && String(ev?.type || '').startsWith('pointer');
         const startX = ev.clientX;
         const startY = ev.clientY;
         const startLeft = viewState.cardLeft ?? 24;
@@ -12608,8 +12802,9 @@
         let curDy = 0;
         let rafId = 0;
         let hasMovedOnce = false;
-        const capturedPointerId = ev.pointerId !== undefined ? ev.pointerId : null;
-        if (capturedPointerId !== null && typeof headEl.setPointerCapture === 'function') {
+        let finished = false;
+        const capturedPointerId = usePointer && ev.pointerId !== undefined ? ev.pointerId : null;
+        if (usePointer && capturedPointerId !== null && typeof headEl.setPointerCapture === 'function') {
           try { headEl.setPointerCapture(capturedPointerId); } catch { }
         }
 
@@ -12622,30 +12817,29 @@
           floatingEl.style.transform = `translate3d(${curDx}px, ${curDy}px, 0px)`;
         };
 
-        const onMove = (mv) => {
-          curDx = Math.max(minDx, Math.min(maxDx, Math.round(mv.clientX - startX)));
-          curDy = Math.max(minDy, Math.min(maxDy, Math.round(mv.clientY - startY)));
-          if (!hasMovedOnce || typeof win?.requestAnimationFrame !== 'function') {
-            hasMovedOnce = true;
-            flushTransform();
-          } else if (!rafId) {
-            rafId = win.requestAnimationFrame(flushTransform);
-          }
-        };
-
-        const onUp = () => {
+        const finishDrag = (endEv, forceFinish = false) => {
+          if (finished) return;
+          if (!forceFinish && capturedPointerId !== null && endEv?.pointerId !== undefined && endEv.pointerId !== capturedPointerId) return;
+          finished = true;
+          activeEndDrag = null;
+          activePointerSessionCleanups.delete(forceFinishDrag);
           if (rafId && typeof win?.cancelAnimationFrame === 'function') {
             win.cancelAnimationFrame(rafId);
             rafId = 0;
           }
-          if (capturedPointerId !== null && typeof headEl.releasePointerCapture === 'function') {
+          if (usePointer && capturedPointerId !== null && typeof headEl.releasePointerCapture === 'function') {
             try { headEl.releasePointerCapture(capturedPointerId); } catch { }
           }
-          win.removeEventListener('pointermove', onMove, true);
-          win.removeEventListener('pointerup', onUp, true);
-          win.removeEventListener('pointercancel', onUp, true);
-          win.removeEventListener('mousemove', onMove, true);
-          win.removeEventListener('mouseup', onUp, true);
+          if (usePointer) {
+            win.removeEventListener('pointermove', onMove, true);
+            win.removeEventListener('pointerup', onUp, true);
+            win.removeEventListener('pointercancel', onUp, true);
+            headEl.removeEventListener?.('lostpointercapture', onLostCapture);
+          } else {
+            win.removeEventListener('mousemove', onMove, true);
+            win.removeEventListener('mouseup', onUp, true);
+          }
+          win.removeEventListener('blur', onBlur);
 
           viewState.cardLeft = startLeft + curDx;
           viewState.cardTop = startTop + curDy;
@@ -12659,11 +12853,40 @@
           persistCardGeom();
         };
 
-        win.addEventListener('pointermove', onMove, true);
-        win.addEventListener('pointerup', onUp, true);
-        win.addEventListener('pointercancel', onUp, true);
-        win.addEventListener('mousemove', onMove, true);
-        win.addEventListener('mouseup', onUp, true);
+        const forceFinishDrag = () => finishDrag(null, true);
+        const onUp = (upEv) => finishDrag(upEv, false);
+        const onLostCapture = (lostEv) => finishDrag(lostEv, false);
+        const onBlur = () => finishDrag(null, true);
+
+        const onMove = (mv) => {
+          if (finished) return;
+          if (capturedPointerId !== null && mv?.pointerId !== undefined && mv.pointerId !== capturedPointerId) return;
+          if (isMousePrimaryButtonReleased(mv)) {
+            finishDrag(mv, true);
+            return;
+          }
+          curDx = Math.max(minDx, Math.min(maxDx, Math.round(mv.clientX - startX)));
+          curDy = Math.max(minDy, Math.min(maxDy, Math.round(mv.clientY - startY)));
+          if (!hasMovedOnce || typeof win?.requestAnimationFrame !== 'function') {
+            hasMovedOnce = true;
+            flushTransform();
+          } else if (!rafId) {
+            rafId = win.requestAnimationFrame(flushTransform);
+          }
+        };
+
+        if (usePointer) {
+          win.addEventListener('pointermove', onMove, true);
+          win.addEventListener('pointerup', onUp, true);
+          win.addEventListener('pointercancel', onUp, true);
+          headEl.addEventListener?.('lostpointercapture', onLostCapture);
+        } else {
+          win.addEventListener('mousemove', onMove, true);
+          win.addEventListener('mouseup', onUp, true);
+        }
+        win.addEventListener('blur', onBlur);
+        activeEndDrag = forceFinishDrag;
+        activePointerSessionCleanups.add(forceFinishDrag);
       };
       headEl.addEventListener('pointerdown', onStart);
       headEl.addEventListener('mousedown', (ev) => {
@@ -12674,14 +12897,17 @@
 
     function bindFloatingResize(handleEl) {
       if (!handleEl || !win || !doc) return;
+      let activeEndResize = null;
       const onStart = (ev) => {
         if (ev.button !== undefined && ev.button !== 0) return;
         if (!floatingEl) return;
+        if (activeEndResize) activeEndResize();
         ev.preventDefault();
         ev.stopPropagation();
         closeOpenDropdown();
         clampFloatingCardGeom();
 
+        const usePointer = typeof win?.PointerEvent === 'function' && String(ev?.type || '').startsWith('pointer');
         const startX = ev.clientX;
         const startY = ev.clientY;
         const origW = viewState.cardWidth;
@@ -12693,6 +12919,11 @@
         let nextW = origW;
         let nextH = origH;
         let rafId = 0;
+        let finished = false;
+        const capturedPointerId = usePointer && ev.pointerId !== undefined ? ev.pointerId : null;
+        if (usePointer && capturedPointerId !== null && typeof handleEl.setPointerCapture === 'function') {
+          try { handleEl.setPointerCapture(capturedPointerId); } catch { }
+        }
 
         floatingEl.classList.add('is-dragging');
 
@@ -12703,26 +12934,29 @@
           floatingEl.style.height = `${nextH}px`;
         };
 
-        const onMove = (mv) => {
-          nextW = Math.max(340, Math.min(maxW, Math.round(origW + (mv.clientX - startX))));
-          nextH = Math.max(340, Math.min(maxH, Math.round(origH + (mv.clientY - startY))));
-          if (typeof win?.requestAnimationFrame === 'function') {
-            if (!rafId) rafId = win.requestAnimationFrame(flushSize);
-          } else {
-            flushSize();
-          }
-        };
-
-        const onUp = () => {
+        const finishResize = (endEv, forceFinish = false) => {
+          if (finished) return;
+          if (!forceFinish && capturedPointerId !== null && endEv?.pointerId !== undefined && endEv.pointerId !== capturedPointerId) return;
+          finished = true;
+          activeEndResize = null;
+          activePointerSessionCleanups.delete(forceFinishResize);
           if (rafId && typeof win?.cancelAnimationFrame === 'function') {
             win.cancelAnimationFrame(rafId);
             rafId = 0;
           }
-          win.removeEventListener('pointermove', onMove, true);
-          win.removeEventListener('pointerup', onUp, true);
-          win.removeEventListener('pointercancel', onUp, true);
-          win.removeEventListener('mousemove', onMove, true);
-          win.removeEventListener('mouseup', onUp, true);
+          if (usePointer && capturedPointerId !== null && typeof handleEl.releasePointerCapture === 'function') {
+            try { handleEl.releasePointerCapture(capturedPointerId); } catch { }
+          }
+          if (usePointer) {
+            win.removeEventListener('pointermove', onMove, true);
+            win.removeEventListener('pointerup', onUp, true);
+            win.removeEventListener('pointercancel', onUp, true);
+            handleEl.removeEventListener?.('lostpointercapture', onLostCapture);
+          } else {
+            win.removeEventListener('mousemove', onMove, true);
+            win.removeEventListener('mouseup', onUp, true);
+          }
+          win.removeEventListener('blur', onBlur);
           viewState.cardWidth = nextW;
           viewState.cardHeight = nextH;
           if (floatingEl) {
@@ -12734,11 +12968,39 @@
           if (viewState.floatingOpen && !viewState.floatingCollapsed) renderFloatingCard();
         };
 
-        win.addEventListener('pointermove', onMove, true);
-        win.addEventListener('pointerup', onUp, true);
-        win.addEventListener('pointercancel', onUp, true);
-        win.addEventListener('mousemove', onMove, true);
-        win.addEventListener('mouseup', onUp, true);
+        const forceFinishResize = () => finishResize(null, true);
+        const onUp = (upEv) => finishResize(upEv, false);
+        const onLostCapture = (lostEv) => finishResize(lostEv, false);
+        const onBlur = () => finishResize(null, true);
+
+        const onMove = (mv) => {
+          if (finished) return;
+          if (capturedPointerId !== null && mv?.pointerId !== undefined && mv.pointerId !== capturedPointerId) return;
+          if (isMousePrimaryButtonReleased(mv)) {
+            finishResize(mv, true);
+            return;
+          }
+          nextW = Math.max(340, Math.min(maxW, Math.round(origW + (mv.clientX - startX))));
+          nextH = Math.max(340, Math.min(maxH, Math.round(origH + (mv.clientY - startY))));
+          if (typeof win?.requestAnimationFrame === 'function') {
+            if (!rafId) rafId = win.requestAnimationFrame(flushSize);
+          } else {
+            flushSize();
+          }
+        };
+
+        if (usePointer) {
+          win.addEventListener('pointermove', onMove, true);
+          win.addEventListener('pointerup', onUp, true);
+          win.addEventListener('pointercancel', onUp, true);
+          handleEl.addEventListener?.('lostpointercapture', onLostCapture);
+        } else {
+          win.addEventListener('mousemove', onMove, true);
+          win.addEventListener('mouseup', onUp, true);
+        }
+        win.addEventListener('blur', onBlur);
+        activeEndResize = forceFinishResize;
+        activePointerSessionCleanups.add(forceFinishResize);
       };
       handleEl.addEventListener('pointerdown', onStart);
       handleEl.addEventListener('mousedown', (ev) => {
@@ -12816,7 +13078,7 @@
             ev.stopPropagation();
             viewState.floatingCollapsed = false;
             persistCardGeom();
-            selectThread(it.threadNumber);
+            selectThread(it.threadNumber, { force: true });
           });
           return pill;
         };
@@ -12908,10 +13170,13 @@
           { id: 'issues', label: ex('filterIssuesShort'), count: counts.issues },
           { id: 'prs', label: ex('filterPrsShort'), count: counts.prs }
         ], storeState.floatingFilter, (nextFilter) => {
-          storeState.floatingFilter = nextFilter;
-          const filtered = getFilteredThreads(nextFilter, '');
+          const targetFilter = (nextFilter !== 'all' && storeState.floatingFilter === nextFilter && isSecondClickToggleDismissEnabled())
+            ? 'all'
+            : nextFilter;
+          storeState.floatingFilter = targetFilter;
+          const filtered = getFilteredThreads(targetFilter, '');
           if (filtered.length && !filtered.some((t) => t.number === storeState.activeThreadNumber)) {
-            selectThread(filtered[0].number);
+            selectThread(filtered[0].number, { force: true });
           } else {
             rerenderActiveSurfaces();
           }
@@ -12936,7 +13201,8 @@
         body.appendChild(buildDualLaneTicker(true));
 
         const isColdOffline = !activeThread && storeState.threads.length === 0 && storeState.syncStatus === 'error';
-        if (!isColdOffline) {
+        const isUnselected = storeState.activeThreadNumber === null && storeState.threads.length > 0;
+        if (!isColdOffline && !isUnselected) {
           const miniOp = doc.createElement('div');
           miniOp.className = 'ag-cl-fc-op-mini';
           const miniLeft = doc.createElement('span');
@@ -12967,6 +13233,8 @@
         stream.className = 'ag-cl-stream';
         if (isColdOffline) {
           stream.appendChild(buildRightOfflineGuideCard(fc));
+        } else if (isUnselected) {
+          stream.appendChild(buildRightUnselectedGuideCard());
         } else if (comments.length > 0) {
           comments.slice(-20).forEach((c) => stream.appendChild(buildCommentRow(fc, c, true)));
         } else {
@@ -13007,9 +13275,9 @@
         streamWrap.appendChild(fcJumpPill);
         body.appendChild(streamWrap);
 
-        const authBar = buildAuthBannerIfNeeded(fc, 'comment');
+        const authBar = isUnselected ? null : buildAuthBannerIfNeeded(fc, 'comment');
         if (authBar) body.appendChild(authBar);
-        if (!isColdOffline) {
+        if (!isColdOffline && !isUnselected) {
           body.appendChild(buildThreadComposer(fc, activeThread, true));
         }
 
@@ -13351,7 +13619,7 @@
 
     const onKeyDown = (ev) => {
       if (disposed) return;
-      if (ev?.key === 'Escape' && !ev?.isComposing) {
+      if (ev?.key === 'Escape' && !isImeComposingEvent(ev)) {
         if (closeMediaLightbox({ restoreFocus: true })) {
           ev.preventDefault?.();
           ev.stopPropagation?.();
@@ -13505,7 +13773,7 @@
         }
         const meterNode = doc.getElementById?.('ag-context-meter');
         if (meterNode) {
-          themeObserver.observe(meterNode, { attributes: true, attributeFilter: ['data-theme', 'data-panel-tone', 'style'] });
+          themeObserver.observe(meterNode, { attributes: true, attributeFilter: ['data-theme', 'data-panel-tone'] });
         }
       }
       if (!sidebarEntryVisible) {
@@ -13535,9 +13803,39 @@
           ) {
             return;
           }
+          if (!boundSidebarContainer || boundSidebarContainer.isConnected === false) {
+            try { sidebarObserver?.disconnect?.(); } catch { }
+            sidebarObserver = null;
+            boundSidebarContainer = null;
+            ensureObservers();
+          }
           scheduleSidebarMountHeal();
         });
         sidebarObserver.observe(boundSidebarContainer, { childList: true, subtree: true });
+        let ancestor = boundSidebarContainer.parentElement || null;
+        let ancestorDepth = 0;
+        while (ancestor && ancestor !== boundSidebarContainer && ancestorDepth < 16) {
+          try {
+            sidebarObserver.observe(ancestor, { childList: true, subtree: false });
+          } catch { }
+          if (ancestor === doc.body || ancestor === doc.documentElement) break;
+          ancestor = ancestor.parentElement || null;
+          ancestorDepth += 1;
+        }
+      }
+      const isSidebarBtnMounted = Boolean(
+        sidebarBtnEl
+        && sidebarBtnEl.isConnected !== false
+        && boundSidebarContainer
+        && boundSidebarContainer.isConnected !== false
+        && boundSidebarContainer.contains?.(sidebarBtnEl)
+      );
+      if (isSidebarBtnMounted && sidebarObserver) {
+        if (bodyAnchorObserver) {
+          try { bodyAnchorObserver.disconnect?.(); } catch { }
+          bodyAnchorObserver = null;
+        }
+        return;
       }
       const bodyTarget = doc.body || doc.documentElement || null;
       if (!bodyAnchorObserver && bodyTarget) {
@@ -13549,7 +13847,10 @@
             && sidebarBtnEl.isConnected !== false
             && boundSidebarContainer
             && boundSidebarContainer.isConnected !== false
+            && boundSidebarContainer.contains?.(sidebarBtnEl)
           ) {
+            try { bodyAnchorObserver?.disconnect?.(); } catch { }
+            bodyAnchorObserver = null;
             return;
           }
           const hasAnchorNow = Boolean(
@@ -13804,6 +14105,10 @@
       cancelPendingTickerRafs();
       closeMediaLightbox({ restoreFocus: false });
       closeOpenDropdown({ restoreFocus: false });
+      for (const cleanupFn of Array.from(activePointerSessionCleanups)) {
+        try { cleanupFn(); } catch { }
+      }
+      activePointerSessionCleanups.clear();
       disposeSegs();
       disposePersistentSegs();
       if (autoSyncTimer) {
@@ -13930,6 +14235,8 @@
         authLogin: storeState.authLogin,
         syncMountCount: syncMountExecCount,
         boundSidebarConnected: Boolean(boundSidebarContainer && boundSidebarContainer.isConnected !== false),
+        bodyAnchorObserverActive: Boolean(bodyAnchorObserver),
+        sidebarObserverActive: Boolean(sidebarObserver),
         requestSeq,
         activeThreadStatus: storeState.activeThreadStatus,
         activeThreadSelectionEpoch,

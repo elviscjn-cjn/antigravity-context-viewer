@@ -316,6 +316,68 @@
     }
   `;
 
+  function normalizeSortTimestampMs(raw) {
+    if (raw === null || raw === undefined || raw === '') return 0;
+    if (typeof raw === 'number') {
+      if (!Number.isFinite(raw) || raw <= 0) return 0;
+      return raw < 1e11 ? Math.round(raw * 1000) : raw;
+    }
+    const s = String(raw).trim();
+    if (!s) return 0;
+    if (/^\d+(?:\.\d+)?$/.test(s)) {
+      const n = Number(s);
+      if (!Number.isFinite(n) || n <= 0) return 0;
+      return n < 1e11 ? Math.round(n * 1000) : n;
+    }
+    const parsed = Date.parse(s);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }
+
+  function extractInputTokens(rec) {
+    return Math.max(0, Number(
+      rec?.inputTokens
+      ?? rec?.input_tokens
+      ?? rec?.freshInputTokens
+      ?? rec?.fresh_input_tokens
+      ?? 0
+    ) || 0);
+  }
+
+  function extractOutputTokens(rec) {
+    return Math.max(0, Number(
+      rec?.outputTokens
+      ?? rec?.output_tokens
+      ?? rec?.completionTokens
+      ?? rec?.completion_tokens
+      ?? 0
+    ) || 0);
+  }
+
+  function extractCacheReadTokens(rec) {
+    return Math.max(0, Number(
+      rec?.cacheReadTokens
+      ?? rec?.cache_read_tokens
+      ?? rec?.cacheReadInputTokens
+      ?? rec?.cache_read_input_tokens
+      ?? rec?.cacheTokens
+      ?? rec?.cache_tokens
+      ?? 0
+    ) || 0);
+  }
+
+  function extractCacheWriteTokens(rec) {
+    return Math.max(0, Number(
+      rec?.cacheCreationInputTokens
+      ?? rec?.cache_creation_input_tokens
+      ?? rec?.cacheCreationTokens
+      ?? rec?.cache_creation_tokens
+      ?? rec?.cacheWriteTokens
+      ?? rec?.cache_write_tokens
+      ?? rec?.cacheWrite
+      ?? 0
+    ) || 0);
+  }
+
   function resolveEndToEndSpeedSortValue(rec, externalResolver = null) {
     if (!rec || typeof rec !== 'object') return null;
     if (typeof externalResolver === 'function') {
@@ -326,19 +388,30 @@
         if (info.hasValidE2e === false || info.unavailable === true) return null;
       }
     }
-    const direct = rec.endToEndTps ?? rec.e2eTps ?? rec.e2eSpeedRaw;
+    const direct = rec.endToEndTps ?? rec.end_to_end_tps ?? rec.e2eTps ?? rec.e2e_tps ?? rec.e2eSpeedRaw;
     if (direct != null && Number.isFinite(Number(direct)) && Number(direct) > 0) {
       return Number(direct);
     }
-    const outTok = Number(rec.outputTokens ?? rec.completionTokens ?? 0);
+    const outTok = extractOutputTokens(rec);
     if (!Number.isFinite(outTok) || outTok <= 0) return null;
-    const rawSec = Number(rec.e2eDurationSec ?? rec.totalDurationSec ?? rec.durationSec);
+    const rawSec = Number(
+      rec.e2eDurationSec
+      ?? rec.e2e_duration_sec
+      ?? rec.totalDurationSec
+      ?? rec.total_duration_sec
+      ?? rec.durationSec
+      ?? rec.duration_sec
+    );
     if (Number.isFinite(rawSec) && rawSec > 0) {
       return outTok / rawSec;
     }
-    const startMs = Number(rec.dispatchedAtMs ?? rec.startedAtMs ?? 0);
-    const endMs = Number(rec.completedAtMs ?? rec.finishedAtMs ?? 0);
-    if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs) {
+    const rawMs = Number(rec.e2eDurationMs ?? rec.e2e_duration_ms ?? rec.durationMs ?? rec.duration_ms);
+    if (Number.isFinite(rawMs) && rawMs > 0) {
+      return outTok / (rawMs / 1000);
+    }
+    const startMs = normalizeSortTimestampMs(rec.dispatchedAtMs ?? rec.dispatched_at_ms ?? rec.startedAtMs ?? rec.started_at_ms);
+    const endMs = normalizeSortTimestampMs(rec.completedAtMs ?? rec.completed_at_ms ?? rec.finishedAtMs ?? rec.finished_at_ms);
+    if (startMs > 0 && endMs > startMs) {
       return outTok / ((endMs - startMs) / 1000);
     }
     return null;
@@ -346,18 +419,19 @@
 
   function resolveCacheHitRatio(rec) {
     if (!rec || typeof rec !== 'object') return null;
-    const inp = Math.max(0, Number(rec.inputTokens ?? rec.input_tokens ?? 0) || 0);
-    const cacheRead = Math.max(0, Number(rec.cacheReadTokens ?? rec.cacheTokens ?? rec.cache_read_tokens ?? 0) || 0);
-    const cacheWrite = Math.max(0, Number(rec.cacheCreationInputTokens ?? rec.cacheWriteTokens ?? 0) || 0);
+    const inp = extractInputTokens(rec);
+    const cacheRead = extractCacheReadTokens(rec);
+    const cacheWrite = extractCacheWriteTokens(rec);
     const totalIn = inp + cacheRead + cacheWrite;
+    const explicitPct = rec.cacheReadPct ?? rec.cache_read_pct;
     if (totalIn <= 0) {
-      if (rec.cacheReadPct != null && Number.isFinite(Number(rec.cacheReadPct))) {
-        return Math.max(0, Math.min(100, Number(rec.cacheReadPct)));
+      if (explicitPct != null && Number.isFinite(Number(explicitPct))) {
+        return Math.max(0, Math.min(100, Number(explicitPct)));
       }
       return null;
     }
-    if (rec.cacheReadPct != null && Number.isFinite(Number(rec.cacheReadPct))) {
-      return Math.max(0, Math.min(100, Number(rec.cacheReadPct)));
+    if (explicitPct != null && Number.isFinite(Number(explicitPct))) {
+      return Math.max(0, Math.min(100, Number(explicitPct)));
     }
     return (cacheRead / totalIn) * 100;
   }
@@ -366,21 +440,36 @@
     const list = Array.isArray(records) ? records.slice() : [];
     const key = normalizeReqSortKey(sortBy, REQ_SORT_EXTENDED_OPTIONS);
     const isInFlight = (r) => Boolean(r?.isInFlight || r?.status === 'streaming' || r?.status === 'queued' || r?.status === 'pending');
-    const getTime = (r) => Number(r?.timestampMs ?? r?.timestamp ?? r?.startedAtMs ?? (r?.created_at ? Date.parse(r.created_at) : 0)) || 0;
+    const getTime = (r) => normalizeSortTimestampMs(
+      r?.timestampMs
+      ?? r?.timestamp_ms
+      ?? r?.tsMs
+      ?? r?.ts_ms
+      ?? r?.timestamp
+      ?? r?.startedAtMs
+      ?? r?.started_at_ms
+      ?? r?.createdAt
+      ?? r?.created_at
+    );
     const getTokens = (r) => {
       if (typeof opts.resolveTotalTokens === 'function') return Number(opts.resolveTotalTokens(r)) || 0;
-      const tot = Number(r?.totalTokens);
+      const tot = Number(r?.totalTokens ?? r?.total_tokens);
       if (Number.isFinite(tot) && tot > 0) return tot;
-      return Math.max(0, Number(r?.inputTokens || 0))
-        + Math.max(0, Number(r?.outputTokens || 0))
-        + Math.max(0, Number(r?.cacheReadTokens || 0))
-        + Math.max(0, Number(r?.cacheCreationInputTokens || 0));
+      return extractInputTokens(r)
+        + extractOutputTokens(r)
+        + extractCacheReadTokens(r)
+        + extractCacheWriteTokens(r);
     };
     const getCost = (r) => {
       if (typeof opts.resolveCost === 'function') return Number(opts.resolveCost(r)) || 0;
-      return Number(r?.costUSD ?? r?.costUsd ?? r?.estimatedCostUsd ?? 0) || 0;
+      return Number(r?.costUSD ?? r?.costUsd ?? r?.cost_usd ?? r?.estimatedCostUsd ?? r?.estimated_cost_usd ?? 0) || 0;
     };
-    const getDuration = (r) => Number(r?.e2eDurationSec ?? r?.durationSec ?? (Number(r?.durationMs) > 0 ? Number(r.durationMs) / 1000 : 0)) || 0;
+    const getDuration = (r) => {
+      const sec = Number(r?.e2eDurationSec ?? r?.e2e_duration_sec ?? r?.durationSec ?? r?.duration_sec);
+      if (Number.isFinite(sec) && sec > 0) return sec;
+      const ms = Number(r?.e2eDurationMs ?? r?.e2e_duration_ms ?? r?.durationMs ?? r?.duration_ms);
+      return Number.isFinite(ms) && ms > 0 ? ms / 1000 : 0;
+    };
 
     list.sort((a, b) => {
       const fa = isInFlight(a) ? 1 : 0;
@@ -577,6 +666,7 @@
         }
       }
       doc?.addEventListener?.('keydown', onDocumentKeyDown, true);
+      doc?.addEventListener?.('pointerdown', onDocumentPointerDown, true);
     }
 
     function unbindOpenRepositionListeners() {
@@ -587,6 +677,7 @@
         try { win.removeEventListener('scroll', updateMenuPosition, true); } catch { }
       }
       doc?.removeEventListener?.('keydown', onDocumentKeyDown, true);
+      doc?.removeEventListener?.('pointerdown', onDocumentPointerDown, true);
     }
 
     function syncDom() {
@@ -812,7 +903,6 @@
       });
       triggerEl.addEventListener('keydown', onTriggerKeyDown);
       menuEl.addEventListener('keydown', onTriggerKeyDown);
-      doc.addEventListener?.('pointerdown', onDocumentPointerDown, true);
 
       wrapEl.appendChild(triggerEl);
       wrapEl.appendChild(menuEl);
@@ -864,6 +954,7 @@
     REQ_SORT_CSS,
     getReqSortCopy,
     normalizeReqSortKey,
+    normalizeSortTimestampMs,
     resolveCacheHitRatio,
     resolveEndToEndSpeedSortValue,
     sortRequestRecords,

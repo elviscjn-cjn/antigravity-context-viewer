@@ -1003,7 +1003,7 @@
       const isWinHiddenNow = () => {
         try {
           if (doc.hidden || doc.visibilityState === 'hidden') return true;
-          if (Number(win.screenX) <= -10000 || Number(win.screenY) <= -10000) return true;
+          if (Number(win.screenX) <= -30000 || Number(win.screenY) <= -30000) return true;
         } catch { }
         return false;
       };
@@ -1407,7 +1407,7 @@
       };
       const onTrackPointerMove = (e) => {
         if (s.disposed || !s.dragging) return;
-        if (typeof e.buttons === 'number' && e.buttons === 0) {
+        if (e.isTrusted !== false && e.pointerType === 'mouse' && typeof e.buttons === 'number' && e.buttons === 0) {
           cancelDrag(e);
           return;
         }

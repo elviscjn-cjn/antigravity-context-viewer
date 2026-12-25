@@ -317,6 +317,8 @@ function renderContextEventsWidget(tl) {
   for (const ev of visibleEvents.slice(-60)) {
     const row = document.createElement('div');
     row.className = 'ctx-radar-row';
+    row.setAttribute('tabindex', '0');
+    row.setAttribute('role', 'button');
     const top = document.createElement('div');
     top.className = 'ctx-radar-top';
     const left = document.createElement('span');
@@ -348,10 +350,16 @@ function renderContextEventsWidget(tl) {
 
     row.appendChild(top);
     row.appendChild(desc);
-    row.addEventListener('click', () => {
+    const triggerEventJump = () => {
       if (typeof jumpToStepOrTurn === 'function') {
         jumpToStepOrTurn({ stepIndex: ev.stepIndex, turnIndex: ev.turnIndex, callId: ev.callId });
       }
+    };
+    row.addEventListener('click', triggerEventJump);
+    row.addEventListener('keydown', (keyEv) => {
+      if (keyEv.key !== 'Enter' && keyEv.key !== ' ') return;
+      keyEv.preventDefault?.();
+      triggerEventJump();
     });
     listEl.appendChild(row);
   }
@@ -415,6 +423,9 @@ function renderFileRadarWidget(tl) {
     const isExp = state.radarExpandedPath === f.path;
     const row = document.createElement('div');
     row.className = 'ctx-radar-row';
+    row.setAttribute('tabindex', '0');
+    row.setAttribute('role', 'button');
+    row.setAttribute('aria-expanded', isExp ? 'true' : 'false');
     if (f.path && typeof f.path === 'string' && f.path.trim()) {
       row.setAttribute('data-ag-file-path', f.path.trim());
     }
@@ -476,9 +487,23 @@ function renderFileRadarWidget(tl) {
       row.appendChild(opWrap);
     }
 
-    row.addEventListener('click', () => {
+    const toggleRadarRow = (ev) => {
+      if (ev?.target?.closest?.('button, a, .ctx-mini-link-btn, pre')) return;
+      try {
+        const sel = typeof window !== 'undefined' && typeof window.getSelection === 'function'
+          ? String(window.getSelection()?.toString?.() || '').trim()
+          : '';
+        if (sel) return;
+      } catch { }
       state.radarExpandedPath = isExp ? null : f.path;
       renderFileRadarWidget(tl);
+    };
+    row.addEventListener('click', toggleRadarRow);
+    row.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      if (ev?.target?.closest?.('button, a, .ctx-mini-link-btn, pre')) return;
+      ev.preventDefault?.();
+      toggleRadarRow(ev);
     });
     listEl.appendChild(row);
   }
@@ -593,6 +618,9 @@ function renderCommandAuditWidget(tl) {
     const isExp = state.cmdAuditExpandedId === cmd.id;
     const row = document.createElement('div');
     row.className = 'ctx-cmd-row';
+    row.setAttribute('tabindex', '0');
+    row.setAttribute('role', 'button');
+    row.setAttribute('aria-expanded', isExp ? 'true' : 'false');
     const top = document.createElement('div');
     top.className = 'ctx-cmd-top';
 
@@ -626,12 +654,27 @@ function renderCommandAuditWidget(tl) {
       pre.className = 'ctx-comp-preview-code';
       pre.style.marginTop = '6px';
       pre.textContent = cmd.outputPreview;
+      pre.addEventListener('click', (ev) => { ev?.stopPropagation?.(); });
       row.appendChild(pre);
     }
 
-    row.addEventListener('click', () => {
+    const toggleCmdRow = (ev) => {
+      if (ev?.target?.closest?.('button, a, .ctx-mini-link-btn, pre')) return;
+      try {
+        const sel = typeof window !== 'undefined' && typeof window.getSelection === 'function'
+          ? String(window.getSelection()?.toString?.() || '').trim()
+          : '';
+        if (sel) return;
+      } catch { }
       state.cmdAuditExpandedId = isExp ? null : cmd.id;
       renderCommandAuditWidget(tl);
+    };
+    row.addEventListener('click', toggleCmdRow);
+    row.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      if (ev?.target?.closest?.('button, a, .ctx-mini-link-btn, pre')) return;
+      ev.preventDefault?.();
+      toggleCmdRow(ev);
     });
     listEl.appendChild(row);
   }
@@ -646,6 +689,15 @@ function renderAuditWidgetsSection(tl, breakdown, activeCall) {
   renderCommandAuditWidget(tl);
 }
 
+function isAuditSecondClickToggleEnabled() {
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem('ag_second_click_toggle_dismiss_enabled') === 'false') {
+      return false;
+    }
+  } catch { }
+  return true;
+}
+
 function initAuditWidgetsControls() {
   const getTl = () => (typeof resolveTrendTimelineSource === 'function' ? resolveTrendTimelineSource() : state.sessionTimeline);
 
@@ -655,7 +707,8 @@ function initAuditWidgetsControls() {
     radarFilters.addEventListener('click', (ev) => {
       const btn = ev?.target?.closest?.('[data-radar-op]');
       if (!btn) return;
-      state.radarOpFilter = btn.getAttribute('data-radar-op') || 'all';
+      const nextOp = btn.getAttribute('data-radar-op') || 'all';
+      state.radarOpFilter = (isAuditSecondClickToggleEnabled() && nextOp !== 'all' && state.radarOpFilter === nextOp) ? 'all' : nextOp;
       renderFileRadarWidget(getTl());
     });
   }
@@ -695,7 +748,8 @@ function initAuditWidgetsControls() {
     cmdFilters.addEventListener('click', (ev) => {
       const btn = ev?.target?.closest?.('[data-cmd-filter]');
       if (!btn) return;
-      state.cmdAuditFilter = btn.getAttribute('data-cmd-filter') || 'all';
+      const nextFilter = btn.getAttribute('data-cmd-filter') || 'all';
+      state.cmdAuditFilter = (isAuditSecondClickToggleEnabled() && nextFilter !== 'all' && state.cmdAuditFilter === nextFilter) ? 'all' : nextFilter;
       renderCommandAuditWidget(getTl());
     });
   }

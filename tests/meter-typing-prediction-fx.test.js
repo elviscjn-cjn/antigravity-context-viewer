@@ -556,6 +556,9 @@ test('1. typingPredictionFx 配置归一化、12 套色板与越界夹紧', () =
     predictExternalModel: 'auto',
     predictCustomBaseUrl: '',
     predictCustomModel: '',
+    predictMaxTokens: 96,
+    predictInlineMaxTokens: 64,
+    predictReasoningEffort: '',
     predictCustomApiKey: '',
     predictStrictIsolation: true
   });
@@ -1136,6 +1139,9 @@ test('9. 后端持久化读写夹紧与渲染层接线完整性验证', () => {
       predictExternalModel: 'auto',
       predictCustomBaseUrl: '',
       predictCustomModel: '',
+      predictMaxTokens: 96,
+      predictInlineMaxTokens: 64,
+      predictReasoningEffort: '',
       predictCustomApiKey: '',
       predictStrictIsolation: true
     });

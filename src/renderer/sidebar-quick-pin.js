@@ -13,6 +13,71 @@
   const ARCHIVE_BTN_SELECTOR = 'button[data-testid="conversation-archive-button"]';
   const KEBAB_BTN_SELECTOR = 'button[data-testid="conversation-kebab"]';
   const PIN_MENU_ITEM_TESTID = 'conversation-pin-menu-item';
+  const ROW_TIME_BADGE_RE = /^(?:now|just\s+now|\u521a\u521a|\u525b\u525b|\u521a\u624d|\u525b\u624d|\d+\s*(?:s|sec|secs|m|min|mins|h|hr|hrs|d|day|days|w|wk|wks|mo|mon|mos|y|yr|yrs|\u79d2|\u5206|\u5206\u949f|\u5206\u9418|\u5c0f\u65f6|\u5c0f\u6642|\u5929|\u5468|\u9031|\u6708|\u5e74))$/i;
+
+  function dismissFloatingHostMenu(doc, anchorEl = null) {
+    if (!doc) return false;
+    const win = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+    const KeyEventCtor = win?.KeyboardEvent || (typeof KeyboardEvent === 'function' ? KeyboardEvent : null);
+    const buildEscapeEvent = () => {
+      if (typeof KeyEventCtor === 'function') {
+        return new KeyEventCtor('keydown', {
+          key: 'Escape',
+          code: 'Escape',
+          keyCode: 27,
+          which: 27,
+          bubbles: true,
+          cancelable: true
+        });
+      }
+      return {
+        type: 'keydown',
+        key: 'Escape',
+        code: 'Escape',
+        keyCode: 27,
+        which: 27,
+        bubbles: true,
+        cancelable: true
+      };
+    };
+    let dispatched = false;
+    let reachedDoc = false;
+    const probe = () => { reachedDoc = true; };
+    const canListenDoc = typeof doc.addEventListener === 'function' && typeof doc.removeEventListener === 'function';
+    const openMenu = doc.querySelector?.('[role="menu"], [data-radix-menu-content], [data-slot="dropdown-menu-content"]') || null;
+    if (openMenu && typeof openMenu.dispatchEvent === 'function') {
+      if (canListenDoc) {
+        try { doc.addEventListener('keydown', probe, false); } catch { }
+      }
+      try {
+        openMenu.dispatchEvent(buildEscapeEvent());
+        dispatched = true;
+      } catch { } finally {
+        if (canListenDoc) {
+          try { doc.removeEventListener('keydown', probe, false); } catch { }
+        }
+      }
+    }
+    if (!reachedDoc && typeof doc.dispatchEvent === 'function') {
+      try {
+        doc.dispatchEvent(buildEscapeEvent());
+        dispatched = true;
+      } catch { }
+    }
+    if (!dispatched && anchorEl && typeof anchorEl.dispatchEvent === 'function') {
+      try {
+        anchorEl.dispatchEvent(buildEscapeEvent());
+        dispatched = true;
+      } catch { }
+    }
+    if (!dispatched && win && typeof win.dispatchEvent === 'function') {
+      try {
+        win.dispatchEvent(buildEscapeEvent());
+        dispatched = true;
+      } catch { }
+    }
+    return dispatched;
+  }
 
   function readNodeData(el, dataKey, attrName) {
     if (!el) return '';
@@ -268,7 +333,22 @@
         const nativeRows = Array.from(doc.querySelectorAll(ROW_SELECTOR) || []);
         const targetNative = nativeRows.find((r) => String(r.getAttribute?.('data-cascade-id') || '').trim().toLowerCase() === lowerCid);
         if (targetNative) {
-          const delegated = invokeNativePinAction(targetNative, doc, fallbackOptions);
+          const delegatedOpts = fallbackOptions
+            ? {
+                ...fallbackOptions,
+                onMenuItemClicked: (info) => {
+                  const asyncPinned = targetNative.getAttribute?.('data-pinned');
+                  if (asyncPinned === 'true' || asyncPinned === 'false') {
+                    row.setAttribute?.('data-pinned', asyncPinned);
+                  }
+                  clearNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR);
+                  if (typeof fallbackOptions.onMenuItemClicked === 'function') {
+                    try { fallbackOptions.onMenuItemClicked({ ...info, recentRow: row, delegatedFromRecent: true }); } catch { }
+                  }
+                }
+              }
+            : null;
+          const delegated = invokeNativePinAction(targetNative, doc, delegatedOpts);
           if (delegated && delegated.ok) {
             const updatedNativePinned = targetNative.getAttribute?.('data-pinned');
             if (updatedNativePinned === 'true' || updatedNativePinned === 'false') {
@@ -313,9 +393,11 @@
       ? fallbackOptions.clearTimer
       : (typeof doc?.defaultView?.clearTimeout === 'function' ? doc.defaultView.clearTimeout.bind(doc.defaultView) : clearTimeout);
     const onTimerChange = typeof fallbackOptions?.onTimerChange === 'function' ? fallbackOptions.onTimerChange : null;
+    const onMenuItemClicked = typeof fallbackOptions?.onMenuItemClicked === 'function' ? fallbackOptions.onMenuItemClicked : null;
 
     let clicked = false;
     let canceled = false;
+    let menuDismissed = false;
     let pollTimerId = null;
 
     const clearCurrentPoll = () => {
@@ -328,9 +410,16 @@
       }
     };
 
+    const dismissMenuOnce = () => {
+      if (clicked || menuDismissed) return;
+      menuDismissed = true;
+      dismissFloatingHostMenu(doc, kebab);
+    };
+
     const cancel = () => {
       canceled = true;
       clearCurrentPoll();
+      dismissMenuOnce();
     };
 
     const tryClickMenuItem = (attempt) => {
@@ -343,6 +432,21 @@
         clicked = true;
         clearCurrentPoll();
         menuItem.click();
+        clearNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR);
+        if (onMenuItemClicked) {
+          try { onMenuItemClicked({ row, method: 'kebab-fallback', attempt }); } catch { }
+        }
+        try {
+          const target = doc.defaultView || doc;
+          if (target && typeof target.dispatchEvent === 'function') {
+            const EvtCtor = doc.defaultView?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
+            const detail = { cascadeId: String(row.getAttribute?.('data-cascade-id') || '').trim(), method: 'kebab-fallback' };
+            const evt = EvtCtor
+              ? new EvtCtor('ag-sidebar-pin-state-sync', { detail })
+              : { type: 'ag-sidebar-pin-state-sync', detail };
+            target.dispatchEvent(evt);
+          }
+        } catch { }
         return true;
       }
       if (attempt < 6) {
@@ -358,6 +462,7 @@
         }
       } else {
         clearCurrentPoll();
+        dismissMenuOnce();
       }
       return false;
     };
@@ -396,15 +501,66 @@
   }
 
   const SHORTCUT_BADGE_SELECTOR = '[data-testid="sidebar-row-shortcut-badge"], .agy-row-shortcut-badge, .agy-shortcut-keycap';
+  const SHORTCUT_BADGE_TEXT_RE = /^(?:(?:ctrl|cmd|meta|alt|opt|option|shift|win|super|mod|⌘|⌃|⌥|⇧|⊞)\s*[+-]?\s*)*(?:[0-9]|f(?:1[0-2]|[1-9])|[a-z]|esc|escape|tab|enter|return|space|del|delete|backspace|ins|insert|home|end|pgup|pgdn|up|down|left|right|[↑↓←→↩⌫⇥⎋+\-=/\\[\].,;`'])$/i;
+  const SHORTCUT_HEAL_STATE_KEY = '__AG_SHORTCUT_HEAL_STATE__';
+  const SHORTCUT_HEAL_SCAN_DEDUP_MS = 32;
+  const SHORTCUT_HEAL_GLOBAL_COOLDOWN_MS = 220;
 
-  function hasVisibleStuckShortcutBadge(doc, win) {
-    if (!doc || typeof doc.querySelectorAll !== 'function') return false;
+  function resolveSidebarShortcutScopeRoot(doc, scopeRoot = null) {
+    if (scopeRoot && scopeRoot.isConnected !== false && typeof scopeRoot.querySelectorAll === 'function') {
+      return scopeRoot;
+    }
+    if (!doc || typeof doc.querySelector !== 'function') return doc;
     try {
-      const badges = Array.from(doc.querySelectorAll(SHORTCUT_BADGE_SELECTOR) || []);
+      const listEl = doc.querySelector('[data-testid="conversation-list-sidebar"]') || null;
+      if (listEl && listEl.isConnected !== false) {
+        const outer = typeof listEl.closest === 'function'
+          ? listEl.closest('[data-testid="left-sidebar"], aside, [role="navigation"]')
+          : null;
+        if (outer && outer.isConnected !== false && outer !== doc.body && outer !== doc.documentElement) {
+          return outer;
+        }
+        return listEl;
+      }
+      const leftEl = doc.querySelector('[data-testid="left-sidebar"]') || null;
+      if (leftEl && leftEl.isConnected !== false) return leftEl;
+    } catch { }
+    return doc;
+  }
+
+  function isShortcutBadgeCandidateEl(el) {
+    if (!el || el.hidden === true || el.isConnected === false) return false;
+    if (el.getAttribute?.('aria-hidden') === 'true') return false;
+    if (el.style?.display === 'none' || el.style?.visibility === 'hidden' || el.style?.opacity === '0') return false;
+    if (el.offsetParent === null && el.style?.position !== 'fixed') return false;
+    const rawText = String(el.textContent || '').trim();
+    if (rawText.length > 24) return false;
+    if (rawText.length > 0) return SHORTCUT_BADGE_TEXT_RE.test(rawText);
+    return el.getAttribute?.('data-testid') === 'sidebar-row-shortcut-badge';
+  }
+
+  function getSharedShortcutHealState(win, doc) {
+    const host = (win && typeof win === 'object') ? win : ((doc && typeof doc === 'object') ? doc : null);
+    if (!host) return null;
+    try {
+      let state = host[SHORTCUT_HEAL_STATE_KEY];
+      if (!state || typeof state !== 'object') {
+        state = { lastEvent: null, lastEventType: '', lastScanAt: 0, lastHealAt: 0 };
+        host[SHORTCUT_HEAL_STATE_KEY] = state;
+      }
+      return state;
+    } catch {
+      return null;
+    }
+  }
+
+  function hasVisibleStuckShortcutBadge(doc, win, scopeRoot = null) {
+    const queryRoot = resolveSidebarShortcutScopeRoot(doc, scopeRoot);
+    if (!queryRoot || typeof queryRoot.querySelectorAll !== 'function') return false;
+    try {
+      const badges = Array.from(queryRoot.querySelectorAll(SHORTCUT_BADGE_SELECTOR) || []);
       for (const el of badges) {
-        if (!el || el.hidden || el.isConnected === false) continue;
-        if (el.getAttribute?.('aria-hidden') === 'true') continue;
-        if (el.style?.display === 'none' || el.style?.visibility === 'hidden' || el.style?.opacity === '0') continue;
+        if (!isShortcutBadgeCandidateEl(el)) continue;
         if (typeof win?.getComputedStyle === 'function') {
           try {
             const cs = win.getComputedStyle(el);
@@ -420,16 +576,34 @@
   function isModifierKeyReleaseEvent(ev) {
     if (!ev) return false;
     const key = String(ev.key || '');
-    if (key === 'Control' || key === 'Meta' || key === 'Alt' || key === 'Shift') return true;
+    if (key === 'Control' || key === 'Meta' || key === 'Alt') return true;
     const code = String(ev.code || '');
-    return /^(?:Control|Meta|Alt|Shift)(?:Left|Right)?$/.test(code);
+    return /^(?:Control|Meta|Alt)(?:Left|Right)?$/.test(code);
   }
 
-  function healStuckSidebarShortcutBadges(doc, win) {
+  function healStuckSidebarShortcutBadges(doc, win, opts = null) {
     const g = typeof globalThis !== 'undefined' ? globalThis : null;
     if (g && g.__AG_SHORTCUT_HEAL_IN_FLIGHT__) return false;
-    if (!hasVisibleStuckShortcutBadge(doc, win)) return false;
     const target = win || doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const scopeRoot = opts && typeof opts === 'object' ? (opts.scopeRoot || null) : null;
+    const srcEvent = opts && typeof opts === 'object' ? (opts.event || null) : null;
+    const eventType = opts && typeof opts === 'object' ? String(opts.eventType || srcEvent?.type || '') : '';
+    const force = Boolean(opts && typeof opts === 'object' && opts.force === true);
+    const now = Date.now();
+    const sharedState = getSharedShortcutHealState(target, doc);
+    if (sharedState && (srcEvent || eventType)) {
+      if (srcEvent && sharedState.lastEvent === srcEvent) return false;
+      if (!force && eventType && sharedState.lastEventType === eventType && (now - sharedState.lastScanAt) < SHORTCUT_HEAL_SCAN_DEDUP_MS) {
+        return false;
+      }
+      if (!force && sharedState.lastHealAt > 0 && (now - sharedState.lastHealAt) < SHORTCUT_HEAL_GLOBAL_COOLDOWN_MS) {
+        return false;
+      }
+      if (srcEvent) sharedState.lastEvent = srcEvent;
+      if (eventType) sharedState.lastEventType = eventType;
+      sharedState.lastScanAt = now;
+    }
+    if (!hasVisibleStuckShortcutBadge(doc, target, scopeRoot)) return false;
     if (!target || typeof target.dispatchEvent !== 'function') return false;
     if (g) g.__AG_SHORTCUT_HEAL_IN_FLIGHT__ = true;
     try {
@@ -441,6 +615,7 @@
       if (doc && doc !== target && typeof doc.dispatchEvent === 'function') {
         try { doc.dispatchEvent(ev); } catch { }
       }
+      if (sharedState) sharedState.lastHealAt = now;
       return true;
     } catch {
       return false;
@@ -461,7 +636,10 @@
     let started = false;
     let disposed = false;
     let observer = null;
-    let cachedConvView = null;
+    const cachedConvViews = new Set();
+    let cachedConvViewsScanAt = 0;
+    let cachedSidebarEl = null;
+    let cachedSidebarScanAt = 0;
     let scanTimer = null;
     let toggleSyncTimer = null;
     let kebabFallbackTimer = null;
@@ -596,25 +774,7 @@
           prevActive.tagName === 'TEXTAREA')
       );
 
-      cancelKebabFallbackPoll();
-      const res = invokePinImpl === invokeNativePinAction
-        ? invokeNativePinAction(row, doc, {
-            setTimer,
-            clearTimer,
-            onFallbackTogglePinById: options.onFallbackTogglePinById,
-            onTimerChange: (timerId) => {
-              kebabFallbackTimer = timerId;
-            }
-          })
-        : invokePinImpl(row, doc, options);
-      if (res && typeof res.cancel === 'function') {
-        cancelPendingKebabFallback = res.cancel;
-      }
-      if (res && res.ok) {
-        if (res.delegatedFromRecent) {
-          clearNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR);
-          syncPinButtonState(btn, row);
-        }
+      const schedulePostToggleSync = (delayMs) => {
         if (toggleSyncTimer !== null) {
           try { clearTimer(toggleSyncTimer); } catch { }
           toggleSyncTimer = null;
@@ -631,7 +791,41 @@
               try { prevActive.focus?.({ preventScroll: true }); } catch { }
             }
           }
-        }, 60);
+        }, delayMs);
+      };
+
+      cancelKebabFallbackPoll();
+      const res = invokePinImpl === invokeNativePinAction
+        ? invokeNativePinAction(row, doc, {
+            setTimer,
+            clearTimer,
+            onFallbackTogglePinById: options.onFallbackTogglePinById,
+            onTimerChange: (timerId) => {
+              kebabFallbackTimer = timerId;
+            },
+            onMenuItemClicked: () => {
+              if (disposed) return;
+              cancelPendingKebabFallback = null;
+              clearNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR);
+              syncPinButtonState(btn, row);
+              if (isPageHidden()) {
+                pendingHiddenSync = true;
+              } else {
+                syncAllRows();
+              }
+              schedulePostToggleSync(40);
+            }
+          })
+        : invokePinImpl(row, doc, options);
+      if (res && typeof res.cancel === 'function') {
+        cancelPendingKebabFallback = res.cancel;
+      }
+      if (res && res.ok) {
+        if (res.delegatedFromRecent) {
+          clearNodeData(row, QUICK_PIN_SIG_DATA_KEY, QUICK_PIN_SIG_ATTR);
+          syncPinButtonState(btn, row);
+        }
+        schedulePostToggleSync(60);
       }
     }
 
@@ -734,13 +928,12 @@
       if (!row || typeof row.querySelectorAll !== 'function') return;
       try {
         const candidates = row.querySelectorAll('span, time, div');
-        const timeRe = /^(?:now|刚刚|刚才|\d+\s*(?:s|m|h|d|w|mo|y|秒|分|分钟|小时|天|周|月|年))$/i;
         for (const el of candidates) {
           if (!el || el === actionsEl) continue;
           if (actionsEl && typeof actionsEl.contains === 'function' && actionsEl.contains(el)) continue;
           if (el.children && el.children.length > 0) continue;
           const txt = String(el.textContent || '').trim();
-          if (txt && txt.length <= 10 && timeRe.test(txt)) {
+          if (txt && txt.length <= 16 && ROW_TIME_BADGE_RE.test(txt)) {
             if (el.getAttribute?.('data-ag-row-time') !== 'true') {
               el.setAttribute?.('data-ag-row-time', 'true');
             }
@@ -857,28 +1050,106 @@
       'page-container'
     ]);
 
-    function refreshCachedConvView() {
-      if (cachedConvView && cachedConvView.isConnected) return cachedConvView;
-      cachedConvView = doc?.querySelector?.('[data-testid="conversation-view"]') || null;
-      return cachedConvView;
+    function pruneDisconnectedConvViews() {
+      let pruned = false;
+      for (const view of cachedConvViews) {
+        if (!view || view.isConnected === false) {
+          cachedConvViews.delete(view);
+          pruned = true;
+        }
+      }
+      return pruned;
+    }
+
+    function refreshCachedConvViews(force = false) {
+      const pruned = pruneDisconnectedConvViews();
+      const now = Date.now();
+      const shouldScan = force || pruned || cachedConvViews.size === 0 || (now - cachedConvViewsScanAt) >= 400;
+      if (shouldScan && doc) {
+        cachedConvViewsScanAt = now;
+        try {
+          if (typeof doc.querySelectorAll === 'function') {
+            const list = doc.querySelectorAll('[data-testid="conversation-view"]') || [];
+            for (const view of list) {
+              if (view && view.isConnected !== false) cachedConvViews.add(view);
+            }
+          } else if (typeof doc.querySelector === 'function') {
+            const one = doc.querySelector('[data-testid="conversation-view"]');
+            if (one && one.isConnected !== false) cachedConvViews.add(one);
+          }
+        } catch { }
+      }
+      return cachedConvViews;
+    }
+
+    function refreshCachedSidebarEl(force = false) {
+      if (cachedSidebarEl && cachedSidebarEl.isConnected !== false) return cachedSidebarEl;
+      const wasDisconnected = Boolean(cachedSidebarEl);
+      cachedSidebarEl = null;
+      const now = Date.now();
+      if (!force && !wasDisconnected && (now - cachedSidebarScanAt) < 400) return null;
+      cachedSidebarScanAt = now;
+      if (!doc || typeof doc.querySelector !== 'function') return null;
+      try {
+        const listEl = doc.querySelector('[data-testid="conversation-list-sidebar"]') || null;
+        if (listEl && listEl.isConnected !== false) {
+          const outer = typeof listEl.closest === 'function'
+            ? listEl.closest('[data-testid="left-sidebar"], aside, [role="navigation"]')
+            : null;
+          cachedSidebarEl = (outer && outer.isConnected !== false && outer !== doc.body && outer !== doc.documentElement)
+            ? outer
+            : listEl;
+          return cachedSidebarEl;
+        }
+        const leftEl = doc.querySelector('[data-testid="left-sidebar"]') || null;
+        if (leftEl && leftEl.isConnected !== false) {
+          cachedSidebarEl = leftEl;
+          return cachedSidebarEl;
+        }
+      } catch { }
+      return null;
     }
 
     function isIgnoredNonSidebarTargetFast(node) {
       if (!node) return false;
       const el = node.nodeType === 1 ? node : (node.parentElement || node.parentNode);
       if (!el || el.nodeType !== 1) return false;
-      if (cachedConvView && cachedConvView.isConnected) {
-        if (el === cachedConvView || cachedConvView.contains?.(el)) return true;
+      if (el === doc?.body || el === doc?.documentElement) return false;
+      for (const view of cachedConvViews) {
+        if (!view || view.isConnected === false) {
+          cachedConvViews.delete(view);
+          continue;
+        }
+        if (el === view || (typeof view.contains === 'function' && view.contains(el))) return true;
+      }
+      const sidebarEl = refreshCachedSidebarEl();
+      if (sidebarEl && sidebarEl.isConnected !== false && typeof sidebarEl.contains === 'function') {
+        if (el === sidebarEl || sidebarEl.contains(el)) {
+          if (el.id === 'ag-context-meter' || el.getAttribute?.('data-ag-ws-owned') === 'true') return true;
+          return false;
+        }
+        if (typeof el.contains === 'function' && el.contains(sidebarEl)) {
+          return false;
+        }
+        const directTid = el.getAttribute?.('data-testid');
+        if (
+          directTid !== 'conversation-list-sidebar'
+          && directTid !== 'conversation-row-sidebar'
+          && directTid !== 'left-sidebar'
+          && directTid !== 'ag-sidebar-recent-section'
+        ) {
+          return true;
+        }
       }
       let cur = el;
-      for (let step = 0; step < 16 && cur && cur.nodeType === 1; step += 1) {
+      for (let step = 0; step < 32 && cur && cur.nodeType === 1; step += 1) {
         if (cur === doc?.body || cur === doc?.documentElement) return false;
         if (cur.id === 'ag-context-meter') return true;
         if (cur.getAttribute?.('data-ag-ws-owned') === 'true') return true;
         const tid = cur.getAttribute?.('data-testid');
-        if (tid === 'conversation-list-sidebar' || tid === 'conversation-row-sidebar') return false;
+        if (tid === 'conversation-list-sidebar' || tid === 'conversation-row-sidebar' || tid === 'left-sidebar') return false;
         if (tid && IGNORED_NON_SIDEBAR_TESTIDS.has(tid)) {
-          if (tid === 'conversation-view') cachedConvView = cur;
+          if (tid === 'conversation-view' && cur.isConnected !== false) cachedConvViews.add(cur);
           return true;
         }
         const cl = cur.classList;
@@ -894,7 +1165,7 @@
       if (!node || node.nodeType !== 1) return false;
       const tid = node.getAttribute?.('data-testid');
       if (tid && CHAT_CONTAINER_TESTIDS.has(tid)) {
-        if (tid === 'conversation-view' && node.isConnected !== false) cachedConvView = node;
+        if (tid === 'conversation-view' && node.isConnected !== false) cachedConvViews.add(node);
         return true;
       }
       return false;
@@ -984,27 +1255,33 @@
       return touched;
     }
 
-    function tryHealStuckShortcutBadges(force = false) {
+    function tryHealStuckShortcutBadges(force = false, ev = null, eventType = '') {
       if (disposed || !started) return false;
       const now = Date.now();
       if (!force && (now - lastShortcutHealAt) < SHORTCUT_HEAL_COOLDOWN_MS) return false;
-      const healed = healStuckSidebarShortcutBadges(doc, win);
+      const scopeRoot = refreshCachedSidebarEl(false);
+      const healed = healStuckSidebarShortcutBadges(doc, win, {
+        scopeRoot,
+        event: ev || null,
+        eventType: String(eventType || ev?.type || ''),
+        force: Boolean(force)
+      });
       if (healed) lastShortcutHealAt = now;
       return healed;
     }
 
-    function onWindowBlurForShortcutHeal() {
-      tryHealStuckShortcutBadges(true);
+    function onWindowBlurForShortcutHeal(ev) {
+      tryHealStuckShortcutBadges(true, ev || null, 'blur');
     }
 
-    function onWindowFocusForShortcutHeal() {
-      tryHealStuckShortcutBadges(true);
+    function onWindowFocusForShortcutHeal(ev) {
+      tryHealStuckShortcutBadges(true, ev || null, 'focus');
     }
 
     function onModifierKeyUpForShortcutHeal(ev) {
       if (!ev || ev.ctrlKey || ev.metaKey) return;
       if (!isModifierKeyReleaseEvent(ev)) return;
-      tryHealStuckShortcutBadges(false);
+      tryHealStuckShortcutBadges(false, ev, 'keyup');
     }
 
     function onRecentRenderedForQuickPin() {
@@ -1018,6 +1295,7 @@
       disposed = false;
       started = true;
       ensureQuickPinStyles(doc);
+      refreshCachedSidebarEl(true);
       if (isPageHidden()) {
         pendingHiddenSync = true;
       } else {
@@ -1033,7 +1311,8 @@
       if (MO && doc.body) {
         observer = new MO((mutations) => {
           if (disposed || !mutations || mutations.length === 0) return;
-          refreshCachedConvView();
+          refreshCachedConvViews();
+          refreshCachedSidebarEl();
           if (isPageHidden()) {
             let hasNonChat = false;
             for (let i = 0; i < mutations.length; i += 1) {
@@ -1106,7 +1385,10 @@
       try { win?.removeEventListener?.('ag-sidebar-recent-rendered', onRecentRenderedForQuickPin); } catch { }
       try { observer?.disconnect?.(); } catch { }
       observer = null;
-      cachedConvView = null;
+      cachedConvViews.clear();
+      cachedConvViewsScanAt = 0;
+      cachedSidebarEl = null;
+      cachedSidebarScanAt = 0;
       if (doc && typeof doc.querySelectorAll === 'function') {
         const btns = Array.from(doc.querySelectorAll(`button[${QUICK_PIN_ATTR}="true"]`) || []);
         for (const b of btns) {
@@ -1147,11 +1429,14 @@
     PIN_OUTLINE_SVG,
     PIN_FILLED_SVG,
     SHORTCUT_BADGE_SELECTOR,
+    ROW_TIME_BADGE_RE,
     buildQuickPinStyleSheet,
     resolveQuickPinCopy,
     findPinMenuItemFromFiber,
+    dismissFloatingHostMenu,
     invokeNativePinAction,
     hasVisibleStuckShortcutBadge,
+    isModifierKeyReleaseEvent,
     healStuckSidebarShortcutBadges,
     createSidebarQuickPinController
   };

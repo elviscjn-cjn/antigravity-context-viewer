@@ -102,7 +102,10 @@ jobs:
 
       - name: Verify Packaged Release Checksums
         run: |
-          (cd dist/release && sha256sum -c checksums.txt)
+          set -euo pipefail
+          cd dist/release
+          diff -u <(cut -c 67- checksums.txt | sort) <(printf '%s\n' *.zip *.vsix | sort)
+          sha256sum --strict -c checksums.txt
 
       - name: Resolve Release Metadata
         id: meta
@@ -127,7 +130,7 @@ jobs:
   publish-release:
     name: Attest & Publish GitHub Release
     needs: [package-release]
-    if: ${{ inputs.dry_run != true }}
+    if: ${{ inputs.dry_run != true && github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -148,7 +151,10 @@ jobs:
 
       - name: Re-Verify Staged Release Checksums
         run: |
-          (cd dist/release && sha256sum -c checksums.txt)
+          set -euo pipefail
+          cd dist/release
+          diff -u <(cut -c 67- checksums.txt | sort) <(printf '%s\n' *.zip *.vsix | sort)
+          sha256sum --strict -c checksums.txt
 
       - name: Attest Release Artifacts Build Provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -167,6 +173,7 @@ jobs:
             dist/release/*.zip
             dist/release/*.vsix
             dist/release/checksums.txt
+          fail_on_unmatched_files: true
           draft: false
           prerelease: ${{ needs.package-release.outputs.is_prerelease }}
         env:
