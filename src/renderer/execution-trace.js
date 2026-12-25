@@ -587,6 +587,7 @@ function omTraceWrapCanvasCtx(raw) {
   const noop = () => {};
   return {
     setTransform: typeof raw.setTransform === 'function' ? raw.setTransform.bind(raw) : noop,
+    translate: typeof raw.translate === 'function' ? raw.translate.bind(raw) : noop,
     clearRect: typeof raw.clearRect === 'function' ? raw.clearRect.bind(raw) : noop,
     save: typeof raw.save === 'function' ? raw.save.bind(raw) : noop,
     restore: typeof raw.restore === 'function' ? raw.restore.bind(raw) : noop,
@@ -1331,6 +1332,9 @@ function omTraceEnsureStyles(containerEl) {
     }
     .om-tl-wf-canvas {
       display: block;
+      position: absolute;
+      top: 0;
+      left: 0;
       width: 100%;
       cursor: pointer;
     }
@@ -2607,6 +2611,8 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
   ];
   const CANVAS_H = 232;
   const WF_ROW_H = 26;
+  const WF_MAX_CANVAS_PX = 16384;
+  const WF_VIRTUAL_OVERSCAN_ROWS = 12;
   const SNAP_MS = 160;
   const FADE_MS = 150;
   const ZOOM_MS = 240;
@@ -2627,7 +2633,37 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     brushRafId: null,
     resizeRafId: null,
     tlRafId: null,
+    wfRafId: null,
+    fgHoverRafId: null,
+    wfHoverRafId: null,
+    fgHoverPending: null,
+    wfHoverPending: null,
     cachedSwimRect: null,
+    layoutCache: {
+      tlWrapW: 0,
+      tlWrapH: 0,
+      fgRect: null,
+      wfGanttW: 0,
+      wfTreeW: 0,
+      wfScrollW: 0,
+      wfScrollH: 0,
+      wfCanvasRect: null,
+      tlTipW: 0,
+      tlTipH: 0,
+      wfTipW: 0,
+      wfTipH: 0,
+      floatBarW: 0,
+      floatBarH: 0
+    },
+    wfViewport: {
+      virtualized: false,
+      totalH: WF_ROW_H,
+      winTopPx: 0,
+      winLogicalH: WF_ROW_H,
+      startRow: 0,
+      endRow: 0,
+      width: 320
+    },
     resizeObserver: null,
     searchComposing: false,
     lastDataSig: '',
@@ -3037,6 +3073,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     lb.addEventListener('click', () => {
       st.wbLayout = lk;
       workbench.setAttribute('data-layout', lk);
+      invalidateLayoutCache();
       syncLayoutButtons();
       drawWaterfallCanvas();
     });
@@ -3178,6 +3215,91 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     return all.filter(eventMatchesFusionFilter);
   }
 
+  function invalidateLayoutCache() {
+    const lc = st.layoutCache;
+    lc.tlWrapW = 0;
+    lc.tlWrapH = 0;
+    lc.fgRect = null;
+    lc.wfGanttW = 0;
+    lc.wfTreeW = 0;
+    lc.wfScrollW = 0;
+    lc.wfScrollH = 0;
+    lc.wfCanvasRect = null;
+    lc.tlTipW = 0;
+    lc.tlTipH = 0;
+    lc.wfTipW = 0;
+    lc.wfTipH = 0;
+    lc.floatBarW = 0;
+    lc.floatBarH = 0;
+  }
+
+  function readCachedTlWrapWidth(refresh = false) {
+    const lc = st.layoutCache;
+    if (refresh || !(lc.tlWrapW > 0)) {
+      const measured = Number(tlCanvasWrap.clientWidth || 0);
+      if (measured > 0) lc.tlWrapW = Math.max(240, measured);
+      const measuredH = Number(tlCanvasWrap.clientHeight || 0);
+      if (measuredH > 0) lc.tlWrapH = Math.max(120, measuredH);
+    }
+    return lc.tlWrapW > 0 ? lc.tlWrapW : 640;
+  }
+
+  function readCachedWfMetrics(refresh = false) {
+    const lc = st.layoutCache;
+    if (refresh || !(lc.wfGanttW > 0)) {
+      const gw = Number(wfGanttCol.clientWidth || 0);
+      if (gw > 0) lc.wfGanttW = Math.max(140, gw);
+    }
+    if (refresh || !(lc.wfTreeW > 0)) {
+      const tw = Number(wfTreeCol.clientWidth || 0);
+      if (tw > 0) lc.wfTreeW = tw;
+    }
+    if (refresh || !(lc.wfScrollW > 0)) {
+      const sw = Number(wfScroll.clientWidth || 0);
+      if (sw > 0) lc.wfScrollW = Math.max(220, sw);
+    }
+    if (refresh || !(lc.wfScrollH > 0)) {
+      const sh = Number(wfScroll.clientHeight || 0);
+      if (sh > 0) lc.wfScrollH = Math.max(120, sh);
+    }
+    return {
+      wfGanttW: lc.wfGanttW > 0 ? lc.wfGanttW : 320,
+      wfTreeW: lc.wfTreeW > 0 ? lc.wfTreeW : 160,
+      wfScrollW: lc.wfScrollW > 0 ? lc.wfScrollW : ((lc.wfTreeW > 0 ? lc.wfTreeW : 160) + (lc.wfGanttW > 0 ? lc.wfGanttW : 320)),
+      wfScrollH: lc.wfScrollH > 0 ? lc.wfScrollH : 360
+    };
+  }
+
+  function readCachedCanvasRect(canvasEl, cacheKey, logicalW, logicalH, refresh = false) {
+    const lc = st.layoutCache;
+    if (refresh || !lc[cacheKey]) {
+      const r = typeof canvasEl.getBoundingClientRect === 'function'
+        ? canvasEl.getBoundingClientRect()
+        : { left: 0, top: 0, width: logicalW, height: logicalH };
+      lc[cacheKey] = {
+        left: Number(r.left || 0),
+        top: Number(r.top || 0),
+        width: Math.max(1, Number(r.width || logicalW)),
+        height: Math.max(1, Number(r.height || logicalH))
+      };
+    }
+    return lc[cacheKey];
+  }
+
+  function scheduleWaterfallDraw() {
+    if (st.disposed || !st.active || doc.visibilityState === 'hidden') return;
+    if (st.wfRafId != null) return;
+    if (win && typeof win.requestAnimationFrame === 'function') {
+      st.wfRafId = win.requestAnimationFrame(() => {
+        st.wfRafId = null;
+        if (st.disposed || !st.active) return;
+        drawWaterfallCanvas();
+      });
+    } else {
+      drawWaterfallCanvas();
+    }
+  }
+
   function kickTlRaf() {
     if (st.disposed || !st.active || doc.visibilityState === 'hidden') return;
     if (st.tlRafId != null) return;
@@ -3202,7 +3324,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     zoomReadout.textContent = zTxt;
     btnZoomSel.disabled = !(st.sel2D && st.sel2D.ids.size > 0);
     btnZoomBack.disabled = st.zoomStack.length === 0;
-    const cw = Math.max(240, Number(tlCanvasWrap.clientWidth || 640));
+    const cw = readCachedTlWrapWidth(false);
     const ticks = omTraceComputeTicks(st.viewStartMs, st.viewEndMs, cw);
     const stepTxt = ticks.stepMs >= 1000 ? `${ticks.stepMs / 1000}s` : `${ticks.stepMs}ms`;
     const prec = span < 5000 ? 3 : 2;
@@ -3370,7 +3492,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
 
   function buildBgAndBars() {
     const copy = getCopy();
-    const W = Math.max(240, Number(tlCanvasWrap.clientWidth || 640));
+    const W = readCachedTlWrapWidth(false);
     const H = CANVAS_H;
     const dpr = Math.min(Number(win?.devicePixelRatio || 1), 2);
     const PW = Math.round(W * dpr);
@@ -3711,8 +3833,15 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     }
     btnFloatInspect.textContent = `${copy.tlFloatInspect} (${cnt})`;
     floatSelBar.classList.add('is-visible');
-    const barW = Number(floatSelBar.offsetWidth || 210);
-    const barH = Number(floatSelBar.offsetHeight || 26);
+    const lc = st.layoutCache;
+    if (!(lc.floatBarW > 0)) {
+      const fw = Number(floatSelBar.offsetWidth || 0);
+      const fh = Number(floatSelBar.offsetHeight || 0);
+      if (fw > 0) lc.floatBarW = fw;
+      if (fh > 0) lc.floatBarH = fh;
+    }
+    const barW = lc.floatBarW > 0 ? lc.floatBarW : 210;
+    const barH = lc.floatBarH > 0 ? lc.floatBarH : 26;
     const fx = omTraceClamp(drawBox.x + drawBox.w - barW, 4, Math.max(4, st.G.W - barW - 4));
     let fy = drawBox.y - barH - 5;
     if (fy < 4) {
@@ -4045,42 +4174,69 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       tipNode.hidden = true;
       return;
     }
-    const copy = getCopy();
-    const isDark = st.opts?.theme !== 'light';
-    const col = isDark ? ev.colorDark : ev.colorLight;
-    const line1 = doc.createElement('div');
-    line1.className = 'om-tl-tip-line1';
-    const left = doc.createElement('span');
-    left.style.cssText = 'display:inline-flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;';
-    const dot = doc.createElement('span');
-    dot.className = 'om-tl-dot';
-    dot.style.backgroundColor = col;
-    const nm = doc.createElement('span');
-    nm.textContent = `${ev.seqId} ${ev.label}`;
-    omTraceAppend(left, dot, nm);
-    const durEl = doc.createElement('span');
-    durEl.textContent = omTraceFormatDurMs(ev.durationMs);
-    omTraceAppend(line1, left, durEl);
+    const isTlTip = tipNode === tlHoverTip;
+    const contentKey = `${ev.id}|${st.lang}|${st.opts?.theme || 'dark'}`;
+    if (tipNode.__omTipKey !== contentKey) {
+      tipNode.__omTipKey = contentKey;
+      const copy = getCopy();
+      const isDark = st.opts?.theme !== 'light';
+      const col = isDark ? ev.colorDark : ev.colorLight;
+      const line1 = doc.createElement('div');
+      line1.className = 'om-tl-tip-line1';
+      const left = doc.createElement('span');
+      left.style.cssText = 'display:inline-flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;';
+      const dot = doc.createElement('span');
+      dot.className = 'om-tl-dot';
+      dot.style.backgroundColor = col;
+      const nm = doc.createElement('span');
+      nm.textContent = `${ev.seqId} ${ev.label}`;
+      omTraceAppend(left, dot, nm);
+      const durEl = doc.createElement('span');
+      durEl.textContent = omTraceFormatDurMs(ev.durationMs);
+      omTraceAppend(line1, left, durEl);
 
-    const line2 = doc.createElement('div');
-    line2.className = 'om-tl-tip-line2';
-    line2.textContent = `${copy.tlTurnPrefix} #${ev.turn} · ${omTraceFormatRelClock(ev.startRelMs, 3)} - ${omTraceFormatRelClock(ev.endRelMs, 3)} · ${omTraceFormatDurMs(ev.durationMs)} · ${omTraceFormatTok(ev.tokens)} tok · ${omTraceFormatUsd(ev.costUsd)}`;
+      const line2 = doc.createElement('div');
+      line2.className = 'om-tl-tip-line2';
+      line2.textContent = `${copy.tlTurnPrefix} #${ev.turn} · ${omTraceFormatRelClock(ev.startRelMs, 3)} - ${omTraceFormatRelClock(ev.endRelMs, 3)} · ${omTraceFormatDurMs(ev.durationMs)} · ${omTraceFormatTok(ev.tokens)} tok · ${omTraceFormatUsd(ev.costUsd)}`;
 
-    tipNode.replaceChildren(line1, line2);
+      tipNode.replaceChildren(line1, line2);
+    }
     tipNode.hidden = false;
 
-    const maxW = Math.max(220, Number(hostWrap.clientWidth || 640));
-    const maxH = Math.max(120, Number(hostWrap.clientHeight || 240));
-    const tw = Math.min(310, Number(tipNode.offsetWidth || 260));
-    const th = Number(tipNode.offsetHeight || 44);
+    const lc = st.layoutCache;
+    let maxW;
+    let maxH;
+    if (isTlTip) {
+      const wrapW = readCachedTlWrapWidth(false);
+      maxW = Math.max(220, wrapW);
+      maxH = Math.max(120, lc.tlWrapH > 0 ? lc.tlWrapH : CANVAS_H);
+    } else {
+      const wfMetrics = readCachedWfMetrics(false);
+      maxW = Math.max(220, wfMetrics.wfScrollW);
+      maxH = Math.max(120, wfMetrics.wfScrollH);
+    }
+    const twKey = isTlTip ? 'tlTipW' : 'wfTipW';
+    const thKey = isTlTip ? 'tlTipH' : 'wfTipH';
+    if (!(lc[twKey] > 0)) {
+      const measuredTw = Number(tipNode.offsetWidth || 0);
+      const measuredTh = Number(tipNode.offsetHeight || 0);
+      if (measuredTw > 0) lc[twKey] = Math.min(310, measuredTw);
+      if (measuredTh > 0) lc[thKey] = measuredTh;
+    }
+    const tw = lc[twKey] > 0 ? lc[twKey] : 260;
+    const th = lc[thKey] > 0 ? lc[thKey] : 44;
     const tx = omTraceClamp(localX + 12, 6, Math.max(6, maxW - tw - 6));
     const ty = localY - th - 10 >= 4 ? (localY - th - 10) : omTraceClamp(localY + 14, 4, Math.max(4, maxH - th - 4));
     tipNode.style.transform = `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, 0)`;
   }
 
-  fgCanvas.addEventListener('pointermove', (e) => {
-    if (st.tlBrush) return;
-    const { x, y } = canvasLocalCoords(e, fgCanvas, st.G.W, st.G.H);
+  function processFgHoverMove() {
+    const pt = st.fgHoverPending;
+    st.fgHoverPending = null;
+    if (!pt || st.disposed || st.tlBrush) return;
+    const r = readCachedCanvasRect(fgCanvas, 'fgRect', st.G.W, st.G.H, false);
+    const x = (pt.clientX - r.left) * (st.G.W / Math.max(1, r.width));
+    const y = (pt.clientY - r.top) * (st.G.H / Math.max(1, r.height));
     const flagHit = hitTestFlagAt(x, y);
     const clipHit = !flagHit ? hitTestTurnClipAt(x, y) : null;
     if (flagHit || clipHit) {
@@ -4110,9 +4266,39 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     if (pill) showTwoLineTooltip(tlHoverTip, tlCanvasWrap, pill.ev, x, y);
     else tlHoverTip.hidden = true;
     if (dirty) kickTlRaf();
+  }
+
+  function scheduleFgHoverProcess() {
+    if (st.disposed || st.tlBrush || st.fgHoverRafId != null) return;
+    if (win && typeof win.requestAnimationFrame === 'function') {
+      st.fgHoverRafId = win.requestAnimationFrame(() => {
+        st.fgHoverRafId = null;
+        processFgHoverMove();
+      });
+    } else {
+      processFgHoverMove();
+    }
+  }
+
+  fgCanvas.addEventListener('pointerenter', () => {
+    st.layoutCache.fgRect = null;
+  });
+
+  fgCanvas.addEventListener('pointermove', (e) => {
+    if (st.tlBrush) return;
+    st.fgHoverPending = {
+      clientX: Number(e.clientX || 0),
+      clientY: Number(e.clientY || 0)
+    };
+    scheduleFgHoverProcess();
   });
 
   fgCanvas.addEventListener('pointerleave', () => {
+    st.fgHoverPending = null;
+    if (st.fgHoverRafId != null) {
+      win?.cancelAnimationFrame?.(st.fgHoverRafId);
+      st.fgHoverRafId = null;
+    }
     if (st.tlBrush) return;
     tlHoverTip.hidden = true;
     if (st.hoverEventId || st.hoverZone) {
@@ -4125,7 +4311,14 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
   fgCanvas.addEventListener('pointerdown', (e) => {
     if (e.button !== undefined && e.button !== 0) return;
     if (st.bgDirty) buildBgAndBars();
+    st.fgHoverPending = null;
+    if (st.fgHoverRafId != null) {
+      win?.cancelAnimationFrame?.(st.fgHoverRafId);
+      st.fgHoverRafId = null;
+    }
+    st.layoutCache.fgRect = null;
     const { rect, x, y } = canvasLocalCoords(e, fgCanvas, st.G.W, st.G.H);
+    st.layoutCache.fgRect = rect;
     tlHoverTip.hidden = true;
 
     const flagHit = hitTestFlagAt(x, y);
@@ -4172,6 +4365,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     st.tlBrush = B;
     st.snapAnim = null;
     st.hoverEventId = null;
+    syncWinDragListeners();
   });
 
   const onWinPointerMove = (e) => {
@@ -4207,30 +4401,31 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
   const onWinPointerUp = (e) => {
     const B = st.tlBrush;
     if (!B || (e.pointerId != null && e.pointerId !== B.pid)) return;
+    st.tlBrush = null;
+    st.G.rubber = null;
+    fgCanvas.setAttribute('data-snap-active', 'false');
+    syncWinDragListeners();
     try { fgCanvas.releasePointerCapture?.(B.pid); } catch { }
     if (e.type === 'pointercancel') {
-      st.tlBrush = null;
-      kickTlRaf();
+      if (!st.disposed) paintMainCanvas(nowTime());
       return;
     }
     if (B.moved) {
       const fromRect = computeLiveRubber(B);
       const { hitIds } = hitTest2DRubber(fromRect);
-      st.tlBrush = null;
       commitSel2DFromIds(hitIds, fromRect);
       if (st.sel2D && st.sel2D.ids.size > 0) {
         st.drawerMode = 'range';
       }
       syncFusionViews();
     } else {
-      st.tlBrush = null;
       const pill = hitTestPillAt(B.x0, B.y0);
       if (pill) {
         toggleEventSelection(pill.ev.id, { zoom: false });
       } else if (st.sel2D) {
         clearSel2DWithFade();
-      } else {
-        kickTlRaf();
+      } else if (!st.disposed) {
+        paintMainCanvas(nowTime());
       }
     }
   };
@@ -4344,10 +4539,30 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     drawWaterfallCanvas();
   };
 
+  const isEditableKeyTarget = (tgt) => {
+    if (!tgt) return false;
+    const tag = String(tgt.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (tgt.isContentEditable === true) return true;
+    if (typeof tgt.getAttribute === 'function') {
+      const ce = tgt.getAttribute('contenteditable');
+      if (ce === '' || ce === 'true' || ce === 'plaintext-only') return true;
+      if (tgt.getAttribute('role') === 'textbox') return true;
+    }
+    if (typeof tgt.closest === 'function') {
+      try {
+        if (tgt.closest('[contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"], [role="textbox"]')) {
+          return true;
+        }
+      } catch { }
+    }
+    return false;
+  };
+
   const onWinKeyDown = (e) => {
     if (st.disposed || !st.active || st.view !== 'timeline') return;
-    const tag = String(e?.target?.tagName || '').toUpperCase();
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e?.isComposing || e?.keyCode === 229) return;
+    if (isEditableKeyTarget(e?.target)) return;
     if (e.key === 'Escape') {
       if (st.drawerOpen) {
         st.drawerOpen = false;
@@ -4390,17 +4605,53 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       renderAll();
     }
   };
-  const cancelBrush = () => {
-    if (st.tlBrush) st.tlBrush = null;
-    if (!st.brush) return;
-    const pid = st.brush.pointerId;
-    st.brush = null;
-    swimWrap.classList.remove('is-dragging');
-    try { swimSvg.releasePointerCapture?.(pid); } catch { }
+  let tlWinDragBound = false;
+  let winBlurBound = false;
+  const syncWinDragListeners = () => {
+    const needTlDrag = !st.disposed && Boolean(st.tlBrush);
+    const needBlur = !st.disposed && Boolean(st.tlBrush || st.brush);
+    if (needTlDrag && !tlWinDragBound) {
+      tlWinDragBound = true;
+      win?.addEventListener?.('pointermove', onWinPointerMove);
+      win?.addEventListener?.('pointerup', onWinPointerUp);
+      win?.addEventListener?.('pointercancel', onWinPointerUp);
+    } else if (!needTlDrag && tlWinDragBound) {
+      tlWinDragBound = false;
+      win?.removeEventListener?.('pointermove', onWinPointerMove);
+      win?.removeEventListener?.('pointerup', onWinPointerUp);
+      win?.removeEventListener?.('pointercancel', onWinPointerUp);
+    }
+    if (needBlur && !winBlurBound) {
+      winBlurBound = true;
+      win?.addEventListener?.('blur', cancelBrush);
+    } else if (!needBlur && winBlurBound) {
+      winBlurBound = false;
+      win?.removeEventListener?.('blur', cancelBrush);
+    }
   };
+  const cancelBrush = () => {
+    const activeTlBrush = st.tlBrush;
+    const activeSwimBrush = st.brush;
+    st.tlBrush = null;
+    st.brush = null;
+    syncWinDragListeners();
+    if (activeTlBrush) {
+      st.G.rubber = null;
+      fgCanvas.setAttribute('data-snap-active', 'false');
+      try { fgCanvas.releasePointerCapture?.(activeTlBrush.pid); } catch { }
+      if (!st.disposed) paintMainCanvas(nowTime());
+    }
+    if (activeSwimBrush) {
+      swimWrap.classList.remove('is-dragging');
+      try { swimSvg.releasePointerCapture?.(activeSwimBrush.pointerId); } catch { }
+    }
+  };
+  fgCanvas.addEventListener('lostpointercapture', cancelBrush);
+  fgCanvas.addEventListener('pointercancel', cancelBrush);
   swimSvg.addEventListener('pointerdown', (e) => {
     if (e.button !== undefined && e.button !== 0) return;
     st.brush = { startX: e.clientX, r0: clientXToRatio(e.clientX, true), dragging: false, pointerId: e.pointerId };
+    syncWinDragListeners();
   });
   swimSvg.addEventListener('pointermove', (e) => {
     const b = st.brush;
@@ -4418,6 +4669,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
   const endBrush = (e) => {
     const b = st.brush;
     st.brush = null;
+    syncWinDragListeners();
     swimWrap.classList.remove('is-dragging');
     if (!b || !b.dragging) return;
     try { swimSvg.releasePointerCapture?.(b.pointerId); } catch { }
@@ -4431,10 +4683,6 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
   swimSvg.addEventListener('pointercancel', cancelBrush);
   swimSvg.addEventListener('lostpointercapture', cancelBrush);
 
-  win?.addEventListener?.('blur', cancelBrush);
-  win?.addEventListener?.('pointermove', onWinPointerMove);
-  win?.addEventListener?.('pointerup', onWinPointerUp);
-  win?.addEventListener?.('pointercancel', onWinPointerUp);
   win?.addEventListener?.('keydown', onWinKeyDown);
   win?.addEventListener?.('ag-timeline-prefs-change', onTimelinePrefsChange);
 
@@ -4444,6 +4692,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       st.resizeRafId = null;
       if (st.disposed) return;
       st.cachedSwimRect = null;
+      invalidateLayoutCache();
       st.bgDirty = true;
       syncViewSlider();
       if (st.view === 'timeline') {
@@ -4478,6 +4727,11 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       if (st.brushRafId != null) { win?.cancelAnimationFrame?.(st.brushRafId); st.brushRafId = null; }
       if (st.resizeRafId != null) { win?.cancelAnimationFrame?.(st.resizeRafId); st.resizeRafId = null; }
       if (st.tlRafId != null) { win?.cancelAnimationFrame?.(st.tlRafId); st.tlRafId = null; }
+      if (st.wfRafId != null) { win?.cancelAnimationFrame?.(st.wfRafId); st.wfRafId = null; }
+      if (st.fgHoverRafId != null) { win?.cancelAnimationFrame?.(st.fgHoverRafId); st.fgHoverRafId = null; }
+      if (st.wfHoverRafId != null) { win?.cancelAnimationFrame?.(st.wfHoverRafId); st.wfHoverRafId = null; }
+      st.fgHoverPending = null;
+      st.wfHoverPending = null;
     } else {
       root.removeAttribute('data-om-motion-paused');
       if (st.pendingRenderOnVisible && st.active) {
@@ -4903,18 +5157,65 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
   }
 
   function drawWaterfallCanvas() {
+    if (st.wfRafId != null) {
+      win?.cancelAnimationFrame?.(st.wfRafId);
+      st.wfRafId = null;
+    }
     const rows = st.wfRows;
     const isDark = st.opts?.theme !== 'light';
-    const W = Math.max(140, Number(wfGanttCol.clientWidth || 320));
-    const H = Math.max(WF_ROW_H, rows.length * WF_ROW_H);
+    const lc = readCachedWfMetrics(false);
+    const W = Math.max(140, lc.wfGanttW || 320);
+    const totalH = Math.max(WF_ROW_H, rows.length * WF_ROW_H);
     const dpr = Math.min(Number(win?.devicePixelRatio || 1), 2);
-    wfCanvas.style.height = `${H}px`;
-    const PW = Math.round(W * dpr);
-    const PH = Math.round(H * dpr);
+    const rawPhysicalH = Math.round(totalH * dpr);
+    const viewportH = Math.max(WF_ROW_H * 4, lc.wfScrollH || 360);
+    const scrollTop = Math.max(0, Number(wfScroll.scrollTop || 0));
+    const virtualized = rawPhysicalH > WF_MAX_CANVAS_PX || totalH > Math.max(viewportH * 3, 2400);
+
+    let startRow = 0;
+    let endRow = rows.length;
+    let winTopPx = 0;
+    let winLogicalH = totalH;
+
+    if (virtualized && rows.length > 0) {
+      const maxWindowLogicalH = Math.max(WF_ROW_H, Math.floor(WF_MAX_CANVAS_PX / Math.max(1, dpr)));
+      const targetWinH = Math.min(
+        totalH,
+        maxWindowLogicalH,
+        Math.max(viewportH + WF_VIRTUAL_OVERSCAN_ROWS * 2 * WF_ROW_H, WF_ROW_H * 40)
+      );
+      const maxWindowRows = Math.max(1, Math.floor(targetWinH / WF_ROW_H));
+      startRow = Math.max(0, Math.floor(scrollTop / WF_ROW_H) - WF_VIRTUAL_OVERSCAN_ROWS);
+      endRow = Math.min(rows.length, startRow + maxWindowRows);
+      if (endRow === rows.length) {
+        startRow = Math.max(0, endRow - maxWindowRows);
+      }
+      winTopPx = startRow * WF_ROW_H;
+      winLogicalH = Math.max(WF_ROW_H, (endRow - startRow) * WF_ROW_H);
+    }
+
+    wfGanttCol.style.height = `${totalH}px`;
+    wfCanvas.style.height = `${winLogicalH}px`;
+    wfCanvas.style.transform = winTopPx > 0 ? `translate3d(0, ${winTopPx}px, 0)` : 'translate3d(0, 0, 0)';
+
+    const PW = Math.min(WF_MAX_CANVAS_PX, Math.max(1, Math.round(W * dpr)));
+    const PH = Math.min(WF_MAX_CANVAS_PX, Math.max(1, Math.round(winLogicalH * dpr)));
+    const effectiveDprX = PW / Math.max(1, W);
+    const effectiveDprY = PH / Math.max(1, winLogicalH);
     if (wfCanvas.width !== PW || wfCanvas.height !== PH) {
       wfCanvas.width = PW;
       wfCanvas.height = PH;
     }
+    st.wfViewport = {
+      virtualized,
+      totalH,
+      winTopPx,
+      winLogicalH,
+      startRow,
+      endRow,
+      width: W
+    };
+    st.layoutCache.wfCanvasRect = null;
 
     const T0 = st.viewStartMs;
     const T1 = st.viewEndMs;
@@ -4967,24 +5268,29 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     st.wfLinks = links;
     wfCanvas.setAttribute('data-wf-rows', String(rows.length));
     wfCanvas.setAttribute('data-wf-links', String(links.length));
+    wfCanvas.setAttribute('data-wf-virtualized', virtualized ? 'true' : 'false');
+    wfCanvas.setAttribute('data-wf-win-start', String(startRow));
+    wfCanvas.setAttribute('data-wf-win-end', String(endRow));
 
     const ctx = omTraceWrapCanvasCtx(wfCanvas.getContext?.('2d'));
     if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, PW, PH);
+    ctx.setTransform(effectiveDprX, 0, 0, effectiveDprY, 0, -winTopPx * effectiveDprY);
 
+    const winBotPx = winTopPx + winLogicalH;
     const ticks = omTraceComputeTicks(T0, T1, W);
     for (const tk of ticks.majors) {
       ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.045)' : 'rgba(15,23,42,0.055)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(Math.round(tk.x) + 0.5, 0);
-      ctx.lineTo(Math.round(tk.x) + 0.5, H);
+      ctx.moveTo(Math.round(tk.x) + 0.5, winTopPx);
+      ctx.lineTo(Math.round(tk.x) + 0.5, winBotPx);
       ctx.stroke();
     }
 
     const hasSel = Boolean(st.sel2D && st.sel2D.ids.size > 0);
-    for (let i = 0; i < rows.length; i += 1) {
+    for (let i = startRow; i < endRow; i += 1) {
       const r = rows[i];
       const y = i * WF_ROW_H;
       if (st.wfHoverRowIdx === i) {
@@ -5017,7 +5323,10 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       ctx.strokeStyle = isDark ? 'rgba(217, 145, 38, 0.72)' : 'rgba(180, 108, 16, 0.72)';
       ctx.fillStyle = isDark ? '#D99126' : '#B46C10';
       ctx.lineWidth = 1.25;
+      const linkMinY = winTopPx - WF_ROW_H;
+      const linkMaxY = winBotPx + WF_ROW_H;
       for (const lk of links) {
+        if (Math.max(lk.y1, lk.y2) < linkMinY || Math.min(lk.y1, lk.y2) > linkMaxY) continue;
         const dx = lk.x2 - lk.x1;
         const cOff = Math.min(28, Math.max(8, Math.abs(dx) * 0.45));
         ctx.beginPath();
@@ -5031,7 +5340,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       ctx.restore();
     }
 
-    for (let i = 0; i < rows.length; i += 1) {
+    for (let i = startRow; i < endRow; i += 1) {
       const r = rows[i];
       if (r.kind !== 'event') continue;
       const ev = r.ev;
@@ -5140,13 +5449,14 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
         rowEl.addEventListener('click', () => toggleEventSelection(ev.id, { zoom: false }));
         rowEl.addEventListener('mouseenter', () => {
           st.wfHoverRowIdx = i;
-          drawWaterfallCanvas();
-          showTwoLineTooltip(wfTooltip, wfScroll, ev, Number(wfTreeCol.clientWidth || 160), i * WF_ROW_H - Number(wfScroll.scrollTop || 0) + 12);
+          scheduleWaterfallDraw();
+          const lc = readCachedWfMetrics(false);
+          showTwoLineTooltip(wfTooltip, wfScroll, ev, lc.wfTreeW || 160, i * WF_ROW_H - Number(wfScroll.scrollTop || 0) + 12);
         });
         rowEl.addEventListener('mouseleave', () => {
           st.wfHoverRowIdx = -1;
           wfTooltip.hidden = true;
-          drawWaterfallCanvas();
+          scheduleWaterfallDraw();
         });
       }
       frag.appendChild(rowEl);
@@ -5162,10 +5472,22 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     drawWaterfallCanvas();
   }
 
-  wfCanvas.addEventListener('pointermove', (e) => {
-    const W = Math.max(140, Number(wfGanttCol.clientWidth || 320));
-    const H = Math.max(WF_ROW_H, st.wfRows.length * WF_ROW_H);
-    const { x, y } = canvasLocalCoords(e, wfCanvas, W, H);
+  function resolveWaterfallPointerCoords(clientX, clientY, refreshRect = false) {
+    const vp = st.wfViewport;
+    const W = Math.max(140, vp.width || readCachedWfMetrics(false).wfGanttW || 320);
+    const winLogicalH = Math.max(WF_ROW_H, vp.winLogicalH || Math.max(WF_ROW_H, st.wfRows.length * WF_ROW_H));
+    const r = readCachedCanvasRect(wfCanvas, 'wfCanvasRect', W, winLogicalH, refreshRect);
+    const x = (clientX - r.left) * (W / Math.max(1, r.width));
+    const localY = (clientY - r.top) * (winLogicalH / Math.max(1, r.height));
+    const contentY = (vp.winTopPx || 0) + localY;
+    return { x, y: contentY };
+  }
+
+  function processWfHoverMove() {
+    const pt = st.wfHoverPending;
+    st.wfHoverPending = null;
+    if (!pt || st.disposed) return;
+    const { x, y } = resolveWaterfallPointerCoords(pt.clientX, pt.clientY, false);
     const idx = Math.floor(y / WF_ROW_H);
     const r = st.wfRows[idx];
     if (st.wfHoverRowIdx !== idx) {
@@ -5173,21 +5495,69 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       drawWaterfallCanvas();
     }
     if (r && r.kind === 'event') {
-      const treeW = Number(wfTreeCol.clientWidth || 160);
-      showTwoLineTooltip(wfTooltip, wfScroll, r.ev, treeW + x, y - Number(wfScroll.scrollTop || 0));
+      const lc = readCachedWfMetrics(false);
+      showTwoLineTooltip(wfTooltip, wfScroll, r.ev, (lc.wfTreeW || 160) + x, y - Number(wfScroll.scrollTop || 0));
     } else {
       wfTooltip.hidden = true;
     }
+  }
+
+  function scheduleWfHoverProcess() {
+    if (st.disposed || st.wfHoverRafId != null) return;
+    if (win && typeof win.requestAnimationFrame === 'function') {
+      st.wfHoverRafId = win.requestAnimationFrame(() => {
+        st.wfHoverRafId = null;
+        processWfHoverMove();
+      });
+    } else {
+      processWfHoverMove();
+    }
+  }
+
+  const onWfScroll = () => {
+    if (st.disposed || !st.active || st.view !== 'timeline') return;
+    st.layoutCache.wfCanvasRect = null;
+    const vp = st.wfViewport;
+    if (vp && vp.virtualized) {
+      const curScrollTop = Math.max(0, Number(wfScroll.scrollTop || 0));
+      const lc = readCachedWfMetrics(false);
+      const curViewH = Math.max(WF_ROW_H * 4, lc.wfScrollH || 360);
+      const margin = WF_ROW_H * 4;
+      const topEdge = vp.winTopPx;
+      const botEdge = topEdge + vp.winLogicalH;
+      const needRedraw = (curScrollTop < topEdge + margin && vp.startRow > 0)
+        || (curScrollTop + curViewH > botEdge - margin && vp.endRow < st.wfRows.length);
+      if (needRedraw) {
+        scheduleWaterfallDraw();
+      }
+    }
+  };
+  wfScroll.addEventListener('scroll', onWfScroll, { passive: true });
+
+  wfCanvas.addEventListener('pointerenter', () => {
+    st.layoutCache.wfCanvasRect = null;
+  });
+  wfCanvas.addEventListener('pointermove', (e) => {
+    st.wfHoverPending = {
+      clientX: Number(e.clientX || 0),
+      clientY: Number(e.clientY || 0)
+    };
+    scheduleWfHoverProcess();
   });
   wfCanvas.addEventListener('pointerleave', () => {
-    st.wfHoverRowIdx = -1;
+    st.wfHoverPending = null;
+    if (st.wfHoverRafId != null) {
+      win?.cancelAnimationFrame?.(st.wfHoverRafId);
+      st.wfHoverRafId = null;
+    }
+    if (st.wfHoverRowIdx !== -1) {
+      st.wfHoverRowIdx = -1;
+      scheduleWaterfallDraw();
+    }
     wfTooltip.hidden = true;
-    drawWaterfallCanvas();
   });
   wfCanvas.addEventListener('click', (e) => {
-    const W = Math.max(140, Number(wfGanttCol.clientWidth || 320));
-    const H = Math.max(WF_ROW_H, st.wfRows.length * WF_ROW_H);
-    const { y } = canvasLocalCoords(e, wfCanvas, W, H);
+    const { y } = resolveWaterfallPointerCoords(Number(e.clientX || 0), Number(e.clientY || 0), true);
     const idx = Math.floor(y / WF_ROW_H);
     const r = st.wfRows[idx];
     if (!r) return;
@@ -6365,7 +6735,14 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     if (!st.active) {
       if (st.rafId != null) { win?.cancelAnimationFrame?.(st.rafId); st.rafId = null; }
       if (st.tlRafId != null) { win?.cancelAnimationFrame?.(st.tlRafId); st.tlRafId = null; }
+      if (st.wfRafId != null) { win?.cancelAnimationFrame?.(st.wfRafId); st.wfRafId = null; }
+      if (st.fgHoverRafId != null) { win?.cancelAnimationFrame?.(st.fgHoverRafId); st.fgHoverRafId = null; }
+      if (st.wfHoverRafId != null) { win?.cancelAnimationFrame?.(st.wfHoverRafId); st.wfHoverRafId = null; }
+      st.fgHoverPending = null;
+      st.wfHoverPending = null;
+      cancelBrush();
     } else if (!st.disposed) {
+      invalidateLayoutCache();
       renderAll();
     }
   }
@@ -6409,20 +6786,24 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     if (st.brushRafId != null) { win?.cancelAnimationFrame?.(st.brushRafId); st.brushRafId = null; }
     if (st.resizeRafId != null) { win?.cancelAnimationFrame?.(st.resizeRafId); st.resizeRafId = null; }
     if (st.tlRafId != null) { win?.cancelAnimationFrame?.(st.tlRafId); st.tlRafId = null; }
+    if (st.wfRafId != null) { win?.cancelAnimationFrame?.(st.wfRafId); st.wfRafId = null; }
+    if (st.fgHoverRafId != null) { win?.cancelAnimationFrame?.(st.fgHoverRafId); st.fgHoverRafId = null; }
+    if (st.wfHoverRafId != null) { win?.cancelAnimationFrame?.(st.wfHoverRafId); st.wfHoverRafId = null; }
+    st.fgHoverPending = null;
+    st.wfHoverPending = null;
     if (st.resizeObserver) {
       try { st.resizeObserver.disconnect(); } catch { }
       st.resizeObserver = null;
     }
     st.cachedSwimRect = null;
+    invalidateLayoutCache();
     cancelBrush();
-    win?.removeEventListener?.('blur', cancelBrush);
-    win?.removeEventListener?.('pointermove', onWinPointerMove);
-    win?.removeEventListener?.('pointerup', onWinPointerUp);
-    win?.removeEventListener?.('pointercancel', onWinPointerUp);
+    syncWinDragListeners();
     win?.removeEventListener?.('keydown', onWinKeyDown);
     win?.removeEventListener?.('ag-timeline-prefs-change', onTimelinePrefsChange);
     try { doc.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
     scrollBox.removeEventListener('scroll', onScroll);
+    wfScroll.removeEventListener('scroll', onWfScroll);
     if (containerEl.__omTraceCtrl === handle) {
       delete containerEl.__omTraceCtrl;
     }
