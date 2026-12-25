@@ -3714,6 +3714,14 @@
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
     }
+    @keyframes ag-cp-spin-alt {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes ag-cp-subtle-breathe {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.78; }
+    }
     @keyframes ag-cp-theme-sync-sweep {
       0% { background-position: -65% 0; opacity: 0.72; }
       55% { opacity: 1; }
@@ -5108,11 +5116,15 @@
     #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-q-cell {
       background: rgba(24, 24, 27, 0.11);
     }
+    #${COMPACT_ROOT_ID} .ag-cp-q-list.is-syncing-subtle {
+      animation: ag-cp-subtle-breathe 960ms cubic-bezier(0.22, 1, 0.36, 1) 2;
+      transition: opacity 180ms ease;
+    }
     #${COMPACT_ROOT_ID} .ag-cp-q-cell-fill {
       display: block;
       height: 100%;
       border-radius: 2px;
-      transition: width 180ms ease, background-color 180ms ease;
+      transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1), background-color 200ms ease;
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-pct {
       font-size: 11.5px;
@@ -5331,11 +5343,26 @@
       justify-content: center;
       flex-shrink: 0;
     }
-    #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-spinning .ag-cp-refresh-icon svg {
-      animation: ag-cp-spin 720ms linear infinite;
+    #${COMPACT_ROOT_ID} .ag-cp-refresh-icon .ag-cp-ico-done {
+      display: none;
     }
-    #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-spin-once .ag-cp-refresh-icon svg {
-      animation: ag-cp-spin 520ms cubic-bezier(0.22, 0.8, 0.32, 1) 1;
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-refreshing .ag-cp-refresh-icon .ag-cp-ico-refresh,
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-spinning .ag-cp-refresh-icon .ag-cp-ico-refresh,
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-spin-once .ag-cp-refresh-icon .ag-cp-ico-refresh {
+      transform-origin: 50% 50%;
+      animation: ag-cp-spin 540ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-refreshing.is-spin-alt .ag-cp-refresh-icon .ag-cp-ico-refresh,
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-spinning.is-spin-alt .ag-cp-refresh-icon .ag-cp-ico-refresh {
+      transform-origin: 50% 50%;
+      animation: ag-cp-spin-alt 540ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-refresh-done .ag-cp-refresh-icon .ag-cp-ico-refresh {
+      display: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-refresh-done .ag-cp-refresh-icon .ag-cp-ico-done {
+      display: inline-block;
+      color: var(--ag-cp-ok, #2FBF71);
     }
     /* 全精简面板所有交互按键统一物理按压触觉反馈（排除上下文行与分段条避免点按缩放闪烁） */
     #${COMPACT_ROOT_ID} button:not(:disabled) {
@@ -6204,12 +6231,16 @@
     }
     @media (prefers-reduced-motion: reduce) {
       #${COMPACT_ROOT_ID} .ag-cp-seg,
+      #${COMPACT_ROOT_ID} .ag-cp-q-list.is-syncing-subtle,
       #${COMPACT_ROOT_ID} .ag-cp-q-cell-fill,
       #${COMPACT_ROOT_ID} .ag-cp-q-tip,
       #${COMPACT_ROOT_ID} .ag-cp-ac-menu,
       #${COMPACT_ROOT_ID} .ag-cp-link-btn,
-      #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-spinning .ag-cp-refresh-icon svg,
-      #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-spin-once .ag-cp-refresh-icon svg,
+      #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-refreshing .ag-cp-refresh-icon .ag-cp-ico-refresh,
+      #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-spinning .ag-cp-refresh-icon .ag-cp-ico-refresh,
+      #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-spin-once .ag-cp-refresh-icon .ag-cp-ico-refresh,
+      #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-refreshing.is-spin-alt .ag-cp-refresh-icon .ag-cp-ico-refresh,
+      #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-spinning.is-spin-alt .ag-cp-refresh-icon .ag-cp-ico-refresh,
       #${COMPACT_ROOT_ID} .ag-cp-export,
       #${COMPACT_ROOT_ID} .ag-cp-kx-bar,
       #${COMPACT_ROOT_ID} .ag-cp-kx-dot,
@@ -7302,9 +7333,187 @@
     let seenTopbarHostEl = null;
     let cooldownTickTimer = null;
     let cacheWarmthTickTimer = null;
+    const QUOTA_REFRESH_TURN_MS = 540;
+    const QUOTA_REFRESH_DONE_MS = 400;
+    let quotaRefreshTurnTimer = null;
+    let quotaRefreshDoneTimer = null;
+    let quotaRefreshPhase = 'idle';
+    let persistentQuotaRefreshBtn = null;
+    let persistentQuotaRefreshLabel = null;
     let pendingRestoreAfterViewerClose = null;
     let lastViewerBodyScrollTop = 0;
     let lastAutoFocusedViewerItemId = null;
+
+    function isCompactReducedMotion() {
+      try {
+        return Boolean(win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+      } catch {
+        return false;
+      }
+    }
+
+    function clearQuotaRefreshVisualTimers() {
+      if (quotaRefreshTurnTimer) {
+        try { clearTimeout(quotaRefreshTurnTimer); } catch { }
+        quotaRefreshTurnTimer = null;
+      }
+      if (quotaRefreshDoneTimer) {
+        try { clearTimeout(quotaRefreshDoneTimer); } catch { }
+        quotaRefreshDoneTimer = null;
+      }
+      quotaRefreshPhase = 'idle';
+      if (persistentQuotaRefreshBtn) {
+        persistentQuotaRefreshBtn.classList.remove('is-refreshing', 'is-spinning', 'is-spin-once', 'is-spin-alt', 'is-refresh-done');
+        setAttrIfChanged(persistentQuotaRefreshBtn, 'data-refresh-state', 'idle');
+      }
+    }
+
+    function syncQuotaSubtleState() {
+      if (!rootEl) return;
+      const qListNode = rootEl.querySelector?.('.ag-cp-q-list');
+      if (qListNode) {
+        const shouldPulse = Boolean(!quotaCollapsed && (lastQuotaModel?.refreshing || quotaRefreshPhase === 'spinning') && qListNode.querySelector?.('.ag-cp-q'));
+        qListNode.classList.toggle('is-syncing-subtle', shouldPulse);
+      }
+    }
+
+    function finishQuotaRefreshSpinToDoneOrIdle() {
+      if (disposed || !persistentQuotaRefreshBtn) return;
+      persistentQuotaRefreshBtn.classList.remove('is-refreshing', 'is-spinning', 'is-spin-once', 'is-spin-alt');
+      syncQuotaSubtleState();
+      const failed = Boolean(lastQuotaModel?.isError || lastQuotaModel?.isUnauth);
+      if (failed) {
+        quotaRefreshPhase = 'idle';
+        persistentQuotaRefreshBtn.classList.remove('is-refresh-done');
+        setAttrIfChanged(persistentQuotaRefreshBtn, 'data-refresh-state', 'idle');
+        return;
+      }
+      quotaRefreshPhase = 'done';
+      persistentQuotaRefreshBtn.classList.add('is-refresh-done');
+      setAttrIfChanged(persistentQuotaRefreshBtn, 'data-refresh-state', 'done');
+      if (quotaRefreshDoneTimer) {
+        try { clearTimeout(quotaRefreshDoneTimer); } catch { }
+      }
+      quotaRefreshDoneTimer = setTimeout(() => {
+        quotaRefreshDoneTimer = null;
+        if (disposed || quotaRefreshPhase !== 'done' || !persistentQuotaRefreshBtn) return;
+        quotaRefreshPhase = 'idle';
+        persistentQuotaRefreshBtn.classList.remove('is-refresh-done');
+        setAttrIfChanged(persistentQuotaRefreshBtn, 'data-refresh-state', 'idle');
+      }, QUOTA_REFRESH_DONE_MS);
+    }
+
+    function startQuotaRefreshVisualCycle() {
+      if (disposed || !persistentQuotaRefreshBtn) return;
+      if (quotaRefreshPhase === 'spinning' && quotaRefreshTurnTimer) return;
+      if (quotaRefreshTurnTimer) {
+        try { clearTimeout(quotaRefreshTurnTimer); } catch { }
+        quotaRefreshTurnTimer = null;
+      }
+      if (quotaRefreshDoneTimer) {
+        try { clearTimeout(quotaRefreshDoneTimer); } catch { }
+        quotaRefreshDoneTimer = null;
+      }
+      const reduced = isCompactReducedMotion();
+      quotaRefreshPhase = 'spinning';
+      persistentQuotaRefreshBtn.classList.remove('is-refresh-done', 'is-spin-alt');
+      if (!reduced) {
+        persistentQuotaRefreshBtn.classList.add('is-refreshing', 'is-spinning');
+      }
+      setAttrIfChanged(persistentQuotaRefreshBtn, 'data-refresh-state', 'spinning');
+      syncQuotaSubtleState();
+
+      if (reduced) {
+        if (!lastQuotaModel?.refreshing) {
+          quotaRefreshTurnTimer = setTimeout(() => {
+            quotaRefreshTurnTimer = null;
+            if (!lastQuotaModel?.refreshing) finishQuotaRefreshSpinToDoneOrIdle();
+          }, 0);
+        }
+        return;
+      }
+
+      const scheduleTurn = () => {
+        quotaRefreshTurnTimer = setTimeout(() => {
+          quotaRefreshTurnTimer = null;
+          if (disposed || quotaRefreshPhase !== 'spinning' || !persistentQuotaRefreshBtn) return;
+          if (lastQuotaModel?.refreshing) {
+            persistentQuotaRefreshBtn.classList.toggle('is-spin-alt');
+            scheduleTurn();
+            return;
+          }
+          finishQuotaRefreshSpinToDoneOrIdle();
+        }, QUOTA_REFRESH_TURN_MS);
+      };
+      scheduleTurn();
+    }
+
+    function ensurePersistentQuotaRefreshBtn() {
+      if (persistentQuotaRefreshBtn && persistentQuotaRefreshLabel) {
+        return persistentQuotaRefreshBtn;
+      }
+      const btn = doc.createElement('button');
+      btn.className = 'ag-cp-link-btn';
+      btn.type = 'button';
+      btn.setAttribute('data-testid', 'ag-compact-quota-refresh');
+      btn.setAttribute('data-refresh-state', 'idle');
+      const refIconWrap = doc.createElement('span');
+      refIconWrap.className = 'ag-cp-refresh-icon';
+      if (typeof doc.createElementNS === 'function') {
+        const rSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        rSvg.setAttribute('width', '12');
+        rSvg.setAttribute('height', '12');
+        rSvg.setAttribute('viewBox', '0 0 16 16');
+        rSvg.setAttribute('fill', 'none');
+        rSvg.setAttribute('aria-hidden', 'true');
+        rSvg.setAttribute('class', 'ag-cp-ico-refresh');
+        const rp = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+        rp.setAttribute('d', 'M13.5 8a5.5 5.5 0 1 1-1.35-3.6M13.5 3.2v2.9h-2.9');
+        rp.setAttribute('stroke', 'currentColor');
+        rp.setAttribute('stroke-width', '1.6');
+        rp.setAttribute('stroke-linecap', 'round');
+        rp.setAttribute('stroke-linejoin', 'round');
+        rSvg.appendChild(rp);
+        refIconWrap.appendChild(rSvg);
+
+        const cSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        cSvg.setAttribute('width', '12');
+        cSvg.setAttribute('height', '12');
+        cSvg.setAttribute('viewBox', '0 0 16 16');
+        cSvg.setAttribute('fill', 'none');
+        cSvg.setAttribute('aria-hidden', 'true');
+        cSvg.setAttribute('class', 'ag-cp-ico-done');
+        const cp = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+        cp.setAttribute('d', 'M3.2 8.4L6.4 11.6L12.8 4.6');
+        cp.setAttribute('stroke', 'currentColor');
+        cp.setAttribute('stroke-width', '1.75');
+        cp.setAttribute('stroke-linecap', 'round');
+        cp.setAttribute('stroke-linejoin', 'round');
+        cSvg.appendChild(cp);
+        refIconWrap.appendChild(cSvg);
+      } else {
+        const rSp = doc.createElement('span');
+        rSp.className = 'ag-cp-ico-refresh';
+        rSp.textContent = '↻';
+        const cSp = doc.createElement('span');
+        cSp.className = 'ag-cp-ico-done';
+        cSp.textContent = '✓';
+        refIconWrap.appendChild(rSp);
+        refIconWrap.appendChild(cSp);
+      }
+      const lbl = doc.createElement('span');
+      lbl.setAttribute('data-cp-refresh-label', 'true');
+      btn.appendChild(refIconWrap);
+      btn.appendChild(lbl);
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        startQuotaRefreshVisualCycle();
+        try { opts.onRefreshQuota?.(); } catch { }
+      });
+      persistentQuotaRefreshBtn = btn;
+      persistentQuotaRefreshLabel = lbl;
+      return btn;
+    }
 
     const fileViewerCtrl = createContextFileViewerController({
       readContextItem: opts.readContextItem,
@@ -8825,7 +9034,7 @@
       fileViewerCtrl.onSessionSync(ctxModel?.sessionId || '');
 
       let effectiveQModel = qModel;
-      const acctNormKey = String(qModel?.accountScopeKey || '').trim().toLowerCase();
+      const acctNormKey = String(qModel?.accountScopeKey || qModel?.accountDisplay || (qModel ? '__active_default__' : '')).trim().toLowerCase();
       if (qModel && acctNormKey && !qModel.isUnauth && !qModel.accountMismatchWithView) {
         const hasValidWindow = Array.isArray(qModel.windows) && qModel.windows.some((w) => w && w.hasData && !w.noPermission);
         const allNoPerm = Array.isArray(qModel.windows) && qModel.windows.length > 0 && qModel.windows.every((w) => w && w.noPermission);
@@ -8838,7 +9047,24 @@
           || syncLower === 'loading'
         );
         if (hasValidWindow) {
-          lastValidQuotaModelByAccount.set(acctNormKey, qModel);
+          let mergedQModel = qModel;
+          if (isTransientPending && lastValidQuotaModelByAccount.has(acctNormKey)) {
+            const prevValid = lastValidQuotaModelByAccount.get(acctNormKey);
+            const prevMap = new Map((prevValid?.windows || []).filter((pw) => pw && pw.hasData).map((pw) => [pw.windowKey, pw]));
+            let preservedAny = false;
+            const nextWindows = qModel.windows.map((w) => {
+              if (w && !w.hasData && !w.noPermission && prevMap.has(w.windowKey)) {
+                preservedAny = true;
+                return prevMap.get(w.windowKey);
+              }
+              return w;
+            });
+            if (preservedAny) {
+              mergedQModel = { ...qModel, windows: nextWindows };
+            }
+          }
+          effectiveQModel = mergedQModel;
+          lastValidQuotaModelByAccount.set(acctNormKey, mergedQModel);
           if (lastValidQuotaModelByAccount.size > 16) {
             const oldestKey = lastValidQuotaModelByAccount.keys().next().value;
             if (oldestKey !== undefined) lastValidQuotaModelByAccount.delete(oldestKey);
@@ -9075,11 +9301,17 @@
         return el;
       };
 
-      const frag = (shouldBuildTop && shouldBuildBottom) ? doc.createDocumentFragment() : null;
+      const canPatchExistingBottomInPlace = Boolean(
+        !activeViewer
+        && !hasExistingViewer
+        && existingPartBottom
+        && existingPartBottom.parentElement === rootEl
+      );
+      const frag = (shouldBuildTop && shouldBuildBottom && !canPatchExistingBottomInPlace) ? doc.createDocumentFragment() : null;
       const partTop = shouldBuildTop ? mk('div', 'ag-cp-part-top') : null;
       if (partTop) partTop.setAttribute('data-testid', 'ag-compact-part-top');
-      const partBottom = shouldBuildBottom ? mk('div', 'ag-cp-part-bottom') : null;
-      if (partBottom) partBottom.setAttribute('data-testid', 'ag-compact-part-bottom');
+      const partBottom = (shouldBuildBottom && !canPatchExistingBottomInPlace) ? mk('div', 'ag-cp-part-bottom') : existingPartBottom;
+      if (partBottom && !canPatchExistingBottomInPlace) partBottom.setAttribute('data-testid', 'ag-compact-part-bottom');
       const fc = ctxModel.forecast;
       const ctl = ctxModel?.controls || null;
 
@@ -10178,97 +10410,116 @@
         ctxBottomBody.appendChild(ctlWrap);
       }
 
-      partBottom.appendChild(ctxBottomBody);
+      const patchOrBuildQuotaWindowRow = (w, existingRow = null) => {
+        const row = existingRow || mk('div', 'ag-cp-q');
+        setAttrIfChanged(row, 'data-testid', `ag-compact-quota-${w.windowKey}`);
+        setAttrIfChanged(row, 'data-pool-theme', w.poolTheme || qModel.poolTheme || 'gemini');
+        setAttrIfChanged(row, 'data-usage-tier', w.usageTier || 'unknown');
+        setAttrIfChanged(row, 'data-forecast-kind', w.forecast?.kind || 'none');
+        setAttrIfChanged(row, 'tabindex', '0');
+        setAttrIfChanged(row, 'role', 'group');
 
-      partBottom.appendChild(mk('div', 'ag-cp-sep'));
-      const qHdr = mk('div', 'ag-cp-sec-hdr');
-      qHdr.setAttribute('data-testid', 'ag-compact-quota-hdr');
-      const qToggle = mk('button', 'ag-cp-sec-toggle');
-      qToggle.type = 'button';
-      qToggle.setAttribute('aria-expanded', quotaCollapsed ? 'false' : 'true');
-      qToggle.appendChild(mk('span', '', copy.sectionQuota));
-      qToggle.appendChild(mk('span', 'ag-cp-caret', quotaCollapsed ? '▸' : '▾'));
-      qToggle.addEventListener('click', () => {
-        quotaCollapsed = !quotaCollapsed;
-        render(lastContextModel, lastQuotaModel, { force: true });
-      });
-      qHdr.appendChild(qToggle);
-      if (qModel?.accountDisplay) {
-        const acctNode = mk('span', 'ag-cp-acct', qModel.accountDisplay);
-        acctNode.setAttribute('data-testid', 'ag-compact-quota-account');
-        acctNode.title = qModel.accountDisplay;
-        qHdr.appendChild(acctNode);
-      }
-      partBottom.appendChild(qHdr);
+        const rowAriaParts = [`${w.label} ${w.pctText}`];
+        if (w.weeklyPacingText) rowAriaParts.push(w.weeklyPacingText);
+        if (w.forecast?.tooltipText) rowAriaParts.push(w.forecast.tooltipText);
+        else if (w.resetText) rowAriaParts.push(w.resetText);
+        setAttrIfChanged(row, 'aria-label', rowAriaParts.join(' · '));
+        if (w.forecast?.tooltipText) {
+          row.title = w.weeklyPacingText ? `${w.weeklyPacingText} · ${w.forecast.tooltipText}` : w.forecast.tooltipText;
+        } else if (w.resetText) {
+          row.title = w.weeklyPacingText
+            ? `${w.label} · ${w.resetText} · ${w.weeklyPacingText}`
+            : `${w.label} · ${w.resetText}`;
+        } else {
+          row.title = '';
+        }
 
-      const qList = mk('div', 'ag-cp-q-list');
-      qList.setAttribute('data-pool-theme', qModel?.poolTheme || 'gemini');
-      qList.hidden = quotaCollapsed;
-      if (!quotaCollapsed) {
-      if (!qModel || qModel.isUnauth) {
-        qList.appendChild(mk('div', 'ag-cp-q-empty is-bad', copy.quotaUnauth));
-      } else if (!qModel.windows || qModel.windows.length === 0) {
-        qList.appendChild(mk('div', `ag-cp-q-empty${qModel.isError ? ' is-bad' : ''}`, qModel.isError ? copy.quotaError : copy.quotaEmpty));
-      } else {
-        for (const w of qModel.windows) {
-          const row = mk('div', 'ag-cp-q');
-          row.setAttribute('data-testid', `ag-compact-quota-${w.windowKey}`);
-          row.setAttribute('data-pool-theme', w.poolTheme || qModel.poolTheme || 'gemini');
-          row.setAttribute('data-usage-tier', w.usageTier || 'unknown');
-          row.setAttribute('data-forecast-kind', w.forecast?.kind || 'none');
-          row.setAttribute('tabindex', '0');
-          row.setAttribute('role', 'group');
+        const resolvedBarColorDark = w.barColors
+          ? (w.barColors.dark || w.barColor)
+          : (w.barColor || (w.tone === 'bad' ? COMPACT_PALETTE.dark.bad : (w.tone === 'warn' ? COMPACT_PALETTE.dark.warn : (w.tone === 'ok' ? COMPACT_PALETTE.dark.ok : COMPACT_PALETTE.dark.other))));
+        const resolvedBarColorLight = w.barColors
+          ? (w.barColors.light || w.barColor)
+          : (w.barColor || (w.tone === 'bad' ? COMPACT_PALETTE.light.bad : (w.tone === 'warn' ? COMPACT_PALETTE.light.warn : (w.tone === 'ok' ? COMPACT_PALETTE.light.ok : COMPACT_PALETTE.light.other))));
+        const resolvedBarColor = theme === 'light' ? resolvedBarColorLight : resolvedBarColorDark;
 
-          const rowAriaParts = [`${w.label} ${w.pctText}`];
-          if (w.weeklyPacingText) rowAriaParts.push(w.weeklyPacingText);
-          if (w.forecast?.tooltipText) rowAriaParts.push(w.forecast.tooltipText);
-          else if (w.resetText) rowAriaParts.push(w.resetText);
-          row.setAttribute('aria-label', rowAriaParts.join(' · '));
-          if (w.forecast?.tooltipText) {
-            row.title = w.weeklyPacingText ? `${w.weeklyPacingText} · ${w.forecast.tooltipText}` : w.forecast.tooltipText;
-          } else if (w.resetText) {
-            row.title = w.weeklyPacingText
-              ? `${w.label} · ${w.resetText} · ${w.weeklyPacingText}`
-              : `${w.label} · ${w.resetText}`;
-          }
-
-          const head = mk('div', 'ag-cp-q-head');
-          const lbl = mk('span', 'ag-cp-q-lbl');
-          lbl.title = w.label;
-          if (w.isClaudePool || qModel.isClaudePool) {
-            const pDot = mk('span', 'ag-cp-q-pool-dot');
-            pDot.setAttribute('aria-hidden', 'true');
-            lbl.appendChild(pDot);
-          }
-          lbl.appendChild(mk('span', '', w.label));
-          head.appendChild(lbl);
-
-          const pctLabel = w.toneText ? `${w.pctText} ${w.toneText}` : w.pctText;
-          const pctEl = mk('span', `ag-cp-q-pct is-${w.tone}`, pctLabel);
-          const resolvedBarColorDark = w.barColors
-            ? (w.barColors.dark || w.barColor)
-            : (w.barColor || (w.tone === 'bad' ? COMPACT_PALETTE.dark.bad : (w.tone === 'warn' ? COMPACT_PALETTE.dark.warn : (w.tone === 'ok' ? COMPACT_PALETTE.dark.ok : COMPACT_PALETTE.dark.other))));
-          const resolvedBarColorLight = w.barColors
-            ? (w.barColors.light || w.barColor)
-            : (w.barColor || (w.tone === 'bad' ? COMPACT_PALETTE.light.bad : (w.tone === 'warn' ? COMPACT_PALETTE.light.warn : (w.tone === 'ok' ? COMPACT_PALETTE.light.ok : COMPACT_PALETTE.light.other))));
-          const resolvedBarColor = theme === 'light' ? resolvedBarColorLight : resolvedBarColorDark;
-          if (w.hasData && resolvedBarColor) {
-            pctEl.style.color = resolvedBarColor;
-            pctEl.setAttribute('data-cp-q-color-dark', resolvedBarColorDark);
-            pctEl.setAttribute('data-cp-q-color-light', resolvedBarColorLight);
-            pctEl.setAttribute('data-cp-q-color-prop', 'color');
-          }
-          head.appendChild(pctEl);
+        let head = existingRow ? row.querySelector?.('.ag-cp-q-head') : null;
+        if (!head) {
+          head = mk('div', 'ag-cp-q-head');
           row.appendChild(head);
+        }
+        let lbl = head.querySelector?.('.ag-cp-q-lbl');
+        if (!lbl) {
+          lbl = mk('span', 'ag-cp-q-lbl');
+          head.appendChild(lbl);
+        } else {
+          if (typeof lbl.replaceChildren === 'function') lbl.replaceChildren();
+          else lbl.textContent = '';
+        }
+        lbl.title = w.label;
+        if (w.isClaudePool || qModel.isClaudePool) {
+          const pDot = mk('span', 'ag-cp-q-pool-dot');
+          pDot.setAttribute('aria-hidden', 'true');
+          lbl.appendChild(pDot);
+        }
+        lbl.appendChild(mk('span', '', w.label));
 
-          const cellsBox = mk('div', 'ag-cp-q-cells');
+        const pctLabel = w.toneText ? `${w.pctText} ${w.toneText}` : w.pctText;
+        let pctEl = head.querySelector?.('.ag-cp-q-pct');
+        const nextPctCls = `ag-cp-q-pct is-${w.tone}`;
+        if (!pctEl) {
+          pctEl = mk('span', nextPctCls, pctLabel);
+          head.appendChild(pctEl);
+        } else {
+          if (pctEl.className !== nextPctCls) pctEl.className = nextPctCls;
+          setTextIfChanged(pctEl, pctLabel);
+        }
+        if (w.hasData && resolvedBarColor) {
+          pctEl.style.color = resolvedBarColor;
+          setAttrIfChanged(pctEl, 'data-cp-q-color-dark', resolvedBarColorDark);
+          setAttrIfChanged(pctEl, 'data-cp-q-color-light', resolvedBarColorLight);
+          setAttrIfChanged(pctEl, 'data-cp-q-color-prop', 'color');
+        } else {
+          pctEl.style.color = '';
+          removeAttrIfPresent(pctEl, 'data-cp-q-color-dark');
+          removeAttrIfPresent(pctEl, 'data-cp-q-color-light');
+          removeAttrIfPresent(pctEl, 'data-cp-q-color-prop');
+        }
+
+        const segs = Array.isArray(w.segments) && w.segments.length > 0
+          ? w.segments
+          : buildQuotaSegments(w.hasData ? w.remainingPct : null, QUOTA_SEGMENT_COUNT);
+        let cellsBox = existingRow ? row.querySelector?.(`[data-testid="ag-compact-quota-bar-${w.windowKey}"]`) : null;
+        if (!cellsBox) {
+          cellsBox = mk('div', 'ag-cp-q-cells');
           cellsBox.setAttribute('data-testid', `ag-compact-quota-bar-${w.windowKey}`);
-          cellsBox.setAttribute('data-usage-tier', w.usageTier || 'unknown');
-          cellsBox.setAttribute('data-pool-theme', w.poolTheme || qModel.poolTheme || 'gemini');
           cellsBox.setAttribute('aria-hidden', 'true');
-          const segs = Array.isArray(w.segments) && w.segments.length > 0
-            ? w.segments
-            : buildQuotaSegments(w.hasData ? w.remainingPct : null, QUOTA_SEGMENT_COUNT);
+          row.appendChild(cellsBox);
+        }
+        setAttrIfChanged(cellsBox, 'data-usage-tier', w.usageTier || 'unknown');
+        setAttrIfChanged(cellsBox, 'data-pool-theme', w.poolTheme || qModel.poolTheme || 'gemini');
+
+        const existingFills = cellsBox.querySelectorAll ? cellsBox.querySelectorAll('.ag-cp-q-cell-fill') : [];
+        if (existingFills.length === segs.length) {
+          for (let i = 0; i < segs.length; i += 1) {
+            const seg = segs[i];
+            const fill = existingFills[i];
+            const targetWidth = `${seg.fillPct}%`;
+            if (fill.style.width !== targetWidth) fill.style.width = targetWidth;
+            if (seg.fillPct > 0 && resolvedBarColor) {
+              fill.style.backgroundColor = resolvedBarColor;
+              setAttrIfChanged(fill, 'data-cp-q-color-dark', resolvedBarColorDark);
+              setAttrIfChanged(fill, 'data-cp-q-color-light', resolvedBarColorLight);
+              setAttrIfChanged(fill, 'data-cp-q-color-prop', 'backgroundColor');
+            } else {
+              fill.style.backgroundColor = '';
+              removeAttrIfPresent(fill, 'data-cp-q-color-dark');
+              removeAttrIfPresent(fill, 'data-cp-q-color-light');
+              removeAttrIfPresent(fill, 'data-cp-q-color-prop');
+            }
+          }
+        } else {
+          if (typeof cellsBox.replaceChildren === 'function') cellsBox.replaceChildren();
+          else cellsBox.children = [];
           for (const seg of segs) {
             const cell = mk('span', 'ag-cp-q-cell');
             const fill = mk('span', 'ag-cp-q-cell-fill');
@@ -10282,153 +10533,307 @@
             cell.appendChild(fill);
             cellsBox.appendChild(cell);
           }
-          row.appendChild(cellsBox);
+        }
 
-          if (w.forecast?.inlineText) {
-            const fcCls = w.forecast.kind === 'exhausted'
-              ? 'ag-cp-q-forecast is-exhausted'
-              : 'ag-cp-q-forecast is-over-pace';
-            const fcEl = mk('div', fcCls, w.forecast.inlineText);
+        let fcEl = row.querySelector?.(`[data-testid="ag-compact-quota-forecast-${w.windowKey}"]`);
+        let subEl = row.querySelector?.('.ag-cp-q-sub');
+        if (w.forecast?.inlineText) {
+          const fcCls = w.forecast.kind === 'exhausted'
+            ? 'ag-cp-q-forecast is-exhausted'
+            : 'ag-cp-q-forecast is-over-pace';
+          if (!fcEl) {
+            fcEl = mk('div', fcCls, w.forecast.inlineText);
             fcEl.setAttribute('data-testid', `ag-compact-quota-forecast-${w.windowKey}`);
-            row.appendChild(fcEl);
+            if (subEl) row.insertBefore(fcEl, subEl);
+            else row.appendChild(fcEl);
+          } else {
+            if (fcEl.className !== fcCls) fcEl.className = fcCls;
+            setTextIfChanged(fcEl, w.forecast.inlineText);
           }
+        } else if (fcEl) {
+          fcEl.remove?.();
+        }
 
-          const subText = w.autoSwitchText ? `${w.resetText} · ${w.autoSwitchText}` : w.resetText;
-          const subEl = mk('span', 'ag-cp-q-sub');
-          const subTxtSpan = mk('span', 'ag-cp-q-sub-text', subText);
-          if (subText) subTxtSpan.title = subText;
-          subEl.appendChild(subTxtSpan);
-          if (w.weeklyPacingText) {
-            const pwEl = mk('span', 'ag-cp-q-pacing-warn', w.weeklyPacingText);
-            pwEl.setAttribute('data-testid', `ag-compact-quota-pacing-${w.windowKey}`);
-            pwEl.title = w.weeklyPacingText;
-            subEl.appendChild(pwEl);
-          }
+        const subText = w.autoSwitchText ? `${w.resetText} · ${w.autoSwitchText}` : w.resetText;
+        if (!subEl) {
+          subEl = mk('span', 'ag-cp-q-sub');
           row.appendChild(subEl);
-
-          if (w.forecast?.hasDetail) {
-            const tip = mk('div', 'ag-cp-q-tip');
-            tip.setAttribute('role', 'tooltip');
-            tip.setAttribute('data-testid', `ag-compact-quota-tip-${w.windowKey}`);
-            tip.appendChild(mk('div', 'ag-cp-q-tip-title', `${w.label} · ${w.forecast.detailTitle}`));
-            const sumCls = w.forecast.kind === 'over_pace'
-              ? 'ag-cp-q-tip-summary is-over-pace'
-              : (w.forecast.kind === 'exhausted' ? 'ag-cp-q-tip-summary is-exhausted' : 'ag-cp-q-tip-summary');
-            tip.appendChild(mk('div', sumCls, w.forecast.detailSummary));
-            if (Array.isArray(w.forecast.detailRows) && w.forecast.detailRows.length > 0) {
-              const rowsBox = mk('div', 'ag-cp-q-tip-rows');
-              for (const dr of w.forecast.detailRows) {
-                const tr = mk('div', 'ag-cp-q-tip-row');
-                tr.appendChild(mk('span', 'ag-cp-q-tip-k', dr.label));
-                tr.appendChild(mk('span', 'ag-cp-q-tip-v', dr.value));
-                rowsBox.appendChild(tr);
-              }
-              tip.appendChild(rowsBox);
-            }
-            row.appendChild(tip);
+        }
+        let subTxtSpan = subEl.querySelector?.('.ag-cp-q-sub-text');
+        if (!subTxtSpan) {
+          subTxtSpan = mk('span', 'ag-cp-q-sub-text', subText);
+          subEl.insertBefore(subTxtSpan, subEl.firstChild || null);
+        } else {
+          setTextIfChanged(subTxtSpan, subText);
+        }
+        subTxtSpan.title = subText || '';
+        let pwEl = subEl.querySelector?.(`[data-testid="ag-compact-quota-pacing-${w.windowKey}"]`);
+        if (w.weeklyPacingText) {
+          if (!pwEl) {
+            pwEl = mk('span', 'ag-cp-q-pacing-warn', w.weeklyPacingText);
+            pwEl.setAttribute('data-testid', `ag-compact-quota-pacing-${w.windowKey}`);
+            subEl.appendChild(pwEl);
+          } else {
+            setTextIfChanged(pwEl, w.weeklyPacingText);
           }
-
-          qList.appendChild(row);
+          pwEl.title = w.weeklyPacingText;
+        } else if (pwEl) {
+          pwEl.remove?.();
         }
-      }
-      }
-      partBottom.appendChild(qList);
 
-      const foot = mk('div', 'ag-cp-foot');
-      const footLeft = mk('span', 'ag-cp-foot-left');
-      const statusSpan = mk('span', `ag-cp-foot-status is-${qModel?.statusTone || 'normal'}`, qModel?.statusText || copy.unknown);
-      statusSpan.setAttribute('data-testid', 'ag-compact-quota-status');
-      footLeft.appendChild(statusSpan);
-      footLeft.appendChild(mk('span', '', '·'));
+        const oldTip = row.querySelector?.(`[data-testid="ag-compact-quota-tip-${w.windowKey}"]`);
+        if (oldTip) oldTip.remove?.();
+        if (w.forecast?.hasDetail) {
+          const tip = mk('div', 'ag-cp-q-tip');
+          tip.setAttribute('role', 'tooltip');
+          tip.setAttribute('data-testid', `ag-compact-quota-tip-${w.windowKey}`);
+          tip.appendChild(mk('div', 'ag-cp-q-tip-title', `${w.label} · ${w.forecast.detailTitle}`));
+          const sumCls = w.forecast.kind === 'over_pace'
+            ? 'ag-cp-q-tip-summary is-over-pace'
+            : (w.forecast.kind === 'exhausted' ? 'ag-cp-q-tip-summary is-exhausted' : 'ag-cp-q-tip-summary');
+          tip.appendChild(mk('div', sumCls, w.forecast.detailSummary));
+          if (Array.isArray(w.forecast.detailRows) && w.forecast.detailRows.length > 0) {
+            const rowsBox = mk('div', 'ag-cp-q-tip-rows');
+            for (const dr of w.forecast.detailRows) {
+              const tr = mk('div', 'ag-cp-q-tip-row');
+              tr.appendChild(mk('span', 'ag-cp-q-tip-k', dr.label));
+              tr.appendChild(mk('span', 'ag-cp-q-tip-v', dr.value));
+              rowsBox.appendChild(tr);
+            }
+            tip.appendChild(rowsBox);
+          }
+          row.appendChild(tip);
+        }
 
-      const refBtnCls = `ag-cp-link-btn${qModel?.refreshing ? ' is-spinning' : ''}`;
-      const refBtn = mk('button', refBtnCls);
-      refBtn.type = 'button';
-      refBtn.setAttribute('data-testid', 'ag-compact-quota-refresh');
-      refBtn.disabled = Boolean(qModel?.refreshing || qModel?.cooldownRemainSec > 0);
-      const refIconWrap = mk('span', 'ag-cp-refresh-icon');
-      if (typeof doc.createElementNS === 'function') {
-        const rSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        rSvg.setAttribute('width', '12');
-        rSvg.setAttribute('height', '12');
-        rSvg.setAttribute('viewBox', '0 0 16 16');
-        rSvg.setAttribute('fill', 'none');
-        rSvg.setAttribute('aria-hidden', 'true');
-        const rp = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-        rp.setAttribute('d', 'M13.5 8a5.5 5.5 0 1 1-1.35-3.6M13.5 3.2v2.9h-2.9');
-        rp.setAttribute('stroke', 'currentColor');
-        rp.setAttribute('stroke-width', '1.6');
-        rp.setAttribute('stroke-linecap', 'round');
-        rp.setAttribute('stroke-linejoin', 'round');
-        rSvg.appendChild(rp);
-        refIconWrap.appendChild(rSvg);
-      } else {
-        refIconWrap.textContent = '↻';
-      }
-      refBtn.appendChild(refIconWrap);
-      refBtn.appendChild(mk('span', '',
-        qModel?.refreshing
+        return row;
+      };
+
+      const populateQuotaListContainer = (qList) => {
+        setAttrIfChanged(qList, 'data-pool-theme', qModel?.poolTheme || 'gemini');
+        qList.hidden = quotaCollapsed;
+        if (quotaCollapsed) {
+          qList.classList.remove('is-syncing-subtle');
+          return;
+        }
+        if (!qModel || qModel.isUnauth) {
+          qList.classList.remove('is-syncing-subtle');
+          if (typeof qList.replaceChildren === 'function') qList.replaceChildren(mk('div', 'ag-cp-q-empty is-bad', copy.quotaUnauth));
+          return;
+        }
+        if (!qModel.windows || qModel.windows.length === 0) {
+          qList.classList.remove('is-syncing-subtle');
+          if (typeof qList.replaceChildren === 'function') qList.replaceChildren(mk('div', `ag-cp-q-empty${qModel.isError ? ' is-bad' : ''}`, qModel.isError ? copy.quotaError : copy.quotaEmpty));
+          return;
+        }
+
+        for (const emp of Array.from(qList.querySelectorAll?.('.ag-cp-q-empty') || [])) {
+          emp.remove?.();
+        }
+
+        const existingRowMap = new Map();
+        for (const ch of Array.from(qList.children || [])) {
+          const tid = ch?.getAttribute?.('data-testid') || '';
+          if (tid.startsWith('ag-compact-quota-')) {
+            existingRowMap.set(tid.slice('ag-compact-quota-'.length), ch);
+          }
+        }
+
+        const wantedKeys = new Set();
+        let idx = 0;
+        for (const w of qModel.windows) {
+          wantedKeys.add(w.windowKey);
+          const reused = existingRowMap.get(w.windowKey) || null;
+          const rowNode = patchOrBuildQuotaWindowRow(w, reused);
+          const curAtIdx = qList.children?.[idx] || null;
+          if (curAtIdx !== rowNode) {
+            if (curAtIdx && typeof qList.insertBefore === 'function') {
+              qList.insertBefore(rowNode, curAtIdx);
+            } else {
+              qList.appendChild(rowNode);
+            }
+          }
+          idx += 1;
+        }
+
+        for (const [wk, staleNode] of existingRowMap.entries()) {
+          if (!wantedKeys.has(wk)) staleNode.remove?.();
+        }
+      };
+
+      const syncQuotaRefreshBtnInPlace = () => {
+        const refBtn = ensurePersistentQuotaRefreshBtn();
+        refBtn.disabled = Boolean(qModel?.refreshing || qModel?.cooldownRemainSec > 0);
+        const nextTxt = qModel?.refreshing
           ? copy.quotaRefreshing
-          : (qModel?.cooldownRemainSec > 0 ? `${copy.quotaCooldown} ${qModel.cooldownRemainSec}s` : copy.quotaRefresh)
-      ));
-      refBtn.addEventListener('click', () => {
-        refBtn.classList.remove('is-spin-once');
-        void refBtn.offsetWidth;
-        refBtn.classList.add('is-spin-once');
-        try { opts.onRefreshQuota?.(); } catch { }
-      });
-      footLeft.appendChild(refBtn);
-      foot.appendChild(footLeft);
-      const communityStrip = mk('div', 'ag-cp-community-strip');
-      communityStrip.setAttribute('data-testid', 'ag-compact-community-strip');
-      try {
-        const starApi = (typeof globalThis !== 'undefined' && globalThis.AGStarFounderBadge)
-          || (typeof window !== 'undefined' && window.AGStarFounderBadge)
-          || null;
-        if (starApi && typeof starApi.buildCompactCornerBadgeEl === 'function' && typeof opts.getStarBadgeState === 'function') {
-          const runtimeMeta = typeof opts.getStarBadgeRuntime === 'function' ? (opts.getStarBadgeRuntime() || {}) : {};
-          const starNode = starApi.buildCompactCornerBadgeEl(doc, opts.getStarBadgeState(), {
-            t: opts.translate,
-            locale: lang,
-            oneClickStarAvailable: Boolean(runtimeMeta.oneClickStarAvailable),
-            detectedGithubUser: runtimeMeta.detectedGithubUser || null,
-            onOpenRepo: () => { try { opts.onOpenRepo?.(); } catch { } },
-            onOneClickStar: typeof opts.onOneClickStar === 'function'
-              ? () => { try { opts.onOneClickStar?.(); } catch { } }
-              : null,
-            onOpenStarSettings: () => { try { opts.onOpenStarSettings?.(); } catch { } },
-            onDismiss: typeof opts.onDismissStarBadge === 'function'
-              ? () => { try { opts.onDismissStarBadge?.(); } catch { } }
-              : null
-          });
-          if (starNode) communityStrip.appendChild(starNode);
+          : (qModel?.cooldownRemainSec > 0 ? `${copy.quotaCooldown} ${qModel.cooldownRemainSec}s` : copy.quotaRefresh);
+        if (persistentQuotaRefreshLabel) {
+          setTextIfChanged(persistentQuotaRefreshLabel, nextTxt);
         }
-      } catch { }
-      try {
-        const portalApi = (typeof globalThis !== 'undefined' && globalThis.AGQuickIssuePrPortal)
-          || (typeof window !== 'undefined' && window.AGQuickIssuePrPortal)
-          || (typeof require === 'function' ? (() => { try { return require('./quick-issue-pr-portal.js'); } catch { return null; } })() : null);
-        if (portalApi && typeof portalApi.buildCompactQuickPortalEl === 'function') {
-          const paneW = measuredPaneWidth;
-          const portalNode = portalApi.buildCompactQuickPortalEl(doc, {
-            t: opts.translate,
-            containerWidth: paneW,
-            getRuntimeMeta: () => (typeof opts.getQuickPortalRuntimeMeta === 'function' ? (opts.getQuickPortalRuntimeMeta() || {}) : {}),
-            onOpenIssue: typeof opts.onOpenQuickIssue === 'function'
-              ? (url) => { try { opts.onOpenQuickIssue(url); } catch { } }
-              : undefined,
-            onOpenPr: typeof opts.onOpenQuickPr === 'function'
-              ? (url) => { try { opts.onOpenQuickPr(url); } catch { } }
-              : undefined
-          });
-          if (portalNode) communityStrip.appendChild(portalNode);
+        if (qModel?.refreshing) {
+          startQuotaRefreshVisualCycle();
+        } else if (quotaRefreshPhase === 'spinning' && isCompactReducedMotion()) {
+          finishQuotaRefreshSpinToDoneOrIdle();
+        } else if (quotaRefreshPhase === 'idle') {
+          refBtn.classList.remove('is-refreshing', 'is-spinning', 'is-spin-once', 'is-spin-alt', 'is-refresh-done');
         }
-      } catch { }
-      if (communityStrip.children.length > 0) foot.appendChild(communityStrip);
-      partBottom.appendChild(foot);
+        return refBtn;
+      };
+
+      const buildCommunityStripNode = () => {
+        const communityStrip = mk('div', 'ag-cp-community-strip');
+        communityStrip.setAttribute('data-testid', 'ag-compact-community-strip');
+        try {
+          const starApi = (typeof globalThis !== 'undefined' && globalThis.AGStarFounderBadge)
+            || (typeof window !== 'undefined' && window.AGStarFounderBadge)
+            || null;
+          if (starApi && typeof starApi.buildCompactCornerBadgeEl === 'function' && typeof opts.getStarBadgeState === 'function') {
+            const runtimeMeta = typeof opts.getStarBadgeRuntime === 'function' ? (opts.getStarBadgeRuntime() || {}) : {};
+            const starNode = starApi.buildCompactCornerBadgeEl(doc, opts.getStarBadgeState(), {
+              t: opts.translate,
+              locale: lang,
+              oneClickStarAvailable: Boolean(runtimeMeta.oneClickStarAvailable),
+              detectedGithubUser: runtimeMeta.detectedGithubUser || null,
+              onOpenRepo: () => { try { opts.onOpenRepo?.(); } catch { } },
+              onOneClickStar: typeof opts.onOneClickStar === 'function'
+                ? () => { try { opts.onOneClickStar?.(); } catch { } }
+                : null,
+              onOpenStarSettings: () => { try { opts.onOpenStarSettings?.(); } catch { } },
+              onDismiss: typeof opts.onDismissStarBadge === 'function'
+                ? () => { try { opts.onDismissStarBadge?.(); } catch { } }
+                : null
+            });
+            if (starNode) communityStrip.appendChild(starNode);
+          }
+        } catch { }
+        try {
+          const portalApi = (typeof globalThis !== 'undefined' && globalThis.AGQuickIssuePrPortal)
+            || (typeof window !== 'undefined' && window.AGQuickIssuePrPortal)
+            || (typeof require === 'function' ? (() => { try { return require('./quick-issue-pr-portal.js'); } catch { return null; } })() : null);
+          if (portalApi && typeof portalApi.buildCompactQuickPortalEl === 'function') {
+            const paneW = measuredPaneWidth;
+            const portalNode = portalApi.buildCompactQuickPortalEl(doc, {
+              t: opts.translate,
+              containerWidth: paneW,
+              getRuntimeMeta: () => (typeof opts.getQuickPortalRuntimeMeta === 'function' ? (opts.getQuickPortalRuntimeMeta() || {}) : {}),
+              onOpenIssue: typeof opts.onOpenQuickIssue === 'function'
+                ? (url) => { try { opts.onOpenQuickIssue(url); } catch { } }
+                : undefined,
+              onOpenPr: typeof opts.onOpenQuickPr === 'function'
+                ? (url) => { try { opts.onOpenQuickPr(url); } catch { } }
+                : undefined
+            });
+            if (portalNode) communityStrip.appendChild(portalNode);
+          }
+        } catch { }
+        return communityStrip;
+      };
+
+      if (canPatchExistingBottomInPlace) {
+        const oldCtxBottomBody = existingPartBottom.querySelector?.('[data-testid="ag-compact-context-body-controls"]');
+        if (oldCtxBottomBody) {
+          replaceDirectChild(existingPartBottom, oldCtxBottomBody, ctxBottomBody);
+        } else {
+          existingPartBottom.insertBefore(ctxBottomBody, existingPartBottom.firstChild || null);
+        }
+
+        const existingQHdr = existingPartBottom.querySelector?.('[data-testid="ag-compact-quota-hdr"]');
+        if (existingQHdr) {
+          const qToggleBtn = existingQHdr.querySelector?.('.ag-cp-sec-toggle');
+          if (qToggleBtn) {
+            setAttrIfChanged(qToggleBtn, 'aria-expanded', quotaCollapsed ? 'false' : 'true');
+            const titleSp = qToggleBtn.children?.[0];
+            const caretSp = qToggleBtn.querySelector?.('.ag-cp-caret');
+            if (titleSp) setTextIfChanged(titleSp, copy.sectionQuota);
+            if (caretSp) setTextIfChanged(caretSp, quotaCollapsed ? '▸' : '▾');
+          }
+          let acctNode = existingQHdr.querySelector?.('[data-testid="ag-compact-quota-account"]');
+          if (qModel?.accountDisplay) {
+            if (!acctNode) {
+              acctNode = mk('span', 'ag-cp-acct', qModel.accountDisplay);
+              acctNode.setAttribute('data-testid', 'ag-compact-quota-account');
+              existingQHdr.appendChild(acctNode);
+            } else {
+              setTextIfChanged(acctNode, qModel.accountDisplay);
+            }
+            acctNode.title = qModel.accountDisplay;
+          } else if (acctNode) {
+            acctNode.remove?.();
+          }
+        }
+
+        const existingQList = existingPartBottom.querySelector?.('.ag-cp-q-list');
+        if (existingQList) {
+          populateQuotaListContainer(existingQList);
+        }
+
+        const existingFoot = existingPartBottom.querySelector?.('.ag-cp-foot');
+        if (existingFoot) {
+          const statusSpan = existingFoot.querySelector?.('[data-testid="ag-compact-quota-status"]');
+          if (statusSpan) {
+            const nextStCls = `ag-cp-foot-status is-${qModel?.statusTone || 'normal'}`;
+            if (statusSpan.className !== nextStCls) statusSpan.className = nextStCls;
+            setTextIfChanged(statusSpan, qModel?.statusText || copy.unknown);
+          }
+          const refBtn = syncQuotaRefreshBtnInPlace();
+          const footLeft = existingFoot.querySelector?.('.ag-cp-foot-left');
+          if (footLeft && refBtn.parentElement !== footLeft) {
+            footLeft.appendChild(refBtn);
+          }
+          const oldStrip = existingFoot.querySelector?.('[data-testid="ag-compact-community-strip"]');
+          const nextStrip = buildCommunityStripNode();
+          if (nextStrip.children.length > 0) {
+            if (oldStrip) replaceDirectChild(existingFoot, oldStrip, nextStrip);
+            else existingFoot.appendChild(nextStrip);
+          } else if (oldStrip) {
+            oldStrip.remove?.();
+          }
+        }
+        syncQuotaSubtleState();
+      } else {
+        partBottom.appendChild(ctxBottomBody);
+
+        partBottom.appendChild(mk('div', 'ag-cp-sep'));
+        const qHdr = mk('div', 'ag-cp-sec-hdr');
+        qHdr.setAttribute('data-testid', 'ag-compact-quota-hdr');
+        const qToggle = mk('button', 'ag-cp-sec-toggle');
+        qToggle.type = 'button';
+        qToggle.setAttribute('aria-expanded', quotaCollapsed ? 'false' : 'true');
+        qToggle.appendChild(mk('span', '', copy.sectionQuota));
+        qToggle.appendChild(mk('span', 'ag-cp-caret', quotaCollapsed ? '▸' : '▾'));
+        qToggle.addEventListener('click', () => {
+          quotaCollapsed = !quotaCollapsed;
+          render(lastContextModel, lastQuotaModel, { force: true });
+        });
+        qHdr.appendChild(qToggle);
+        if (qModel?.accountDisplay) {
+          const acctNode = mk('span', 'ag-cp-acct', qModel.accountDisplay);
+          acctNode.setAttribute('data-testid', 'ag-compact-quota-account');
+          acctNode.title = qModel.accountDisplay;
+          qHdr.appendChild(acctNode);
+        }
+        partBottom.appendChild(qHdr);
+
+        const qList = mk('div', 'ag-cp-q-list');
+        populateQuotaListContainer(qList);
+        partBottom.appendChild(qList);
+
+        const foot = mk('div', 'ag-cp-foot');
+        const footLeft = mk('span', 'ag-cp-foot-left');
+        const statusSpan = mk('span', `ag-cp-foot-status is-${qModel?.statusTone || 'normal'}`, qModel?.statusText || copy.unknown);
+        statusSpan.setAttribute('data-testid', 'ag-compact-quota-status');
+        footLeft.appendChild(statusSpan);
+        footLeft.appendChild(mk('span', '', '·'));
+
+        const refBtn = syncQuotaRefreshBtnInPlace();
+        footLeft.appendChild(refBtn);
+        foot.appendChild(footLeft);
+        const communityStrip = buildCommunityStripNode();
+        if (communityStrip.children.length > 0) foot.appendChild(communityStrip);
+        partBottom.appendChild(foot);
+      }
       }
 
-      if (shouldBuildTop && shouldBuildBottom) {
+      if (shouldBuildTop && shouldBuildBottom && !canPatchExistingBottomInPlace) {
         frag.appendChild(partTop);
         frag.appendChild(partBottom);
         if (typeof rootEl.replaceChildren === 'function') {
@@ -10437,11 +10842,17 @@
           rootEl.innerHTML = '';
           rootEl.appendChild(frag);
         }
-      } else if (shouldBuildTop && existingPartTop && partTop) {
-        replaceDirectChild(rootEl, existingPartTop, partTop);
-      } else if (shouldBuildBottom && existingPartBottom && partBottom) {
-        replaceDirectChild(rootEl, existingPartBottom, partBottom);
+      } else {
+        if (shouldBuildTop && partTop) {
+          if (existingPartTop) replaceDirectChild(rootEl, existingPartTop, partTop);
+          else rootEl.insertBefore(partTop, rootEl.firstChild || null);
+        }
+        if (shouldBuildBottom && !canPatchExistingBottomInPlace && partBottom) {
+          if (existingPartBottom) replaceDirectChild(rootEl, existingPartBottom, partBottom);
+          else rootEl.appendChild(partBottom);
+        }
       }
+      syncQuotaSubtleState();
       if (pendingRestoreAfterViewerClose) {
         const restoreInfo = pendingRestoreAfterViewerClose;
         pendingRestoreAfterViewerClose = null;
@@ -10479,6 +10890,9 @@
       pendingHiddenSync = false;
       pendingData = null;
       clearRemountTimers();
+      clearQuotaRefreshVisualTimers();
+      persistentQuotaRefreshBtn = null;
+      persistentQuotaRefreshLabel = null;
       disconnectObserver();
       clearTrackedListeners();
       acMenuOpen = false;

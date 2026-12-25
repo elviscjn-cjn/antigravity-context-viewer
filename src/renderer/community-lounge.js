@@ -2433,6 +2433,18 @@
       0% { transform: rotate(0deg); }
       100% { transform: rotate(360deg); }
     }
+    @keyframes ag-cl-refresh-turn {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    @keyframes ag-cl-refresh-turn-alt {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    @keyframes ag-cl-subtle-breathe {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.78; }
+    }
 
     /* 独立页顶栏 */
     .ag-cl-page-head {
@@ -2742,6 +2754,37 @@
     .ag-cl-btn.is-active-tab { border-color: var(--cl-border-strong); background: var(--cl-surface-hover); color: var(--cl-fg); }
     .ag-cl-btn.is-ghost { background: transparent; border-color: var(--cl-border); color: var(--cl-fg-muted); height: 24px; padding: 0 8px; font-size: 10.8px; }
     .ag-cl-btn.is-ghost:hover { background: var(--cl-surface-hover); color: var(--cl-fg); }
+    .ag-cl-refresh-icon-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .ag-cl-refresh-icon-wrap .ag-cl-ico-done {
+      display: none;
+    }
+    .ag-cl-btn.is-refreshing .ag-cl-refresh-icon-wrap .ag-cl-ico-refresh {
+      transform-origin: 50% 50%;
+      animation: ag-cl-refresh-turn 540ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+    }
+    .ag-cl-btn.is-refreshing.is-spin-alt .ag-cl-refresh-icon-wrap .ag-cl-ico-refresh {
+      transform-origin: 50% 50%;
+      animation: ag-cl-refresh-turn-alt 540ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+    }
+    .ag-cl-btn.is-refresh-done .ag-cl-refresh-icon-wrap .ag-cl-ico-refresh {
+      display: none;
+    }
+    .ag-cl-btn.is-refresh-done .ag-cl-refresh-icon-wrap .ag-cl-ico-done {
+      display: inline-block;
+      color: var(--cl-emerald, #34d399);
+    }
+    .ag-cl-thread-list.is-syncing-subtle,
+    .ag-cl-detail-scroll.is-syncing-subtle .ag-cl-op-card,
+    .ag-cl-comments-list.is-syncing-subtle,
+    .ag-cl-stream.is-syncing-subtle {
+      animation: ag-cl-subtle-breathe 960ms cubic-bezier(0.22, 1, 0.36, 1) 2;
+      transition: opacity 180ms ease;
+    }
 
     /* 自绘原生深碳圆角勾选框（替代所有系统原生 checkbox） */
     .ag-cl-checkbox {
@@ -3588,6 +3631,9 @@
     }
     .ag-cl-stream-jump-bottom-btn:active {
       transform: scale(0.92);
+    }
+    .ag-cl-stream-jump-bottom-btn[hidden] {
+      display: none !important;
     }
     .ag-cl-comments-list {
       padding: 9px 14px 18px;
@@ -4867,7 +4913,13 @@
     @media (prefers-reduced-motion: reduce) {
       .ag-cl-live-dot::after,
       .ag-cl-marquee-track,
-      .ag-cl-sync-pill.is-syncing .ag-cl-sync-spinner { animation: none !important; }
+      .ag-cl-sync-pill.is-syncing .ag-cl-sync-spinner,
+      .ag-cl-btn.is-refreshing .ag-cl-refresh-icon-wrap .ag-cl-ico-refresh,
+      .ag-cl-btn.is-refreshing.is-spin-alt .ag-cl-refresh-icon-wrap .ag-cl-ico-refresh,
+      .ag-cl-thread-list.is-syncing-subtle,
+      .ag-cl-detail-scroll.is-syncing-subtle .ag-cl-op-card,
+      .ag-cl-comments-list.is-syncing-subtle,
+      .ag-cl-stream.is-syncing-subtle { animation: none !important; }
       .ag-cl-seg-thumb,
       .ag-cl-toast,
       .ag-cl-btn,
@@ -5548,6 +5600,165 @@
 
     function persistLeftPaneCollapsed() {
       safeStorageSet(storage, STORAGE_KEYS.LEFT_COLLAPSED, Boolean(storeState.leftPaneCollapsed));
+    }
+
+    const REFRESH_SPIN_TURN_MS = 540;
+    const REFRESH_DONE_FEEDBACK_MS = 400;
+    const activeRefreshTimers = new Set();
+    const refreshBtnStateMap = new WeakMap();
+    let activeSubtleIndexSyncCount = 0;
+    const activeSubtleThreadSyncNums = new Set();
+
+    function isReducedMotionPreferred() {
+      try {
+        return Boolean(win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+      } catch {
+        return false;
+      }
+    }
+
+    function clearAllRefreshTimers() {
+      for (const tid of Array.from(activeRefreshTimers)) {
+        try { clearTimeout(tid); } catch { }
+      }
+      activeRefreshTimers.clear();
+    }
+
+    function mountRefreshIconSlot(btn, iconSize = 12) {
+      if (!btn || !doc) return null;
+      let wrap = btn.querySelector?.('.ag-cl-refresh-icon-wrap') || null;
+      if (!wrap) {
+        wrap = doc.createElement('span');
+        wrap.className = 'ag-cl-refresh-icon-wrap';
+        wrap.setAttribute('aria-hidden', 'true');
+        wrap.appendChild(createSvg(doc, 'refresh', iconSize, 'ag-cl-ico-refresh'));
+        wrap.appendChild(createSvg(doc, 'check', iconSize, 'ag-cl-ico-done'));
+        if (btn.firstChild) btn.insertBefore(wrap, btn.firstChild);
+        else btn.appendChild(wrap);
+      }
+      if (!btn.hasAttribute('data-refresh-state')) {
+        btn.setAttribute('data-refresh-state', 'idle');
+      }
+      return wrap;
+    }
+
+    function triggerSmoothRefreshButton(btn, taskFn) {
+      if (!btn || typeof taskFn !== 'function') {
+        return Promise.resolve(typeof taskFn === 'function' ? taskFn() : null);
+      }
+      let st = refreshBtnStateMap.get(btn);
+      if (st && st.phase === 'spinning' && st.promise) {
+        return st.promise;
+      }
+      if (st) {
+        if (st.turnTimer) {
+          clearTimeout(st.turnTimer);
+          activeRefreshTimers.delete(st.turnTimer);
+          st.turnTimer = null;
+        }
+        if (st.doneTimer) {
+          clearTimeout(st.doneTimer);
+          activeRefreshTimers.delete(st.doneTimer);
+          st.doneTimer = null;
+        }
+      } else {
+        st = { phase: 'idle', turnTimer: null, doneTimer: null, promise: null };
+        refreshBtnStateMap.set(btn, st);
+      }
+
+      const reduced = isReducedMotionPreferred();
+      st.phase = 'spinning';
+      btn.classList.remove('is-refresh-done', 'is-spin-alt');
+      if (!reduced) btn.classList.add('is-refreshing');
+      btn.setAttribute('data-refresh-state', 'spinning');
+
+      let settled = false;
+      let succeeded = true;
+
+      const enterDoneOrIdle = () => {
+        if (disposed) return;
+        btn.classList.remove('is-refreshing', 'is-spin-alt');
+        if (!succeeded) {
+          st.phase = 'idle';
+          btn.classList.remove('is-refresh-done');
+          btn.setAttribute('data-refresh-state', 'idle');
+          return;
+        }
+        st.phase = 'done';
+        btn.classList.add('is-refresh-done');
+        btn.setAttribute('data-refresh-state', 'done');
+        const dt = setTimeout(() => {
+          activeRefreshTimers.delete(dt);
+          if (st.doneTimer === dt) st.doneTimer = null;
+          if (disposed || st.phase !== 'done') return;
+          st.phase = 'idle';
+          btn.classList.remove('is-refresh-done');
+          btn.setAttribute('data-refresh-state', 'idle');
+        }, REFRESH_DONE_FEEDBACK_MS);
+        activeRefreshTimers.add(dt);
+        st.doneTimer = dt;
+      };
+
+      const scheduleTurnTick = () => {
+        const tt = setTimeout(() => {
+          activeRefreshTimers.delete(tt);
+          if (st.turnTimer === tt) st.turnTimer = null;
+          if (disposed || st.phase !== 'spinning') return;
+          if (!settled) {
+            btn.classList.toggle('is-spin-alt');
+            scheduleTurnTick();
+            return;
+          }
+          enterDoneOrIdle();
+        }, REFRESH_SPIN_TURN_MS);
+        activeRefreshTimers.add(tt);
+        st.turnTimer = tt;
+      };
+
+      if (!reduced) {
+        scheduleTurnTick();
+      }
+
+      const runPromise = (async () => {
+        try {
+          const res = await taskFn();
+          if (res && typeof res === 'object' && res.ok === false && !res.stale) {
+            succeeded = false;
+          }
+          return res;
+        } catch (err) {
+          succeeded = false;
+          throw err;
+        } finally {
+          settled = true;
+          st.promise = null;
+          if (reduced && !disposed && st.phase === 'spinning') {
+            enterDoneOrIdle();
+          }
+        }
+      })();
+
+      st.promise = runPromise;
+      return runPromise;
+    }
+
+    function syncSubtleLoadingSurfaces() {
+      const indexSubtle = activeSubtleIndexSyncCount > 0 && storeState.threads.length > 0;
+      const curNum = Number(storeState.activeThreadNumber || 0);
+      const threadSubtle = curNum > 0 && activeSubtleThreadSyncNums.has(curNum);
+      if (pageShell?.threadListEl) {
+        pageShell.threadListEl.classList.toggle('is-syncing-subtle', indexSubtle);
+      }
+      if (pageShell?.detailScroll) {
+        pageShell.detailScroll.classList.toggle('is-syncing-subtle', threadSubtle);
+      }
+      if (pageShell?.commentsListHost) {
+        pageShell.commentsListHost.classList.toggle('is-syncing-subtle', threadSubtle);
+      }
+      if (floatingEl) {
+        const fcStream = floatingEl.querySelector?.('.ag-cl-stream');
+        if (fcStream) fcStream.classList.toggle('is-syncing-subtle', threadSubtle || indexSubtle);
+      }
     }
 
     function syncScrollBottomPillVisibility(scrollEl, pillEl) {
@@ -6266,10 +6477,15 @@
       if (inFlightIndexPromise && !force) return await inFlightIndexPromise;
 
       const mySeq = ++indexSyncSeq;
+      const hadThreadsBeforeSync = storeState.threads.length > 0;
       const prevStatus = storeState.syncStatus;
       storeState.syncStatus = 'loading';
       storeState.syncError = '';
-      if (!storeState.threads.length || prevStatus !== 'synced') {
+      if (hadThreadsBeforeSync) {
+        activeSubtleIndexSyncCount += 1;
+        syncSubtleLoadingSurfaces();
+      }
+      if (!hadThreadsBeforeSync || prevStatus !== 'synced') {
         rerenderActiveSurfaces();
       } else {
         updateSyncIndicatorOnly();
@@ -6498,6 +6714,10 @@
 
       inFlightIndexPromise = task;
       task.finally(() => {
+        if (hadThreadsBeforeSync) {
+          activeSubtleIndexSyncCount = Math.max(0, activeSubtleIndexSyncCount - 1);
+          syncSubtleLoadingSurfaces();
+        }
         if (inFlightIndexPromise === task) inFlightIndexPromise = null;
       });
       return await task;
@@ -6516,11 +6736,23 @@
       inFlightThreadLoadByNum.set(num, myThreadSeq);
       const mySeq = ++requestSeq;
       const existing = threadDetailsMap.get(num) || null;
+      const hasOnScreenRowsForNum = Boolean(
+        startedAsActive
+        && pageShell
+        && pageShell.lastDetailNumber === num
+        && pageShell.commentsListHost?.querySelector?.('.ag-cl-msg-row')
+      );
+      const hasExistingThreadContent = Boolean(existing || hasOnScreenRowsForNum);
+
+      if (hasExistingThreadContent) {
+        activeSubtleThreadSyncNums.add(num);
+        syncSubtleLoadingSurfaces();
+      }
 
       if (startedAsActive) {
-        storeState.activeThreadStatus = existing ? 'synced' : 'loading';
+        storeState.activeThreadStatus = hasExistingThreadContent ? 'synced' : 'loading';
         storeState.activeThreadError = '';
-        if (!existing) rerenderActiveSurfaces();
+        if (!hasExistingThreadContent) rerenderActiveSurfaces();
       }
 
       const isActiveViewStillMatching = () => (
@@ -6672,6 +6904,8 @@
       } finally {
         if (inFlightThreadLoadByNum.get(num) === myThreadSeq) {
           inFlightThreadLoadByNum.delete(num);
+          activeSubtleThreadSyncNums.delete(num);
+          syncSubtleLoadingSurfaces();
         }
       }
     }
@@ -9394,9 +9628,10 @@
 
       const targetVisibleCount = Math.min(filtered.length, Math.max(LEFT_LIST_PAGE_SIZE, storeState.renderedThreadLimit));
       const targetSlice = filtered.slice(0, targetVisibleCount);
+      const effectiveListSyncFp = filtered.length > 0 ? 'has-threads' : storeState.syncStatus;
       const dataFp = [
         lang,
-        storeState.syncStatus,
+        effectiveListSyncFp,
         storeState.filterTab,
         storeState.searchQuery,
         filtered.length,
@@ -9457,6 +9692,30 @@
       listEl._agListDataFp = dataFp;
       listEl._agRenderedCount = 0;
       listEl._agRenderedNums = [];
+      if (!storeState.threads.length && storeState.syncStatus === 'error') {
+        const cat = storeState.errorCategory || 'network_offline';
+        const existingErrCard = listEl.querySelector?.('.ag-cl-state-card[data-state="error"]');
+        const existingRetryBtn = existingErrCard?.querySelector?.('[data-action="retry-sync-hub"]');
+        if (existingErrCard && existingRetryBtn) {
+          existingErrCard.setAttribute('data-error-category', cat);
+          const titleSp = existingErrCard.querySelector?.('.ag-cl-state-title > span');
+          if (titleSp) {
+            titleSp.textContent = cat === 'rate_limited'
+              ? ex('rightOfflineRateLimitedTitle')
+              : (cat === 'auth_expired' ? ex('rightOfflineAuthTitle') : ex('rightOfflineNetworkTitle'));
+          }
+          const subNode = existingErrCard.querySelector?.('.ag-cl-state-sub');
+          if (subNode) {
+            if (cat === 'rate_limited') subNode.setAttribute('data-ag-rate-limit-countdown', 'true');
+            else subNode.removeAttribute('data-ag-rate-limit-countdown');
+            subNode.textContent = buildResilienceMessageText() || ex('errorIndexSub');
+          }
+          const retryLabel = existingRetryBtn.querySelector?.('[data-cl-btn-label="true"]') || existingRetryBtn.querySelector?.('span:last-child');
+          if (retryLabel) retryLabel.textContent = ex('btnRetry');
+          return;
+        }
+      }
+
       listEl.replaceChildren();
 
       if (filtered.length > 0) {
@@ -9584,11 +9843,15 @@
         retry.type = 'button';
         retry.className = 'ag-cl-btn is-sm is-primary';
         retry.setAttribute('data-action', 'retry-sync-hub');
-        retry.appendChild(createSvg(doc, 'refresh', 11));
+        retry.setAttribute('data-cl-action', 'retry-sync');
+        mountRefreshIconSlot(retry, 11);
         const rSp = doc.createElement('span');
+        rSp.setAttribute('data-cl-btn-label', 'true');
         rSp.textContent = ex('btnRetry');
         retry.appendChild(rSp);
-        retry.addEventListener('click', () => { void syncHubIndex({ force: true }); });
+        retry.addEventListener('click', () => {
+          void triggerSmoothRefreshButton(retry, () => syncHubIndex({ force: true }));
+        });
         ops.appendChild(retry);
 
         if (cat === 'rate_limited' || cat === 'auth_expired') {
@@ -11575,96 +11838,143 @@
       }
     }
 
-    function buildOpCardNode(surfaceEl, activeThread, targetNum) {
-      const opCard = doc.createElement('div');
-      opCard.className = 'ag-cl-op-card';
-      opCard.setAttribute('data-active-thread-number', String(targetNum));
-
-      const statusRow = doc.createElement('div');
-      statusRow.className = 'ag-cl-op-status-row';
-
-      const statusLeft = doc.createElement('div');
-      statusLeft.className = 'ag-cl-op-status-left';
-      statusLeft.appendChild(buildExpandLeftPaneBtn());
-      const iconMeta = resolveThreadIconMeta(activeThread || { kind: 'issue', state: 'open' });
-      const kindTag = doc.createElement('span');
-      kindTag.className = `ag-cl-badge is-mono is-${iconMeta.tone}`;
-      kindTag.appendChild(createSvg(doc, iconMeta.icon, 11));
-      const ktSp = doc.createElement('span');
-      ktSp.textContent = `${ex(activeThread?.kind === 'pr' ? 'kindPr' : 'kindIssue')} #${targetNum} · ${ex(iconMeta.stateKey)}`;
-      kindTag.appendChild(ktSp);
-      statusLeft.appendChild(kindTag);
-
-      if (activeThread?.kind === 'pr' && activeThread.headLabel) {
-        const brChip = doc.createElement('span');
-        brChip.className = 'ag-cl-branch-chip';
-        brChip.textContent = `${activeThread.headLabel} -> ${activeThread.baseRef || 'main'}`;
-        statusLeft.appendChild(brChip);
-      }
-
-      if (activeThread?.kind === 'pr' && (activeThread.additions !== null || activeThread.deletions !== null || activeThread.changedFiles !== null)) {
-        const diffEl = doc.createElement('span');
-        diffEl.className = 'ag-cl-diff-stat';
-        if (activeThread.additions !== null) {
-          const addSp = doc.createElement('span');
-          addSp.className = 'ag-cl-diff-add';
-          addSp.textContent = `+${activeThread.additions}`;
-          diffEl.appendChild(addSp);
-        }
-        if (activeThread.deletions !== null) {
-          const delSp = doc.createElement('span');
-          delSp.className = 'ag-cl-diff-del';
-          delSp.textContent = `-${activeThread.deletions}`;
-          diffEl.appendChild(delSp);
-        }
-        if (activeThread.changedFiles !== null) {
-          const fSp = doc.createElement('span');
-          fSp.className = 'ag-cl-diff-files';
-          fSp.textContent = `· ${ex('filesChanged', { count: activeThread.changedFiles })}`;
-          diffEl.appendChild(fSp);
-        }
-        statusLeft.appendChild(diffEl);
-      }
-
-      const statusRight = doc.createElement('div');
-      statusRight.className = 'ag-cl-op-status-right';
-
+    function createPersistentRefreshThreadBtn() {
       const refBtn = doc.createElement('button');
       refBtn.type = 'button';
       refBtn.className = 'ag-cl-btn is-ghost';
       refBtn.setAttribute('data-action', 'refresh-active-thread');
-      refBtn.appendChild(createSvg(doc, 'refresh', 11));
+      refBtn.setAttribute('data-cl-action', 'refresh-thread');
+      mountRefreshIconSlot(refBtn, 11);
       const rSp = doc.createElement('span');
+      rSp.setAttribute('data-cl-btn-label', 'true');
       rSp.textContent = ex('btnRefreshThread');
       refBtn.appendChild(rSp);
-      refBtn.addEventListener('click', () => { void loadThread(targetNum, { force: true }); });
-      statusRight.appendChild(refBtn);
-
-      const openGhBtn = doc.createElement('button');
-      openGhBtn.type = 'button';
-      openGhBtn.className = 'ag-cl-btn is-ghost';
-      openGhBtn.setAttribute('data-action', 'open-op-github');
-      openGhBtn.appendChild(createSvg(doc, 'external', 11));
-      const ghSp = doc.createElement('span');
-      ghSp.textContent = ex('btnOpenGithubThread');
-      openGhBtn.appendChild(ghSp);
-      openGhBtn.addEventListener('click', () => {
-        openExternalSafe(activeThread?.htmlUrl || `${REPO_ISSUES_URL}/${targetNum}`);
+      refBtn.addEventListener('click', () => {
+        const curNum = Number(getActiveThreadSummary()?.number || storeState.activeThreadNumber || ISSUE_NUMBER);
+        void triggerSmoothRefreshButton(refBtn, () => loadThread(curNum, { force: true }));
       });
-      statusRight.appendChild(openGhBtn);
-      statusRight.appendChild(makePureXIconButton());
+      return refBtn;
+    }
 
-      statusRow.appendChild(statusLeft);
-      statusRow.appendChild(statusRight);
-      opCard.appendChild(statusRow);
+    function buildOpCardNode(surfaceEl, activeThread, targetNum, existingCard = null, sharedRefreshBtn = null) {
+      const canPatchInPlace = Boolean(
+        existingCard
+        && existingCard.classList?.contains?.('ag-cl-op-card')
+        && existingCard.getAttribute?.('data-active-thread-number') === String(targetNum)
+      );
+      const opCard = canPatchInPlace ? existingCard : doc.createElement('div');
+      if (!canPatchInPlace) {
+        opCard.className = 'ag-cl-op-card';
+        opCard.setAttribute('data-active-thread-number', String(targetNum));
+      }
 
-      const opTitle = doc.createElement('div');
-      opTitle.className = 'ag-cl-op-title';
+      const iconMeta = resolveThreadIconMeta(activeThread || { kind: 'issue', state: 'open' });
+
+      const populateStatusLeft = (statusLeft) => {
+        statusLeft.replaceChildren();
+        statusLeft.appendChild(buildExpandLeftPaneBtn());
+        const kindTag = doc.createElement('span');
+        kindTag.className = `ag-cl-badge is-mono is-${iconMeta.tone}`;
+        kindTag.appendChild(createSvg(doc, iconMeta.icon, 11));
+        const ktSp = doc.createElement('span');
+        ktSp.textContent = `${ex(activeThread?.kind === 'pr' ? 'kindPr' : 'kindIssue')} #${targetNum} · ${ex(iconMeta.stateKey)}`;
+        kindTag.appendChild(ktSp);
+        statusLeft.appendChild(kindTag);
+
+        if (activeThread?.kind === 'pr' && activeThread.headLabel) {
+          const brChip = doc.createElement('span');
+          brChip.className = 'ag-cl-branch-chip';
+          brChip.textContent = `${activeThread.headLabel} -> ${activeThread.baseRef || 'main'}`;
+          statusLeft.appendChild(brChip);
+        }
+
+        if (activeThread?.kind === 'pr' && (activeThread.additions !== null || activeThread.deletions !== null || activeThread.changedFiles !== null)) {
+          const diffEl = doc.createElement('span');
+          diffEl.className = 'ag-cl-diff-stat';
+          if (activeThread.additions !== null) {
+            const addSp = doc.createElement('span');
+            addSp.className = 'ag-cl-diff-add';
+            addSp.textContent = `+${activeThread.additions}`;
+            diffEl.appendChild(addSp);
+          }
+          if (activeThread.deletions !== null) {
+            const delSp = doc.createElement('span');
+            delSp.className = 'ag-cl-diff-del';
+            delSp.textContent = `-${activeThread.deletions}`;
+            diffEl.appendChild(delSp);
+          }
+          if (activeThread.changedFiles !== null) {
+            const fSp = doc.createElement('span');
+            fSp.className = 'ag-cl-diff-files';
+            fSp.textContent = `· ${ex('filesChanged', { count: activeThread.changedFiles })}`;
+            diffEl.appendChild(fSp);
+          }
+          statusLeft.appendChild(diffEl);
+        }
+      };
+
+      if (canPatchInPlace) {
+        const statusLeft = opCard.querySelector?.('.ag-cl-op-status-left');
+        if (statusLeft) populateStatusLeft(statusLeft);
+        const refBtn = opCard.querySelector?.('[data-cl-action="refresh-thread"]') || sharedRefreshBtn;
+        const refLbl = refBtn?.querySelector?.('[data-cl-btn-label="true"]');
+        if (refLbl) refLbl.textContent = ex('btnRefreshThread');
+        const openGhBtn = opCard.querySelector?.('[data-action="open-op-github"]');
+        const ghLbl = openGhBtn?.querySelector?.('span:last-child');
+        if (ghLbl) ghLbl.textContent = ex('btnOpenGithubThread');
+      } else {
+        const statusRow = doc.createElement('div');
+        statusRow.className = 'ag-cl-op-status-row';
+
+        const statusLeft = doc.createElement('div');
+        statusLeft.className = 'ag-cl-op-status-left';
+        populateStatusLeft(statusLeft);
+
+        const statusRight = doc.createElement('div');
+        statusRight.className = 'ag-cl-op-status-right';
+
+        const refBtn = sharedRefreshBtn || createPersistentRefreshThreadBtn();
+        const refLbl = refBtn.querySelector?.('[data-cl-btn-label="true"]');
+        if (refLbl) refLbl.textContent = ex('btnRefreshThread');
+        statusRight.appendChild(refBtn);
+
+        const openGhBtn = doc.createElement('button');
+        openGhBtn.type = 'button';
+        openGhBtn.className = 'ag-cl-btn is-ghost';
+        openGhBtn.setAttribute('data-action', 'open-op-github');
+        openGhBtn.appendChild(createSvg(doc, 'external', 11));
+        const ghSp = doc.createElement('span');
+        ghSp.textContent = ex('btnOpenGithubThread');
+        openGhBtn.appendChild(ghSp);
+        openGhBtn.addEventListener('click', () => {
+          const curActive = getActiveThreadSummary();
+          const curTargetNum = curActive?.number || storeState.activeThreadNumber || targetNum;
+          openExternalSafe(curActive?.htmlUrl || `${REPO_ISSUES_URL}/${curTargetNum}`);
+        });
+        statusRight.appendChild(openGhBtn);
+        statusRight.appendChild(makePureXIconButton());
+
+        statusRow.appendChild(statusLeft);
+        statusRow.appendChild(statusRight);
+        opCard.appendChild(statusRow);
+      }
+
+      let opTitle = canPatchInPlace ? opCard.querySelector?.('.ag-cl-op-title') : null;
+      if (!opTitle) {
+        opTitle = doc.createElement('div');
+        opTitle.className = 'ag-cl-op-title';
+        opCard.appendChild(opTitle);
+      }
       opTitle.textContent = activeThread?.title || `#${targetNum}`;
-      opCard.appendChild(opTitle);
 
-      const authorRow = doc.createElement('div');
-      authorRow.className = 'ag-cl-op-author-row';
+      let authorRow = canPatchInPlace ? opCard.querySelector?.('.ag-cl-op-author-row') : null;
+      if (!authorRow) {
+        authorRow = doc.createElement('div');
+        authorRow.className = 'ag-cl-op-author-row';
+        opCard.appendChild(authorRow);
+      } else {
+        authorRow.replaceChildren();
+      }
       if (activeThread) {
         authorRow.appendChild(makeAvatar(activeThread.author, activeThread.avatarUrl, false));
         const auName = doc.createElement('span');
@@ -11682,11 +11992,16 @@
         authorRow.appendChild(timeSp);
         activeThread.labels.slice(0, 5).forEach((lbl) => authorRow.appendChild(makeLabelChip(lbl)));
       }
-      opCard.appendChild(authorRow);
 
       const bodyMd = activeThread?.markdownBody || activeThread?.body || '';
-      const bodyWrap = doc.createElement('div');
-      bodyWrap.className = 'ag-cl-op-body-wrap';
+      let bodyWrap = canPatchInPlace ? opCard.querySelector?.('.ag-cl-op-body-wrap') : null;
+      if (!bodyWrap) {
+        bodyWrap = doc.createElement('div');
+        bodyWrap.className = 'ag-cl-op-body-wrap';
+        opCard.appendChild(bodyWrap);
+      } else {
+        bodyWrap.replaceChildren();
+      }
       const isLongOp = bodyMd.length > 260 || bodyMd.split('\n').length > 5;
       const expanded = Boolean(storeState.expandedOpMap[targetNum]);
 
@@ -11720,17 +12035,23 @@
         });
         bodyWrap.appendChild(toggleBtn);
       }
-      opCard.appendChild(bodyWrap);
 
+      let opReactRow = canPatchInPlace ? opCard.querySelector?.('.ag-cl-msg-footer') : null;
       if (activeThread) {
-        const opReactRow = doc.createElement('div');
-        opReactRow.className = 'ag-cl-msg-footer';
+        if (!opReactRow) {
+          opReactRow = doc.createElement('div');
+          opReactRow.className = 'ag-cl-msg-footer';
+          opCard.appendChild(opReactRow);
+        } else {
+          opReactRow.replaceChildren();
+        }
         opReactRow.appendChild(buildReactionsBar(surfaceEl, {
           targetType: 'issue',
           number: targetNum,
           reactions: activeThread.reactions || { '+1': activeThread.reactionsCount }
         }));
-        opCard.appendChild(opReactRow);
+      } else if (opReactRow) {
+        opReactRow.remove();
       }
 
       return opCard;
@@ -11831,12 +12152,14 @@
       syncBtn.type = 'button';
       syncBtn.className = 'ag-cl-btn';
       syncBtn.setAttribute('data-action', 'sync-hub');
-      syncBtn.appendChild(createSvg(doc, 'refresh', 12));
+      syncBtn.setAttribute('data-cl-action', 'sync');
+      mountRefreshIconSlot(syncBtn, 12);
       const syncTxt = doc.createElement('span');
+      syncTxt.setAttribute('data-cl-btn-label', 'true');
       syncBtn.appendChild(syncTxt);
       syncBtn.addEventListener('click', async () => {
         showToastOn(pg, ex('toastSyncStart'));
-        const res = await syncHubIndex({ force: true });
+        const res = await triggerSmoothRefreshButton(syncBtn, () => syncHubIndex({ force: true }));
         if (res && res.message) showToastOn(pg, res.message);
       });
       headActions.appendChild(syncBtn);
@@ -11894,10 +12217,14 @@
       resilienceRetryBtn.type = 'button';
       resilienceRetryBtn.className = 'ag-cl-btn is-sm';
       resilienceRetryBtn.setAttribute('data-action', 'resilience-retry-sync');
-      resilienceRetryBtn.appendChild(createSvg(doc, 'refresh', 11));
+      resilienceRetryBtn.setAttribute('data-cl-action', 'resilience-retry');
+      mountRefreshIconSlot(resilienceRetryBtn, 11);
       const resilienceRetryTxt = doc.createElement('span');
+      resilienceRetryTxt.setAttribute('data-cl-btn-label', 'true');
       resilienceRetryBtn.appendChild(resilienceRetryTxt);
-      resilienceRetryBtn.addEventListener('click', () => { void syncHubIndex({ force: true }); });
+      resilienceRetryBtn.addEventListener('click', () => {
+        void triggerSmoothRefreshButton(resilienceRetryBtn, () => syncHubIndex({ force: true }));
+      });
       resilienceActions.appendChild(resilienceConnectBtn);
       resilienceActions.appendChild(resilienceRetryBtn);
       resilienceBar.appendChild(resilienceMain);
@@ -12343,6 +12670,8 @@
       streamJumpBottomBtn.className = 'ag-cl-stream-jump-bottom-btn';
       streamJumpBottomBtn.setAttribute('data-testid', 'ag-cl-stream-jump-bottom');
       streamJumpBottomBtn.setAttribute('data-action', 'stream-jump-to-bottom');
+      streamJumpBottomBtn.setAttribute('aria-hidden', 'true');
+      streamJumpBottomBtn.hidden = true;
       streamJumpBottomBtn.setAttribute('aria-label', ux21('jumpToBottomTitle'));
       streamJumpBottomBtn.setAttribute('title', ux21('jumpToBottomTitle'));
       streamJumpBottomBtn.appendChild(createSvg(doc, 'arrowToBottom', 11));
@@ -12353,6 +12682,9 @@
         ev.stopPropagation();
         jumpScrollContainerToBottom(detailScroll, jumpBottomPill);
       });
+      for (const staleBtn of Array.from(streamHeadRight.querySelectorAll?.('[data-testid="ag-cl-stream-jump-bottom"]') || [])) {
+        staleBtn.remove();
+      }
       streamHeadRight.appendChild(streamJumpBottomBtn);
       streamHead.appendChild(streamHeadRight);
 
@@ -12364,6 +12696,9 @@
       detailScroll.appendChild(commentsListHost);
 
       detailScrollWrap.appendChild(detailScroll);
+      for (const stalePill of Array.from(detailScrollWrap.querySelectorAll?.('[data-testid="ag-cl-jump-bottom-btn"]') || [])) {
+        stalePill.remove();
+      }
       detailScrollWrap.appendChild(jumpBottomPill);
 
       const authBarHost = doc.createElement('div');
@@ -12459,7 +12794,9 @@
         niTxt,
         newPrBtn,
         npTxt,
+        syncBtn,
         syncTxt,
+        refreshThreadBtn: createPersistentRefreshThreadBtn(),
         detachTxt,
         backTxt,
         banner,
@@ -12653,11 +12990,15 @@
       retryBtn.type = 'button';
       retryBtn.className = 'ag-cl-btn is-sm is-primary';
       retryBtn.setAttribute('data-action', 'right-offline-retry');
-      retryBtn.appendChild(createSvg(doc, 'refresh', 11));
+      retryBtn.setAttribute('data-cl-action', 'offline-retry');
+      mountRefreshIconSlot(retryBtn, 11);
       const rSp = doc.createElement('span');
+      rSp.setAttribute('data-cl-btn-label', 'true');
       rSp.textContent = ex('btnRetry');
       retryBtn.appendChild(rSp);
-      retryBtn.addEventListener('click', () => { void syncHubIndex({ force: true }); });
+      retryBtn.addEventListener('click', () => {
+        void triggerSmoothRefreshButton(retryBtn, () => syncHubIndex({ force: true }));
+      });
       ops.appendChild(retryBtn);
 
       if (cat === 'rate_limited' || cat === 'auth_expired') {
@@ -12783,7 +13124,11 @@
 
       if (opts.forceOp || shell.lastOpFp !== opFp) {
         shell.lastOpFp = opFp;
-        shell.opCardHost.replaceChildren(buildOpCardNode(shell.pg, activeThread, targetNum));
+        const curOpCard = shell.opCardHost.firstElementChild || null;
+        const nextOpCard = buildOpCardNode(shell.pg, activeThread, targetNum, curOpCard, shell.refreshThreadBtn);
+        if (nextOpCard !== curOpCard) {
+          shell.opCardHost.replaceChildren(nextOpCard);
+        }
       }
 
       shell.streamTitleTxt.textContent = ex('commentsStreamTitle', { count: totalComments });
@@ -12793,23 +13138,30 @@
       ]);
       shell.sortSeg._agSegApi.setActive(storeState.commentSort);
 
+      const hasRenderedCommentsForSameThread = !switchedThread && Boolean(shell.commentsListHost.querySelector?.('.ag-cl-msg-row'));
+      const effectiveCommentStatus = (comments.length > 0 || hasRenderedCommentsForSameThread)
+        ? 'synced'
+        : storeState.activeThreadStatus;
+
       const commentsFp = [
         lang,
         targetNum,
         storeState.commentSort,
-        storeState.activeThreadStatus,
+        effectiveCommentStatus,
         comments.length,
         comments.map((c) => `${c.id}:${c.floor || 0}:${(c.markdownBody || c.body).length}:${c.reactionsCount}:${c.isFresh ? 1 : 0}`).join(',')
       ].join('|');
 
       if (opts.forceComments || shell.lastCommentsFp !== commentsFp) {
         shell.lastCommentsFp = commentsFp;
-        shell.commentsListHost.replaceChildren();
         if (comments.length > 0) {
           const frag = doc.createDocumentFragment();
           comments.forEach((c) => frag.appendChild(buildCommentRow(shell.pg, c, false)));
-          shell.commentsListHost.appendChild(frag);
+          shell.commentsListHost.replaceChildren(frag);
+        } else if (hasRenderedCommentsForSameThread && storeState.activeThreadStatus === 'loading') {
+          syncSubtleLoadingSurfaces();
         } else if (storeState.activeThreadStatus === 'loading') {
+          shell.commentsListHost.replaceChildren();
           const box = doc.createElement('div');
           box.className = 'ag-cl-state-card';
           box.setAttribute('data-state', 'loading');
@@ -12835,6 +13187,7 @@
           box.appendChild(sk);
           shell.commentsListHost.appendChild(box);
         } else {
+          shell.commentsListHost.replaceChildren();
           const box = doc.createElement('div');
           box.className = 'ag-cl-state-card';
           box.setAttribute('data-state', 'empty');
@@ -12852,6 +13205,7 @@
           shell.commentsListHost.appendChild(box);
         }
       }
+      syncSubtleLoadingSurfaces();
 
       if (switchedThread) {
         shell.detailScroll.scrollTop = 0;
@@ -14358,6 +14712,9 @@
         try { clearTimeout(tid); } catch { }
       }
       activeToastTimers.clear();
+      clearAllRefreshTimers();
+      activeSubtleIndexSyncCount = 0;
+      activeSubtleThreadSyncNums.clear();
       inFlightReactionKeys.clear();
       cancelSearchDebounceTimer();
       searchComposing = false;
