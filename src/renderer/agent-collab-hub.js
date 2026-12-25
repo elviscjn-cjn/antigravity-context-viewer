@@ -1061,6 +1061,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
   if (!containerEl) return null;
   const doc = containerEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
   if (!doc) return null;
+  const win = opts.window || doc.defaultView || (typeof window !== 'undefined' ? window : null);
 
   if (containerEl.__omCollabCtrl && typeof containerEl.__omCollabCtrl.update === 'function') {
     containerEl.__omCollabCtrl.update(data, opts);
@@ -1114,7 +1115,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
   };
 
   function getTimerApi() {
-    const view = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+    const view = win || doc.defaultView || (typeof window !== 'undefined' ? window : null);
     const setFn = (view && typeof view.setTimeout === 'function')
       ? view.setTimeout.bind(view)
       : (typeof setTimeout === 'function' ? setTimeout : null);
@@ -1222,16 +1223,25 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     return `${lang}|${theme}|${nodes.length}|${snap?.runningCount || 0}|${omCollabDigestText(nodeSig)}|${cross.length}:${omCollabDigestText(crossSig)}|${tasks.length}:${omCollabDigestText(taskSig)}|${receipts.length}:${omCollabDigestText(receiptSig)}`;
   }
 
+  function isCollabHostHidden() {
+    try {
+      if (doc.hidden === true || doc.visibilityState === 'hidden') return true;
+      const view = win || doc.defaultView || (typeof window !== 'undefined' ? window : null);
+      if (view && (Number(view.screenX) <= -30000 || Number(view.screenY) <= -30000)) return true;
+    } catch { }
+    return false;
+  }
+
   const scrollRoot = doc.createElement('div');
   scrollRoot.className = 'om-collab-scroll';
   scrollRoot.setAttribute('data-om-session-view-body', 'collab');
   scrollRoot.setAttribute('data-om-view-scroll', 'collab');
-  if (doc.visibilityState === 'hidden') scrollRoot.setAttribute('data-om-motion-paused', 'true');
+  if (isCollabHostHidden()) scrollRoot.setAttribute('data-om-motion-paused', 'true');
   containerEl.replaceChildren(scrollRoot);
 
   const onVisibilityChange = () => {
     if (st.disposed) return;
-    if (doc.visibilityState === 'hidden') {
+    if (isCollabHostHidden()) {
       scrollRoot.setAttribute('data-om-motion-paused', 'true');
     } else {
       scrollRoot.removeAttribute('data-om-motion-paused');
@@ -1242,6 +1252,9 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     }
   };
   try { doc.addEventListener?.('visibilitychange', onVisibilityChange); } catch { }
+  try { win?.addEventListener?.('focus', onVisibilityChange); } catch { }
+  try { win?.addEventListener?.('resize', onVisibilityChange); } catch { }
+  try { win?.addEventListener?.('blur', onVisibilityChange); } catch { }
 
   function classifyEventKind(ev) {
     const k = String(ev?.kind || ev?.type || '').toLowerCase();
@@ -2726,12 +2739,30 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
 
   function setActive(active) {
     st.active = Boolean(active);
-    if (st.active && !st.disposed) renderAll();
+    if (st.active && !st.disposed) {
+      if (isCollabHostHidden()) {
+        scrollRoot.setAttribute('data-om-motion-paused', 'true');
+        st.pendingRenderOnVisible = true;
+        return;
+      }
+      scrollRoot.removeAttribute('data-om-motion-paused');
+      st.pendingRenderOnVisible = false;
+      renderAll();
+    }
   }
 
   function setLang(nextLang) {
     st.lang = omCollabResolveLang(nextLang);
-    if (!st.disposed) renderAll();
+    if (!st.disposed) {
+      if (isCollabHostHidden()) {
+        scrollRoot.setAttribute('data-om-motion-paused', 'true');
+        st.pendingRenderOnVisible = true;
+        return;
+      }
+      scrollRoot.removeAttribute('data-om-motion-paused');
+      st.pendingRenderOnVisible = false;
+      renderAll();
+    }
   }
 
   function update(nextData, nextOpts = {}) {
@@ -2747,10 +2778,15 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       }
     }
     if (!st.active) return;
-    if (doc.visibilityState === 'hidden' && nextOpts?.force !== true) {
+    if (isCollabHostHidden() && nextOpts?.force !== true) {
+      scrollRoot.setAttribute('data-om-motion-paused', 'true');
       st.pendingRenderOnVisible = true;
       return;
     }
+    if (!isCollabHostHidden()) {
+      scrollRoot.removeAttribute('data-om-motion-paused');
+    }
+    st.pendingRenderOnVisible = false;
     const copy = omCollabGetCopy(st.lang);
     const nextSnap = omCollabNormalizeData(st.data, copy);
     if (nextOpts?.force !== true && st.lang === prevLang && st.lastDataSig) {
@@ -2766,6 +2802,9 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
     clearSearchTimer();
     resetComposingFlags();
     try { doc.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
+    try { win?.removeEventListener?.('focus', onVisibilityChange); } catch { }
+    try { win?.removeEventListener?.('resize', onVisibilityChange); } catch { }
+    try { win?.removeEventListener?.('blur', onVisibilityChange); } catch { }
     if (containerEl.__omCollabCtrl === handle) {
       delete containerEl.__omCollabCtrl;
     }
@@ -2794,6 +2833,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       dirtyPanes: { ...st.dirtyPanes },
       paneRenderCounts: { ...st.paneRenderCounts },
       renderCount: st.renderCount,
+      pendingRenderOnVisible: Boolean(st.pendingRenderOnVisible),
       motionPaused: scrollRoot.getAttribute('data-om-motion-paused') === 'true'
     })
   };

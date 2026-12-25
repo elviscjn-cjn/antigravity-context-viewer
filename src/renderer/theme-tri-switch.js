@@ -997,9 +997,10 @@
 
       const s = { progress: 0.5, mode: 'auto', animating: false, syncing: false, from: 0.5, to: 0.5, startAt: 0, dragging: false, hasDragged: false, dragX: 0, dragP: 0,
         glowAngle: 132, glowVelocity: 0.22, rafId: 0, pending: null, suspended: false, suspendedAt: 0, applied: false, lastFrameTs: 0, lastCanvasTs: 0, lastAngleWrite: 0,
-        stops: null, paletteTimer: 0, paletteRafId: 0, glideTimer: 0, bootTimer: 0, blurHiddenTimer: 0, lastTokenSig: '', schemeSyncTimers: [], hostObserver: null, ancestorObserver: null, mediaCleanup: null,
+        stops: null, paletteTimer: 0, paletteRafId: 0, glideTimer: 0, bootTimer: 0, blurHiddenTimer: 0, lastTokenSig: '', schemeSyncTimers: [], hostObserver: null, ancestorObserver: null, selfTransitionObserver: null, mediaCleanup: null,
         domCleanupFns: [], disposed: false, activePointerId: null, pressedStopKey: null, pointerHandledAt: -1e9,
-        paletteBucket: -1, thumbAnim: null, animElapsedAtSuspend: 0, lastEffective: null };
+        paletteBucket: -1, thumbAnim: null, animElapsedAtSuspend: 0, lastEffective: null,
+        pendingSyncMode: null, pendingSyncEffective: null, pendingSchemeRefresh: false };
       const isWinHiddenNow = () => {
         try {
           if (doc.hidden || doc.visibilityState === 'hidden') return true;
@@ -1007,6 +1008,7 @@
         } catch { }
         return false;
       };
+      const isHiddenOrSuspended = () => Boolean(s.suspended || isWinHiddenNow());
       const setSwitchingState = (active) => {
         if (active) {
           wrap.classList?.add?.('is-switching');
@@ -1100,6 +1102,29 @@
           try { win.clearTimeout(tid); } catch { }
         }
         s.schemeSyncTimers.length = 0;
+      };
+      const runSchemePaletteSync = () => {
+        if (s.disposed || s.mode !== 'auto') return;
+        if (isHiddenOrSuspended()) {
+          s.pendingSchemeRefresh = true;
+          clearSchemeSyncTimers();
+          return;
+        }
+        s.pendingSchemeRefresh = false;
+        const sysEff = systemEffective();
+        refreshHostPalette(true, sysEff);
+        clearSchemeSyncTimers();
+        for (const delayMs of [160, 420]) {
+          const tid = win.setTimeout(() => {
+            if (s.disposed || s.mode !== 'auto') return;
+            if (isHiddenOrSuspended()) {
+              s.pendingSchemeRefresh = true;
+              return;
+            }
+            refreshHostPalette(true, systemEffective());
+          }, delayMs);
+          s.schemeSyncTimers.push(tid);
+        }
       };
 
       const THUMB_EASING = 'cubic-bezier(.645,.045,.355,1)';
@@ -1234,11 +1259,73 @@
         }
       };
 
+      const applyResolvedSync = (mode, effective = null) => {
+        if (s.disposed || !ORDER.includes(mode)) return;
+        const nextEff = effectiveOf(mode, effective);
+        if (mode === s.mode) {
+          if (nextEff !== s.lastEffective) {
+            if (isHiddenOrSuspended()) {
+              s.lastEffective = nextEff;
+              if (hostEl.getAttribute('data-effective') !== nextEff) hostEl.setAttribute('data-effective', nextEff);
+              s.pendingSchemeRefresh = true;
+            } else {
+              refreshHostPalette(true, nextEff);
+            }
+          }
+          return;
+        }
+        reflectStatic(mode, nextEff);
+        clearCssGlideState();
+        if (!syncReducedMotionAttr() && !isHiddenOrSuspended()) {
+          anchor.setAttribute?.('data-css-glide', 'true');
+          if (typeof win.setTimeout === 'function') {
+            s.glideTimer = win.setTimeout(() => {
+              s.glideTimer = 0;
+              anchor.removeAttribute?.('data-css-glide');
+            }, DURATION_MS + 40);
+          }
+        }
+        s.progress = STOPS[mode];
+        if (isHiddenOrSuspended()) {
+          s.paletteBucket = -1;
+          applySwitchAtProgress(s.progress, { force: false });
+          s.pendingSchemeRefresh = true;
+        } else {
+          refreshHostPalette(true, nextEff);
+        }
+      };
+
+      const flushPendingSync = () => {
+        if (s.disposed || !s.pendingSyncMode) return false;
+        if (s.animating || s.dragging || hostEl.getAttribute('data-transitioning') === 'true') return false;
+        const targetMode = s.pendingSyncMode;
+        const targetEff = s.pendingSyncEffective;
+        s.pendingSyncMode = null;
+        s.pendingSyncEffective = null;
+        applyResolvedSync(targetMode, targetEff);
+        return true;
+      };
+
+      const ensureSelfTransitionObserver = () => {
+        if (s.selfTransitionObserver || s.disposed || typeof win.MutationObserver !== 'function') return;
+        try {
+          const obs = new win.MutationObserver(() => {
+            if (s.disposed) return;
+            if (hostEl.getAttribute('data-transitioning') !== 'true') {
+              flushPendingSync();
+            }
+          });
+          obs.observe(hostEl, { attributes: true, attributeFilter: ['data-transitioning'] });
+          s.selfTransitionObserver = obs;
+        } catch { }
+      };
+
       const frame = (ts) => {
         s.rafId = 0;
         if (s.suspended || !hostEl.isConnected) return;
         s.lastFrameTs = ts;
         let progressDirty = false;
+        let finishedTransition = false;
         if (s.animating && !s.dragging) {
           const rawT = clamp((ts - s.startAt) / DURATION_MS, 0, 1);
           const nextProgress = lerp(s.from, s.to, easeInOutCubic(rawT));
@@ -1248,6 +1335,7 @@
             s.progress = s.to;
             progressDirty = true;
             s.animating = false;
+            finishedTransition = true;
             stopThumbAnimation(s.to);
             if (!s.applied && s.pending) { s.applied = true; s.pending(); }
             s.pending = null;
@@ -1263,6 +1351,9 @@
             renderParticles(ctx, s.progress, ts, pal.dot);
           }
         }
+        if (finishedTransition && s.pendingSyncMode) {
+          flushPendingSync();
+        }
         if (s.animating || s.dragging) s.rafId = win.requestAnimationFrame(frame);
       };
       const kick = () => { if (!s.rafId && !s.suspended && (s.animating || s.dragging)) s.rafId = win.requestAnimationFrame(frame); };
@@ -1273,6 +1364,12 @@
         hostEl.setAttribute('data-suspended', 'true');
         s.suspendedAt = now();
         s.animElapsedAtSuspend = clamp(s.suspendedAt - s.startAt, 0, DURATION_MS);
+        if (s.schemeSyncTimers.length > 0 || s.paletteTimer || s.paletteRafId) {
+          s.pendingSchemeRefresh = true;
+        }
+        clearSchemeSyncTimers();
+        if (s.paletteRafId) { try { win.cancelAnimationFrame?.(s.paletteRafId); } catch { } s.paletteRafId = 0; }
+        if (s.paletteTimer) { try { win.clearTimeout?.(s.paletteTimer); } catch { } s.paletteTimer = 0; }
         if (s.animating) {
           const p = readThumbProgress();
           s.progress = p;
@@ -1291,8 +1388,20 @@
           startThumbAnimation(s.progress, s.to, Math.max(1, DURATION_MS - clamp(s.animElapsedAtSuspend || 0, 0, DURATION_MS)));
         }
         s.lastFrameTs = 0;
+        if (isWinHiddenNow()) {
+          s.pendingSchemeRefresh = true;
+          return;
+        }
         setupCanvas();
-        refreshHostPalette(true);
+        if (!s.animating && !s.dragging && s.pendingSyncMode) {
+          flushPendingSync();
+        }
+        if (s.pendingSchemeRefresh && s.mode === 'auto') {
+          runSchemePaletteSync();
+        } else {
+          s.pendingSchemeRefresh = false;
+          refreshHostPalette(true);
+        }
         const pal = applySwitchAtProgress(s.progress);
         if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
         kick();
@@ -1302,13 +1411,24 @@
         let result = null;
         try { result = opts.onSelect?.(mode); } catch { }
         if (result && typeof result.then === 'function') {
-          result.then(() => refreshHostPalette(true), () => refreshHostPalette(true));
+          result.then(
+            () => {
+              if (isHiddenOrSuspended()) s.pendingSchemeRefresh = true;
+              else refreshHostPalette(true);
+            },
+            () => {
+              if (isHiddenOrSuspended()) s.pendingSchemeRefresh = true;
+              else refreshHostPalette(true);
+            }
+          );
         }
         return result;
       };
 
       const choose = (mode) => {
         if (s.disposed || !ORDER.includes(mode)) return;
+        s.pendingSyncMode = null;
+        s.pendingSyncEffective = null;
         const prevEff = s.lastEffective;
         const autoHint = mode === 'auto' ? systemEffective() : null;
         reflectStatic(mode, autoHint);
@@ -1437,6 +1557,7 @@
           s.paletteBucket = -1;
           const pal = applySwitchAtProgress(s.progress, { force: true });
           if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
+          flushPendingSync();
           return;
         }
         clearCssGlideState();
@@ -1447,6 +1568,7 @@
           setSwitchingState(false);
           s.animating = false;
           s.progress = s.to;
+          flushPendingSync();
           return;
         }
         s.startAt = now();
@@ -1599,7 +1721,7 @@
           const observedAncestors = [];
           let cur = hostEl.parentElement;
           let depth = 0;
-          while (cur && cur !== doc.body && cur !== doc.documentElement && depth < 4) {
+          while (cur && cur !== doc.body && cur !== doc.documentElement && depth < 6) {
             observedAncestors.push(cur);
             cur = cur.parentElement;
             depth += 1;
@@ -1641,17 +1763,7 @@
         if (typeof win.matchMedia === 'function') {
           const mql = win.matchMedia('(prefers-color-scheme: light)');
           const onScheme = () => {
-            if (s.disposed || s.mode !== 'auto') return;
-            const sysEff = systemEffective();
-            refreshHostPalette(true, sysEff);
-            clearSchemeSyncTimers();
-            for (const delayMs of [160, 420]) {
-              const tid = win.setTimeout(() => {
-                if (s.disposed || s.mode !== 'auto' || s.suspended) return;
-                refreshHostPalette(true, systemEffective());
-              }, delayMs);
-              s.schemeSyncTimers.push(tid);
-            }
+            runSchemePaletteSync();
           };
           if (typeof mql?.addEventListener === 'function') {
             mql.addEventListener('change', onScheme);
@@ -1672,6 +1784,7 @@
               setSwitchingState(false);
               const pal = applySwitchAtProgress(s.progress, { force: true });
               if (ctx) renderParticles(ctx, s.progress, now(), pal.dot);
+              flushPendingSync();
               return;
             }
             schedulePaletteRefresh(60);
@@ -1732,15 +1845,28 @@
               hostEl.setAttribute('data-page-hidden', nextVal);
             }
             if (hiddenNow) {
+              if (s.schemeSyncTimers.length > 0 || s.paletteRafId || s.paletteTimer) {
+                s.pendingSchemeRefresh = true;
+              }
+              clearSchemeSyncTimers();
               if (s.paletteRafId) { try { win.cancelAnimationFrame?.(s.paletteRafId); } catch { } s.paletteRafId = 0; }
               if (s.paletteTimer) { try { win.clearTimeout?.(s.paletteTimer); } catch { } s.paletteTimer = 0; }
               clearCssGlideState();
+            } else if (!s.suspended && s.pendingSchemeRefresh) {
+              s.pendingSchemeRefresh = false;
+              setupCanvas();
+              if (s.mode === 'auto') {
+                runSchemePaletteSync();
+              } else {
+                refreshHostPalette(true);
+              }
             }
           } catch { }
         };
         const onResizeSync = () => {
           if (s.disposed) return;
           syncDocHidden();
+          if (isHiddenOrSuspended()) return;
           if (setupCanvas() && ctx) {
             const pal = paletteAt(s.stops, s.progress);
             renderParticles(ctx, s.progress, now(), pal.dot);
@@ -1778,7 +1904,11 @@
           s.bootTimer = 0;
           if (s.disposed) return;
           observeAncestors();
-          if (!s.suspended) { refreshHostPalette(true); }
+          if (isHiddenOrSuspended()) {
+            s.pendingSchemeRefresh = true;
+          } else {
+            refreshHostPalette(true);
+          }
         }, 0);
       }
 
@@ -1832,6 +1962,11 @@
         s.hostObserver = null;
         try { s.ancestorObserver?.disconnect?.(); } catch { }
         s.ancestorObserver = null;
+        try { s.selfTransitionObserver?.disconnect?.(); } catch { }
+        s.selfTransitionObserver = null;
+        s.pendingSyncMode = null;
+        s.pendingSyncEffective = null;
+        s.pendingSchemeRefresh = false;
         try { s.mediaCleanup?.(); } catch { }
         s.mediaCleanup = null;
         for (const fn of s.domCleanupFns) {
@@ -1850,33 +1985,34 @@
       return {
         host: hostEl,
         sync(mode, effective = null) {
-          if (s.disposed || s.dragging || !ORDER.includes(mode)) return;
+          if (s.disposed || !ORDER.includes(mode)) return;
           const nextEff = effectiveOf(mode, effective);
-          if (s.animating || hostEl.getAttribute('data-transitioning') === 'true') {
-            if (mode === s.mode && nextEff !== s.lastEffective) {
-              refreshHostPalette(true, nextEff);
+          const extTransitioning = hostEl.getAttribute('data-transitioning') === 'true';
+          if (s.dragging || s.animating || extTransitioning) {
+            if (extTransitioning && !s.animating) {
+              ensureSelfTransitionObserver();
+            }
+            if (mode === s.mode) {
+              s.pendingSyncMode = null;
+              s.pendingSyncEffective = null;
+              if (!s.dragging && nextEff !== s.lastEffective) {
+                if (isHiddenOrSuspended()) {
+                  s.lastEffective = nextEff;
+                  if (hostEl.getAttribute('data-effective') !== nextEff) hostEl.setAttribute('data-effective', nextEff);
+                  s.pendingSchemeRefresh = true;
+                } else {
+                  refreshHostPalette(true, nextEff);
+                }
+              }
+            } else {
+              s.pendingSyncMode = mode;
+              s.pendingSyncEffective = effective;
             }
             return;
           }
-          if (mode === s.mode) {
-            if (nextEff !== s.lastEffective) {
-              refreshHostPalette(true, nextEff);
-            }
-            return;
-          }
-          reflectStatic(mode, nextEff);
-          clearCssGlideState();
-          if (!syncReducedMotionAttr()) {
-            anchor.setAttribute?.('data-css-glide', 'true');
-            if (typeof win.setTimeout === 'function') {
-              s.glideTimer = win.setTimeout(() => {
-                s.glideTimer = 0;
-                anchor.removeAttribute?.('data-css-glide');
-              }, DURATION_MS + 40);
-            }
-          }
-          s.progress = STOPS[mode];
-          refreshHostPalette(true, nextEff);
+          s.pendingSyncMode = null;
+          s.pendingSyncEffective = null;
+          applyResolvedSync(mode, effective);
         },
         refreshPalette: refreshHostPalette,
         setSyncing,
@@ -1887,7 +2023,7 @@
         isBusy: () => s.animating || s.dragging,
         isSyncing: () => Boolean(s.syncing),
         isSuspended: () => Boolean(s.suspended),
-        getState: () => ({ mode: s.mode, effective: s.lastEffective || effectiveOf(s.mode), progress: Number(s.progress.toFixed(4)), animating: Boolean(s.animating), syncing: Boolean(s.syncing), dragging: Boolean(s.dragging), suspended: Boolean(s.suspended), thumbAnimating: Boolean(s.thumbAnim), disposed: Boolean(s.disposed) }),
+        getState: () => ({ mode: s.mode, effective: s.lastEffective || effectiveOf(s.mode), progress: Number(s.progress.toFixed(4)), animating: Boolean(s.animating), syncing: Boolean(s.syncing), dragging: Boolean(s.dragging), suspended: Boolean(s.suspended), thumbAnimating: Boolean(s.thumbAnim), pendingSyncMode: s.pendingSyncMode, pendingSchemeRefresh: Boolean(s.pendingSchemeRefresh), disposed: Boolean(s.disposed) }),
         dispose: disposeSwitch,
         destroy: disposeSwitch
       };
