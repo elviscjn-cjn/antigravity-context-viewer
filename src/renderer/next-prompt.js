@@ -27,7 +27,58 @@
     return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
   }
 
-  function buildRendererNextPromptSignature({ turns, model, lang, taskMarkdown }) {
+  function resolveRendererActiveAccountKey(explicitAccount = '') {
+    const pick = (val) => {
+      if (typeof val !== 'string') return '';
+      return val.trim().toLowerCase();
+    };
+    const direct = pick(explicitAccount);
+    if (direct) return direct;
+    try {
+      if (typeof accountsUiState !== 'undefined' && accountsUiState?.overview) {
+        const fromOverview = pick(accountsUiState.overview.activeAccountScopeKey)
+          || pick(accountsUiState.overview.activeAccountEmail);
+        if (fromOverview) return fromOverview;
+      }
+    } catch { }
+    try {
+      if (typeof quotaState !== 'undefined' && quotaState) {
+        const fromQuota = pick(quotaState.accountScopeKey)
+          || pick(quotaState.snapshot?.accountScopeKey)
+          || pick(quotaState.snapshot?.accountEmail)
+          || pick(quotaState.snapshot?.email);
+        if (fromQuota) return fromQuota;
+      }
+    } catch { }
+    try {
+      if (typeof state !== 'undefined' && state) {
+        const fromState = pick(state.accountScopeKey)
+          || pick(state.activeAccountScopeKey)
+          || pick(state.activeAccountEmail)
+          || pick(state.currentAccountEmail);
+        if (fromState) return fromState;
+      }
+    } catch { }
+    try {
+      if (typeof ANTIGRAVITY_TOKEN_DATA !== 'undefined' && ANTIGRAVITY_TOKEN_DATA) {
+        const fromTokenData = pick(ANTIGRAVITY_TOKEN_DATA.rawPayload?.accountScopeKey)
+          || pick(ANTIGRAVITY_TOKEN_DATA.rawPayload?.currentAccountEmail)
+          || pick(ANTIGRAVITY_TOKEN_DATA.planStatus?.email);
+        if (fromTokenData) return fromTokenData;
+      }
+    } catch { }
+    try {
+      if (typeof lastComputedQuotaView !== 'undefined' && lastComputedQuotaView) {
+        const fromView = pick(lastComputedQuotaView.accountScopeKey)
+          || pick(lastComputedQuotaView.accountEmail)
+          || pick(lastComputedQuotaView.email);
+        if (fromView) return fromView;
+      }
+    } catch { }
+    return 'anonymous';
+  }
+
+  function buildRendererNextPromptSignature({ turns, model, lang, taskMarkdown, accountKey, accountScopeKey, accountEmail }) {
     const recent = Array.isArray(turns)
       ? turns.slice(-6).map(tr => `${tr?.role || ''}:${tr?.sourceType || ''}:${String(tr?.text || '').slice(-420)}`).join('\n')
       : '';
@@ -35,7 +86,9 @@
     const contextHash = hashNextPromptContextString(`${recent}\n#task#\n${taskPart}`);
     const modelDim = String(model || 'default').trim().toLowerCase();
     const langDim = String(lang || (typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN')).trim().toLowerCase();
-    return `${contextHash}|${modelDim}|${langDim}`;
+    const resolvedAccount = resolveRendererActiveAccountKey(accountKey || accountScopeKey || accountEmail || '');
+    const accountDim = hashNextPromptContextString(resolvedAccount);
+    return `${accountDim}|${contextHash}|${modelDim}|${langDim}`;
   }
 
   function readRendererNextPromptLru(sig, nowMs = Date.now()) {
@@ -102,6 +155,7 @@
     suggestion: '',
     routeId: null,
     turnKey: null,
+    activeAccountKey: '',
     model: null,
     composerEl: null,
     editorEl: null,
@@ -669,18 +723,93 @@
     return null;
   }
 
+  const NEXT_PROMPT_STOP_BTN_SELECTOR = 'button[data-testid="input-cancel-button"], button[data-testid="stop-button"], button[aria-label^="Stop"], button[aria-label^="Cancel"]';
+  const NEXT_PROMPT_APPROVAL_SELECTOR = '[data-testid*="approval"], [data-testid*="permission-prompt"]';
+
+  function resolveNextPromptBusyScopeContainer(composer) {
+    const ownView = composer?.closest?.('[data-testid="conversation-view"]') || null;
+    if (ownView) return ownView;
+    if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
+      const focusedView = document.querySelector('[data-testid="conversation-view"][data-focused="true"]');
+      if (focusedView && !isExcludedNextPromptConvView(focusedView)) return focusedView;
+    }
+    return null;
+  }
+
+  function isNodeActiveInBusyCheck(el) {
+    if (!el || el.hidden === true || el.getAttribute?.('aria-hidden') === 'true') return false;
+    if (el.closest?.('#ag-context-meter')) return false;
+    return true;
+  }
+
+  function doesGlobalBusyStateApplyToComposer(composer, scopeContainer = null) {
+    const scopeTarget = composer || scopeContainer;
+    if (!scopeTarget) return true;
+    try {
+      const compScope = resolveComposerSessionScope(scopeTarget, null);
+      const hasDistinctPaneRoute = Boolean(compScope?.routeId && (compScope.domSessionId || compScope.slotRouteId));
+      if (!hasDistinctPaneRoute) return true;
+      const latestGlobalId = String(
+        state.latest?.cascadeId
+        || state.latest?.conversationId
+        || state.latest?.sessionId
+        || state.sessionTimeline?.cascadeId
+        || ''
+      ).trim();
+      if (latestGlobalId) {
+        return sameRouteId(latestGlobalId, compScope.routeId);
+      }
+      const focusedGlobalRoute = resolveFocusedTargetRouteId(state.route || null);
+      if (focusedGlobalRoute) {
+        return sameRouteId(focusedGlobalRoute, compScope.routeId);
+      }
+    } catch { }
+    return true;
+  }
+
   function hasPendingHostApprovalOrQueue(composer) {
     try {
-      if (state.livePendingRequest) return true;
-      if (state.compacting || state.lastDomCompactingActive) return true;
+      const scopeContainer = (typeof document !== 'undefined' && typeof document.querySelector === 'function')
+        ? resolveNextPromptBusyScopeContainer(composer)
+        : null;
+      const globalStateApplies = doesGlobalBusyStateApplyToComposer(composer, scopeContainer);
+      if (globalStateApplies && state.livePendingRequest) return true;
+      if (globalStateApplies && (state.compacting || state.lastDomCompactingActive)) return true;
       if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
-        const stopBtn = composer?.querySelector?.('button[data-testid="input-cancel-button"], button[data-testid="stop-button"], button[aria-label^="Stop"], button[aria-label^="Cancel"]')
-          || document.querySelector('.surface-composer button[data-testid="input-cancel-button"], .surface-composer button[data-testid="stop-button"]');
-        if (stopBtn) return true;
-        const approvalBtn = document.querySelector('[data-testid*="approval"], [data-testid*="permission-prompt"], [role="alertdialog"]');
-        if (approvalBtn && !approvalBtn.closest?.('#ag-context-meter')) return true;
+        const composerStopBtn = composer?.querySelector?.(NEXT_PROMPT_STOP_BTN_SELECTOR) || null;
+        if (isNodeActiveInBusyCheck(composerStopBtn)) return true;
+        if (scopeContainer) {
+          const scopedStopBtn = scopeContainer.querySelector?.(NEXT_PROMPT_STOP_BTN_SELECTOR) || null;
+          if (isNodeActiveInBusyCheck(scopedStopBtn)) return true;
+          const scopedApproval = scopeContainer.querySelector?.(`${NEXT_PROMPT_APPROVAL_SELECTOR}, [role="alertdialog"]`) || null;
+          if (isNodeActiveInBusyCheck(scopedApproval)) return true;
+          const globalAlert = document.querySelector('[role="alertdialog"]');
+          if (isNodeActiveInBusyCheck(globalAlert) && !globalAlert.closest?.('[data-testid="conversation-view"]')) {
+            return true;
+          }
+        } else {
+          const primaryViews = listPrimaryConversationViews();
+          if (!composer && primaryViews.length === 0) {
+            const fallbackStopBtn = document.querySelector('.surface-composer button[data-testid="input-cancel-button"], .surface-composer button[data-testid="stop-button"]');
+            if (isNodeActiveInBusyCheck(fallbackStopBtn)) return true;
+          } else if (composer && primaryViews.length === 0) {
+            const allComposers = typeof document.querySelectorAll === 'function'
+              ? Array.from(document.querySelectorAll('.surface-composer') || [])
+              : [];
+            if (allComposers.length <= 1) {
+              const fallbackStopBtn = document.querySelector('.surface-composer button[data-testid="input-cancel-button"], .surface-composer button[data-testid="stop-button"]');
+              if (isNodeActiveInBusyCheck(fallbackStopBtn)) return true;
+            }
+          }
+          const approvalBtn = primaryViews.length === 0
+            ? document.querySelector(`${NEXT_PROMPT_APPROVAL_SELECTOR}, [role="alertdialog"]`)
+            : document.querySelector('[role="alertdialog"]');
+          if (isNodeActiveInBusyCheck(approvalBtn) && (primaryViews.length === 0 || !approvalBtn.closest?.('[data-testid="conversation-view"]'))) {
+            return true;
+          }
+        }
       }
-      if (state.latest?.error || state.awaitingAutoRecovery) return true;
+      if (globalStateApplies && (state.latest?.error || state.awaitingAutoRecovery)) return true;
     } catch { }
     return false;
   }
@@ -1788,23 +1917,67 @@
       }
       const rawSteps = Array.isArray(state.sessionTimeline?.rawSteps) ? state.sessionTimeline.rawSteps : [];
       if (rawSteps.length > 0) {
+        const collectStepText = (val, out, depth = 0) => {
+          if (val === null || val === undefined || depth > 6) return;
+          if (typeof val === 'string') {
+            if (val.trim()) out.push(val.trim());
+            return;
+          }
+          if (Array.isArray(val)) {
+            for (let i = 0; i < val.length; i += 1) collectStepText(val[i], out, depth + 1);
+            return;
+          }
+          if (typeof val !== 'object') return;
+          const kind = String(val.type || val.kind || '').trim().toLowerCase();
+          if (val.thought === true || kind === 'thinking' || kind === 'thought' || kind === 'reasoning') return;
+          if (val.item && typeof val.item === 'object') {
+            collectStepText(val.item.value ?? val.item.text ?? val.item, out, depth + 1);
+          }
+          if (typeof val.text === 'string' && val.text.trim()) out.push(val.text.trim());
+          if (typeof val.markdown === 'string' && val.markdown.trim() && val.markdown.trim() !== String(val.text || '').trim()) out.push(val.markdown.trim());
+          if (val.content !== undefined && val.content !== val) collectStepText(val.content, out, depth + 1);
+          if (Array.isArray(val.parts)) collectStepText(val.parts, out, depth + 1);
+          if (Array.isArray(val.items)) collectStepText(val.items, out, depth + 1);
+        };
+        const readItemsText = (val) => {
+          const acc = [];
+          collectStepText(val, acc, 0);
+          return acc.join(' ').replace(/\s+/g, ' ').trim();
+        };
         const fromSteps = [];
         let pendingTools = [];
         for (const st of rawSteps) {
           if (!st || typeof st !== 'object') continue;
-          const uTxt = typeof st.userInput?.userResponse === 'string' ? st.userInput.userResponse.trim() : '';
+          const normType = String(st.type || '').trim().toUpperCase().replace(/^CORTEX_STEP_TYPE_/, '');
+          const normStatus = String(st.status || st.metadata?.status || '').trim().toUpperCase().replace(/^CORTEX_STEP_STATUS_/, '');
+          const uTxt = (typeof st.userInput?.userResponse === 'string' && st.userInput.userResponse.trim())
+            ? st.userInput.userResponse.trim()
+            : (readItemsText(st.userInput?.items)
+              || readItemsText(st.userInput?.parts)
+              || (normType === 'USER_INPUT' ? (readItemsText(st.items) || readItemsText(st.parts) || readItemsText(st.content)) : ''));
           if (uTxt) {
             pendingTools = [];
             fromSteps.push({ role: 'user', sourceType: 'user', text: uTxt, status: 'completed' });
             continue;
           }
-          if (st.type === 'TOOL_RESULT' && typeof st.content === 'string') {
-            pendingTools.push(st.content.slice(0, 120));
+          if (normType === 'TOOL_RESULT' || normType === 'TOOL_CALL') {
+            const toolTxt = readItemsText(st.content ?? st.output ?? st.items);
+            if (toolTxt) pendingTools.push(toolTxt.slice(0, 120));
             continue;
           }
-          const aTxt = typeof st.plannerResponse?.response === 'string' ? st.plannerResponse.response.trim() : '';
+          const aTxt = (typeof st.plannerResponse?.modifiedResponse === 'string' && st.plannerResponse.modifiedResponse.trim())
+            ? st.plannerResponse.modifiedResponse.trim()
+            : ((typeof st.plannerResponse?.response === 'string' && st.plannerResponse.response.trim())
+              ? st.plannerResponse.response.trim()
+              : (readItemsText(st.plannerResponse?.items)
+                || readItemsText(st.plannerResponse?.parts)
+                || ((normType === 'PLANNER_RESPONSE' || normType === 'ASSISTANT' || st.role === 'assistant')
+                  ? (readItemsText(st.items) || readItemsText(st.parts) || readItemsText(st.content))
+                  : '')));
           if (aTxt) {
-            const stStatus = st.status === 'RUNNING' ? 'streaming' : (st.error ? 'error' : 'completed');
+            const stStatus = (normStatus === 'RUNNING' || normStatus === 'GENERATING' || normStatus === 'STREAMING' || normStatus === 'PENDING' || normStatus === 'WAITING')
+              ? 'streaming'
+              : ((normStatus === 'ERROR' || normStatus === 'FAILED' || st.error) ? 'error' : 'completed');
             const toolSummary = pendingTools.slice(-3).join(' | ').slice(0, 320);
             pendingTools = [];
             if (fromSteps.length > 0 && fromSteps[fromSteps.length - 1].role === 'assistant') {
@@ -2152,6 +2325,12 @@
 
     const lastCallId = state.sessionCalls?.at?.(-1)?.callId || '';
     const lastTurnTail = turns.length > 0 ? String(turns[turns.length - 1]?.text || '').slice(-60) : '';
+    const activeAccountKey = resolveRendererActiveAccountKey(opts.accountKey || opts.accountScopeKey || opts.accountEmail || '');
+    if (nextPromptState.activeAccountKey && nextPromptState.activeAccountKey !== activeAccountKey) {
+      nextPromptState.attemptedTurnKeys.clear();
+      nextPromptState._retriedTurnKeys?.clear?.();
+    }
+    nextPromptState.activeAccountKey = activeAccountKey;
     const turnKey = opts.turnKey || `${routeId}::${state.latest?.completedAtMs || state.latest?.turnId || lastCallId || lastTurnTail || state.count || turns.length}`;
     if (nextPromptState.attemptedTurnKeys.has(turnKey) && opts.force !== true) {
       return { skipped: true, reason: 'already_predicted_for_turn' };
@@ -2164,7 +2343,8 @@
           turns,
           model: resolvedModel,
           lang: resolvedLang,
-          taskMarkdown: opts.taskMarkdown
+          taskMarkdown: opts.taskMarkdown,
+          accountKey: activeAccountKey
         })
       : '';
     const canUseLru = Boolean(contextSig && opts.bypassCache !== true);
@@ -2409,6 +2589,7 @@
     }
     nextPromptState.attemptedTurnKeys.clear();
     nextPromptState._retriedTurnKeys?.clear?.();
+    nextPromptState.activeAccountKey = '';
     nextPromptLruCache.clear();
     nextPromptInFlightBySig.clear();
     try { nextPromptState.ghostEl?.remove?.(); } catch { }
