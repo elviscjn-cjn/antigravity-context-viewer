@@ -13,6 +13,7 @@
   const CODE_COLLAPSE_COPIED_ATTR = 'data-ag-cc-copied';
   const CODE_COLLAPSE_COPY_ERROR_ATTR = 'data-ag-cc-copy-error';
   const CODE_COLLAPSE_DRAGGING_ATTR = 'data-ag-code-dragging';
+  const CODE_COLLAPSE_GLOBAL_DRAGGING_ATTR = 'data-ag-cc-global-dragging';
   const CODE_COLLAPSE_PARTIAL_ATTR = 'data-ag-code-partial';
   const CODE_COLLAPSE_MASKED_ATTR = 'data-ag-code-masked';
   const CODE_COLLAPSE_PROGRESS_ATTR = 'data-ag-code-progress';
@@ -21,6 +22,8 @@
   const DRAG_START_THRESHOLD_PX = 5;
   const DRAG_SNAP_COLLAPSE_RATIO = 0.14;
   const DRAG_SNAP_EXPAND_RATIO = 0.86;
+  const KEYBOARD_STEP_LINES = 3;
+  const KEYBOARD_FAST_STEP_LINES = 8;
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   const DEFAULT_THRESHOLD_LINES = 12;
@@ -1160,7 +1163,12 @@
         --ag-cc-copy-err-fg: #D98A82;
         --ag-cc-copy-focus-ring: rgba(127, 183, 102, 0.55);
       }
-      [${CODE_COLLAPSE_BAR_ATTR}="true"][data-ag-cc-dragging="true"] {
+      html[${CODE_COLLAPSE_GLOBAL_DRAGGING_ATTR}="true"],
+      html[${CODE_COLLAPSE_GLOBAL_DRAGGING_ATTR}="true"] * {
+        cursor: ns-resize !important;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"][data-ag-cc-dragging="true"],
+      [${CODE_COLLAPSE_BAR_ATTR}="true"].ag-cc-dragging {
         cursor: ns-resize;
       }
       html[data-theme="light"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
@@ -1290,7 +1298,9 @@
         transform: none;
         opacity: 1;
       }
-      [${CODE_COLLAPSE_BAR_ATTR}="true"][data-ag-cc-dragging="true"] button.ag-cc-btn.ag-cc-chevron-btn {
+      [${CODE_COLLAPSE_BAR_ATTR}="true"][data-ag-cc-dragging="true"] button.ag-cc-btn.ag-cc-chevron-btn,
+      [${CODE_COLLAPSE_BAR_ATTR}="true"].ag-cc-dragging button.ag-cc-btn.ag-cc-chevron-btn,
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-chevron-btn.ag-cc-dragging {
         background: var(--ag-cc-chevron-drag-bg);
         color: var(--ag-cc-chevron-hover-fg);
         cursor: ns-resize;
@@ -1310,13 +1320,14 @@
         transform: rotate(var(--ag-cc-chevron-rot, 0deg));
         transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
       }
-      [${CODE_COLLAPSE_BAR_ATTR}="true"]:not([data-ag-cc-dragging="true"]) button.ag-cc-btn.ag-cc-chevron-btn[aria-expanded="false"]:hover .ag-cc-chevron-svg {
+      [${CODE_COLLAPSE_BAR_ATTR}="true"]:not([data-ag-cc-dragging="true"]):not(.ag-cc-dragging) button.ag-cc-btn.ag-cc-chevron-btn[aria-expanded="false"]:hover .ag-cc-chevron-svg {
         transform: translateY(1.2px) rotate(var(--ag-cc-chevron-rot, 0deg));
       }
-      [${CODE_COLLAPSE_BAR_ATTR}="true"]:not([data-ag-cc-dragging="true"]) button.ag-cc-btn.ag-cc-chevron-btn[aria-expanded="true"]:hover .ag-cc-chevron-svg {
+      [${CODE_COLLAPSE_BAR_ATTR}="true"]:not([data-ag-cc-dragging="true"]):not(.ag-cc-dragging) button.ag-cc-btn.ag-cc-chevron-btn[aria-expanded="true"]:hover .ag-cc-chevron-svg {
         transform: translateY(-1.2px) rotate(var(--ag-cc-chevron-rot, 180deg));
       }
-      [${CODE_COLLAPSE_BAR_ATTR}="true"][data-ag-cc-dragging="true"] .ag-cc-chevron-svg {
+      [${CODE_COLLAPSE_BAR_ATTR}="true"][data-ag-cc-dragging="true"] .ag-cc-chevron-svg,
+      [${CODE_COLLAPSE_BAR_ATTR}="true"].ag-cc-dragging .ag-cc-chevron-svg {
         transition: none !important;
         transform: rotate(var(--ag-cc-chevron-rot, 0deg)) !important;
       }
@@ -1804,12 +1815,78 @@
       return slotPx;
     }
 
+    function addClassToken(el, token) {
+      if (!el || !token) return;
+      if (el.classList && typeof el.classList.add === 'function') {
+        el.classList.add(token);
+        return;
+      }
+      const cur = String(el.className || '').trim();
+      const parts = cur ? cur.split(/\s+/) : [];
+      if (!parts.includes(token)) {
+        parts.push(token);
+        const next = parts.join(' ');
+        if (typeof el.setAttribute === 'function') el.setAttribute('class', next);
+        else el.className = next;
+      }
+    }
+
+    function removeClassToken(el, token) {
+      if (!el || !token) return;
+      if (el.classList && typeof el.classList.remove === 'function') {
+        el.classList.remove(token);
+        return;
+      }
+      const cur = String(el.className || '').trim();
+      if (!cur) return;
+      const parts = cur.split(/\s+/).filter((p) => p && p !== token);
+      if (parts.length === cur.split(/\s+/).length) return;
+      const next = parts.join(' ');
+      if (typeof el.setAttribute === 'function') el.setAttribute('class', next);
+      else el.className = next;
+    }
+
+    function setGlobalDraggingCursorState(active) {
+      if (!doc) return;
+      const root = doc.documentElement;
+      const body = doc.body;
+      if (active) {
+        if (root && typeof root.setAttribute === 'function') {
+          root.setAttribute(CODE_COLLAPSE_GLOBAL_DRAGGING_ATTR, 'true');
+        }
+        if (body && body.style) {
+          body.style.cursor = 'ns-resize';
+        }
+      } else {
+        if (root && typeof root.removeAttribute === 'function' && typeof root.getAttribute === 'function' && root.getAttribute(CODE_COLLAPSE_GLOBAL_DRAGGING_ATTR) !== null) {
+          root.removeAttribute(CODE_COLLAPSE_GLOBAL_DRAGGING_ATTR);
+        }
+        if (root && root.style && root.style.cursor === 'ns-resize') {
+          if (typeof root.style.removeProperty === 'function') root.style.removeProperty('cursor');
+          else root.style.cursor = '';
+        }
+        if (body && body.style && body.style.cursor === 'ns-resize') {
+          if (typeof body.style.removeProperty === 'function') body.style.removeProperty('cursor');
+          else body.style.cursor = '';
+        }
+      }
+    }
+
     function applyCopySlotWidth(copyBtn) {
       if (!copyBtn || !copyBtn.style) return;
       const slotPx = `${resolveCopySlotMinWidthPx()}px`;
-      copyBtn.style.minWidth = slotPx;
-      if (typeof copyBtn.style.setProperty === 'function') {
-        copyBtn.style.setProperty('--ag-cc-copy-slot-w', slotPx);
+      if (copyBtn.style.minWidth !== slotPx) {
+        copyBtn.style.minWidth = slotPx;
+      }
+      const curVar = typeof copyBtn.style.getPropertyValue === 'function'
+        ? copyBtn.style.getPropertyValue('--ag-cc-copy-slot-w')
+        : (copyBtn.style['--ag-cc-copy-slot-w'] || '');
+      if (curVar !== slotPx) {
+        if (typeof copyBtn.style.setProperty === 'function') {
+          copyBtn.style.setProperty('--ag-cc-copy-slot-w', slotPx);
+        } else {
+          copyBtn.style['--ag-cc-copy-slot-w'] = slotPx;
+        }
       }
     }
 
@@ -1897,25 +1974,45 @@
       if (!copyBtn) return;
       const parts = ensureCopyButtonParts(copyBtn);
       const nextText = String(labelText ?? '');
-      parts.labelEl.textContent = nextText;
-      if (parts.isPlainValueTextMock) {
+      if (parts.labelEl.textContent !== nextText) {
+        parts.labelEl.textContent = nextText;
+      }
+      if (parts.isPlainValueTextMock && copyBtn.textContent !== nextText) {
         copyBtn.textContent = nextText;
       }
-      copyBtn.setAttribute('aria-label', nextText);
+      if (copyBtn.getAttribute('aria-label') !== nextText) {
+        copyBtn.setAttribute('aria-label', nextText);
+      }
       if (visualState === 'copied') {
-        copyBtn.removeAttribute(CODE_COLLAPSE_COPY_ERROR_ATTR);
-        copyBtn.setAttribute(CODE_COLLAPSE_COPIED_ATTR, 'true');
-        if (opts.animateFade) {
+        if (copyBtn.getAttribute(CODE_COLLAPSE_COPY_ERROR_ATTR) !== null) {
+          copyBtn.removeAttribute(CODE_COLLAPSE_COPY_ERROR_ATTR);
+        }
+        if (copyBtn.getAttribute(CODE_COLLAPSE_COPIED_ATTR) !== 'true') {
+          copyBtn.setAttribute(CODE_COLLAPSE_COPIED_ATTR, 'true');
+        }
+        if (opts.animateFade && copyBtn.getAttribute('data-ag-cc-fade') !== 'in') {
           copyBtn.setAttribute('data-ag-cc-fade', 'in');
         }
       } else if (visualState === 'error') {
-        copyBtn.removeAttribute(CODE_COLLAPSE_COPIED_ATTR);
-        copyBtn.removeAttribute('data-ag-cc-fade');
-        copyBtn.setAttribute(CODE_COLLAPSE_COPY_ERROR_ATTR, 'true');
+        if (copyBtn.getAttribute(CODE_COLLAPSE_COPIED_ATTR) !== null) {
+          copyBtn.removeAttribute(CODE_COLLAPSE_COPIED_ATTR);
+        }
+        if (copyBtn.getAttribute('data-ag-cc-fade') !== null) {
+          copyBtn.removeAttribute('data-ag-cc-fade');
+        }
+        if (copyBtn.getAttribute(CODE_COLLAPSE_COPY_ERROR_ATTR) !== 'true') {
+          copyBtn.setAttribute(CODE_COLLAPSE_COPY_ERROR_ATTR, 'true');
+        }
       } else {
-        copyBtn.removeAttribute(CODE_COLLAPSE_COPIED_ATTR);
-        copyBtn.removeAttribute(CODE_COLLAPSE_COPY_ERROR_ATTR);
-        copyBtn.removeAttribute('data-ag-cc-fade');
+        if (copyBtn.getAttribute(CODE_COLLAPSE_COPIED_ATTR) !== null) {
+          copyBtn.removeAttribute(CODE_COLLAPSE_COPIED_ATTR);
+        }
+        if (copyBtn.getAttribute(CODE_COLLAPSE_COPY_ERROR_ATTR) !== null) {
+          copyBtn.removeAttribute(CODE_COLLAPSE_COPY_ERROR_ATTR);
+        }
+        if (copyBtn.getAttribute('data-ag-cc-fade') !== null) {
+          copyBtn.removeAttribute('data-ag-cc-fade');
+        }
       }
       applyCopySlotWidth(copyBtn);
     }
@@ -1969,18 +2066,31 @@
       if (!toggleBtn) return;
       const parts = ensureToggleButtonParts(toggleBtn);
       const nextText = String(labelText ?? '');
-      parts.srLabelEl.textContent = nextText;
-      if (parts.isPlainValueTextMock) {
+      if (parts.srLabelEl.textContent !== nextText) {
+        parts.srLabelEl.textContent = nextText;
+      }
+      if (parts.isPlainValueTextMock && toggleBtn.textContent !== nextText) {
         toggleBtn.textContent = nextText;
       }
-      toggleBtn.setAttribute('aria-label', nextText);
-      toggleBtn.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+      if (toggleBtn.getAttribute('aria-label') !== nextText) {
+        toggleBtn.setAttribute('aria-label', nextText);
+      }
+      const nextExpandedStr = isExpanded ? 'true' : 'false';
+      if (toggleBtn.getAttribute('aria-expanded') !== nextExpandedStr) {
+        toggleBtn.setAttribute('aria-expanded', nextExpandedStr);
+      }
       const deg = Number.isFinite(customRotDeg) ? customRotDeg : (isExpanded ? 180 : 0);
+      const nextRotStr = `${deg.toFixed(1)}deg`;
       if (toggleBtn.style) {
-        if (typeof toggleBtn.style.setProperty === 'function') {
-          toggleBtn.style.setProperty('--ag-cc-chevron-rot', `${deg.toFixed(1)}deg`);
-        } else {
-          toggleBtn.style['--ag-cc-chevron-rot'] = `${deg.toFixed(1)}deg`;
+        const curRot = typeof toggleBtn.style.getPropertyValue === 'function'
+          ? toggleBtn.style.getPropertyValue('--ag-cc-chevron-rot')
+          : (toggleBtn.style['--ag-cc-chevron-rot'] || '');
+        if (curRot !== nextRotStr) {
+          if (typeof toggleBtn.style.setProperty === 'function') {
+            toggleBtn.style.setProperty('--ag-cc-chevron-rot', nextRotStr);
+          } else {
+            toggleBtn.style['--ag-cc-chevron-rot'] = nextRotStr;
+          }
         }
       }
     }
@@ -1988,6 +2098,10 @@
     function setPreDynamicMaxHeightPx(preEl, heightPx) {
       if (!preEl || !preEl.style) return;
       const val = `${Math.max(24, Math.round(heightPx))}px`;
+      const cur = typeof preEl.style.getPropertyValue === 'function'
+        ? preEl.style.getPropertyValue('--ag-cc-dynamic-max-h')
+        : (preEl.style['--ag-cc-dynamic-max-h'] || '');
+      if (cur === val) return;
       if (typeof preEl.style.setProperty === 'function') {
         preEl.style.setProperty('--ag-cc-dynamic-max-h', val);
       } else {
@@ -1995,10 +2109,36 @@
       }
     }
 
-    function clearPreDynamicDragStyles(preEl, barEl) {
+    function readPreDynamicMaxHeightPx(preEl) {
+      if (!preEl || !preEl.style) return 0;
+      const raw = typeof preEl.style.getPropertyValue === 'function'
+        ? preEl.style.getPropertyValue('--ag-cc-dynamic-max-h')
+        : (preEl.style['--ag-cc-dynamic-max-h'] || '');
+      const parsed = parseFloat(String(raw || ''));
+      return Number.isFinite(parsed) && parsed > 16 ? parsed : 0;
+    }
+
+    function clearDraggingVisualFlags(preEl, barEl, toggleBtn) {
+      if (preEl && typeof preEl.removeAttribute === 'function' && typeof preEl.getAttribute === 'function' && preEl.getAttribute(CODE_COLLAPSE_DRAGGING_ATTR) !== null) {
+        preEl.removeAttribute(CODE_COLLAPSE_DRAGGING_ATTR);
+      }
+      if (barEl) {
+        if (typeof barEl.removeAttribute === 'function' && typeof barEl.getAttribute === 'function' && barEl.getAttribute('data-ag-cc-dragging') !== null) {
+          barEl.removeAttribute('data-ag-cc-dragging');
+        }
+        removeClassToken(barEl, 'ag-cc-dragging');
+        const btn = toggleBtn || (typeof barEl.querySelector === 'function' ? barEl.querySelector('button[data-ag-cc-action="toggle"]') : null);
+        if (btn) removeClassToken(btn, 'ag-cc-dragging');
+      } else if (toggleBtn) {
+        removeClassToken(toggleBtn, 'ag-cc-dragging');
+      }
+      setGlobalDraggingCursorState(false);
+    }
+
+    function clearPreDynamicDragStyles(preEl, barEl, toggleBtn) {
+      clearDraggingVisualFlags(preEl, barEl, toggleBtn);
       if (preEl) {
         if (typeof preEl.removeAttribute === 'function') {
-          preEl.removeAttribute(CODE_COLLAPSE_DRAGGING_ATTR);
           preEl.removeAttribute(CODE_COLLAPSE_PARTIAL_ATTR);
           preEl.removeAttribute(CODE_COLLAPSE_MASKED_ATTR);
           preEl.removeAttribute(CODE_COLLAPSE_PROGRESS_ATTR);
@@ -2011,9 +2151,6 @@
           }
         }
       }
-      if (barEl && typeof barEl.removeAttribute === 'function') {
-        barEl.removeAttribute('data-ag-cc-dragging');
-      }
     }
 
     function cancelActiveDragSession(preFilter) {
@@ -2024,14 +2161,19 @@
       try { sess.cleanupListeners(); } catch { }
       ownDomMutationDepth += 1;
       try {
-        if (sess.preEl && typeof sess.preEl.removeAttribute === 'function') {
-          sess.preEl.removeAttribute(CODE_COLLAPSE_DRAGGING_ATTR);
-        }
-        if (sess.barEl && typeof sess.barEl.removeAttribute === 'function') {
-          sess.barEl.removeAttribute('data-ag-cc-dragging');
-        }
+        clearDraggingVisualFlags(sess.preEl, sess.barEl, sess.toggleBtn);
       } finally {
         ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
+      }
+    }
+
+    function settleActiveDragSession(reason) {
+      if (!activeDragSession) return;
+      const sess = activeDragSession;
+      if (typeof sess.settle === 'function') {
+        sess.settle(reason || 'interrupt');
+      } else {
+        cancelActiveDragSession();
       }
     }
 
@@ -2053,39 +2195,101 @@
       return 16;
     }
 
-    function measureCollapsibleDragBounds(preEl, startIsCollapsed, startIsPartial) {
+    function measureCodeUnitLineHeightPx(preEl, boxEl) {
+      const lineNodes = getCodeLineNodes(preEl);
+      if (lineNodes.length > 0 && lineNodes[0] && typeof lineNodes[0].getBoundingClientRect === 'function') {
+        try {
+          const lh = Number(lineNodes[0].getBoundingClientRect()?.height);
+          if (Number.isFinite(lh) && lh >= 10 && lh <= 80) return lh;
+        } catch { }
+      }
+      const target = boxEl || preEl;
+      if (win && typeof win.getComputedStyle === 'function' && target) {
+        try {
+          const cs = win.getComputedStyle(target);
+          const lhPx = parseFloat(String(cs?.lineHeight || ''));
+          if (Number.isFinite(lhPx) && lhPx >= 10 && lhPx <= 80) return lhPx;
+          const fsPx = parseFloat(String(cs?.fontSize || ''));
+          if (Number.isFinite(fsPx) && fsPx >= 8 && fsPx <= 48) return fsPx * 1.45;
+        } catch { }
+      }
+      return Math.max(16, Math.round(resolveRootFontSizePx() * 1.45));
+    }
+
+    function measureBoxVerticalChromePx(boxEl) {
+      if (!boxEl || !win || typeof win.getComputedStyle !== 'function') return { padY: 0, borderY: 0, maxHeightOffsetY: 0 };
+      try {
+        const cs = win.getComputedStyle(boxEl);
+        if (!cs) return { padY: 0, borderY: 0, maxHeightOffsetY: 0 };
+        const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+        const borderY = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+        const isBorderBox = String(cs.boxSizing || '').toLowerCase() === 'border-box';
+        return {
+          padY,
+          borderY,
+          maxHeightOffsetY: isBorderBox ? 0 : (padY + borderY)
+        };
+      } catch {
+        return { padY: 0, borderY: 0, maxHeightOffsetY: 0 };
+      }
+    }
+
+    function measureCollapsibleDragBounds(preEl, startIsCollapsed, startIsPartial, knownTotalLines) {
       const boxEl = resolvePrimaryCollapsibleBox(preEl);
+      const unitLinePx = measureCodeUnitLineHeightPx(preEl, boxEl);
+      const chrome = measureBoxVerticalChromePx(boxEl);
       const idealMinPx = Math.max(48, Math.round(Math.max(4, Number(prefs.previewLines || DEFAULT_PREVIEW_LINES) * 1.45) * resolveRootFontSizePx()));
-      let currentHeightPx = idealMinPx;
+      const storedDynamicPx = readPreDynamicMaxHeightPx(preEl);
+      let currentBoxHeightPx = idealMinPx + chrome.maxHeightOffsetY;
       let measuredLive = false;
       if (boxEl && typeof boxEl.getBoundingClientRect === 'function') {
         try {
           const rect = boxEl.getBoundingClientRect();
           const h = Number(rect && rect.height);
           if (Number.isFinite(h) && h > 16) {
-            currentHeightPx = h;
+            currentBoxHeightPx = h;
             measuredLive = true;
           }
         } catch { }
       }
       if (!measuredLive && boxEl && Number.isFinite(Number(boxEl.clientHeight)) && Number(boxEl.clientHeight) > 16) {
-        currentHeightPx = Number(boxEl.clientHeight);
+        currentBoxHeightPx = Number(boxEl.clientHeight) + chrome.borderY;
         measuredLive = true;
       }
+      const currentMaxHEquivPx = Math.max(40, Math.round(currentBoxHeightPx - chrome.maxHeightOffsetY));
       const minPx = (startIsCollapsed && !startIsPartial)
-        ? Math.max(40, Math.round(currentHeightPx))
-        : Math.min(idealMinPx, Math.max(40, Math.round(currentHeightPx)));
+        ? (measuredLive ? currentMaxHEquivPx : idealMinPx)
+        : Math.min(idealMinPx, currentMaxHEquivPx);
       let rawScrollH = 0;
       if (boxEl) {
         rawScrollH = Math.max(Number(boxEl.scrollHeight || 0), Number(preEl.scrollHeight || 0));
       }
-      const fullPx = Math.max(rawScrollH, Math.round(currentHeightPx), minPx + 64);
-      const fallbackStart = startIsCollapsed
-        ? (startIsPartial ? Math.round(minPx + (fullPx - minPx) * Math.min(1, Math.max(0, Number(preEl.getAttribute(CODE_COLLAPSE_PROGRESS_ATTR) || 0.5)))) : minPx)
-        : fullPx;
-      const effectiveStart = measuredLive ? currentHeightPx : fallbackStart;
+      const scrollMaxHEquivPx = rawScrollH > 0
+        ? Math.max(40, Math.round(rawScrollH + chrome.borderY - chrome.maxHeightOffsetY))
+        : 0;
+      const lineTotal = Number.isFinite(knownTotalLines) && knownTotalLines > 0 ? knownTotalLines : countCodeLines(preEl);
+      const virtualFullPx = (!measuredLive && scrollMaxHEquivPx <= minPx && lineTotal > 0)
+        ? Math.round(lineTotal * unitLinePx)
+        : 0;
+      const fullPx = Math.max(scrollMaxHEquivPx, virtualFullPx, measuredLive ? currentMaxHEquivPx : 0, minPx + 64);
+      let effectiveStart;
+      if (startIsPartial && storedDynamicPx > 0) {
+        effectiveStart = storedDynamicPx;
+      } else if (measuredLive) {
+        effectiveStart = currentMaxHEquivPx;
+      } else if (startIsCollapsed) {
+        if (startIsPartial) {
+          const rawProg = Math.min(1, Math.max(0, Number(preEl.getAttribute(CODE_COLLAPSE_PROGRESS_ATTR) || 0.5)));
+          effectiveStart = Math.round(minPx + (fullPx - minPx) * rawProg);
+        } else {
+          effectiveStart = minPx;
+        }
+      } else {
+        effectiveStart = fullPx;
+      }
       return {
         boxEl,
+        unitLinePx,
         minPx,
         fullPx,
         startHeightPx: Math.min(fullPx, Math.max(minPx, effectiveStart))
@@ -2326,18 +2530,21 @@
       const hiddenLines = isPartial
         ? Math.max(1, Math.round(maxHiddenLines * (1 - progress)))
         : maxHiddenLines;
-      const rtl = isRtlLang(currentLang);
-      if (typeof barEl.setAttribute === 'function') {
-        barEl.setAttribute('dir', rtl ? 'rtl' : 'ltr');
+      const nextDir = isRtlLang(currentLang) ? 'rtl' : 'ltr';
+      if (typeof barEl.setAttribute === 'function' && (typeof barEl.getAttribute !== 'function' || barEl.getAttribute('dir') !== nextDir)) {
+        barEl.setAttribute('dir', nextDir);
       }
       const metaEl = barEl.querySelector('.ag-cc-meta');
       const toggleBtn = barEl.querySelector('button[data-ag-cc-action="toggle"]');
       const copyBtn = barEl.querySelector('button[data-ag-cc-action="copy"]');
 
       if (metaEl) {
-        metaEl.textContent = isCollapsed
+        const nextMetaText = isCollapsed
           ? translateKey('collapsedSummary', { total: totalLines, hidden: hiddenLines })
           : translateKey('expandedSummary', { total: totalLines });
+        if (metaEl.textContent !== nextMetaText) {
+          metaEl.textContent = nextMetaText;
+        }
       }
       if (toggleBtn) {
         const isExpandedForToggle = !isCollapsed;
@@ -2358,6 +2565,72 @@
           setCopyButtonVisual(copyBtn, 'idle', translateKey('copy'), { animateFade: false });
         }
       }
+    }
+
+    function syncFingerprintForPre(preEl, totalLines) {
+      if (!preEl) return;
+      preFingerprintMap.set(preEl, {
+        lines: totalLines,
+        threshold: prefs.thresholdLines,
+        preview: prefs.previewLines,
+        lang: currentLang
+      });
+    }
+
+    function resolveSnapEdgeZonePx(bounds) {
+      const span = Math.max(1, bounds.fullPx - bounds.minPx);
+      const maxPhysicalSnapPx = Math.max(36, Math.round((bounds.unitLinePx || 22) * 2.25));
+      return {
+        span,
+        collapseZonePx: Math.min(Math.round(span * DRAG_SNAP_COLLAPSE_RATIO), maxPhysicalSnapPx),
+        expandZonePx: Math.min(Math.round(span * (1 - DRAG_SNAP_EXPAND_RATIO)), maxPhysicalSnapPx)
+      };
+    }
+
+    function applyCollapsibleResizeCommit(preEl, barEl, toggleBtn, targetMode, opts = {}) {
+      const curLines = Number.isFinite(opts.totalLines) ? opts.totalLines : countCodeLines(preEl);
+      if (targetMode === 'expanded') {
+        clearPreDynamicDragStyles(preEl, barEl, toggleBtn);
+        preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, 'false');
+        preEl.setAttribute(CODE_COLLAPSE_USER_ATTR, 'expanded');
+        preEl.setAttribute(CODE_COLLAPSE_LINES_ATTR, String(curLines));
+        syncOwnCodeBlockTargets(preEl, 'false');
+        updateBarView(preEl, barEl, curLines);
+        syncFingerprintForPre(preEl, curLines);
+        return;
+      }
+      if (targetMode === 'collapsed') {
+        const settleCollapse = () => {
+          clearPreDynamicDragStyles(preEl, barEl, toggleBtn);
+          preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, 'true');
+          preEl.setAttribute(CODE_COLLAPSE_USER_ATTR, 'collapsed');
+          preEl.setAttribute(CODE_COLLAPSE_LINES_ATTR, String(curLines));
+          syncOwnCodeBlockTargets(preEl, 'true');
+          updateBarView(preEl, barEl, curLines);
+          syncFingerprintForPre(preEl, curLines);
+        };
+        if (opts.anchorViewport && !isPageHidden()) {
+          anchorViewportOnCollapse(preEl, barEl, settleCollapse, win, doc);
+        } else {
+          settleCollapse();
+        }
+        return;
+      }
+      clearDraggingVisualFlags(preEl, barEl, toggleBtn);
+      const clampedMaxH = Number(opts.clampedMaxH || 0);
+      const progress = Math.min(0.9999, Math.max(0.0001, Number(opts.progress || 0.5)));
+      preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, 'true');
+      preEl.setAttribute(CODE_COLLAPSE_PARTIAL_ATTR, 'true');
+      preEl.setAttribute(CODE_COLLAPSE_MASKED_ATTR, 'true');
+      preEl.setAttribute(CODE_COLLAPSE_USER_ATTR, 'partial');
+      preEl.setAttribute(CODE_COLLAPSE_PROGRESS_ATTR, progress.toFixed(4));
+      preEl.setAttribute(CODE_COLLAPSE_LINES_ATTR, String(curLines));
+      if (clampedMaxH > 0) {
+        setPreDynamicMaxHeightPx(preEl, clampedMaxH);
+      }
+      syncOwnCodeBlockTargets(preEl, 'true');
+      updateBarView(preEl, barEl, curLines);
+      syncFingerprintForPre(preEl, curLines);
     }
 
     function detachBar(preEl, knownBar, knownOwnBlocks) {
@@ -2432,7 +2705,7 @@
             const startY = Number(downEv.clientY);
             if (!Number.isFinite(startY)) return;
             if (activeDragSession) {
-              cancelActiveDragSession();
+              settleActiveDragSession('restart');
             }
             const eventTarget = (win && typeof win.addEventListener === 'function')
               ? win
@@ -2444,40 +2717,41 @@
             const pointerId = downEv.pointerId;
             let bounds = null;
             let isDragging = false;
+            let isSettled = false;
             let lastProgress = startIsCollapsed ? (startIsPartial ? Number(preEl.getAttribute(CODE_COLLAPSE_PROGRESS_ATTR) || 0) : 0) : 1;
             let lastClampedH = 0;
 
             const moveEventName = eventKind === 'pointer' ? 'pointermove' : 'mousemove';
             const upEventName = eventKind === 'pointer' ? 'pointerup' : 'mouseup';
-            const cancelEventName = eventKind === 'pointer' ? 'pointercancel' : 'mouseleave';
 
-            const applyDragFrame = (clientY) => {
-              const deltaY = clientY - startY;
-              const clampedH = Math.min(bounds.fullPx, Math.max(bounds.minPx, Math.round(bounds.startHeightPx + deltaY)));
-              const span = Math.max(1, bounds.fullPx - bounds.minPx);
-              const progress = Math.min(1, Math.max(0, (clampedH - bounds.minPx) / span));
+            const renderLiveDragProgress = (clampedH, knownTotalLines) => {
+              const snapInfo = resolveSnapEdgeZonePx(bounds);
+              const progress = Math.min(1, Math.max(0, (clampedH - bounds.minPx) / snapInfo.span));
+              const nearExpanded = clampedH >= bounds.fullPx - snapInfo.expandZonePx;
               lastProgress = progress;
               lastClampedH = clampedH;
 
               ownDomMutationDepth += 1;
               try {
                 setPreDynamicMaxHeightPx(preEl, clampedH);
-                if (progress < 0.96) {
+                if (!nearExpanded && progress < 0.98) {
                   preEl.setAttribute(CODE_COLLAPSE_MASKED_ATTR, 'true');
                 } else {
                   preEl.removeAttribute(CODE_COLLAPSE_MASKED_ATTR);
                 }
                 preEl.setAttribute(CODE_COLLAPSE_PROGRESS_ATTR, progress.toFixed(4));
-                const curTotal = countCodeLines(preEl);
+                const curTotal = Number.isFinite(knownTotalLines) ? knownTotalLines : countCodeLines(preEl);
                 const maxHidden = Math.max(0, curTotal - prefs.previewLines);
                 const curHidden = Math.max(0, Math.round(maxHidden * (1 - progress)));
                 const metaEl = bar.querySelector('.ag-cc-meta');
                 if (metaEl) {
-                  metaEl.textContent = (progress >= 0.96 || curHidden <= 0)
+                  const nextSummary = (nearExpanded || curHidden <= 0)
                     ? translateKey('expandedSummary', { total: curTotal })
                     : translateKey('collapsedSummary', { total: curTotal, hidden: Math.max(1, curHidden) });
+                  if (metaEl.textContent !== nextSummary) {
+                    metaEl.textContent = nextSummary;
+                  }
                 }
-                const nearExpanded = progress >= DRAG_SNAP_EXPAND_RATIO;
                 setToggleButtonVisual(
                   toggleBtn,
                   nearExpanded,
@@ -2489,8 +2763,34 @@
               }
             };
 
+            const applyDragFrame = (clientY) => {
+              const deltaY = clientY - startY;
+              const clampedH = Math.min(bounds.fullPx, Math.max(bounds.minPx, Math.round(bounds.startHeightPx + deltaY)));
+              renderLiveDragProgress(clampedH);
+            };
+
+            const onStreamingLinesUpdated = (newTotalLines) => {
+              if (!isDragging || isSettled || !bounds) return;
+              const boxEl = resolvePrimaryCollapsibleBox(preEl);
+              const chrome = measureBoxVerticalChromePx(boxEl);
+              let rawScrollH = 0;
+              if (boxEl) {
+                rawScrollH = Math.max(Number(boxEl.scrollHeight || 0), Number(preEl.scrollHeight || 0));
+              }
+              const scrollMaxHEquivPx = rawScrollH > 0
+                ? Math.max(40, Math.round(rawScrollH + chrome.borderY - chrome.maxHeightOffsetY))
+                : 0;
+              const virtualFullPx = (scrollMaxHEquivPx <= bounds.minPx && newTotalLines > 0)
+                ? Math.round(newTotalLines * bounds.unitLinePx)
+                : 0;
+              const grownFullPx = Math.max(bounds.fullPx, scrollMaxHEquivPx, virtualFullPx);
+              bounds.fullPx = grownFullPx;
+              const holdH = lastClampedH > 0 ? Math.min(bounds.fullPx, Math.max(bounds.minPx, lastClampedH)) : bounds.startHeightPx;
+              renderLiveDragProgress(holdH, newTotalLines);
+            };
+
             const onMove = (moveEv) => {
-              if (!moveEv) return;
+              if (!moveEv || isSettled) return;
               if (eventKind === 'pointer' && pointerId !== undefined && moveEv.pointerId !== undefined && moveEv.pointerId !== pointerId) {
                 return;
               }
@@ -2500,11 +2800,15 @@
                 if (Math.abs(curY - startY) < DRAG_START_THRESHOLD_PX) return;
                 bounds = measureCollapsibleDragBounds(preEl, startIsCollapsed, startIsPartial);
                 isDragging = true;
+                lastClampedH = bounds.startHeightPx;
                 ownDomMutationDepth += 1;
                 try {
                   setPreDynamicMaxHeightPx(preEl, bounds.startHeightPx);
                   preEl.setAttribute(CODE_COLLAPSE_DRAGGING_ATTR, 'true');
                   bar.setAttribute('data-ag-cc-dragging', 'true');
+                  addClassToken(bar, 'ag-cc-dragging');
+                  addClassToken(toggleBtn, 'ag-cc-dragging');
+                  setGlobalDraggingCursorState(true);
                   syncOwnCodeBlockTargets(preEl, 'true');
                 } finally {
                   ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
@@ -2517,75 +2821,121 @@
               applyDragFrame(curY);
             };
 
+            const onPointerUp = (endEv) => {
+              if (eventKind === 'pointer' && endEv && pointerId !== undefined && endEv.pointerId !== undefined && endEv.pointerId !== pointerId) {
+                return;
+              }
+              settleDrag('up');
+            };
+
+            const onPointerCancel = (cancelEv) => {
+              if (eventKind === 'pointer' && cancelEv && pointerId !== undefined && cancelEv.pointerId !== undefined && cancelEv.pointerId !== pointerId) {
+                return;
+              }
+              settleDrag('pointercancel');
+            };
+
+            const onWindowBlur = () => {
+              settleDrag('blur');
+            };
+
+            const onVisibilityAbort = () => {
+              settleDrag('visibilitychange');
+            };
+
             const cleanupListeners = () => {
               if (typeof eventTarget.removeEventListener === 'function') {
                 eventTarget.removeEventListener(moveEventName, onMove);
-                eventTarget.removeEventListener(upEventName, onEnd);
+                eventTarget.removeEventListener(upEventName, onPointerUp);
                 if (eventKind === 'pointer') {
-                  eventTarget.removeEventListener(cancelEventName, onEnd);
+                  eventTarget.removeEventListener('pointercancel', onPointerCancel);
                 }
+              }
+              if (eventKind === 'pointer' && typeof toggleBtn.removeEventListener === 'function') {
+                toggleBtn.removeEventListener('pointercancel', onPointerCancel);
+                toggleBtn.removeEventListener('lostpointercapture', onPointerCancel);
+              }
+              if (win && typeof win.removeEventListener === 'function') {
+                win.removeEventListener('blur', onWindowBlur);
+              }
+              if (doc && typeof doc.removeEventListener === 'function') {
+                doc.removeEventListener('visibilitychange', onVisibilityAbort);
               }
               if (eventKind === 'pointer' && pointerId !== undefined && typeof toggleBtn.releasePointerCapture === 'function') {
                 try { toggleBtn.releasePointerCapture(pointerId); } catch { }
               }
             };
 
-            const onEnd = (endEv) => {
-              if (eventKind === 'pointer' && endEv && pointerId !== undefined && endEv.pointerId !== undefined && endEv.pointerId !== pointerId) {
-                return;
-              }
+            const settleDrag = (reason) => {
+              if (isSettled) return;
+              isSettled = true;
               if (activeDragSession && activeDragSession.preEl === preEl) {
                 activeDragSession = null;
               }
               cleanupListeners();
-              if (!isDragging) return;
+              if (!isDragging) {
+                if (reason !== 'up') {
+                  suppressToggleClickUntilMap.set(toggleBtn, nowPerfMs() + 360);
+                }
+                ownDomMutationDepth += 1;
+                try {
+                  clearDraggingVisualFlags(preEl, bar, toggleBtn);
+                } finally {
+                  ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
+                }
+                return;
+              }
 
               suppressToggleClickUntilMap.set(toggleBtn, nowPerfMs() + 360);
+              const snapInfo = bounds ? resolveSnapEdgeZonePx(bounds) : null;
+              const shouldSnapExpand = snapInfo
+                ? lastClampedH >= bounds.fullPx - snapInfo.expandZonePx
+                : lastProgress >= DRAG_SNAP_EXPAND_RATIO;
+              const shouldSnapCollapse = snapInfo
+                ? lastClampedH <= bounds.minPx + snapInfo.collapseZonePx
+                : lastProgress <= DRAG_SNAP_COLLAPSE_RATIO;
               ownDomMutationDepth += 1;
               try {
-                preEl.removeAttribute(CODE_COLLAPSE_DRAGGING_ATTR);
-                bar.removeAttribute('data-ag-cc-dragging');
-                if (lastProgress >= DRAG_SNAP_EXPAND_RATIO) {
-                  clearPreDynamicDragStyles(preEl, bar);
-                  preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, 'false');
-                  preEl.setAttribute(CODE_COLLAPSE_USER_ATTR, 'expanded');
-                  syncOwnCodeBlockTargets(preEl, 'false');
-                  updateBarView(preEl, bar, countCodeLines(preEl));
-                } else if (lastProgress <= DRAG_SNAP_COLLAPSE_RATIO) {
-                  const settleCollapse = () => {
-                    clearPreDynamicDragStyles(preEl, bar);
-                    preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, 'true');
-                    preEl.setAttribute(CODE_COLLAPSE_USER_ATTR, 'collapsed');
-                    syncOwnCodeBlockTargets(preEl, 'true');
-                    updateBarView(preEl, bar, countCodeLines(preEl));
-                  };
-                  if (!startIsCollapsed) {
-                    anchorViewportOnCollapse(preEl, bar, settleCollapse, win, doc);
-                  } else {
-                    settleCollapse();
-                  }
+                if (shouldSnapExpand) {
+                  applyCollapsibleResizeCommit(preEl, bar, toggleBtn, 'expanded');
+                } else if (shouldSnapCollapse) {
+                  applyCollapsibleResizeCommit(preEl, bar, toggleBtn, 'collapsed', {
+                    anchorViewport: !startIsCollapsed && reason === 'up'
+                  });
                 } else {
-                  preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, 'true');
-                  preEl.setAttribute(CODE_COLLAPSE_PARTIAL_ATTR, 'true');
-                  preEl.setAttribute(CODE_COLLAPSE_MASKED_ATTR, 'true');
-                  preEl.setAttribute(CODE_COLLAPSE_USER_ATTR, 'partial');
-                  preEl.setAttribute(CODE_COLLAPSE_PROGRESS_ATTR, lastProgress.toFixed(4));
-                  if (lastClampedH > 0) {
-                    setPreDynamicMaxHeightPx(preEl, lastClampedH);
-                  }
-                  syncOwnCodeBlockTargets(preEl, 'true');
-                  updateBarView(preEl, bar, countCodeLines(preEl));
+                  applyCollapsibleResizeCommit(preEl, bar, toggleBtn, 'partial', {
+                    clampedMaxH: lastClampedH,
+                    progress: lastProgress
+                  });
                 }
               } finally {
                 ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
               }
             };
 
-            activeDragSession = { preEl, barEl: bar, cleanupListeners };
+            activeDragSession = {
+              preEl,
+              barEl: bar,
+              toggleBtn,
+              cleanupListeners,
+              settle: settleDrag,
+              isActiveDragging: () => isDragging && !isSettled,
+              onStreamingLinesUpdated
+            };
             eventTarget.addEventListener(moveEventName, onMove, { passive: false });
-            eventTarget.addEventListener(upEventName, onEnd);
+            eventTarget.addEventListener(upEventName, onPointerUp);
             if (eventKind === 'pointer') {
-              eventTarget.addEventListener(cancelEventName, onEnd);
+              eventTarget.addEventListener('pointercancel', onPointerCancel);
+              if (toggleBtn !== eventTarget && typeof toggleBtn.addEventListener === 'function') {
+                toggleBtn.addEventListener('pointercancel', onPointerCancel);
+                toggleBtn.addEventListener('lostpointercapture', onPointerCancel);
+              }
+            }
+            if (win && typeof win.addEventListener === 'function') {
+              win.addEventListener('blur', onWindowBlur);
+            }
+            if (doc && typeof doc.addEventListener === 'function') {
+              doc.addEventListener('visibilitychange', onVisibilityAbort);
             }
           };
 
@@ -2595,6 +2945,90 @@
           toggleBtn.addEventListener('mousedown', (ev) => {
             if (win && typeof win.PointerEvent === 'function') return;
             startToggleDrag(ev, 'mouse');
+          });
+
+          toggleBtn.addEventListener('keydown', (ev) => {
+            if (!ev || ev.ctrlKey || ev.metaKey) return;
+            const key = String(ev.key || '');
+            if (key === 'Escape') {
+              if (activeDragSession && activeDragSession.preEl === preEl) {
+                if (typeof ev.preventDefault === 'function') ev.preventDefault();
+                if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
+                activeDragSession.settle('escape');
+              }
+              return;
+            }
+            const isDown = key === 'ArrowDown';
+            const isUp = key === 'ArrowUp';
+            const isHome = key === 'Home';
+            const isEnd = key === 'End';
+            if (!isDown && !isUp && !isHome && !isEnd) return;
+
+            if (typeof ev.preventDefault === 'function') ev.preventDefault();
+            if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
+
+            if (activeDragSession && activeDragSession.preEl === preEl) {
+              activeDragSession.settle('keyboard');
+            }
+
+            const curCollapsed = preEl.getAttribute(CODE_COLLAPSE_STATE_ATTR) === 'true';
+            const curPartial = curCollapsed && preEl.getAttribute(CODE_COLLAPSE_PARTIAL_ATTR) === 'true';
+
+            if (isHome) {
+              if (!curCollapsed || curPartial) {
+                ownDomMutationDepth += 1;
+                try {
+                  applyCollapsibleResizeCommit(preEl, bar, toggleBtn, 'collapsed', { anchorViewport: !curCollapsed });
+                } finally {
+                  ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
+                }
+              }
+              return;
+            }
+
+            if (isEnd) {
+              if (curCollapsed) {
+                ownDomMutationDepth += 1;
+                try {
+                  applyCollapsibleResizeCommit(preEl, bar, toggleBtn, 'expanded');
+                } finally {
+                  ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
+                }
+              }
+              return;
+            }
+
+            if (isDown && !curCollapsed) return;
+            if (isUp && curCollapsed && !curPartial) return;
+
+            const curLines = countCodeLines(preEl);
+            const bounds = measureCollapsibleDragBounds(preEl, curCollapsed, curPartial, curLines);
+            const stepLines = ev.shiftKey ? KEYBOARD_FAST_STEP_LINES : KEYBOARD_STEP_LINES;
+            const stepPx = Math.max(24, Math.round(bounds.unitLinePx * stepLines));
+            const deltaPx = isDown ? stepPx : -stepPx;
+            const nextMaxH = Math.min(bounds.fullPx, Math.max(bounds.minPx, Math.round(bounds.startHeightPx + deltaPx)));
+            const snapInfo = resolveSnapEdgeZonePx(bounds);
+            const nextProgress = Math.min(1, Math.max(0, (nextMaxH - bounds.minPx) / snapInfo.span));
+
+            ownDomMutationDepth += 1;
+            try {
+              if (isDown && nextMaxH >= bounds.fullPx - snapInfo.expandZonePx) {
+                applyCollapsibleResizeCommit(preEl, bar, toggleBtn, 'expanded', { totalLines: curLines });
+              } else if (isUp && nextMaxH <= bounds.minPx + snapInfo.collapseZonePx) {
+                applyCollapsibleResizeCommit(preEl, bar, toggleBtn, 'collapsed', {
+                  anchorViewport: !curCollapsed,
+                  totalLines: curLines
+                });
+              } else {
+                applyCollapsibleResizeCommit(preEl, bar, toggleBtn, 'partial', {
+                  clampedMaxH: nextMaxH,
+                  progress: nextProgress,
+                  totalLines: curLines
+                });
+              }
+            } finally {
+              ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
+            }
           });
 
           toggleBtn.addEventListener('click', (ev) => {
@@ -2607,23 +3041,13 @@
             }
             const curCollapsed = preEl.getAttribute(CODE_COLLAPSE_STATE_ATTR) === 'true';
             const nextCollapsed = !curCollapsed;
-            const applyToggle = () => {
-              ownDomMutationDepth += 1;
-              try {
-                clearPreDynamicDragStyles(preEl, bar);
-                const nextStateStr = nextCollapsed ? 'true' : 'false';
-                preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, nextStateStr);
-                preEl.setAttribute(CODE_COLLAPSE_USER_ATTR, nextCollapsed ? 'collapsed' : 'expanded');
-                syncOwnCodeBlockTargets(preEl, nextStateStr);
-                updateBarView(preEl, bar, countCodeLines(preEl));
-              } finally {
-                ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
-              }
-            };
-            if (nextCollapsed) {
-              anchorViewportOnCollapse(preEl, bar, applyToggle, win, doc);
-            } else {
-              applyToggle();
+            ownDomMutationDepth += 1;
+            try {
+              applyCollapsibleResizeCommit(preEl, bar, toggleBtn, nextCollapsed ? 'collapsed' : 'expanded', {
+                anchorViewport: nextCollapsed
+              });
+            } finally {
+              ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
             }
           });
 
@@ -2722,14 +3146,49 @@
           }
         }
 
+        const isActivelyDragging = Boolean(
+          (activeDragSession && activeDragSession.preEl === preEl && typeof activeDragSession.isActiveDragging === 'function' && activeDragSession.isActiveDragging())
+          || preEl.getAttribute(CODE_COLLAPSE_DRAGGING_ATTR) === 'true'
+        );
+        if (isActivelyDragging) {
+          const hasInnerWhileDragging = syncOwnCodeBlockTargets(preEl, 'true', preRead ? preRead.ownBlocks : undefined);
+          if (hasInnerWhileDragging) {
+            if (preEl.getAttribute(CODE_COLLAPSE_PLAIN_ATTR) !== null) preEl.removeAttribute(CODE_COLLAPSE_PLAIN_ATTR);
+          } else if (preEl.getAttribute(CODE_COLLAPSE_PLAIN_ATTR) !== 'true') {
+            preEl.setAttribute(CODE_COLLAPSE_PLAIN_ATTR, 'true');
+          }
+          if (preEl.getAttribute(CODE_COLLAPSE_ENHANCED_ATTR) !== 'true') {
+            preEl.setAttribute(CODE_COLLAPSE_ENHANCED_ATTR, 'true');
+          }
+          preEl.setAttribute(CODE_COLLAPSE_LINES_ATTR, String(totalLines));
+          if (activeDragSession && activeDragSession.preEl === preEl && typeof activeDragSession.onStreamingLinesUpdated === 'function') {
+            activeDragSession.onStreamingLinesUpdated(totalLines);
+          }
+          return;
+        }
+
         const userState = preRead ? preRead.userState : preEl.getAttribute(CODE_COLLAPSE_USER_ATTR);
+        const isPartialStop = userState === 'partial' && preEl.getAttribute(CODE_COLLAPSE_PARTIAL_ATTR) === 'true';
         const collapsedStateStr = userState === 'expanded' ? 'false' : 'true';
+        if (!isPartialStop) {
+          clearPreDynamicDragStyles(preEl, bar);
+        }
         preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, collapsedStateStr);
         const hasInnerCodeBlock = syncOwnCodeBlockTargets(preEl, collapsedStateStr, preRead ? preRead.ownBlocks : undefined);
         if (hasInnerCodeBlock) {
-          preEl.removeAttribute(CODE_COLLAPSE_PLAIN_ATTR);
-        } else {
+          if (preEl.getAttribute(CODE_COLLAPSE_PLAIN_ATTR) !== null) preEl.removeAttribute(CODE_COLLAPSE_PLAIN_ATTR);
+        } else if (preEl.getAttribute(CODE_COLLAPSE_PLAIN_ATTR) !== 'true') {
           preEl.setAttribute(CODE_COLLAPSE_PLAIN_ATTR, 'true');
+        }
+        if (isPartialStop) {
+          const lockedMaxH = readPreDynamicMaxHeightPx(preEl);
+          if (lockedMaxH > 0) {
+            const bounds = measureCollapsibleDragBounds(preEl, true, true, totalLines);
+            const span = Math.max(1, bounds.fullPx - bounds.minPx);
+            const nextProgress = Math.min(0.9999, Math.max(0.0001, (lockedMaxH - bounds.minPx) / span));
+            preEl.setAttribute(CODE_COLLAPSE_PROGRESS_ATTR, nextProgress.toFixed(4));
+            preEl.setAttribute(CODE_COLLAPSE_MASKED_ATTR, 'true');
+          }
         }
         preEl.setAttribute(CODE_COLLAPSE_ENHANCED_ATTR, 'true');
         preEl.setAttribute(CODE_COLLAPSE_LINES_ATTR, String(totalLines));
@@ -2762,7 +3221,8 @@
       const existingBar = findExistingBar(preEl);
       const shouldCollapse = lines > prefs.thresholdLines;
       const ownBlocks = shouldCollapse ? info.ownBlocks : [];
-      const expectedTargetState = preEl.getAttribute(CODE_COLLAPSE_STATE_ATTR) === 'false' ? 'false' : 'true';
+      const isCurrentlyDragging = preEl.getAttribute(CODE_COLLAPSE_DRAGGING_ATTR) === 'true';
+      const expectedTargetState = (!isCurrentlyDragging && preEl.getAttribute(CODE_COLLAPSE_STATE_ATTR) === 'false') ? 'false' : 'true';
       const targetsSynced = !shouldCollapse || ownBlocks.length === 0 || ownBlocks.every(
         (cb) => cb && typeof cb.getAttribute === 'function' && cb.getAttribute(CODE_COLLAPSE_TARGET_ATTR) === expectedTargetState
       );
@@ -3380,6 +3840,9 @@
       }
       bindObserverToBestRoot();
       const handleVisibilityOrFocusWake = (ev) => {
+        if (activeDragSession && (isPageHidden() || (ev && (ev.type === 'blur' || ev.type === 'visibilitychange')))) {
+          settleActiveDragSession(ev && ev.type ? ev.type : 'visibilitychange');
+        }
         if (!started || !prefs.enabled) return;
         if (isPageHidden()) {
           if (scanTimer !== null || scanRafId !== null || sliceRafId !== null || sliceTimerId !== null || hasPendingSliceWork()) {
@@ -3601,6 +4064,7 @@
     CODE_COLLAPSE_COPIED_ATTR,
     CODE_COLLAPSE_COPY_ERROR_ATTR,
     CODE_COLLAPSE_DRAGGING_ATTR,
+    CODE_COLLAPSE_GLOBAL_DRAGGING_ATTR,
     CODE_COLLAPSE_PARTIAL_ATTR,
     CODE_COLLAPSE_MASKED_ATTR,
     CODE_COLLAPSE_PROGRESS_ATTR,
@@ -3610,6 +4074,8 @@
     DRAG_START_THRESHOLD_PX,
     DRAG_SNAP_COLLAPSE_RATIO,
     DRAG_SNAP_EXPAND_RATIO,
+    KEYBOARD_STEP_LINES,
+    KEYBOARD_FAST_STEP_LINES,
     DEFAULT_THRESHOLD_LINES,
     DEFAULT_PREVIEW_LINES,
     MAX_BAR_MAP_ENTRIES,
