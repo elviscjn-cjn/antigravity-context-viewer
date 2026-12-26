@@ -1462,6 +1462,8 @@
           ch.getAttribute?.('data-ag-sidebar-filter') === 'bar'
           || ch.getAttribute?.('data-testid') === 'ag-sidebar-status-filter-bar'
           || ch.getAttribute?.('data-testid') === 'ag-sidebar-recent-section'
+          || ch.getAttribute?.('data-testid') === 'ag-sidebar-recent-sticky-bar'
+          || ch.getAttribute?.('data-testid') === 'ag-sidebar-recent-scroll-slot'
           || ch.getAttribute?.('data-testid') === 'ag-sidebar-status-filter-results'
         )
       ));

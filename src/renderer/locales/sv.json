@@ -6358,8 +6358,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Rensa automatiskt ut äldre sessioner utöver denna gräns, standard 5 (intervall 1 till 30)",
   "settingsExtra.sidebarRecentLimitUnit": "poster",
   "settingsExtra.sidebarRecentSortByTitle": "Sorteringsordning för Senaste sessioner",
-  "settingsExtra.sidebarRecentSortByDesc": "Sortera efter senast aktiv tid, skapandetid eller statusprioritet (Blockerad > Under granskning > Pågår)",
-  "settingsExtra.sidebarRecentSortLastActive": "Senast aktiv",
+  "settingsExtra.sidebarRecentSortByDesc": "Sortera efter senaste meddelande (stabil vid byte), senast uppdaterad, skapandetid eller statusprioritet",
+  "settingsExtra.sidebarRecentSortLastActive": "Senast uppdaterad",
   "settingsExtra.sidebarRecentSortCreatedAt": "Nyast skapad",
   "settingsExtra.sidebarRecentSortStatusPriority": "Statusprioritet",
   "settingsExtra.sidebarRecentScopeTitle": "Omfattning för Senaste sessioner",
@@ -7393,7 +7393,7 @@
   "sidebarRecent.limitDecreaseAria": "Minska max antal sessioner",
   "sidebarRecent.limitIncreaseAria": "Öka max antal sessioner",
   "sidebarRecent.sortSectionLabel": "Sortera efter",
-  "sidebarRecent.sortLastActive": "Senast aktiv",
+  "sidebarRecent.sortLastActive": "Senast uppdaterad",
   "sidebarRecent.sortCreatedAt": "Nyast skapad",
   "sidebarRecent.sortStatusPriority": "Statusprioritet",
   "sidebarRecent.sortStatusPriorityHint": "Blockerad > Under granskning > Pågår",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Den här säkerhetskopietransaktionen har redan återställts",
     "Backup restore transaction was not found": "Säkerhetskopietransaktionen hittades inte",
     "Local storage cleanup service is unavailable; please retry": "Lokal lagringsrensningstjänst är otillgänglig; försök igen"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Fäst i avsnittet Fästa (dupliceras inte under Projekt)",
+  "sidebarRecent.backToRecentLabel": "Tillbaka till senaste sessioner",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Senaste meddelande",
+  "sidebarRecent.sortLastUserPrompt": "Senaste meddelande",
+  "sidebarRecent.sortLastUserPromptHint": "Stabil vid byte",
+  "sidebarRecent.sortLastActiveHint": "Inkluderar bakgrundssteg",
+  "sidebarRecent.orderFreezePendingTitle": "Ordningen är pausad under interaktion och uppdateras när du lämnar"
 }

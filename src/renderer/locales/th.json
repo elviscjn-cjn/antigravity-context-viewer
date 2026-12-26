@@ -7918,8 +7918,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "คัดเซสชันที่เก่ากว่าออกอัตโนมัติเมื่อเกินจำนวนนี้ ค่าเริ่มต้น 5 (ช่วง 1 ถึง 30)",
   "settingsExtra.sidebarRecentLimitUnit": "รายการ",
   "settingsExtra.sidebarRecentSortByTitle": "ลำดับการเรียงเซสชันล่าสุด",
-  "settingsExtra.sidebarRecentSortByDesc": "เรียงตามการใช้งานล่าสุด เวลาที่สร้าง หรือความสำคัญของสถานะ (ติดขัด > รอตรวจ > กำลังทำ)",
-  "settingsExtra.sidebarRecentSortLastActive": "ใช้งานล่าสุด",
+  "settingsExtra.sidebarRecentSortByDesc": "เรียงตามการส่งล่าสุด (คงที่เมื่อสลับ), อัปเดตล่าสุด, เวลาที่สร้าง หรือความสำคัญของสถานะ",
+  "settingsExtra.sidebarRecentSortLastActive": "อัปเดตล่าสุด",
   "settingsExtra.sidebarRecentSortCreatedAt": "สร้างใหม่ล่าสุด",
   "settingsExtra.sidebarRecentSortStatusPriority": "ตามความสำคัญสถานะ",
   "settingsExtra.sidebarRecentScopeTitle": "ขอบเขตเซสชันล่าสุด",
@@ -7945,7 +7945,7 @@
   "sidebarRecent.limitDecreaseAria": "ลดจำนวนสูงสุด",
   "sidebarRecent.limitIncreaseAria": "เพิ่มจำนวนสูงสุด",
   "sidebarRecent.sortSectionLabel": "เรียงตาม",
-  "sidebarRecent.sortLastActive": "ใช้งานล่าสุด",
+  "sidebarRecent.sortLastActive": "อัปเดตล่าสุด",
   "sidebarRecent.sortCreatedAt": "สร้างใหม่ล่าสุด",
   "sidebarRecent.sortStatusPriority": "ตามความสำคัญสถานะ",
   "sidebarRecent.sortStatusPriorityHint": "ติดขัด > รอตรวจ > กำลังทำ",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "รายการสำรองข้อมูลนี้ถูกกู้คืนไปแล้ว",
     "Backup restore transaction was not found": "ไม่พบบันทึกรายการกู้คืนข้อมูลสำรองที่ต้องการ",
     "Local storage cleanup service is unavailable; please retry": "บริการล้างพื้นที่จัดเก็บในเครื่องไม่พร้อมใช้งาน โปรดลองอีกครั้ง"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "ปักหมุดไว้ในส่วนปักหมุดแล้ว (ไม่แสดงซ้ำใต้โปรเจกต์)",
+  "sidebarRecent.backToRecentLabel": "กลับไปยังเซสชันล่าสุด",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "ส่งล่าสุด",
+  "sidebarRecent.sortLastUserPrompt": "ส่งล่าสุด",
+  "sidebarRecent.sortLastUserPromptHint": "ลำดับคงที่เมื่อสลับ",
+  "sidebarRecent.sortLastActiveHint": "รวมขั้นตอนเบื้องหลัง",
+  "sidebarRecent.orderFreezePendingTitle": "หยุดการจัดลำดับชั่วคราวขณะใช้งาน และจะรีเฟรชเมื่อเลื่อนออก"
 }

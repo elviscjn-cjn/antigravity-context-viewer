@@ -6358,8 +6358,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Осы шектен асқан ескі сессияларды автоматты ығыстыру, әдепкі 5 (ауқым 1–30)",
   "settingsExtra.sidebarRecentLimitUnit": "элемент",
   "settingsExtra.sidebarRecentSortByTitle": "Соңғы сессияларды сұрыптау реті",
-  "settingsExtra.sidebarRecentSortByDesc": "Соңғы белсенді уақыт, жасалған уақыт немесе күй басымдығы бойынша сұрыптау (Бұғатталған > Тексеруде > Орындалуда)",
-  "settingsExtra.sidebarRecentSortLastActive": "Соңғы белсенді",
+  "settingsExtra.sidebarRecentSortByDesc": "Соңғы хабарлама (ауыстырғанда тұрақты), соңғы жаңарту, жасалған уақыт немесе күй басымдығы бойынша сұрыптау",
+  "settingsExtra.sidebarRecentSortLastActive": "Соңғы жаңарту",
   "settingsExtra.sidebarRecentSortCreatedAt": "Ең жаңа жасалған",
   "settingsExtra.sidebarRecentSortStatusPriority": "Күй басымдығы",
   "settingsExtra.sidebarRecentScopeTitle": "Соңғы сессиялар аясы",
@@ -7393,7 +7393,7 @@
   "sidebarRecent.limitDecreaseAria": "Макс. сессия санын азайту",
   "sidebarRecent.limitIncreaseAria": "Макс. сессия санын арттыру",
   "sidebarRecent.sortSectionLabel": "Сұрыптау",
-  "sidebarRecent.sortLastActive": "Соңғы белсенді",
+  "sidebarRecent.sortLastActive": "Соңғы жаңарту",
   "sidebarRecent.sortCreatedAt": "Ең жаңа жасалған",
   "sidebarRecent.sortStatusPriority": "Күй басымдығы",
   "sidebarRecent.sortStatusPriorityHint": "Бұғатталған > Тексеруде > Орындалуда",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Бұл сақтық транзакциясы бұрын қалпына келтірілген",
     "Backup restore transaction was not found": "Сәйкес сақтық қалпына келтіру жазбасы табылмады",
     "Local storage cleanup service is unavailable; please retry": "Жергілікті сақтау орнын тазарту қызметі қолжетімсіз; қайталап көріңіз"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Бекітілген бөлімінде бекітілген (Жобалар астында қайталанбайды)",
+  "sidebarRecent.backToRecentLabel": "Соңғы сеанстарға оралу",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Соңғы хабарлама",
+  "sidebarRecent.sortLastUserPrompt": "Соңғы хабарлама",
+  "sidebarRecent.sortLastUserPromptHint": "Ауыстырғанда тұрақты",
+  "sidebarRecent.sortLastActiveHint": "Фондық қадамдармен бірге",
+  "sidebarRecent.orderFreezePendingTitle": "Өзара әрекет кезінде реттілік уақытша бекітілді; кеткен соң жаңарады"
 }

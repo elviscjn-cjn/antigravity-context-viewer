@@ -642,7 +642,9 @@
   };
   const normalizeSidebarRecentSortByLocal = (raw) => {
     const s = String(raw || '').trim().toLowerCase();
-    return (s === 'created_at' || s === 'status_priority') ? s : 'last_active';
+    return (s === 'last_user_prompt' || s === 'last_active' || s === 'created_at' || s === 'status_priority')
+      ? s
+      : 'last_user_prompt';
   };
   const normalizeSidebarRecentScopeLocal = (raw) => {
     const s = String(raw || '').trim().toLowerCase();
@@ -663,8 +665,12 @@
   let sidebarRecentSortBy = (() => {
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_recent_sort_by') : null;
+      const migrated = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_recent_sort_by_v2_migrated') === '1' : false;
+      if (!migrated && String(saved || '').trim().toLowerCase() === 'last_active') {
+        return 'last_user_prompt';
+      }
       return normalizeSidebarRecentSortByLocal(saved);
-    } catch { return 'last_active'; }
+    } catch { return 'last_user_prompt'; }
   })();
   let sidebarRecentScope = (() => {
     try {
@@ -49371,7 +49377,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const savedSbRecentSort = settingsRes.sidebarRecentSortBy ?? settingsRes.uiPreferences?.sidebarRecentSortBy;
         if (savedSbRecentSort !== undefined) {
           sidebarRecentSortBy = normalizeSidebarRecentSortByLocal(savedSbRecentSort);
-          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_sort_by', sidebarRecentSortBy); } catch { }
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem('ag_sidebar_recent_sort_by', sidebarRecentSortBy);
+              if (settingsRes.sidebarRecentSortByV2Migrated === true || settingsRes.uiPreferences?.sidebarRecentSortByV2Migrated === true) {
+                localStorage.setItem('ag_sidebar_recent_sort_by_v2_migrated', '1');
+              }
+            }
+          } catch { }
         }
         const savedSbRecentScope = settingsRes.sidebarRecentScope ?? settingsRes.uiPreferences?.sidebarRecentScope;
         if (savedSbRecentScope !== undefined) {
@@ -51981,6 +51994,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       try { sidebarQuickPinCtrl.dispose?.(); } catch { }
       sidebarQuickPinCtrl = null;
     }
+    try { sidebarRecentCtrl?.refresh?.(); } catch { }
   }
   function setSidebarQuickPinEnabled(enabled, opts = {}) {
     const next = Boolean(enabled);
@@ -52913,7 +52927,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (typeof patch.sidebarRecentSortBy === 'string') {
           sidebarRecentSortBy = normalizeSidebarRecentSortByLocal(patch.sidebarRecentSortBy);
           uiPatch.sidebarRecentSortBy = sidebarRecentSortBy;
-          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_sort_by', sidebarRecentSortBy); } catch { }
+          uiPatch.sidebarRecentSortByV2Migrated = true;
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem('ag_sidebar_recent_sort_by', sidebarRecentSortBy);
+              localStorage.setItem('ag_sidebar_recent_sort_by_v2_migrated', '1');
+            }
+          } catch { }
         }
         if (typeof patch.sidebarRecentScope === 'string') {
           sidebarRecentScope = normalizeSidebarRecentScopeLocal(patch.sidebarRecentScope);
@@ -52948,6 +52968,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (typeof window !== 'undefined' && window.__agRsiProductivityCtrls?.batch?.sync) {
             window.__agRsiProductivityCtrls.batch.sync();
           }
+        } catch { }
+        try {
+          sessionStorageUiCtrl?.syncSidebarBadges?.();
         } catch { }
       }
     });
@@ -57559,10 +57582,18 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (key === 'sidebarRecentSortBy') {
           const nextSort = normalizeSidebarRecentSortByLocal(value);
           sidebarRecentSortBy = nextSort;
-          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_sort_by', nextSort); } catch { }
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem('ag_sidebar_recent_sort_by', nextSort);
+              localStorage.setItem('ag_sidebar_recent_sort_by_v2_migrated', '1');
+            }
+          } catch { }
           sidebarRecentCtrl?.setConfig?.({ sortBy: nextSort });
           sidebarStatusCtrl?.setConfig?.({ recentSortBy: nextSort });
-          void saveSettingsPayloadBridge({ sidebarRecentSortBy: nextSort, uiPreferences: { sidebarRecentSortBy: nextSort } });
+          void saveSettingsPayloadBridge({
+            sidebarRecentSortBy: nextSort,
+            uiPreferences: { sidebarRecentSortBy: nextSort, sidebarRecentSortByV2Migrated: true }
+          });
           syncHostSettingsUi();
           return;
         }

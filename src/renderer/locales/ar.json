@@ -7918,8 +7918,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "يستبعد الجلسات الأقدم تلقائياً عند تجاوز الحد، الافتراضي 5 (من 1 إلى 30)",
   "settingsExtra.sidebarRecentLimitUnit": "عنصر",
   "settingsExtra.sidebarRecentSortByTitle": "ترتيب الجلسات الأخيرة",
-  "settingsExtra.sidebarRecentSortByDesc": "الترتيب حسب آخر نشاط أو وقت الإنشاء أو أولوية الحالة (محظور > قيد المراجعة > قيد التنفيذ)",
-  "settingsExtra.sidebarRecentSortLastActive": "آخر نشاط",
+  "settingsExtra.sidebarRecentSortByDesc": "الترتيب حسب آخر رسالة (ثابت عند التبديل) أو آخر تحديث أو وقت الإنشاء أو أولوية الحالة",
+  "settingsExtra.sidebarRecentSortLastActive": "آخر تحديث",
   "settingsExtra.sidebarRecentSortCreatedAt": "الأحدث إنشاءً",
   "settingsExtra.sidebarRecentSortStatusPriority": "أولوية الحالة",
   "settingsExtra.sidebarRecentScopeTitle": "نطاق الجلسات الأخيرة",
@@ -7945,7 +7945,7 @@
   "sidebarRecent.limitDecreaseAria": "تقليل الحد الأقصى",
   "sidebarRecent.limitIncreaseAria": "زيادة الحد الأقصى",
   "sidebarRecent.sortSectionLabel": "الترتيب حسب",
-  "sidebarRecent.sortLastActive": "آخر نشاط",
+  "sidebarRecent.sortLastActive": "آخر تحديث",
   "sidebarRecent.sortCreatedAt": "الأحدث إنشاءً",
   "sidebarRecent.sortStatusPriority": "أولوية الحالة",
   "sidebarRecent.sortStatusPriorityHint": "محظور > قيد المراجعة > قيد التنفيذ",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "تمت استعادة معاملة النسخ الاحتياطي هذه مسبقاً",
     "Backup restore transaction was not found": "لم يتم العثور على سجل معاملة الاستعادة المطلوب",
     "Local storage cleanup service is unavailable; please retry": "خدمة تنظيف التخزين المحلية غير متاحة حالياً؛ يرجى المحاولة مجدداً"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "مثبّت في قسم المثبتة (لا يتكرر ضمن المشاريع)",
+  "sidebarRecent.backToRecentLabel": "العودة إلى الجلسات الأخيرة",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "آخر رسالة",
+  "sidebarRecent.sortLastUserPrompt": "آخر رسالة",
+  "sidebarRecent.sortLastUserPromptHint": "ثابت عند التبديل",
+  "sidebarRecent.sortLastActiveHint": "يشمل خطوات الخلفية",
+  "sidebarRecent.orderFreezePendingTitle": "تم إيقاف إعادة الترتيب مؤقتاً أثناء التفاعل وسيتم التحديث بعد المغادرة"
 }

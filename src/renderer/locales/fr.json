@@ -7918,8 +7918,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Évince automatiquement les sessions plus anciennes au-delà de cette limite, 5 par défaut (de 1 à 30)",
   "settingsExtra.sidebarRecentLimitUnit": "élém.",
   "settingsExtra.sidebarRecentSortByTitle": "Tri des sessions récentes",
-  "settingsExtra.sidebarRecentSortByDesc": "Trie par dernière activité, date de création ou priorité de statut (Bloquée > En révision > En cours)",
-  "settingsExtra.sidebarRecentSortLastActive": "Dernière activité",
+  "settingsExtra.sidebarRecentSortByDesc": "Trie par dernier envoi (stable au changement), dernière mise à jour, date de création ou priorité de statut",
+  "settingsExtra.sidebarRecentSortLastActive": "Dernière mise à jour",
   "settingsExtra.sidebarRecentSortCreatedAt": "Plus récentes",
   "settingsExtra.sidebarRecentSortStatusPriority": "Priorité de statut",
   "settingsExtra.sidebarRecentScopeTitle": "Portée des sessions récentes",
@@ -7945,7 +7945,7 @@
   "sidebarRecent.limitDecreaseAria": "Diminuer le nombre maximal",
   "sidebarRecent.limitIncreaseAria": "Augmenter le nombre maximal",
   "sidebarRecent.sortSectionLabel": "Trier par",
-  "sidebarRecent.sortLastActive": "Dernière activité",
+  "sidebarRecent.sortLastActive": "Dernière mise à jour",
   "sidebarRecent.sortCreatedAt": "Plus récentes",
   "sidebarRecent.sortStatusPriority": "Priorité de statut",
   "sidebarRecent.sortStatusPriorityHint": "Bloquée > En révision > En cours",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Cette transaction de sauvegarde a déjà été restaurée",
     "Backup restore transaction was not found": "Transaction de restauration de sauvegarde introuvable",
     "Local storage cleanup service is unavailable; please retry": "Le service local de nettoyage du stockage est indisponible ; veuillez réessayer"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Épinglé dans la section Épinglés (non dupliqué sous Projets)",
+  "sidebarRecent.backToRecentLabel": "Retour aux sessions récentes",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Dernier envoi",
+  "sidebarRecent.sortLastUserPrompt": "Dernier envoi",
+  "sidebarRecent.sortLastUserPromptHint": "Stable lors du basculement",
+  "sidebarRecent.sortLastActiveHint": "Inclut les étapes en arrière-plan",
+  "sidebarRecent.orderFreezePendingTitle": "Ordre mis en pause pendant l’interaction ; actualisé à la sortie"
 }

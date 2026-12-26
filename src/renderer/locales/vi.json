@@ -7918,8 +7918,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Tự động loại bỏ phiên cũ hơn vượt giới hạn này, mặc định 5 (từ 1 đến 30)",
   "settingsExtra.sidebarRecentLimitUnit": "mục",
   "settingsExtra.sidebarRecentSortByTitle": "Thứ tự sắp xếp phiên gần đây",
-  "settingsExtra.sidebarRecentSortByDesc": "Sắp xếp theo hoạt động gần nhất, thời gian tạo hoặc ưu tiên trạng thái (Bị chặn > Chờ duyệt > Đang xử lý)",
-  "settingsExtra.sidebarRecentSortLastActive": "Hoạt động gần nhất",
+  "settingsExtra.sidebarRecentSortByDesc": "Sắp xếp theo lần gửi gần nhất (ổn định khi chuyển), cập nhật gần nhất, thời gian tạo hoặc mức ưu tiên trạng thái",
+  "settingsExtra.sidebarRecentSortLastActive": "Cập nhật gần nhất",
   "settingsExtra.sidebarRecentSortCreatedAt": "Mới tạo nhất",
   "settingsExtra.sidebarRecentSortStatusPriority": "Ưu tiên trạng thái",
   "settingsExtra.sidebarRecentScopeTitle": "Phạm vi phiên gần đây",
@@ -7945,7 +7945,7 @@
   "sidebarRecent.limitDecreaseAria": "Giảm số phiên tối đa",
   "sidebarRecent.limitIncreaseAria": "Tăng số phiên tối đa",
   "sidebarRecent.sortSectionLabel": "Sắp xếp theo",
-  "sidebarRecent.sortLastActive": "Hoạt động gần nhất",
+  "sidebarRecent.sortLastActive": "Cập nhật gần nhất",
   "sidebarRecent.sortCreatedAt": "Mới tạo nhất",
   "sidebarRecent.sortStatusPriority": "Ưu tiên trạng thái",
   "sidebarRecent.sortStatusPriorityHint": "Bị chặn > Chờ duyệt > Đang xử lý",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Giao dịch sao lưu này đã được khôi phục trước đó",
     "Backup restore transaction was not found": "Không tìm thấy giao dịch khôi phục sao lưu tương ứng",
     "Local storage cleanup service is unavailable; please retry": "Dịch vụ dọn dẹp lưu trữ cục bộ hiện không khả dụng; vui lòng thử lại"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Đã ghim trong mục Đã ghim (không lặp lại dưới phần Dự án)",
+  "sidebarRecent.backToRecentLabel": "Quay lại phiên gần đây",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Lần gửi gần nhất",
+  "sidebarRecent.sortLastUserPrompt": "Lần gửi gần nhất",
+  "sidebarRecent.sortLastUserPromptHint": "Ổn định khi chuyển phiên",
+  "sidebarRecent.sortLastActiveHint": "Gồm cả bước chạy nền",
+  "sidebarRecent.orderFreezePendingTitle": "Tạm giữ thứ tự khi đang thao tác; sẽ làm mới sau khi rời chuột"
 }

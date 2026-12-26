@@ -7918,8 +7918,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Blendet ältere Sitzungen über diesem Limit automatisch aus, Standard 5 (Bereich 1 bis 30)",
   "settingsExtra.sidebarRecentLimitUnit": "Eintr.",
   "settingsExtra.sidebarRecentSortByTitle": "Sortierung der letzten Sitzungen",
-  "settingsExtra.sidebarRecentSortByDesc": "Sortiert nach letzter Aktivität, Erstellungszeit oder Statuspriorität (Blockiert > In Prüfung > In Arbeit)",
-  "settingsExtra.sidebarRecentSortLastActive": "Zuletzt aktiv",
+  "settingsExtra.sidebarRecentSortByDesc": "Sortiert nach letzter Eingabe (stabil beim Wechseln), letzter Aktualisierung, Erstellungszeit oder Statuspriorität",
+  "settingsExtra.sidebarRecentSortLastActive": "Zuletzt aktualisiert",
   "settingsExtra.sidebarRecentSortCreatedAt": "Neueste zuerst",
   "settingsExtra.sidebarRecentSortStatusPriority": "Statuspriorität",
   "settingsExtra.sidebarRecentScopeTitle": "Bereich der letzten Sitzungen",
@@ -7945,7 +7945,7 @@
   "sidebarRecent.limitDecreaseAria": "Maximale Anzahl verringern",
   "sidebarRecent.limitIncreaseAria": "Maximale Anzahl erhöhen",
   "sidebarRecent.sortSectionLabel": "Sortieren nach",
-  "sidebarRecent.sortLastActive": "Zuletzt aktiv",
+  "sidebarRecent.sortLastActive": "Zuletzt aktualisiert",
   "sidebarRecent.sortCreatedAt": "Neueste zuerst",
   "sidebarRecent.sortStatusPriority": "Statuspriorität",
   "sidebarRecent.sortStatusPriorityHint": "Blockiert > In Prüfung > In Arbeit",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Diese Backup-Transaktion wurde bereits wiederhergestellt",
     "Backup restore transaction was not found": "Backup-Wiederherstellungstransaktion wurde nicht gefunden",
     "Local storage cleanup service is unavailable; please retry": "Lokaler Speicherbereinigungsdienst nicht verfügbar; bitte erneut versuchen"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Im Bereich „Angeheftet“ angeheftet (wird unter „Projekte“ nicht doppelt angezeigt)",
+  "sidebarRecent.backToRecentLabel": "Zurück zu den letzten Sitzungen",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Letzte Eingabe",
+  "sidebarRecent.sortLastUserPrompt": "Letzte Eingabe",
+  "sidebarRecent.sortLastUserPromptHint": "Stabil beim Wechseln",
+  "sidebarRecent.sortLastActiveHint": "Inkl. Hintergrundschritte",
+  "sidebarRecent.orderFreezePendingTitle": "Sortierung während der Interaktion pausiert; aktualisiert beim Verlassen"
 }

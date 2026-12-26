@@ -7918,8 +7918,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "上限を超えた古いセッションを自動で除外します。デフォルトは5件（1〜30件）",
   "settingsExtra.sidebarRecentLimitUnit": "件",
   "settingsExtra.sidebarRecentSortByTitle": "最近のセッションの並び順",
-  "settingsExtra.sidebarRecentSortByDesc": "最終アクティブ順、作成日時順、またはステータス優先（ブロック > 確認待ち > 進行中）で並び替えます",
-  "settingsExtra.sidebarRecentSortLastActive": "最終アクティブ",
+  "settingsExtra.sidebarRecentSortByDesc": "最新プロンプト順（切替時も安定）、最終更新順、作成日時順、またはステータス優先で並び替えます",
+  "settingsExtra.sidebarRecentSortLastActive": "最終更新",
   "settingsExtra.sidebarRecentSortCreatedAt": "作成が新しい順",
   "settingsExtra.sidebarRecentSortStatusPriority": "ステータス優先",
   "settingsExtra.sidebarRecentScopeTitle": "最近のセッションの対象範囲",
@@ -7945,7 +7945,7 @@
   "sidebarRecent.limitDecreaseAria": "表示件数を減らす",
   "sidebarRecent.limitIncreaseAria": "表示件数を増やす",
   "sidebarRecent.sortSectionLabel": "並び替え",
-  "sidebarRecent.sortLastActive": "最終アクティブ",
+  "sidebarRecent.sortLastActive": "最終更新",
   "sidebarRecent.sortCreatedAt": "作成が新しい順",
   "sidebarRecent.sortStatusPriority": "ステータス優先",
   "sidebarRecent.sortStatusPriorityHint": "ブロック > 確認待ち > 進行中",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "このバックアップトランザクションはすでに復元済みです",
     "Backup restore transaction was not found": "該当するバックアップ復元記録が見つかりませんでした",
     "Local storage cleanup service is unavailable; please retry": "ローカルストレージクリーンアップサービスが一時的に利用できません。再試行してください"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "「ピン留め済み」セクションに固定済み（プロジェクト配下には重複表示されません）",
+  "sidebarRecent.backToRecentLabel": "最近のセッションに戻る",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "最新プロンプト",
+  "sidebarRecent.sortLastUserPrompt": "最新プロンプト",
+  "sidebarRecent.sortLastUserPromptHint": "切替時に並びが変わらない",
+  "sidebarRecent.sortLastActiveHint": "バックグラウンド手順を含む",
+  "sidebarRecent.orderFreezePendingTitle": "操作中は並び順を一時固定し、カーソルが離れると更新します"
 }

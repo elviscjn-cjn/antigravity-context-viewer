@@ -7918,8 +7918,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Bu sınırı aşan eski oturumları otomatik çıkarır, varsayılan 5 (1 ile 30 arası)",
   "settingsExtra.sidebarRecentLimitUnit": "öğe",
   "settingsExtra.sidebarRecentSortByTitle": "Son oturum sıralaması",
-  "settingsExtra.sidebarRecentSortByDesc": "Son etkinliğe, oluşturulma zamanına veya durum önceliğine göre sıralar (Engelli > İncelemede > Sürüyor)",
-  "settingsExtra.sidebarRecentSortLastActive": "Son etkinlik",
+  "settingsExtra.sidebarRecentSortByDesc": "Son isteme (geçişte sabit), son güncellemeye, oluşturulma zamanına veya durum önceliğine göre sıralayın",
+  "settingsExtra.sidebarRecentSortLastActive": "Son güncelleme",
   "settingsExtra.sidebarRecentSortCreatedAt": "En yeni",
   "settingsExtra.sidebarRecentSortStatusPriority": "Durum önceliği",
   "settingsExtra.sidebarRecentScopeTitle": "Son oturum kapsamı",
@@ -7945,7 +7945,7 @@
   "sidebarRecent.limitDecreaseAria": "Maksimum oturum sayısını azalt",
   "sidebarRecent.limitIncreaseAria": "Maksimum oturum sayısını artır",
   "sidebarRecent.sortSectionLabel": "Sıralama",
-  "sidebarRecent.sortLastActive": "Son etkinlik",
+  "sidebarRecent.sortLastActive": "Son güncelleme",
   "sidebarRecent.sortCreatedAt": "En yeni",
   "sidebarRecent.sortStatusPriority": "Durum önceliği",
   "sidebarRecent.sortStatusPriorityHint": "Engelli > İncelemede > Sürüyor",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Bu yedekleme işlemi zaten geri yüklendi",
     "Backup restore transaction was not found": "Yedek geri yükleme işlemi bulunamadı",
     "Local storage cleanup service is unavailable; please retry": "Yerel depolama temizleme hizmeti kullanılamıyor; lütfen tekrar deneyin"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Sabitlenenler bölümünde sabitlendi (Projeler altında yinelenmez)",
+  "sidebarRecent.backToRecentLabel": "Son oturumlara dön",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Son istem",
+  "sidebarRecent.sortLastUserPrompt": "Son istem",
+  "sidebarRecent.sortLastUserPromptHint": "Geçişte sabit",
+  "sidebarRecent.sortLastActiveHint": "Arka plan adımları dahil",
+  "sidebarRecent.orderFreezePendingTitle": "Etkileşim sırasında sıralama duraklatıldı; ayrılınca yenilenir"
 }

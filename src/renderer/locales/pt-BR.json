@@ -7918,8 +7918,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Remove automaticamente sessões mais antigas além deste limite, padrão 5 (de 1 a 30)",
   "settingsExtra.sidebarRecentLimitUnit": "itens",
   "settingsExtra.sidebarRecentSortByTitle": "Ordenação de sessões recentes",
-  "settingsExtra.sidebarRecentSortByDesc": "Ordena por última atividade, data de criação ou prioridade de status (Bloqueada > Em revisão > Em andamento)",
-  "settingsExtra.sidebarRecentSortLastActive": "Última atividade",
+  "settingsExtra.sidebarRecentSortByDesc": "Ordena por último envio (estável ao alternar), última atualização, data de criação ou prioridade de status",
+  "settingsExtra.sidebarRecentSortLastActive": "Última atualização",
   "settingsExtra.sidebarRecentSortCreatedAt": "Mais recentes",
   "settingsExtra.sidebarRecentSortStatusPriority": "Prioridade de status",
   "settingsExtra.sidebarRecentScopeTitle": "Escopo de sessões recentes",
@@ -7945,7 +7945,7 @@
   "sidebarRecent.limitDecreaseAria": "Diminuir máximo de sessões",
   "sidebarRecent.limitIncreaseAria": "Aumentar máximo de sessões",
   "sidebarRecent.sortSectionLabel": "Ordenar por",
-  "sidebarRecent.sortLastActive": "Última atividade",
+  "sidebarRecent.sortLastActive": "Última atualização",
   "sidebarRecent.sortCreatedAt": "Mais recentes",
   "sidebarRecent.sortStatusPriority": "Prioridade de status",
   "sidebarRecent.sortStatusPriorityHint": "Bloqueada > Em revisão > Em andamento",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Esta transação de backup já foi restaurada",
     "Backup restore transaction was not found": "A transação de restauração de backup não foi encontrada",
     "Local storage cleanup service is unavailable; please retry": "O serviço local de limpeza de armazenamento está indisponível; tente novamente"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Fixado na seção Fixadas (não duplicado em Projetos)",
+  "sidebarRecent.backToRecentLabel": "Voltar às sessões recentes",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Último envio",
+  "sidebarRecent.sortLastUserPrompt": "Último envio",
+  "sidebarRecent.sortLastUserPromptHint": "Estável ao alternar",
+  "sidebarRecent.sortLastActiveHint": "Inclui etapas em segundo plano",
+  "sidebarRecent.orderFreezePendingTitle": "Ordem pausada durante a interação; atualiza ao sair"
 }

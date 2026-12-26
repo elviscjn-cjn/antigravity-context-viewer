@@ -7918,8 +7918,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Otomatis mengeluarkan sesi lama di luar batas ini, default 5 (rentang 1 hingga 30)",
   "settingsExtra.sidebarRecentLimitUnit": "item",
   "settingsExtra.sidebarRecentSortByTitle": "Urutan sesi terbaru",
-  "settingsExtra.sidebarRecentSortByDesc": "Urutkan berdasarkan aktivitas terakhir, waktu dibuat, atau prioritas status (Diblokir > Ditinjau > Berjalan)",
-  "settingsExtra.sidebarRecentSortLastActive": "Aktivitas terakhir",
+  "settingsExtra.sidebarRecentSortByDesc": "Urutkan berdasarkan pesan terakhir (stabil saat berpindah), terakhir diperbarui, waktu dibuat, atau prioritas status",
+  "settingsExtra.sidebarRecentSortLastActive": "Terakhir diperbarui",
   "settingsExtra.sidebarRecentSortCreatedAt": "Terbaru dibuat",
   "settingsExtra.sidebarRecentSortStatusPriority": "Prioritas status",
   "settingsExtra.sidebarRecentScopeTitle": "Cakupan sesi terbaru",
@@ -7945,7 +7945,7 @@
   "sidebarRecent.limitDecreaseAria": "Kurangi jumlah maksimum",
   "sidebarRecent.limitIncreaseAria": "Tambah jumlah maksimum",
   "sidebarRecent.sortSectionLabel": "Urutkan menurut",
-  "sidebarRecent.sortLastActive": "Aktivitas terakhir",
+  "sidebarRecent.sortLastActive": "Terakhir diperbarui",
   "sidebarRecent.sortCreatedAt": "Terbaru dibuat",
   "sidebarRecent.sortStatusPriority": "Prioritas status",
   "sidebarRecent.sortStatusPriorityHint": "Diblokir > Ditinjau > Berjalan",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Transaksi cadangan ini sudah dipulihkan sebelumnya",
     "Backup restore transaction was not found": "Transaksi pemulihan cadangan tidak ditemukan",
     "Local storage cleanup service is unavailable; please retry": "Layanan pembersihan penyimpanan lokal tidak tersedia; silakan coba lagi"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Disematkan di bagian Disematkan (tidak diduplikasi di bawah Proyek)",
+  "sidebarRecent.backToRecentLabel": "Kembali ke sesi terbaru",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Pesan terakhir",
+  "sidebarRecent.sortLastUserPrompt": "Pesan terakhir",
+  "sidebarRecent.sortLastUserPromptHint": "Stabil saat berpindah",
+  "sidebarRecent.sortLastActiveHint": "Termasuk langkah latar belakang",
+  "sidebarRecent.orderFreezePendingTitle": "Urutan dijeda saat berinteraksi; diperbarui setelah keluar"
 }
