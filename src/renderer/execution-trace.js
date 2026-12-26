@@ -384,15 +384,33 @@ function omTraceFormatUsd(u) {
 function omTraceFormatRelClock(ms, precision = 3) {
   const v = Number.isFinite(Number(ms)) && Number(ms) > 0 ? Number(ms) : 0;
   const totalInt = Math.floor(v);
-  const mins = Math.floor(totalInt / 60000);
+  const hours = Math.floor(totalInt / 3600000);
+  const mins = Math.floor((totalInt % 3600000) / 60000);
   const secs = Math.floor((totalInt % 60000) / 1000);
-  const rem = v - mins * 60000 - secs * 1000;
+  const rem = Math.max(0, v - Math.floor(totalInt / 1000) * 1000);
   const mm = String(mins).padStart(2, '0');
   const ss = String(secs).padStart(2, '0');
-  if (precision === 0) return `${mm}:${ss}`;
-  if (precision === 1) return `${mm}:${ss}.${Math.floor(rem / 100)}`;
-  if (precision === 2) return `${mm}:${ss}.${String(Math.floor(rem / 10)).padStart(2, '0')}`;
-  return `${mm}:${ss}.${String(omTraceClamp(Math.round(rem), 0, 999)).padStart(3, '0')}`;
+  const head = hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
+  if (precision <= 0) return head;
+  if (precision === 1) return `${head}.${omTraceClamp(Math.floor((rem + 1e-6) / 100), 0, 9)}`;
+  if (precision === 2) return `${head}.${String(omTraceClamp(Math.floor((rem + 1e-6) / 10), 0, 99)).padStart(2, '0')}`;
+  if (precision === 4) return `${head}.${String(omTraceClamp(Math.round(rem * 10), 0, 9999)).padStart(4, '0')}`;
+  return `${head}.${String(omTraceClamp(Math.round(rem), 0, 999)).padStart(3, '0')}`;
+}
+
+function omTraceEstimateTextPx(text, isMono = false) {
+  const str = String(text || '');
+  if (!str) return 0;
+  if (isMono) return Math.ceil(str.length * 6.3);
+  let w = 0;
+  for (let i = 0; i < str.length; i += 1) {
+    const code = str.charCodeAt(i);
+    if (code > 0x2e7f) w += 10.2;
+    else if (code === 32 || code === 46 || code === 58 || code === 105 || code === 108 || code === 73) w += 3.4;
+    else if (code >= 65 && code <= 90) w += 6.5;
+    else w += 5.8;
+  }
+  return Math.ceil(w);
 }
 
 function omTraceNodeRatioSpan(node, idx, count, maxTurn, totalSpanSec, mode) {
@@ -588,46 +606,136 @@ function omTraceLerpBox(a, b, e) {
   };
 }
 
-const OM_TL_TICK_STEPS = [20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1];
+const OM_TL_TICK_STEPS = [
+  0.1, 0.2, 0.5,
+  1, 2, 5,
+  10, 20, 50,
+  100, 200, 500,
+  1000, 2000, 5000,
+  10000, 15000, 30000,
+  60000, 120000, 300000, 600000, 900000, 1800000,
+  3600000, 7200000, 14400000, 21600000, 43200000, 86400000
+];
 
-function omTraceComputeTicks(startMs, endMs, widthPx) {
-  const span = Math.max(0.05, Number(endMs) - Number(startMs));
-  const w = Math.max(120, Number(widthPx) || 640);
-  const minPx = 76;
-  let stepMs = OM_TL_TICK_STEPS[0];
+function omTraceTickPrecision(stepMs) {
+  if (stepMs >= 1000) return 0;
+  if (stepMs >= 100) return 1;
+  if (stepMs >= 10) return 2;
+  if (stepMs >= 1) return 3;
+  return 4;
+}
+
+function omTraceMinorTickStep(stepMs) {
+  if (stepMs === 15000 || stepMs === 30000 || stepMs === 900000) return stepMs / 3;
+  if (stepMs === 1800000 || stepMs === 21600000) return stepMs / 6;
+  if (
+    stepMs === 0.2 || stepMs === 2 || stepMs === 20 || stepMs === 200 || stepMs === 2000
+    || stepMs === 60000 || stepMs === 120000
+    || stepMs === 3600000 || stepMs === 7200000 || stepMs === 14400000
+    || stepMs === 43200000 || stepMs === 86400000
+  ) {
+    return stepMs / 4;
+  }
+  return stepMs / 5;
+}
+
+function omTraceFormatTickStep(stepMs) {
+  const v = Number(stepMs || 0);
+  if (v >= 3600000 && v % 3600000 === 0) return `${v / 3600000}h`;
+  if (v >= 60000 && v % 60000 === 0) return `${v / 60000}m`;
+  if (v >= 1000) return `${Number((v / 1000).toFixed(2))}s`;
+  return `${Number(v.toFixed(2))}ms`;
+}
+
+function omTraceComputeTicks(startMs, endMs, widthPx, measureFn = null) {
+  const s0 = Number.isFinite(Number(startMs)) ? Number(startMs) : 0;
+  const s1 = Number.isFinite(Number(endMs)) ? Number(endMs) : (s0 + 1000);
+  const span = Math.max(0.05, s1 - s0);
+  const rawW = Number(widthPx);
+  const w = Math.max(120, Number.isFinite(rawW) && rawW > 0 ? rawW : 480);
+  const measureMono = (txt) => {
+    const str = String(txt || '');
+    const fallbackW = omTraceEstimateTextPx(str, true);
+    if (typeof measureFn === 'function') {
+      const m = Number(measureFn(str) || 0);
+      if (Number.isFinite(m) && m > 0) return Math.ceil(Math.max(m, str.length * 5.8)) + 2;
+    }
+    return fallbackW;
+  };
+
+  let stepMs = OM_TL_TICK_STEPS[OM_TL_TICK_STEPS.length - 1];
+  let matched = false;
   for (let i = 0; i < OM_TL_TICK_STEPS.length; i += 1) {
     const cand = OM_TL_TICK_STEPS[i];
-    if ((cand / span) * w >= minPx) stepMs = cand;
-    else break;
-  }
-  const minorStepMs = (stepMs === 20000 || stepMs === 2000 || stepMs === 200 || stepMs === 20 || stepMs === 2 || stepMs === 0.2)
-    ? stepMs / 4
-    : stepMs / 5;
-  const precision = stepMs >= 5000 ? 0 : (stepMs >= 1000 ? 1 : (stepMs >= 100 ? 1 : (stepMs >= 10 ? 2 : 3)));
-
-  const firstMajor = Math.ceil(startMs / stepMs);
-  const lastMajor = Math.floor(endMs / stepMs);
-  const majors = [];
-  if (lastMajor - firstMajor <= 240) {
-    for (let idx = firstMajor; idx <= lastMajor; idx += 1) {
-      const ms = idx * stepMs;
-      const x = ((ms - startMs) / span) * w;
-      majors.push({ ms, x, label: omTraceFormatRelClock(ms, precision) });
+    const pxGap = (cand / span) * w;
+    if (pxGap < 72) continue;
+    const prec = omTraceTickPrecision(cand);
+    const sampleEnd = omTraceFormatRelClock(Math.max(0, s1), prec);
+    const requiredGap = Math.max(72, measureMono(sampleEnd) + 18);
+    if (pxGap >= requiredGap) {
+      stepMs = cand;
+      matched = true;
+      break;
     }
   }
+  if (!matched) {
+    while ((stepMs / span) * w < 96) {
+      stepMs *= 2;
+    }
+  }
+
+  const minorStepMs = omTraceMinorTickStep(stepMs);
+  const precision = omTraceTickPrecision(stepMs);
+  const eps = stepMs * 1e-7;
+  const firstMajor = Math.ceil((s0 - eps) / stepMs);
+  const lastMajor = Math.floor((s1 + eps) / stepMs);
+  const majors = [];
+  const minLabelNetGap = 14;
+  let prevLabelRight = -Infinity;
+
+  if (lastMajor >= firstMajor && lastMajor - firstMajor <= 320) {
+    for (let idx = firstMajor; idx <= lastMajor; idx += 1) {
+      const ms = Math.max(0, Math.round(idx * stepMs * 10000) / 10000);
+      const x = omTraceClamp(((ms - s0) / span) * w, 0, w);
+      const label = omTraceFormatRelClock(ms, precision);
+      const lw = measureMono(label);
+      let labelLeft = Math.round(x + 3);
+      if (labelLeft < 2) labelLeft = 2;
+      if (labelLeft + lw > w - 3) {
+        labelLeft = Math.max(2, Math.floor(w - lw - 3));
+      }
+      const fitsInBounds = labelLeft >= 2 && (labelLeft + lw <= w - 2);
+      const noCollision = labelLeft >= prevLabelRight + minLabelNetGap;
+      const showLabel = fitsInBounds && noCollision;
+      if (showLabel) {
+        prevLabelRight = labelLeft + lw;
+      }
+      majors.push({
+        ms,
+        x,
+        label,
+        labelLeft,
+        labelWidth: lw,
+        showLabel
+      });
+    }
+  }
+
   const minors = [];
-  if (minorStepMs >= 0.05) {
-    const fMin = Math.ceil(startMs / minorStepMs);
-    const lMin = Math.floor(endMs / minorStepMs);
-    if (lMin - fMin <= 420) {
+  if (minorStepMs >= 0.02) {
+    const mEps = minorStepMs * 1e-7;
+    const fMin = Math.ceil((s0 - mEps) / minorStepMs);
+    const lMin = Math.floor((s1 + mEps) / minorStepMs);
+    if (lMin >= fMin && lMin - fMin <= 600) {
       for (let idx = fMin; idx <= lMin; idx += 1) {
-        const ms = idx * minorStepMs;
-        if (Math.abs(ms % stepMs) < 1e-4) continue;
-        minors.push({ ms, x: ((ms - startMs) / span) * w });
+        const ms = Math.max(0, Math.round(idx * minorStepMs * 10000) / 10000);
+        const majorRatio = ms / stepMs;
+        if (Math.abs(majorRatio - Math.round(majorRatio)) < 1e-4) continue;
+        minors.push({ ms, x: omTraceClamp(((ms - s0) / span) * w, 0, w) });
       }
     }
   }
-  return { stepMs, minorStepMs, majors, minors };
+  return { stepMs, minorStepMs, precision, majors, minors };
 }
 
 function omTraceWrapCanvasCtx(raw) {
@@ -1048,6 +1156,49 @@ function omTraceEnsureStyles(containerEl) {
       width: 100%;
       height: 232px;
       cursor: crosshair;
+    }
+    .om-tl-ruler-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 34px;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 4;
+      user-select: none;
+    }
+    .om-tl-ruler-tick {
+      position: absolute;
+      top: 2px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 9.5px;
+      font-weight: 500;
+      line-height: 11px;
+      color: var(--om-muted);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .om-tl-ruler-flag {
+      position: absolute;
+      top: 16px;
+      height: 16px;
+      padding: 0 6px;
+      border-radius: 8px;
+      border: 1px solid currentColor;
+      background: #1e212b;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 9.5px;
+      font-weight: 500;
+      line-height: 14px;
+      display: inline-flex;
+      align-items: center;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .om-trace-root[data-theme="light"]:not([data-panel-tone="dark"]) .om-tl-ruler-flag,
+    .om-trace-root[data-panel-tone="light"] .om-tl-ruler-flag {
+      background: #ffffff;
     }
     .om-tl-float-bar {
       position: absolute;
@@ -2651,28 +2802,103 @@ function omTraceBuildFusionModel(data, norm, copy) {
     }
   }
 
-  const milestones = [];
+  const compactionMilestones = [];
+  const spikeByTurnAndKind = new Map();
   const milestoneEventIds = new Set();
+  const MAX_SPIKE_MILESTONES = 5;
+
   for (const ev of events) {
-    if (ev.isAnomaly && !milestoneEventIds.has(ev.id)) {
-      milestoneEventIds.add(ev.id);
-      milestones.push({
+    if (!ev.isAnomaly || milestoneEventIds.has(ev.id)) continue;
+    milestoneEventIds.add(ev.id);
+    const labelText = String(ev.anomalyLabel || ev.label || '').trim();
+    if (ev.cat === 'compaction') {
+      compactionMilestones.push({
         id: ev.id,
         turn: ev.turn,
+        kind: 'compaction',
+        isCompaction: true,
+        priority: 1,
+        severity: 1e6 + Math.max(0, Number(ev.tokens || 0)),
         ms: ev.startRelMs,
         endMs: ev.endRelMs,
-        label: ev.anomalyLabel || ev.label,
+        label: labelText || copy.tlMsCompact,
         colorDark: ev.colorDark,
         colorLight: ev.colorLight
       });
+      continue;
+    }
+    const isErrOrRate = ev.status === 'error' || ev.cat === 'rate_limit' || labelText === copy.tlMsRateLimit;
+    const isSlowTtft = !isErrOrRate && (ev.cat === 'ttft' || labelText === copy.tlMsSlowTtft);
+    const isCostSpike = !isErrOrRate && !isSlowTtft && labelText === copy.tlMsCostSpike;
+    const kind = isErrOrRate
+      ? 'rate_limit'
+      : (isSlowTtft ? 'slow_ttft' : (isCostSpike ? 'cost_spike' : `spike:${labelText.toLowerCase()}`));
+    const priority = isErrOrRate ? 2 : 3;
+    const ttftRaw = Math.max(0, Number(ev.rawNode?.ttftMs || 0));
+    const withinKindScore = isErrOrRate
+      ? ((ev.status === 'error' ? 1e6 : 5e5) + ev.durationMs)
+      : (isSlowTtft
+        ? Math.max(ev.durationMs, ttftRaw)
+        : (ev.costUsd * 1e6 + ev.tokens + ev.durationMs * 0.001));
+    const rankScore = isErrOrRate
+      ? (1000 + ev.durationMs / 1000)
+      : (isCostSpike
+        ? ((ev.costUsd / 0.06) * 100 + ev.tokens / 10000)
+        : (isSlowTtft
+          ? ((Math.max(ev.durationMs, ttftRaw) / 1500) * 80)
+          : (120 + (ev.costUsd / 0.06) * 80 + ev.durationMs / 100)));
+    const dedupKey = `${ev.turn}\x00${labelText}`;
+    const kindKey = `${ev.turn}\x00${kind}`;
+    const cand = {
+      id: ev.id,
+      turn: ev.turn,
+      kind,
+      isCompaction: false,
+      priority,
+      severity: rankScore,
+      withinKindScore,
+      dedupKey,
+      kindKey,
+      ms: ev.startRelMs,
+      endMs: ev.endRelMs,
+      label: labelText,
+      colorDark: ev.colorDark,
+      colorLight: ev.colorLight
+    };
+    const prevByKind = spikeByTurnAndKind.get(kindKey);
+    const prevByLabel = spikeByTurnAndKind.get(dedupKey);
+    const prev = prevByKind || prevByLabel;
+    if (!prev || cand.withinKindScore > prev.withinKindScore || (cand.withinKindScore === prev.withinKindScore && cand.ms < prev.ms)) {
+      if (prev) {
+        spikeByTurnAndKind.delete(prev.kindKey);
+        spikeByTurnAndKind.delete(prev.dedupKey);
+      }
+      spikeByTurnAndKind.set(kindKey, cand);
+      spikeByTurnAndKind.set(dedupKey, cand);
     }
   }
-  if (!milestones.length && events.length >= 2) {
+
+  const uniqueSpikes = [];
+  const addedSpikeIds = new Set();
+  for (const item of spikeByTurnAndKind.values()) {
+    if (addedSpikeIds.has(item.id)) continue;
+    addedSpikeIds.add(item.id);
+    uniqueSpikes.push(item);
+  }
+  uniqueSpikes.sort((a, b) => (a.priority - b.priority) || (b.severity - a.severity) || (a.ms - b.ms));
+  const topSpikes = uniqueSpikes.slice(0, MAX_SPIKE_MILESTONES);
+
+  const cappedMilestones = [...compactionMilestones, ...topSpikes];
+  if (!cappedMilestones.length && events.length >= 2) {
     const slowest = events.slice().sort((a, b) => b.durationMs - a.durationMs)[0];
     if (slowest) {
-      milestones.push({
+      cappedMilestones.push({
         id: slowest.id,
         turn: slowest.turn,
+        kind: 'slowest',
+        isCompaction: false,
+        priority: 3,
+        severity: slowest.durationMs,
         ms: slowest.startRelMs,
         endMs: slowest.endRelMs,
         label: slowest.label,
@@ -2681,8 +2907,7 @@ function omTraceBuildFusionModel(data, norm, copy) {
       });
     }
   }
-  milestones.sort((a, b) => a.ms - b.ms);
-  const cappedMilestones = milestones.slice(0, 8);
+  cappedMilestones.sort((a, b) => (a.ms - b.ms) || (a.priority - b.priority));
 
   const snapTargets = [];
   const snapSeen = new Set();
@@ -3184,6 +3409,13 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
   fgCanvas.setAttribute('data-om-tl-canvas', 'true');
   fgCanvas.setAttribute('tabindex', '0');
   const bgCanvas = doc.createElement('canvas');
+  const tlRulerOverlay = doc.createElement('div');
+  tlRulerOverlay.className = 'om-tl-ruler-overlay';
+  tlRulerOverlay.setAttribute('data-om-tl-ruler-overlay', 'true');
+  tlRulerOverlay.setAttribute('aria-hidden', 'true');
+  const rulerTickPool = [];
+  const rulerFlagPool = [];
+  let lastRulerOverlaySig = '';
 
   const floatSelBar = doc.createElement('div');
   floatSelBar.className = 'om-tl-float-bar';
@@ -3207,7 +3439,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
   tlHoverTip.setAttribute('data-om-tl-hover-tip', 'true');
   tlHoverTip.hidden = true;
 
-  omTraceAppend(tlCanvasWrap, fgCanvas, floatSelBar, tlHoverTip);
+  omTraceAppend(tlCanvasWrap, fgCanvas, tlRulerOverlay, floatSelBar, tlHoverTip);
   omTraceAppend(tlBoard, laneHeadersEl, tlCanvasWrap);
 
   const swimWrap = doc.createElement('div');
@@ -3448,12 +3680,16 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
   function readCachedTlWrapWidth(refresh = false) {
     const lc = st.layoutCache;
     if (refresh || !(lc.tlWrapW > 0)) {
-      const measured = Number(tlCanvasWrap.clientWidth || 0);
-      if (measured > 0) lc.tlWrapW = Math.max(240, measured);
+      let measured = Number(tlCanvasWrap.clientWidth || 0);
+      if (!(measured > 0) && typeof tlCanvasWrap.getBoundingClientRect === 'function') {
+        const r = tlCanvasWrap.getBoundingClientRect();
+        if (r && Number(r.width) > 0) measured = Math.round(Number(r.width));
+      }
+      if (measured > 0) lc.tlWrapW = Math.max(160, measured);
       const measuredH = Number(tlCanvasWrap.clientHeight || 0);
       if (measuredH > 0) lc.tlWrapH = Math.max(120, measuredH);
     }
-    return lc.tlWrapW > 0 ? lc.tlWrapW : 640;
+    return lc.tlWrapW > 0 ? lc.tlWrapW : 480;
   }
 
   function readCachedWfMetrics(refresh = false) {
@@ -3540,7 +3776,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     btnZoomBack.title = btnZoomBack.disabled ? copy.tlPanoramic : copy.tlZoomBack;
     const cw = readCachedTlWrapWidth(false);
     const ticks = omTraceComputeTicks(st.viewStartMs, st.viewEndMs, cw);
-    const stepTxt = ticks.stepMs >= 1000 ? `${ticks.stepMs / 1000}s` : `${ticks.stepMs}ms`;
+    const stepTxt = omTraceFormatTickStep(ticks.stepMs);
     const prec = span < 5000 ? 3 : 2;
     viewportMetaEl.textContent = `${copy.tlViewportPrefix} ${omTraceFormatRelClock(st.viewStartMs, prec)} - ${omTraceFormatRelClock(st.viewEndMs, prec)} (${omTraceFormatDurMs(span)}) · ${copy.tlStepTickPrefix} ${stepTxt}`;
   }
@@ -3728,6 +3964,19 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     const X = (ms) => ((ms - T0) / span) * W;
 
     const ctx = omTraceWrapCanvasCtx(bgCanvas.getContext?.('2d'));
+    const measureMonoFn = ctx
+      ? (str) => {
+        ctx.font = '500 9.5px ui-monospace, SFMono-Regular, Consolas, monospace';
+        return ctx.measureText(str).width;
+      }
+      : null;
+    const ticks = omTraceComputeTicks(T0, T1, W, measureMonoFn);
+    const visibleTicks = [];
+    for (let i = 0; i < ticks.majors.length; i += 1) {
+      const tk = ticks.majors[i];
+      if (tk.showLabel !== false) visibleTicks.push(tk);
+    }
+
     if (ctx) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
@@ -3760,9 +4009,6 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
         ctx.stroke();
       }
 
-      const ticks = omTraceComputeTicks(T0, T1, W);
-      ctx.font = '500 9.5px ui-monospace, Consolas, monospace';
-      ctx.textBaseline = 'top';
       for (const m of ticks.minors) {
         const xx = Math.round(m.x) + 0.5;
         ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.06)';
@@ -3783,11 +4029,6 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
         ctx.moveTo(xx, LANES_TOP);
         ctx.lineTo(xx, H);
         ctx.stroke();
-        const tw = ctx.measureText(tk.label).width;
-        if (xx + 3 + tw < W - 2) {
-          ctx.fillStyle = isDark ? '#94a3b8' : '#475569';
-          ctx.fillText(tk.label, xx + 3, 2);
-        }
       }
 
       ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.11)';
@@ -3867,27 +4108,50 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
 
     const flagBoxes = [];
     const milestones = st.fusion?.milestones || [];
-    const visFlags = [];
+    const flagCandidates = [];
+    if (ctx) {
+      ctx.font = '500 9.5px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    }
     for (const m of milestones) {
-      if (m.endMs < T0 - span * 0.02 || m.ms > T1 + span * 0.02) continue;
-      const px = omTraceClamp(X(m.ms), 2, W - 2);
-      const tw = ctx ? Math.ceil(ctx.measureText(m.label).width) + 16 : (m.label.length * 7 + 16);
-      visFlags.push({ m, px, tw });
+      if (m.endMs < T0 - span * 0.01 || m.ms > T1 + span * 0.01) continue;
+      const px = omTraceClamp(X(m.ms), 3, W - 3);
+      const measuredTextW = ctx ? Number(ctx.measureText(m.label).width || 0) : 0;
+      const estTextW = omTraceEstimateTextPx(m.label, false);
+      const pillW = Math.ceil(Math.max(measuredTextW, estTextW)) + 15;
+      if (pillW > W - 6) continue;
+      const bx = omTraceClamp(Math.round(px - 6), 3, Math.floor(W - pillW - 3));
+      const isFocused = st.activeMilestoneId === m.id || st.selectedEventId === m.id;
+      const effPriority = isFocused ? 0 : (m.isCompaction ? 1 : (Number(m.priority) || 3));
+      const effSeverity = Number(m.severity || 0);
+      flagCandidates.push({ m, px, bx, pillW, effPriority, effSeverity });
     }
-    visFlags.sort((a, b) => a.px - b.px);
-    let prevRight = 2;
-    for (const it of visFlags) {
-      let bx = Math.max(prevRight, it.px - 4);
-      if (bx + it.tw > W - 2) bx = Math.max(prevRight, W - it.tw - 2);
-      it.bx = bx;
-      prevRight = bx + it.tw + 4;
+    flagCandidates.sort((a, b) => (a.effPriority - b.effPriority) || (b.effSeverity - a.effSeverity) || (a.m.ms - b.m.ms));
+
+    const FLAG_SAFE_GAP = 8;
+    const occupiedFlagRanges = [];
+    const placedFlags = [];
+    for (let i = 0; i < flagCandidates.length; i += 1) {
+      const cand = flagCandidates[i];
+      const left = cand.bx;
+      const right = cand.bx + cand.pillW;
+      let collided = false;
+      for (let j = 0; j < occupiedFlagRanges.length; j += 1) {
+        const occ = occupiedFlagRanges[j];
+        if (left < occ[1] + FLAG_SAFE_GAP && right + FLAG_SAFE_GAP > occ[0]) {
+          collided = true;
+          break;
+        }
+      }
+      if (collided) continue;
+      occupiedFlagRanges.push([left, right]);
+      placedFlags.push(cand);
     }
-    for (const it of visFlags) {
-      if (it.bx > W - 12) continue;
+    placedFlags.sort((a, b) => a.bx - b.bx);
+
+    const fy = 16;
+    const fh = 16;
+    for (const it of placedFlags) {
       const col = isDark ? it.m.colorDark : it.m.colorLight;
-      const fy = 15;
-      const fh = 16;
-      const drawW = Math.min(it.tw, W - it.bx - 2);
       if (ctx) {
         ctx.save();
         ctx.strokeStyle = col;
@@ -3899,21 +4163,78 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
         ctx.lineTo(Math.round(it.px) + 0.5, H);
         ctx.stroke();
         ctx.setLineDash([]);
-        ctx.globalAlpha = 0.92;
-        ctx.fillStyle = isDark ? '#1e212b' : '#ffffff';
-        ctx.beginPath();
-        ctx.roundRect(it.bx, fy, drawW, fh, 8);
-        ctx.fill();
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        ctx.fillStyle = col;
-        ctx.font = '500 9.5px system-ui, sans-serif';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(it.m.label, it.bx + 6, fy + fh / 2 + 0.5);
         ctx.restore();
       }
-      flagBoxes.push({ id: it.m.id, ms: it.m.ms, endMs: it.m.endMs, x: it.bx, y: fy - 1, w: drawW, h: fh + 2 });
+      flagBoxes.push({
+        id: it.m.id,
+        turn: it.m.turn,
+        kind: it.m.kind || '',
+        isCompaction: Boolean(it.m.isCompaction),
+        label: it.m.label,
+        ms: it.m.ms,
+        endMs: it.m.endMs,
+        x: it.bx,
+        y: fy - 1,
+        w: it.pillW,
+        h: fh + 2
+      });
+    }
+
+    let overlayHash = 2166136261;
+    overlayHash = omTraceFnv1aNum(overlayHash, W);
+    overlayHash = omTraceFnv1aNum(overlayHash, isDark ? 1 : 0);
+    overlayHash = omTraceFnv1aNum(overlayHash, visibleTicks.length);
+    for (let i = 0; i < visibleTicks.length; i += 1) {
+      const tk = visibleTicks[i];
+      overlayHash = omTraceFnv1aBoundStr(overlayHash, tk.label);
+      overlayHash = omTraceFnv1aNum(overlayHash, tk.labelLeft);
+    }
+    overlayHash = omTraceFnv1aNum(overlayHash, placedFlags.length);
+    for (let i = 0; i < placedFlags.length; i += 1) {
+      const pf = placedFlags[i];
+      overlayHash = omTraceFnv1aBoundStr(overlayHash, pf.m.id);
+      overlayHash = omTraceFnv1aBoundStr(overlayHash, pf.m.label);
+      overlayHash = omTraceFnv1aNum(overlayHash, pf.bx);
+    }
+    const nextOverlaySig = `${visibleTicks.length}:${placedFlags.length}:${overlayHash.toString(36)}`;
+    if (lastRulerOverlaySig !== nextOverlaySig) {
+      lastRulerOverlaySig = nextOverlaySig;
+      const overlayNodes = [];
+      const tickColor = isDark ? '#94a3b8' : '#475569';
+      for (let i = 0; i < visibleTicks.length; i += 1) {
+        const tk = visibleTicks[i];
+        let node = rulerTickPool[i];
+        if (!node) {
+          node = doc.createElement('span');
+          node.className = 'om-tl-ruler-tick';
+          node.setAttribute('data-om-tl-ruler-tick', 'true');
+          rulerTickPool.push(node);
+        }
+        node.textContent = tk.label;
+        node.setAttribute('data-tick-ms', String(tk.ms));
+        node.style.left = `${tk.labelLeft}px`;
+        node.style.color = tickColor;
+        overlayNodes.push(node);
+      }
+      for (let i = 0; i < placedFlags.length; i += 1) {
+        const pf = placedFlags[i];
+        const col = isDark ? pf.m.colorDark : pf.m.colorLight;
+        let node = rulerFlagPool[i];
+        if (!node) {
+          node = doc.createElement('span');
+          node.className = 'om-tl-ruler-flag';
+          rulerFlagPool.push(node);
+        }
+        node.textContent = pf.m.label;
+        node.setAttribute('data-om-tl-ruler-flag', pf.m.id);
+        node.setAttribute('data-flag-turn', String(pf.m.turn));
+        node.setAttribute('data-flag-kind', String(pf.m.kind || ''));
+        node.style.left = `${pf.bx}px`;
+        node.style.color = col;
+        node.style.borderColor = col;
+        overlayNodes.push(node);
+      }
+      tlRulerOverlay.replaceChildren(...overlayNodes);
     }
 
     const pillBars = [];
@@ -3973,6 +4294,12 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       T1,
       pillBars,
       idToBarIdx,
+      tickBoxes: visibleTicks.map((tk) => ({
+        ms: tk.ms,
+        label: tk.label,
+        x: tk.labelLeft,
+        w: tk.labelWidth
+      })),
       flagBoxes,
       turnClipBoxes,
       rangeBox: null,
@@ -4940,6 +5267,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
         scheduleResizeSync();
       });
       st.resizeObserver.observe(root);
+      st.resizeObserver.observe(tlCanvasWrap);
     } catch {
       st.resizeObserver = null;
     }
@@ -7231,6 +7559,8 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
 
   function renderAll() {
     if (st.disposed) return;
+    st.layoutCache.tlWrapW = 0;
+    st.layoutCache.fgRect = null;
     const copy = getCopy();
     if (st.opts?.theme === 'light') root.setAttribute('data-theme', 'light');
     else root.removeAttribute('data-theme');
@@ -7250,7 +7580,13 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     syncViewSlider();
     if (win && typeof win.requestAnimationFrame === 'function' && doc.visibilityState !== 'hidden') {
       win.requestAnimationFrame(() => {
-        if (!st.disposed) syncViewSlider();
+        if (st.disposed) return;
+        syncViewSlider();
+        if (!(st.layoutCache.tlWrapW > 0) && Number(tlCanvasWrap.clientWidth || 0) > 0 && st.view === 'timeline') {
+          st.bgDirty = true;
+          syncZoomControls();
+          paintMainCanvas(nowTime());
+        }
       });
     }
 
@@ -7483,8 +7819,13 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     st.data = null;
     st.G.pillBars = [];
     st.G.idToBarIdx.clear();
+    st.G.tickBoxes = [];
     st.G.flagBoxes = [];
     st.G.turnClipBoxes = [];
+    rulerTickPool.length = 0;
+    rulerFlagPool.length = 0;
+    lastRulerOverlaySig = '';
+    tlRulerOverlay.replaceChildren();
     activeWfSelectedRowEl = null;
     try { fgCanvas.width = 0; fgCanvas.height = 0; } catch { }
     try { bgCanvas.width = 0; bgCanvas.height = 0; } catch { }
@@ -7536,6 +7877,9 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       focusedFilePath: st.focusedFilePath,
       turnsCount: st.fusion?.turns?.length || 0,
       eventsCount: st.fusion?.events?.length || 0,
+      milestonesCount: st.fusion?.milestones?.length || 0,
+      visibleTickCount: st.G.tickBoxes?.length || 0,
+      placedFlagCount: st.G.flagBoxes?.length || 0,
       waterfallRowCount: st.wfRows.length,
       waterfallLinkCount: st.wfLinks.length,
       waterfallLinks: st.wfLinks.slice()
