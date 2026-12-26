@@ -87,6 +87,8 @@ function createNavHarness(options = {}) {
     getBoundingClientRect: 0,
     getComputedStyle: 0,
     setTimeout: 0,
+    maxConcurrentTimers: 0,
+    setTimeoutDelays: [],
     rafRequested: 0,
     rafExecuted: 0
   };
@@ -323,8 +325,13 @@ function createNavHarness(options = {}) {
   };
   const setTimeoutFn = (cb, delay) => {
     counters.setTimeout += 1;
+    const d = Math.max(0, Number(delay) || 0);
+    counters.setTimeoutDelays.push(d);
     const id = timerId++;
-    timerQueue.set(id, { cb, delay: Number(delay) || 0 });
+    timerQueue.set(id, { id, cb, delay: d, dueAt: nowMs + d });
+    if (timerQueue.size > counters.maxConcurrentTimers) {
+      counters.maxConcurrentTimers = timerQueue.size;
+    }
     return id;
   };
   const clearTimeoutFn = (id) => {
@@ -343,11 +350,29 @@ function createNavHarness(options = {}) {
     advanceTime(ms) {
       nowMs += ms;
     },
+    advanceTimers(ms) {
+      const targetNow = nowMs + Math.max(0, Number(ms) || 0);
+      while (true) {
+        let earliest = null;
+        for (const item of timerQueue.values()) {
+          if (item.dueAt <= targetNow && (!earliest || item.dueAt < earliest.dueAt || (item.dueAt === earliest.dueAt && item.id < earliest.id))) {
+            earliest = item;
+          }
+        }
+        if (!earliest) break;
+        timerQueue.delete(earliest.id);
+        nowMs = earliest.dueAt;
+        earliest.cb();
+      }
+      nowMs = targetNow;
+    },
     resetCounters() {
       counters.querySelectorAll = 0;
       counters.getBoundingClientRect = 0;
       counters.getComputedStyle = 0;
       counters.setTimeout = 0;
+      counters.maxConcurrentTimers = timerQueue.size;
+      counters.setTimeoutDelays.length = 0;
       counters.rafRequested = 0;
       counters.rafExecuted = 0;
     },
@@ -483,14 +508,43 @@ test('R14-09 P0: 普通对话正文点击 0 连发重排，布局按钮 pointerd
   assert.equal(env.counters.querySelectorAll, 0);
 
   env.doc.dispatch('click', { target: sidebarToggleBtn });
-  assert.equal(env.counters.setTimeout, 5);
+  assert.equal(env.counters.setTimeout, 1);
+  assert.equal(env.timerQueue.size, 1);
+  assert.equal(env.counters.maxConcurrentTimers, 1);
+  assert.deepEqual(env.counters.setTimeoutDelays, [60]);
   assert.equal(env.counters.querySelectorAll, 0);
   assert.equal(env.counters.getBoundingClientRect, 0);
   assert.equal(env.counters.getComputedStyle, 0);
 
   env.advanceTime(20);
   env.doc.dispatch('click', { target: sidebarToggleBtn });
-  assert.equal(env.counters.setTimeout, 5);
+  assert.equal(env.counters.setTimeout, 1);
+  assert.equal(env.timerQueue.size, 1);
+  assert.equal(env.counters.maxConcurrentTimers, 1);
+
+  env.flushRafFrame();
+  conv._rect = { left: 180, top: 0, right: 1120, bottom: 800, width: 940, height: 800 };
+  env.advanceTimers(40);
+  assert.equal(env.counters.setTimeout, 2);
+  assert.equal(env.timerQueue.size, 1);
+  assert.deepEqual(env.counters.setTimeoutDelays, [60, 120]);
+  assert.equal(ctrl.syncNavCapsuleGeometry().rightPx, 172);
+
+  conv._rect = { left: 80, top: 0, right: 980, bottom: 800, width: 900, height: 800 };
+  env.advanceTimers(120);
+  assert.equal(env.counters.setTimeout, 3);
+  assert.equal(env.timerQueue.size, 1);
+  assert.deepEqual(env.counters.setTimeoutDelays, [60, 120, 160]);
+  assert.equal(ctrl.syncNavCapsuleGeometry().rightPx, 300);
+
+  env.advanceTimers(160);
+  assert.equal(env.counters.setTimeout, 3);
+  assert.equal(env.timerQueue.size, 0);
+  assert.equal(env.counters.maxConcurrentTimers, 1);
+
+  env.advanceTimers(400);
+  assert.equal(env.counters.setTimeout, 3);
+  assert.equal(env.timerQueue.size, 0);
 
   ctrl.openBookmarksPanel();
   assert.equal(ctrl.getState().bookmarksPanelOpen, true);

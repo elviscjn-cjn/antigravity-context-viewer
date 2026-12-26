@@ -3470,7 +3470,7 @@
       if (dirBtn) {
         const g = c09GroupByDir(state.D.files).find(x => x.dir === dirBtn.dataset.treeDir);
         if (g) {
-          const sameDir = state.fset && state.fset.size === g.fileKeys.length && g.fileKeys.every(fk => state.fset.has(fk));
+          const sameDir = state.fset && state.fset.size === g.fileNames.length && g.fileNames.every(fk => state.fset.has(fk));
           if (sameDir) {
             state.fset = null;
             state.selFile = null;
@@ -3526,10 +3526,19 @@
         const hit = list.find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h);
         if (hit) {
           const hitKey = hit.fileKey || hit.path || hit.basename;
+          const hitUniqueBase = !(hit.file && hit.file.hasDupName);
           state.fset = null;
           if (state.selFile === hitKey && state.pvOpen) {
             state.selFile = null;
             state.pvOpen = false;
+          } else if (hitUniqueBase) {
+            if (state.selFile === hit.basename && state.pvOpen) {
+              state.selFile = null;
+              state.pvOpen = false;
+            } else {
+              state.selFile = hitKey;
+              state.pvOpen = true;
+            }
           } else {
             state.selFile = hitKey;
             state.pvOpen = true;
