@@ -49,28 +49,32 @@ ERROR_TERM_REASONS = frozenset({
     "NO_TOOL_CALL", "ERROR", "MODEL_ERROR", "STREAM_ERROR", "INTERRUPTED",
     "INTERNAL_ERROR", "NETWORK_ERROR", "TIMEOUT", "UNAVAILABLE",
 })
-_NON_UNIT_NUM_LOOKAHEAD = r"(?!\s*(?:ms|s|sec|secs|seconds|b|kb|mb|gb|bytes|tokens|chars|lines)\b)"
+_B = r"(?<![A-Za-z0-9])"
+_E = r"(?![A-Za-z0-9])"
+_NON_UNIT_NUM_LOOKAHEAD = r"(?!\s*(?:ms|s|sec|secs|seconds|milliseconds|min|mins|minutes|b|kb|mb|gb|bytes|tokens|chars|lines)(?![A-Za-z0-9]))"
 NON_RETRYABLE_ERROR_RE = re.compile(
-    r"(?i)(?:\bquota\b|insufficient[\s_-]?quota|resource[\s_-]?exhausted|rate[\s_-]?limit|too[\s_-]?many[\s_-]?requests"
-    rf"|\b(?:429|401|403|400|404)\b{_NON_UNIT_NUM_LOOKAHEAD}"
-    r"|\bunauthorized\b|\bunauthenticated\b|\bforbidden\b|permission[\s_-]?denied"
-    r"|\bbilling\b|\bpayment\b|account[\s_-]?suspended|spending[\s_-]?limit"
-    r"|\bsafety\b|\bblocked\b|\bpolicy\b|content[\s_-]?filter|\brecitation\b"
-    r"|\bcancell?ed\b|user[\s_-]?abort"
-    r"|context[\s_-]?length|max[\s_-]?tokens|token[\s_-]?limit|(?:prompt|input)[\s_-]?too[\s_-]?long"
-    r"|invalid[\s_-]?(?:api[\s_-]?key|request|argument)|failed[\s_-]?precondition|bad[\s_-]?request|model[\s_-]?not[\s_-]?found)"
+    rf"(?i)(?:{_B}quotas?{_E}|insufficient[\s_-]?quota|resource[\s_-]?exhausted|rate[\s_-]?limit|too[\s_-]?many[\s_-]?requests"
+    rf"|{_B}(?:400|401|402|403|404|413|415|422|429){_E}{_NON_UNIT_NUM_LOOKAHEAD}"
+    rf"|{_B}(?:unauthorized|unauthenticated|forbidden|billing|payment){_E}|permission[\s_-]?denied"
+    r"|account[\s_-]?suspended|spending[\s_-]?limit"
+    rf"|{_B}(?:safety|blocked|policy|recitation|blocklist|spii){_E}|content[\s_-]?filter"
+    r"|prohibited[\s_-]?content|malformed[\s_-]?function[\s_-]?call|image[\s_-]?safety"
+    rf"|{_B}cancell?ed{_E}|user[\s_-]?(?:abort|interrupt|stop)|(?:abort(?:ed)?|interrupt(?:ed)?|stop(?:ped)?)[\s_-]+by[\s_-]+user"
+    r"|context[\s_-]?length|max[\s_-]?tokens|token[\s_-]?limit|(?:prompt|input|request|payload)[\s_-]?too[\s_-]?(?:long|large)"
+    r"|request[\s_-]?entity[\s_-]?too[\s_-]?large|unsupported[\s_-]?(?:media|mime)"
+    r"|invalid[\s_-]?(?:api[\s_-]?key|request|argument|image|media|mime)|failed[\s_-]?precondition|bad[\s_-]?request"
+    rf"|model[\s_-]?not[\s_-]?found|{_B}(?:not[\s_-]?found|already[\s_-]?exists|out[\s_-]?of[\s_-]?range|unimplemented|data[\s_-]?loss){_E})"
 )
 TRANSIENT_ERROR_RE = re.compile(
-    r"(?i)(?:\btimeout\b|timed[\s_-]?out|\bdeadline\b|\bstream\b|\beof\b|unexpected[\s_-]?eof"
-    r"|\beconnreset\b|\beconnrefused\b|\betimedout\b|\behostunreach\b|\bsocket\b|\bnetwork\b"
+    rf"(?i)(?:{_B}(?:timeout|deadline|stream|eof|econnreset|econnrefused|etimedout|ehostunreach|epipe|socket|network"
+    rf"|overloaded|upstream|interrupted|incomplete|truncated|retryable|transient|unavailable){_E}"
+    r"|timed[\s_-]?out|unexpected[\s_-]?eof"
     r"|connection[\s_-]?(?:reset|closed|aborted|dropped|lost)|broken[\s_-]?pipe|reset[\s_-]?by[\s_-]?peer"
-    rf"|\b(?:500|502|503|504)\b{_NON_UNIT_NUM_LOOKAHEAD}"
-    r"|bad[\s_-]?gateway|service[\s_-]?unavailable|gateway[\s_-]?timeout"
-    r"|\boverloaded\b|temporarily[\s_-]?unavailable|internal[\s_-]?error|\bupstream\b"
-    r"|\binterrupted\b|\bincomplete\b|\btruncated\b|\bretryable\b|\btransient\b|\bunavailable\b)"
+    rf"|{_B}(?:500|502|503|504){_E}{_NON_UNIT_NUM_LOOKAHEAD}"
+    r"|bad[\s_-]?gateway|service[\s_-]?unavailable|gateway[\s_-]?timeout|temporarily[\s_-]?unavailable|internal[\s_-]?error)"
 )
 MIDSTREAM_DISCONNECT_RE = re.compile(
-    r"(?i)(?:\b(?:stream|eof|interrupted|incomplete|truncated|econnreset|socket)\b"
+    rf"(?i)(?:{_B}(?:stream|eof|interrupted|incomplete|truncated|econnreset|epipe|socket){_E}"
     r"|connection[\s_-]?(?:reset|closed|aborted|dropped|lost)|broken[\s_-]?pipe|reset[\s_-]?by[\s_-]?peer)"
 )
 RECOVERY_REASON = (
@@ -256,7 +260,7 @@ def _is_synthetic_recovery_prompt(rec: dict) -> bool:
 
 
 def _collect_error_fragments(val: object, out: list[str], depth: int = 0) -> None:
-    if depth > 3 or len(out) >= 16 or val in (None, False, ""):
+    if depth > 6 or len(out) >= 24 or val in (None, False, ""):
         return
     if isinstance(val, str):
         s = val.strip()
@@ -267,11 +271,15 @@ def _collect_error_fragments(val: object, out: list[str], depth: int = 0) -> Non
         if s not in out:
             out.append(s)
     elif isinstance(val, dict):
-        for sk in ("message", "code", "status", "detail", "reason", "error", "details"):
+        for sk in (
+            "message", "code", "status", "detail", "reason", "error", "details",
+            "httpStatus", "http_status", "statusCode", "status_code",
+            "errorCode", "error_code", "grpcCode", "grpc_code", "type", "cause", "metadata",
+        ):
             if sk in val:
                 _collect_error_fragments(val.get(sk), out, depth + 1)
     elif isinstance(val, list):
-        for item in val[:6]:
+        for item in val[:8]:
             _collect_error_fragments(item, out, depth + 1)
 
 

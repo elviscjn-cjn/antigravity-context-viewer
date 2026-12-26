@@ -160,7 +160,7 @@ CODE_PROP_RE = re.compile(
 )
 INJECTION_TAG_RE = re.compile(
     r"(?i)</?(?:system(?:message)?|user_request|additional_metadata|context_summary)\b[^>]*>|"
-    r"\[(?:LATEST ACTIVE USER TURN|POST-COMPACT REHYDRATION|EMPTY-RESPONSE RECOVERY GUARD)[^\]]*\]"
+    r"\[(?:LATEST ACTIVE USER TURN|POST-COMPACT REHYDRATION|POST-COMPACT REREAD GUARD|EMPTY-RESPONSE RECOVERY GUARD)[^\]]*\]"
 )
 CTRL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -639,7 +639,7 @@ def _extract_tool_calls(rec: dict) -> list[dict]:
 
 
 def _extract_error_obj_text(err: object, depth: int = 0) -> str:
-    if err in (None, False, "") or depth > 3:
+    if err in (None, False, "") or depth > 6:
         return ""
     if isinstance(err, str):
         return err.strip()
@@ -647,7 +647,11 @@ def _extract_error_obj_text(err: object, depth: int = 0) -> str:
         return str(err)
     if isinstance(err, dict):
         parts: list[str] = []
-        for k in ("code", "status", "message", "detail", "reason", "error", "details"):
+        for k in (
+            "code", "status", "message", "detail", "reason", "error", "details",
+            "httpStatus", "http_status", "statusCode", "status_code",
+            "errorCode", "error_code", "grpcCode", "grpc_code", "type", "cause", "metadata",
+        ):
             if k in err:
                 sub = _extract_error_obj_text(err.get(k), depth + 1)
                 if sub and sub not in parts:
@@ -655,7 +659,7 @@ def _extract_error_obj_text(err: object, depth: int = 0) -> str:
         return " ".join(parts).strip()
     if isinstance(err, list):
         parts = []
-        for item in err[:4]:
+        for item in err[:6]:
             sub = _extract_error_obj_text(item, depth + 1)
             if sub and sub not in parts:
                 parts.append(sub)
@@ -777,7 +781,7 @@ def _extract_read_targets(tn: str, args: dict, fallback_cwd: str) -> list[tuple[
                 fp = _resolve_tool_path(raw_path, base)
                 if not fp:
                     continue
-                sym_clean = _u8slice(_redact(sym_list.strip()), 40)
+                sym_clean = _clean_inline(_redact(sym_list.strip()), 40)
                 targets.append((fp, None, f"sym:{sym_clean}" if sym_clean else "sym"))
         outlines = args.get("outlines")
         if isinstance(outlines, list):
@@ -920,7 +924,7 @@ def _extract_error_snippet(raw_text: str) -> tuple[int | None, str]:
     if not chosen and lines:
         chosen = lines[0]
     chosen = _redact_sensitive_paths_in_text(_redact(chosen))
-    return exit_code, _u8slice(chosen, 150)
+    return exit_code, _clean_inline(chosen, 150)
 
 
 def _summarize_tools_compact(tcs: list, include_cmd: bool) -> str:
@@ -1176,11 +1180,12 @@ def _stream_full(
                         subagents_by_key[matched_key] = re_sa
         elif inc_failures:
             err_obj_txt = _extract_error_obj_text(raw_err)
-            combined_err = txt if txt else (err_obj_txt or str(rec.get("status") or "ERROR"))
+            combined_err = stripped_txt if stripped_txt else (err_obj_txt or str(rec.get("status") or "ERROR"))
             exit_code, snippet = _extract_error_snippet(combined_err)
+            safe_tn = _clean_inline(tn, 64) or "tool"
             if kind == "cmd":
-                cmd_key = meta.get("cmd_key", tn)
-                cmd_disp = meta.get("cmd_disp", cmd_key)
+                cmd_key = meta.get("cmd_key", safe_tn)
+                cmd_disp = _clean_inline(str(meta.get("cmd_disp", cmd_key)), 100) or safe_tn
                 if isinstance(res.get("last_pass"), dict) and res["last_pass"].get("cmd_key") == cmd_key:
                     res["last_pass"] = None
                 ec_tag = f" | exit={exit_code}" if exit_code is not None else ""
@@ -1193,23 +1198,23 @@ def _stream_full(
                 fps = meta.get("paths") or [t[0] for t in meta.get("read_targets", [])]
                 first_fp = fps[0] if fps else ""
                 prefix = "mod-file" if kind == "mod" else "read-file"
-                fkey = f"{prefix}:{_norm_path_key(first_fp)}" if first_fp else f"tool:{tn}:{step_i}"
+                fkey = f"{prefix}:{_norm_path_key(first_fp)}" if first_fp else f"tool:{safe_tn}:{step_i}"
                 ec_tag = f" | exit={exit_code}" if exit_code is not None else ""
                 failures_by_key[fkey] = {
                     "step": step_i,
                     "kind": "tool",
-                    "tool": tn,
+                    "tool": safe_tn,
                     "raw_path": first_fp,
                     "ec_tag": ec_tag,
                     "snippet": snippet,
-                    "summary": f"- [tool-fail | step {step_i}{ec_tag}] {tn}" + (f" — {snippet}" if snippet else ""),
+                    "summary": f"- [tool-fail | step {step_i}{ec_tag}] {safe_tn}" + (f" — {snippet}" if snippet else ""),
                 }
             else:
                 ec_tag = f" | exit={exit_code}" if exit_code is not None else ""
-                failures_by_key[f"tool:{tn}:{step_i}"] = {
+                failures_by_key[f"tool:{safe_tn}:{step_i}"] = {
                     "step": step_i,
                     "kind": "tool",
-                    "summary": f"- [tool-fail | step {step_i}{ec_tag}] {tn}" + (f" — {snippet}" if snippet else ""),
+                    "summary": f"- [tool-fail | step {step_i}{ec_tag}] {safe_tn}" + (f" — {snippet}" if snippet else ""),
                 }
 
     with _open_rb(full_path) as f:
@@ -1381,7 +1386,7 @@ def _stream_full(
                             red_cmd = _redact_sensitive_paths_in_text(_redact(raw_cmd.strip()))
                             meta["kind"] = "cmd"
                             meta["cmd_key"] = _normalize_cmd_key(red_cmd)
-                            meta["cmd_disp"] = _u8slice(re.sub(r"\s+", " ", red_cmd), 100)
+                            meta["cmd_disp"] = _clean_inline(re.sub(r"\s+", " ", red_cmd), 100)
                             meta["is_verify"] = bool(VERIFY_CMD_RE.search(red_cmd))
                     elif tn in BATCH_CHECK_TOOLS:
                         raw_cmds = args.get("commands")
@@ -1396,12 +1401,12 @@ def _stream_full(
                                 meta["kind"] = "cmd"
                                 meta["is_batch_check"] = True
                                 meta["cmd_key"] = _normalize_cmd_key(joined)
-                                meta["cmd_disp"] = _u8slice(re.sub(r"\s+", " ", joined), 100)
+                                meta["cmd_disp"] = _clean_inline(re.sub(r"\s+", " ", joined), 100)
                                 meta["is_verify"] = any(VERIFY_CMD_RE.search(p) for p in cmd_parts)
                     elif tn in SUBAGENT_TOOLS:
-                        role = _u8slice(_redact(str(args.get("Role") or args.get("role") or args.get("Name") or args.get("name") or args.get("subagent_type") or "subagent").strip()), 64) or "subagent"
+                        role = _clean_inline(_redact(str(args.get("Role") or args.get("role") or args.get("Name") or args.get("name") or args.get("subagent_type") or "subagent").strip()), 64) or "subagent"
                         task_raw = str(args.get("Task") or args.get("task") or args.get("description") or "").strip().splitlines()
-                        task_hint = _u8slice(_redact(task_raw[0].strip()), 64) if task_raw else ""
+                        task_hint = _clean_inline(_redact(task_raw[0].strip()), 64) if task_raw else ""
                         meta["kind"] = "subagent"
                         meta["role"] = role
                         meta["task"] = task_hint
@@ -1735,7 +1740,7 @@ def _parse_numstat_z(raw_bytes: bytes, top_path: Path, ws_root: Path, diff_stats
         if not tok:
             continue
         line = tok.decode("utf-8", errors="replace")
-        parts = line.split("\t")
+        parts = line.split("\t", 2)
         if len(parts) < 3:
             continue
         ins, dels, rel_from_top = parts[0].strip(), parts[1].strip(), parts[2]
@@ -1762,11 +1767,14 @@ def _parse_numstat_z(raw_bytes: bytes, top_path: Path, ws_root: Path, diff_stats
 def _run_git_cmd(args: list[str], timeout: float) -> tuple[bool, bytes]:
     if timeout <= 0.02:
         return False, b""
+    git_env = dict(os.environ)
+    git_env["GIT_OPTIONAL_LOCKS"] = "0"
     kwargs: dict = {
         "capture_output": True,
         "shell": False,
         "timeout": timeout,
         "check": False,
+        "env": git_env,
     }
     if os.name == "nt":
         kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -2271,8 +2279,9 @@ def _render_file_sec(title: str, slots: list[tuple[str, str]], budget: int) -> s
         if cap <= 48:
             break
         fence = "`" * (max((len(m.group(0)) for m in re.finditer(r"`{3,}|~{3,}", content)), default=2) + 1)
-        lang = "markdown" if disp.lower().endswith(".md") else ""
-        pfx, sfx = f"### {disp}\n{fence}{lang}\n", f"\n{fence}"
+        safe_disp = _clean_inline(disp, 240)
+        lang = "markdown" if safe_disp.lower().endswith(".md") else ""
+        pfx, sfx = f"### {safe_disp}\n{fence}{lang}\n", f"\n{fence}"
         bcap = cap - _u8len(pfx) - _u8len(sfx) - (2 if blocks else 0)
         if bcap <= 16:
             break
@@ -2313,18 +2322,20 @@ def _render_failures_sec(segments: list[dict], budget: int, roots: list[Path] | 
         if not isinstance(f, dict):
             continue
         if f.get("kind") == "tool" and f.get("raw_path"):
-            disp_fp = _display_path_or_redacted(str(f["raw_path"]), roots)
-            tn = str(f.get("tool") or "tool")
+            disp_fp = _clean_inline(_display_path_or_redacted(str(f["raw_path"]), roots), 240)
+            tn = _clean_inline(str(f.get("tool") or "tool"), 64) or "tool"
             ec_tag = str(f.get("ec_tag") or "")
-            snip = str(f.get("snippet") or "")
+            snip = _clean_inline(str(f.get("snippet") or ""), 150)
             step_v = f.get("step", "?")
             lines.append(f"- [tool-fail | step {step_v}{ec_tag}] {tn} `{disp_fp}`" + (f" — {snip}" if snip else ""))
         elif f.get("summary"):
             lines.append(str(f["summary"]))
     if isinstance(last_pass, dict) and last_pass.get("cmd"):
         p_step = last_pass.get("step", -1)
+        safe_pass_cmd = _clean_inline(str(last_pass["cmd"]), 100)
         stale_note = f"; code modified later at step {last_mod_step}" if (_strict_int(last_mod_step) and _strict_int(p_step) and last_mod_step > p_step) else ""
-        lines.append(f"- [latest-pass | step {p_step}] `{last_pass['cmd']}` (passed{stale_note})")
+        if safe_pass_cmd:
+            lines.append(f"- [latest-pass | step {p_step}] `{safe_pass_cmd}` (passed{stale_note})")
     if not lines:
         return ""
     return _render_pointer_sec("## Recent Failures, Blockers & Verification State", lines, budget)
@@ -2341,10 +2352,10 @@ def _render_subagents_sec(segments: list[dict], budget: int) -> str:
     for sub in subs[-4:]:
         if not isinstance(sub, dict):
             continue
-        role = sub.get("role") or "subagent"
+        role = _clean_inline(str(sub.get("role") or "subagent"), 64) or "subagent"
         step = sub.get("step", "?")
-        cid = sub.get("cid") or ""
-        task = sub.get("task") or ""
+        cid = _clean_inline(str(sub.get("cid") or ""), 64)
+        task = _clean_inline(str(sub.get("task") or ""), 64)
         cid_s = f" (cid: `{cid}`)" if cid else ""
         task_s = f" — {task}" if task else ""
         lines.append(f"- [subagent | step {step}] `{role}`{cid_s}{task_s}")
@@ -2898,9 +2909,10 @@ def _check_reread_livelock(
             else:
                 raw_p, bkt = key.split("::", 1)
                 disp = _display_path_or_redacted(raw_p, roots)
-            bkt_desc = "full file" if bkt == "full" else bkt
+            safe_disp = _clean_inline(disp, 240)
+            bkt_desc = "full file" if bkt == "full" else (_clean_inline(bkt, 64) or "range")
             msg = (
-                f"[POST-COMPACT REREAD GUARD] You have read `{disp}` ({bkt_desc}) {cnt} times "
+                f"[POST-COMPACT REREAD GUARD] You have read `{safe_disp}` ({bkt_desc}) {cnt} times "
                 f"since checkpoint {cp} without modifying it. Avoid repeating identical reads; "
                 f"apply your edit, run verification, or inspect a different range."
             )
@@ -2963,7 +2975,8 @@ def _run(emit, scan_deadline: float, hard_deadline: float, start_ts: float) -> N
             )
             state["latest_cp_token"] = tok_out
             state["max_step"] = max(state.get("max_step", -1) if _strict_int(state.get("max_step")) else -1, eff_max_step)
-            if tail["cp"] == d_cp and tail["cp_end_offset"] > state.get("checked_offset", 0) and tail["cp_end_digest"]:
+            prev_checked_off = state.get("checked_offset") if _strict_int(state.get("checked_offset")) else 0
+            if tail["cp"] == d_cp and tail["cp_end_offset"] > prev_checked_off and tail["cp_end_digest"]:
                 state.update({
                     "checked_offset": tail["cp_end_offset"], "checked_ino": tail["ino"],
                     "checked_dev": tail["dev"], "checked_mtime_ns": tail["mtime_ns"],
