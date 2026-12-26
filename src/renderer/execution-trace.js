@@ -413,6 +413,120 @@ function omTraceEstimateTextPx(text, isMono = false) {
   return Math.ceil(w);
 }
 
+const OM_TL_CLIP_MAIN_FONT = '500 10px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+const OM_TL_CLIP_SUB_FONT = '400 9.5px ui-monospace, SFMono-Regular, Consolas, monospace';
+
+function omTraceMeasureTurnClipTextPx(text, ctx = null, fontSpec = OM_TL_CLIP_MAIN_FONT, isMono = false) {
+  const str = String(text || '');
+  if (!str) return 0;
+  let est = 0;
+  if (isMono) {
+    est = str.length * 6.4;
+  } else {
+    for (let i = 0; i < str.length; i += 1) {
+      const code = str.charCodeAt(i);
+      if (code > 0x2e7f) est += 10.8;
+      else if (code === 32) est += 3.2;
+      else if (code === 183 || code === 46 || code === 58) est += 3.6;
+      else if (code >= 48 && code <= 57) est += 6.6;
+      else if (code >= 65 && code <= 90) est += 6.8;
+      else est += 6.0;
+    }
+  }
+  let measured = 0;
+  if (ctx && typeof ctx.measureText === 'function') {
+    if (fontSpec) ctx.font = fontSpec;
+    const rawW = Number(ctx.measureText(str)?.width || 0);
+    if (Number.isFinite(rawW) && rawW > 0) measured = rawW;
+  }
+  return Math.ceil(Math.max(est, measured));
+}
+
+function omTraceResolveTurnClipLabelFit(boxWidthPx, turnObj, copy, ctx = null) {
+  const cw = Number(boxWidthPx) || 0;
+  const turnNum = Math.max(1, Math.trunc(Number(turnObj?.turn ?? turnObj?.turnIndex) || 1));
+  const turnStr = String(turnNum);
+  const digits = turnStr.length;
+  const compactText = `T${turnStr}`;
+  const compactTextPx = omTraceMeasureTurnClipTextPx(compactText, ctx, OM_TL_CLIP_MAIN_FONT, false);
+  const compactLabelMinPx = Math.max(18 + digits * 7, compactTextPx + 12);
+
+  const prefix = String(copy?.tlTurnPrefix || copy?.modeTurn || 'Turn').trim() || 'Turn';
+  const fullText = `${prefix} ${turnStr}`;
+  const fullTextPx = omTraceMeasureTurnClipTextPx(fullText, ctx, OM_TL_CLIP_MAIN_FONT, false);
+  const fullSideMargin = 10;
+  const fullLabelMinPx = Math.max(compactLabelMinPx + 12, fullTextPx + fullSideMargin * 2);
+
+  if (cw < compactLabelMinPx) {
+    return {
+      mode: 'none',
+      text: '',
+      textPx: 0,
+      subText: '',
+      subTextPx: 0,
+      digits,
+      compactLabelMinPx,
+      fullLabelMinPx,
+      padLeft: 0,
+      padRight: 0
+    };
+  }
+
+  if (cw < fullLabelMinPx) {
+    const padLeft = Math.max(5, Math.floor((cw - compactTextPx) / 2));
+    const padRight = Math.max(0, cw - padLeft - compactTextPx);
+    return {
+      mode: 'compact',
+      text: compactText,
+      textPx: compactTextPx,
+      subText: '',
+      subTextPx: 0,
+      digits,
+      compactLabelMinPx,
+      fullLabelMinPx,
+      padLeft,
+      padRight
+    };
+  }
+
+  const durStr = omTraceFormatDurMs(turnObj?.durationMs || 0);
+  const richText = `${fullText} · ${durStr}`;
+  const richTextPx = omTraceMeasureTurnClipTextPx(richText, ctx, OM_TL_CLIP_MAIN_FONT, false);
+  const richLabelMinPx = richTextPx + fullSideMargin * 2;
+  const useRich = cw >= richLabelMinPx;
+  const chosenText = useRich ? richText : fullText;
+  const chosenTextPx = useRich ? richTextPx : fullTextPx;
+  const padLeft = fullSideMargin;
+  let subText = '';
+  let subTextPx = 0;
+
+  if (useRich && turnObj?.modelShort) {
+    const candSub = `${turnObj.modelShort} · ${omTraceFormatTok(turnObj.totalTokens)}`;
+    const candSubPx = omTraceMeasureTurnClipTextPx(candSub, ctx, OM_TL_CLIP_SUB_FONT, true);
+    if (cw >= padLeft + chosenTextPx + 16 + candSubPx + fullSideMargin) {
+      subText = candSub;
+      subTextPx = candSubPx;
+    }
+  }
+
+  const padRight = subText
+    ? fullSideMargin
+    : Math.max(0, cw - padLeft - chosenTextPx);
+
+  return {
+    mode: useRich ? 'full_rich' : 'full',
+    text: chosenText,
+    textPx: chosenTextPx,
+    subText,
+    subTextPx,
+    digits,
+    compactLabelMinPx,
+    fullLabelMinPx,
+    padLeft,
+    padRight
+  };
+}
+
 function omTraceNodeRatioSpan(node, idx, count, maxTurn, totalSpanSec, mode) {
   if (mode === 'turn') {
     const slot = 1 / Math.max(1, maxTurn);
@@ -4055,6 +4169,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       const ch = NLE_H - 6;
       const accent = turnAccents[i % turnAccents.length];
       const isAct = st.activeTurnJump === t.turn;
+      let fit = omTraceResolveTurnClipLabelFit(cw, t, copy, ctx);
       if (ctx) {
         if (rx1 > 1 && rx1 < W - 1) {
           ctx.save();
@@ -4081,29 +4196,76 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
         ctx.beginPath();
         ctx.roundRect(cx1, cy, cw, ch, 4);
         ctx.stroke();
-        if (cw > 38) {
-          ctx.beginPath();
-          ctx.rect(cx1 + 3, cy, cw - 6, ch);
-          ctx.clip();
-          ctx.textBaseline = 'middle';
-          ctx.font = '500 10px system-ui, sans-serif';
-          ctx.fillStyle = isDark ? '#f1f5f9' : '#0f172a';
-          const lbl = `${copy.tlTurnPrefix} ${t.turn} · ${omTraceFormatDurMs(t.durationMs)}`;
-          ctx.fillText(lbl, cx1 + 5, cy + ch / 2 + 1);
-          const lblW = ctx.measureText(lbl).width;
-          if (t.modelShort && cw > lblW + 76) {
-            ctx.font = '400 9.5px ui-monospace, Consolas, monospace';
-            ctx.fillStyle = isDark ? '#94a3b8' : '#64748b';
-            const subTxt = `${t.modelShort} · ${omTraceFormatTok(t.totalTokens)}`;
-            const subW = ctx.measureText(subTxt).width;
-            if (cw > lblW + subW + 16) {
-              ctx.fillText(subTxt, cx1 + cw - subW - 5, cy + ch / 2 + 1);
+        if (fit.mode !== 'none' && fit.text) {
+          ctx.font = OM_TL_CLIP_MAIN_FONT;
+          const actualMainW = Number(ctx.measureText(fit.text)?.width || 0);
+          if (fit.padLeft + actualMainW > cw - 3) {
+            const fallbackCompact = `T${t.turn}`;
+            const fallbackW = Number(ctx.measureText(fallbackCompact)?.width || 0);
+            if (cw >= Math.max(18 + String(t.turn).length * 7, Math.ceil(fallbackW) + 10) && fallbackW <= cw - 8) {
+              const fbPad = Math.max(4, Math.floor((cw - fallbackW) / 2));
+              fit = {
+                ...fit,
+                mode: 'compact',
+                text: fallbackCompact,
+                textPx: Math.ceil(fallbackW),
+                subText: '',
+                subTextPx: 0,
+                padLeft: fbPad,
+                padRight: Math.max(0, cw - fbPad - Math.ceil(fallbackW))
+              };
+            } else {
+              fit = {
+                ...fit,
+                mode: 'none',
+                text: '',
+                textPx: 0,
+                subText: '',
+                subTextPx: 0,
+                padLeft: 0,
+                padRight: 0
+              };
+            }
+          }
+          if (fit.mode !== 'none' && fit.text) {
+            ctx.beginPath();
+            ctx.rect(cx1 + 2, cy, Math.max(1, cw - 4), ch);
+            ctx.clip();
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'left';
+            ctx.font = OM_TL_CLIP_MAIN_FONT;
+            ctx.fillStyle = isDark ? '#f1f5f9' : '#0f172a';
+            ctx.fillText(fit.text, cx1 + fit.padLeft, cy + ch / 2 + 1);
+            if (fit.subText) {
+              ctx.font = OM_TL_CLIP_SUB_FONT;
+              const actualSubW = Number(ctx.measureText(fit.subText)?.width || fit.subTextPx);
+              if (fit.padLeft + fit.textPx + 12 + actualSubW + fit.padRight <= cw) {
+                ctx.fillStyle = isDark ? '#94a3b8' : '#64748b';
+                ctx.fillText(fit.subText, cx1 + cw - actualSubW - fit.padRight, cy + ch / 2 + 1);
+              }
             }
           }
         }
         ctx.restore();
       }
-      turnClipBoxes.push({ turn: t.turn, x: cx1, y: cy, w: cw, h: ch });
+      turnClipBoxes.push({
+        turn: t.turn,
+        x: cx1,
+        y: cy,
+        w: cw,
+        h: ch,
+        labelMode: fit.mode,
+        labelText: fit.text,
+        textPx: fit.textPx,
+        subText: fit.subText,
+        subTextPx: fit.subTextPx,
+        padLeft: fit.padLeft,
+        padRight: fit.padRight,
+        compactLabelMinPx: fit.compactLabelMinPx,
+        fullLabelMinPx: fit.fullLabelMinPx,
+        accent,
+        turnObj: t
+      });
     }
 
     const flagBoxes = [];
@@ -4779,6 +4941,29 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     tipNode.style.transform = `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, 0)`;
   }
 
+  function buildTurnClipHoverPayload(clipHit) {
+    const t = clipHit?.turnObj;
+    if (!t) return null;
+    const copy = getCopy();
+    const baseTitle = `${copy.tlTurnPrefix} ${t.turn}`;
+    const extra = (t.title && t.title !== baseTitle)
+      ? ` · ${t.title}`
+      : (t.modelShort ? ` · ${t.modelShort}` : '');
+    return {
+      id: `turn-clip-${t.turn}-${t.durationMs}-${t.totalTokens}`,
+      seqId: `T${t.turn}`,
+      label: `${baseTitle}${extra}`,
+      turn: t.turn,
+      startRelMs: t.startMs,
+      endRelMs: t.endMs,
+      durationMs: t.durationMs,
+      tokens: t.totalTokens,
+      costUsd: t.costUsd,
+      colorDark: clipHit.accent || '#60A5FA',
+      colorLight: clipHit.accent || '#2563EB'
+    };
+  }
+
   function processFgHoverMove() {
     const pt = st.fgHoverPending;
     st.fgHoverPending = null;
@@ -4794,7 +4979,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
         const ev = st.fusion?.eventMap?.get(flagHit.id);
         showTwoLineTooltip(tlHoverTip, tlCanvasWrap, ev, x, y);
       } else {
-        tlHoverTip.hidden = true;
+        showTwoLineTooltip(tlHoverTip, tlCanvasWrap, buildTurnClipHoverPayload(clipHit), x, y);
       }
       if (st.hoverEventId != null) {
         st.hoverEventId = null;
@@ -7880,6 +8065,22 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       milestonesCount: st.fusion?.milestones?.length || 0,
       visibleTickCount: st.G.tickBoxes?.length || 0,
       placedFlagCount: st.G.flagBoxes?.length || 0,
+      turnClipBoxes: (st.G.turnClipBoxes || []).map((c) => ({
+        turn: c.turn,
+        x: c.x,
+        y: c.y,
+        w: c.w,
+        h: c.h,
+        labelMode: c.labelMode,
+        labelText: c.labelText,
+        textPx: c.textPx,
+        subText: c.subText,
+        subTextPx: c.subTextPx,
+        padLeft: c.padLeft,
+        padRight: c.padRight,
+        compactLabelMinPx: c.compactLabelMinPx,
+        fullLabelMinPx: c.fullLabelMinPx
+      })),
       waterfallRowCount: st.wfRows.length,
       waterfallLinkCount: st.wfLinks.length,
       waterfallLinks: st.wfLinks.slice()
