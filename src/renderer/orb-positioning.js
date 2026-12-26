@@ -13,6 +13,7 @@
   const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
   const THINKING_ACTIVE_ATTR = 'data-ag-thinking-active';
   const ORB_THINKING_CALM_ATTR = 'data-ag-thinking-calm';
+  const LITE_MODE_ATTR = 'data-ag-lite-mode';
   const MODAL_PROBE_CACHE_TTL_MS = 120;
   const FULLPAGE_ID_ENTRIES = Object.freeze([
     Object.freeze(['ag-context-insights-page', 'context-insights']),
@@ -50,6 +51,28 @@
   ].join(',');
   const MODAL_FULL_SELECTOR = `.settings-modal-container,${MODAL_NO_CLASS_SELECTOR}`;
   const modalProbeCache = new WeakMap();
+
+  function isWindowMinimizedOrHidden(win = null, doc = null) {
+    try {
+      if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+      if (win && (
+        Number(win.screenX) <= MINIMIZED_SCREEN_COORD_THRESHOLD
+        || Number(win.screenY) <= MINIMIZED_SCREEN_COORD_THRESHOLD
+      )) return true;
+    } catch { }
+    return false;
+  }
+
+  function isLiteModeActive(doc = null) {
+    try {
+      return Boolean(
+        doc?.documentElement?.getAttribute?.(LITE_MODE_ATTR) === 'true'
+        || doc?.body?.getAttribute?.(LITE_MODE_ATTR) === 'true'
+      );
+    } catch {
+      return false;
+    }
+  }
 
   function isReducedMotionPreferred(win = null, override = undefined) {
     if (typeof override === 'boolean') return override;
@@ -624,20 +647,21 @@
     let dragWindowListenersBound = false;
     let dragRafId = null;
     let pendingDragMove = null;
-    let resizeRafId = null;
-    let wakeRafId = null;
+    let frameSyncRafId = null;
+    let pendingWakeSync = false;
     let pendingResizeWhileHidden = false;
     let pendingThinkingSyncWhileHidden = false;
     let pendingThinkingTarget = null;
+    let lastKnownViewportKey = `${Math.round(initialViewport.width)}x${Math.round(initialViewport.height)}`;
     let snapTimer = null;
     let snapEndCleanup = null;
     let suppressNextClick = false;
     let lastDragTrace = null;
     let thinkingCalmActive = false;
+    let liteModeGlassSuppressed = false;
     let savedInlineGlassStyle = null;
     let thinkingAttrObserver = null;
     let thinkingObserverObserving = false;
-    let idleWindowBlurBound = false;
     let timerLeafEl = null;
     let lastTimerText = '';
     let metrics = {
@@ -667,19 +691,12 @@
     }
 
     function cancelPendingResizeRaf() {
-      if (resizeRafId != null) {
+      if (frameSyncRafId != null) {
         const cancelRaf = getCancelRaf();
         if (cancelRaf) {
-          try { cancelRaf(resizeRafId); } catch { }
+          try { cancelRaf(frameSyncRafId); } catch { }
         }
-        resizeRafId = null;
-      }
-      if (wakeRafId != null) {
-        const cancelRaf = getCancelRaf();
-        if (cancelRaf) {
-          try { cancelRaf(wakeRafId); } catch { }
-        }
-        wakeRafId = null;
+        frameSyncRafId = null;
       }
     }
 
@@ -836,7 +853,19 @@
 
     function syncVisibilityAndPosition(opts = {}) {
       if (disposed) return { visible: false, displayPos: { ...displayPos }, userAnchor: serializeUserAnchor(userAnchor) };
+      if (!opts.forceWhenHidden && isWindowMinimizedOrHidden(win, doc)) {
+        pendingWakeSync = true;
+        pendingResizeWhileHidden = true;
+        return {
+          visible: Boolean(enabled && !hiddenByModal),
+          deferred: true,
+          reason: 'minimized_or_hidden',
+          displayPos: { ...displayPos },
+          userAnchor: serializeUserAnchor(userAnchor)
+        };
+      }
       const { width: vw, height: vh } = getViewport();
+      lastKnownViewportKey = buildViewportKey(vw, vh);
       const modalState = detectBlockingHostModal(doc, {
         hostSettingsModalOpen: Boolean(opts.hostSettingsModalOpen ?? deps.isHostSettingsModalOpen?.()),
         marketplaceActive: Boolean(opts.marketplaceActive ?? deps.isMarketplaceActive?.()),
@@ -1155,21 +1184,28 @@
     }
 
     function isDocHiddenOrMinimized() {
-      try {
-        if (doc && (doc.visibilityState === 'hidden' || doc.hidden === true)) return true;
-        if (win && (Number(win.screenX) <= MINIMIZED_SCREEN_COORD_THRESHOLD || Number(win.screenY) <= MINIMIZED_SCREEN_COORD_THRESHOLD)) return true;
-      } catch { }
-      return false;
+      return isWindowMinimizedOrHidden(win, doc);
+    }
+
+    function isLiteModeNow() {
+      return isLiteModeActive(doc);
     }
 
     function ensureThinkingObserverActive() {
-      if (disposed || !orbEl || isDocHiddenOrMinimized()) return;
+      if (disposed || !orbEl) return;
       if (!thinkingAttrObserver) {
         const MoCtor = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
         if (typeof MoCtor === 'function' && doc?.documentElement) {
           try {
             thinkingAttrObserver = new MoCtor(() => {
-              if (!disposed) syncThinkingSurfaceFromDoc();
+              if (disposed) return;
+              if (isDocHiddenOrMinimized()) {
+                pendingWakeSync = true;
+                pendingThinkingSyncWhileHidden = true;
+                pendingThinkingTarget = null;
+                return;
+              }
+              syncThinkingCalmState();
             });
           } catch {
             thinkingAttrObserver = null;
@@ -1180,7 +1216,7 @@
         try {
           thinkingAttrObserver.observe(doc.documentElement, {
             attributes: true,
-            attributeFilter: [THINKING_ACTIVE_ATTR]
+            attributeFilter: [THINKING_ACTIVE_ATTR, LITE_MODE_ATTR]
           });
           thinkingObserverObserving = true;
         } catch {
@@ -1197,30 +1233,52 @@
     }
 
     function suspendForHiddenOrMinimized() {
-      if (resizeRafId != null) {
+      if (frameSyncRafId != null) {
+        pendingWakeSync = true;
         pendingResizeWhileHidden = true;
       }
-      if (thinkingObserverObserving) {
-        pendingThinkingSyncWhileHidden = true;
+      if (drag) {
+        cancelActiveDrag('hidden');
       }
-      suspendThinkingObserver();
-      cancelActiveDrag('hidden');
       cancelPendingDragRaf();
       cancelPendingResizeRaf();
-      clearSnapAnimation();
+      const isSnappingNow = Boolean(
+        snapTimer != null
+        || typeof snapEndCleanup === 'function'
+        || orbEl?.classList?.contains?.('is-snapping')
+      );
+      if (isSnappingNow) {
+        clearSnapAnimation();
+      }
     }
 
     function flushPendingWakeWork() {
       if (disposed || isDocHiddenOrMinimized()) return;
       ensureThinkingObserverActive();
-      if (pendingThinkingSyncWhileHidden) {
+      const curVp = getViewport();
+      const curVpKey = buildViewportKey(curVp.width, curVp.height);
+      const viewportDrifted = curVpKey !== lastKnownViewportKey;
+      const docThinkingNow = doc?.documentElement?.getAttribute?.(THINKING_ACTIVE_ATTR) === 'true';
+      const liteNow = isLiteModeNow();
+      const needThinkingSync = Boolean(
+        pendingWakeSync
+        || pendingThinkingSyncWhileHidden
+        || docThinkingNow !== thinkingCalmActive
+        || liteNow !== liteModeGlassSuppressed
+      );
+      const needRelayout = Boolean(pendingResizeWhileHidden || viewportDrifted);
+      pendingWakeSync = false;
+      if (needThinkingSync) {
         const explicitTarget = pendingThinkingTarget;
         pendingThinkingSyncWhileHidden = false;
         pendingThinkingTarget = null;
-        if (explicitTarget !== null) applyThinkingCalmSurface(explicitTarget);
-        else syncThinkingSurfaceFromDoc();
+        if (explicitTarget !== null && doc?.documentElement?.getAttribute?.(THINKING_ACTIVE_ATTR) === null) {
+          applyThinkingCalmSurface(explicitTarget);
+        } else {
+          syncThinkingCalmState();
+        }
       }
-      if (pendingResizeWhileHidden) {
+      if (needRelayout) {
         pendingResizeWhileHidden = false;
         if (orbEl) {
           if (!hiddenByModal) metrics.resizeRelayouts += 1;
@@ -1232,15 +1290,27 @@
     function schedulePendingWakeFlush() {
       if (disposed || isDocHiddenOrMinimized()) return;
       ensureThinkingObserverActive();
-      if (!pendingResizeWhileHidden && !pendingThinkingSyncWhileHidden) return;
+      const curVp = getViewport();
+      const viewportDrifted = buildViewportKey(curVp.width, curVp.height) !== lastKnownViewportKey;
+      const docThinkingNow = doc?.documentElement?.getAttribute?.(THINKING_ACTIVE_ATTR) === 'true';
+      const liteNow = isLiteModeNow();
+      const hasWork = Boolean(
+        pendingWakeSync
+        || pendingResizeWhileHidden
+        || pendingThinkingSyncWhileHidden
+        || viewportDrifted
+        || docThinkingNow !== thinkingCalmActive
+        || liteNow !== liteModeGlassSuppressed
+      );
+      if (!hasWork) return;
       const runFlush = () => {
-        wakeRafId = null;
+        frameSyncRafId = null;
         flushPendingWakeWork();
       };
       const rafFn = getRaf();
       if (rafFn) {
-        if (wakeRafId != null) return;
-        wakeRafId = rafFn(runFlush);
+        if (frameSyncRafId != null) return;
+        frameSyncRafId = rafFn(runFlush);
       } else {
         runFlush();
       }
@@ -1249,22 +1319,18 @@
     function onVisibilityChange() {
       if (disposed) return;
       if (isDocHiddenOrMinimized()) {
+        pendingWakeSync = true;
         suspendForHiddenOrMinimized();
         return;
       }
+      cancelPendingResizeRaf();
       flushPendingWakeWork();
-    }
-
-    function onWindowMinimizeBlur() {
-      if (disposed) return;
-      if (isDocHiddenOrMinimized()) {
-        suspendForHiddenOrMinimized();
-      }
     }
 
     function onWindowFocus() {
       if (disposed) return;
       if (isDocHiddenOrMinimized()) {
+        pendingWakeSync = true;
         suspendForHiddenOrMinimized();
         return;
       }
@@ -1274,37 +1340,18 @@
     function onWindowResize() {
       if (disposed || !orbEl) return;
       if (isDocHiddenOrMinimized()) {
-        suspendForHiddenOrMinimized();
+        pendingWakeSync = true;
         pendingResizeWhileHidden = true;
+        suspendForHiddenOrMinimized();
         return;
       }
       ensureThinkingObserverActive();
       if (hiddenByModal) {
-        if (pendingThinkingSyncWhileHidden) schedulePendingWakeFlush();
+        if (pendingWakeSync || pendingThinkingSyncWhileHidden) schedulePendingWakeFlush();
         return;
       }
-      pendingResizeWhileHidden = false;
-      const runResizeRelayout = () => {
-        resizeRafId = null;
-        if (disposed || !orbEl || isDocHiddenOrMinimized()) return;
-        if (pendingThinkingSyncWhileHidden) {
-          const explicitTarget = pendingThinkingTarget;
-          pendingThinkingSyncWhileHidden = false;
-          pendingThinkingTarget = null;
-          if (explicitTarget !== null) applyThinkingCalmSurface(explicitTarget);
-          else syncThinkingSurfaceFromDoc();
-        }
-        if (hiddenByModal) return;
-        metrics.resizeRelayouts += 1;
-        syncVisibilityAndPosition({ forceRecompute: true });
-      };
-      const rafFn = getRaf();
-      if (rafFn) {
-        if (resizeRafId != null) return;
-        resizeRafId = rafFn(runResizeRelayout);
-      } else {
-        runResizeRelayout();
-      }
+      pendingResizeWhileHidden = true;
+      schedulePendingWakeFlush();
     }
 
     function onKeyDown(ev) {
@@ -1337,9 +1384,19 @@
       }
     }
 
+    function captureInlineGlassStyleIfNeeded() {
+      if (savedInlineGlassStyle || !orbEl || !orbEl.style) return;
+      savedInlineGlassStyle = {
+        backdropFilter: orbEl.style.backdropFilter || '',
+        webkitBackdropFilter: orbEl.style.webkitBackdropFilter || '',
+        backgroundColor: orbEl.style.backgroundColor || ''
+      };
+    }
+
     function applyThinkingCalmSurface(active, opts = {}) {
       const next = Boolean(active);
       if (!opts.force && isDocHiddenOrMinimized()) {
+        pendingWakeSync = true;
         pendingThinkingSyncWhileHidden = true;
         pendingThinkingTarget = next;
         return thinkingCalmActive;
@@ -1348,16 +1405,14 @@
         thinkingCalmActive = next;
         return thinkingCalmActive;
       }
+      const liteNow = opts.ignoreLiteMode ? false : isLiteModeNow();
       if (next) {
         if (!thinkingCalmActive) {
-          savedInlineGlassStyle = {
-            backdropFilter: orbEl.style.backdropFilter || '',
-            webkitBackdropFilter: orbEl.style.webkitBackdropFilter || '',
-            backgroundColor: orbEl.style.backgroundColor || ''
-          };
+          captureInlineGlassStyleIfNeeded();
           metrics.thinkingCalmToggles += 1;
         }
         thinkingCalmActive = true;
+        liteModeGlassSuppressed = liteNow;
         if (orbEl.style.backdropFilter !== 'none') orbEl.style.backdropFilter = 'none';
         if (orbEl.style.webkitBackdropFilter !== 'none') orbEl.style.webkitBackdropFilter = 'none';
         const calmBg = isLightSurfaceNow() ? 'rgba(252, 252, 253, 0.96)' : 'rgba(24, 24, 28, 0.94)';
@@ -1365,36 +1420,78 @@
         if (orbEl.getAttribute?.(ORB_THINKING_CALM_ATTR) !== 'true') {
           orbEl.setAttribute?.(ORB_THINKING_CALM_ATTR, 'true');
         }
+        if (liteNow) {
+          if (orbEl.getAttribute?.(LITE_MODE_ATTR) !== 'true') {
+            orbEl.setAttribute?.(LITE_MODE_ATTR, 'true');
+          }
+        } else if (orbEl.getAttribute?.(LITE_MODE_ATTR) !== null) {
+          orbEl.removeAttribute?.(LITE_MODE_ATTR);
+        }
         return true;
       }
+
       if (thinkingCalmActive) {
         metrics.thinkingCalmToggles += 1;
-        if (savedInlineGlassStyle) {
-          if (orbEl.style.backdropFilter !== savedInlineGlassStyle.backdropFilter) {
-            orbEl.style.backdropFilter = savedInlineGlassStyle.backdropFilter;
-          }
-          if (orbEl.style.webkitBackdropFilter !== savedInlineGlassStyle.webkitBackdropFilter) {
-            orbEl.style.webkitBackdropFilter = savedInlineGlassStyle.webkitBackdropFilter;
-          }
-          if (orbEl.style.backgroundColor !== savedInlineGlassStyle.backgroundColor) {
-            orbEl.style.backgroundColor = savedInlineGlassStyle.backgroundColor;
-          }
-          savedInlineGlassStyle = null;
-        }
       }
       thinkingCalmActive = false;
-      orbEl.removeAttribute?.(ORB_THINKING_CALM_ATTR);
+      if (orbEl.getAttribute?.(ORB_THINKING_CALM_ATTR) !== null) {
+        orbEl.removeAttribute?.(ORB_THINKING_CALM_ATTR);
+      }
+
+      if (liteNow) {
+        const curBf = String(orbEl.style.backdropFilter || '');
+        const curWbf = String(orbEl.style.webkitBackdropFilter || '');
+        const hasActiveBlur = (curBf && curBf !== 'none') || (curWbf && curWbf !== 'none');
+        if (hasActiveBlur) {
+          captureInlineGlassStyleIfNeeded();
+          if (orbEl.style.backdropFilter !== 'none') orbEl.style.backdropFilter = 'none';
+          if (orbEl.style.webkitBackdropFilter !== 'none') orbEl.style.webkitBackdropFilter = 'none';
+        }
+        if (savedInlineGlassStyle) {
+          const liteBg = isLightSurfaceNow() ? 'rgba(252, 252, 253, 0.96)' : 'rgba(24, 24, 28, 0.94)';
+          if (orbEl.style.backgroundColor && orbEl.style.backgroundColor !== liteBg && savedInlineGlassStyle.backgroundColor) {
+            orbEl.style.backgroundColor = liteBg;
+          }
+        }
+        liteModeGlassSuppressed = true;
+        if (orbEl.getAttribute?.(LITE_MODE_ATTR) !== 'true') {
+          orbEl.setAttribute?.(LITE_MODE_ATTR, 'true');
+        }
+        return false;
+      }
+
+      liteModeGlassSuppressed = false;
+      if (orbEl.getAttribute?.(LITE_MODE_ATTR) !== null) {
+        orbEl.removeAttribute?.(LITE_MODE_ATTR);
+      }
+      if (savedInlineGlassStyle) {
+        if (orbEl.style.backdropFilter !== savedInlineGlassStyle.backdropFilter) {
+          orbEl.style.backdropFilter = savedInlineGlassStyle.backdropFilter;
+        }
+        if (orbEl.style.webkitBackdropFilter !== savedInlineGlassStyle.webkitBackdropFilter) {
+          orbEl.style.webkitBackdropFilter = savedInlineGlassStyle.webkitBackdropFilter;
+        }
+        if (orbEl.style.backgroundColor !== savedInlineGlassStyle.backgroundColor) {
+          orbEl.style.backgroundColor = savedInlineGlassStyle.backgroundColor;
+        }
+        savedInlineGlassStyle = null;
+      }
       return false;
     }
 
-    function syncThinkingSurfaceFromDoc() {
+    function syncThinkingCalmState() {
       if (isDocHiddenOrMinimized()) {
+        pendingWakeSync = true;
         pendingThinkingSyncWhileHidden = true;
         pendingThinkingTarget = null;
         return thinkingCalmActive;
       }
       const active = doc?.documentElement?.getAttribute?.(THINKING_ACTIVE_ATTR) === 'true';
       return applyThinkingCalmSurface(active);
+    }
+
+    function syncThinkingSurfaceFromDoc() {
+      return syncThinkingCalmState();
     }
 
     function resolveTimerLeaf() {
@@ -1445,14 +1542,15 @@
       orbEl.addEventListener('click', onOrbClick);
       doc?.addEventListener?.('visibilitychange', onVisibilityChange);
       win?.addEventListener?.('focus', onWindowFocus);
-      win?.addEventListener?.('blur', onWindowMinimizeBlur);
-      idleWindowBlurBound = true;
       if (listenResize) win?.addEventListener?.('resize', onWindowResize);
       ensureThinkingObserverActive();
       if (isDocHiddenOrMinimized()) {
+        pendingWakeSync = true;
         pendingThinkingSyncWhileHidden = true;
+        pendingResizeWhileHidden = true;
+        return;
       }
-      syncThinkingSurfaceFromDoc();
+      syncThinkingCalmState();
       syncVisibilityAndPosition({ forceRecompute: true });
     }
 
@@ -1461,11 +1559,12 @@
       unbindDragWindowListeners();
       cancelPendingDragRaf();
       cancelPendingResizeRaf();
+      pendingWakeSync = false;
       pendingResizeWhileHidden = false;
       pendingThinkingSyncWhileHidden = false;
       pendingThinkingTarget = null;
       clearSnapAnimation();
-      applyThinkingCalmSurface(false, { force: true });
+      applyThinkingCalmSurface(false, { force: true, ignoreLiteMode: true });
       suspendThinkingObserver();
       thinkingAttrObserver = null;
       timerLeafEl = null;
@@ -1477,25 +1576,31 @@
       }
       doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
       win?.removeEventListener?.('focus', onWindowFocus);
-      if (idleWindowBlurBound) {
-        win?.removeEventListener?.('blur', onWindowMinimizeBlur);
-        idleWindowBlurBound = false;
-      }
       if (listenResize) win?.removeEventListener?.('resize', onWindowResize);
       orbEl = null;
     }
 
     function setAnchorFromExternal(anchor, opts = {}) {
       if (drag && drag.moved) return false;
-      clearSnapAnimation();
       const { width: vw, height: vh } = getViewport();
       userAnchor = buildUserAnchor(anchor, vw, vh);
+      if (isDocHiddenOrMinimized()) {
+        pendingWakeSync = true;
+        pendingResizeWhileHidden = true;
+        return true;
+      }
+      clearSnapAnimation();
       syncVisibilityAndPosition({ forceRecompute: Boolean(opts.forceRecompute) });
       return true;
     }
 
     function setEnabled(nextEnabled) {
       enabled = Boolean(nextEnabled);
+      if (isDocHiddenOrMinimized()) {
+        pendingWakeSync = true;
+        pendingResizeWhileHidden = true;
+        return;
+      }
       syncVisibilityAndPosition({ forceRecompute: true });
     }
 
@@ -1512,6 +1617,7 @@
       setAnchorFromExternal,
       setEnabled,
       setThinkingActive: applyThinkingCalmSurface,
+      syncThinkingCalmState,
       syncThinkingSurfaceFromDoc,
       setTimerLeafElement,
       updateThinkingTimerText,
@@ -1521,6 +1627,9 @@
         hiddenReason,
         isDragging: Boolean(drag?.moved),
         thinkingCalmActive,
+        liteModeActive: isLiteModeNow(),
+        liteModeGlassSuppressed,
+        pendingWakeSync,
         thinkingObserverActive: thinkingObserverObserving,
         userAnchor: serializeUserAnchor(userAnchor),
         snapEdge: userAnchor.snapEdge,
@@ -1548,6 +1657,9 @@
     MODAL_PROBE_CACHE_TTL_MS,
     THINKING_ACTIVE_ATTR,
     ORB_THINKING_CALM_ATTR,
+    LITE_MODE_ATTR,
+    isWindowMinimizedOrHidden,
+    isLiteModeActive,
     isReducedMotionPreferred,
     buildRadialMotionProfile,
     computeSafeOrbBounds,
