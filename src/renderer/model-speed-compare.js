@@ -517,14 +517,50 @@
     })
   });
 
+  const PANEL_LANG_LOOKUP = Object.freeze((() => {
+    const codes = [
+      'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de',
+      'pt-BR', 'it', 'ru', 'uk', 'ar', 'hi', 'id', 'vi',
+      'th', 'tr', 'nl', 'pl', 'nb-NO', 'es-419', 'bn', 'cs',
+      'fi', 'fil', 'kk', 'ms', 'ro', 'si', 'sv', 'uz'
+    ];
+    const map = Object.create(null);
+    for (const c of codes) {
+      const lo = c.toLowerCase();
+      map[lo] = c;
+      map[lo.replace(/-/g, '_')] = c;
+      const base = lo.split('-')[0];
+      if (!map[base] && base !== 'zh') map[base] = c;
+    }
+    map['zh'] = 'zh-CN';
+    map['zh-hans'] = 'zh-CN';
+    map['zh_hans'] = 'zh-CN';
+    map['zh-sg'] = 'zh-CN';
+    map['zh-hk'] = 'zh-TW';
+    map['zh_hk'] = 'zh-TW';
+    map['zh-mo'] = 'zh-TW';
+    map['zh-hant'] = 'zh-TW';
+    map['zh_hant'] = 'zh-TW';
+    map['pt'] = 'pt-BR';
+    map['nb'] = 'nb-NO';
+    map['no'] = 'nb-NO';
+    map['tl'] = 'fil';
+    return map;
+  })());
+
   function resolveSpeedLang(lang) {
     if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
       return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang || 'zh-CN');
     }
-    const raw = String(lang || '').trim().toLowerCase();
-    if (raw === 'en' || raw.startsWith('en-')) return 'en';
-    if (raw === 'zh-tw' || raw === 'zh_tw' || raw === 'zh-hk' || raw === 'zh-hant') return 'zh-TW';
-    return 'zh-CN';
+    const raw = String(lang || '').trim().toLowerCase().replace(/_/g, '-');
+    if (!raw) return 'zh-CN';
+    if (PANEL_LANG_LOOKUP[raw]) return PANEL_LANG_LOOKUP[raw];
+    const base = raw.split('-')[0];
+    if (base === 'zh') {
+      return /(?:tw|hk|mo|hant)/.test(raw) ? 'zh-TW' : 'zh-CN';
+    }
+    if (base === 'es' && /419|mx|ar|co|cl|pe/.test(raw)) return 'es-419';
+    return PANEL_LANG_LOOKUP[base] || 'zh-CN';
   }
 
   function getSpeedCompareCopy(lang) {
@@ -532,7 +568,209 @@
     if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
       return globalThis.__AG_LOCALIZE_DICT__(norm, SPEED_COMPARE_I18N, 'speedCompare');
     }
-    return SPEED_COMPARE_I18N[norm] || SPEED_COMPARE_I18N['zh-CN'];
+    return SPEED_COMPARE_I18N[norm] || SPEED_COMPARE_I18N.en || SPEED_COMPARE_I18N['zh-CN'];
+  }
+
+  const MAX_PHYSICAL_STREAM_TPS = 5000;
+  const MAX_PHYSICAL_E2E_TPS = 1500;
+  const SLEEP_TTFT_DURATION_RATIO = 1.05;
+  const SLEEP_TTFT_GRACE_SEC = 0.5;
+
+  function isSleepDistortedTtftSec(ttftSec, durationSec) {
+    if (ttftSec === null || ttftSec === undefined) return false;
+    if (!Number.isFinite(ttftSec) || ttftSec < 0) return true;
+    if (durationSec !== null && durationSec !== undefined && Number.isFinite(durationSec) && durationSec > 0) {
+      if (ttftSec > durationSec * SLEEP_TTFT_DURATION_RATIO + SLEEP_TTFT_GRACE_SEC) return true;
+    }
+    return false;
+  }
+
+  function hasExplicitInvalidNumber(rawVal, allowZero = true) {
+    if (rawVal === undefined || rawVal === null || rawVal === '') return false;
+    if (typeof rawVal === 'boolean') return true;
+    const n = Number(rawVal);
+    if (!Number.isFinite(n)) return true;
+    return allowZero ? n < 0 : n <= 0;
+  }
+
+  function toSafeNonNegNum(rawVal) {
+    if (rawVal === undefined || rawVal === null || rawVal === '') return 0;
+    const n = Number(rawVal);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+
+  function fnvMixStrDual(statePair, str) {
+    const s = String(str ?? '');
+    let h1 = statePair[0] >>> 0;
+    let h2 = statePair[1] >>> 0;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      h1 ^= c;
+      h1 = Math.imul(h1, 0x01000193) >>> 0;
+      h2 ^= (c + i) & 0xffff;
+      h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+    }
+    h1 ^= 0xff;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= 0xa5;
+    h2 = Math.imul(h2, 0xc2b2ae35) >>> 0;
+    statePair[0] = h1;
+    statePair[1] = h2;
+  }
+
+  function fnvMixNumDual(statePair, val) {
+    let tag = 0;
+    let lo = 0;
+    let hi = 0;
+    if (val === undefined) {
+      tag = 1;
+    } else if (val === null || val === '') {
+      tag = 2;
+    } else if (typeof val === 'boolean') {
+      tag = val ? 4 : 3;
+    } else {
+      const n = Number(val);
+      if (Number.isNaN(n)) {
+        tag = 5;
+      } else if (!Number.isFinite(n)) {
+        tag = n > 0 ? 6 : 7;
+      } else {
+        tag = 8;
+        const scaled = Math.round(n * 10000);
+        lo = scaled | 0;
+        hi = Math.trunc(scaled / 4294967296) | 0;
+      }
+    }
+    let h1 = statePair[0] >>> 0;
+    let h2 = statePair[1] >>> 0;
+    h1 ^= tag;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h1 ^= lo >>> 0;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= (tag << 4) ^ (hi >>> 0);
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+    h2 ^= lo >>> 0;
+    h2 = Math.imul(h2, 0xc2b2ae35) >>> 0;
+    statePair[0] = h1;
+    statePair[1] = h2;
+  }
+
+  function formatFnvDualHex(statePair) {
+    return `${(statePair[0] >>> 0).toString(16).padStart(8, '0')}${(statePair[1] >>> 0).toString(16).padStart(8, '0')}`;
+  }
+
+  function mixSingleSpeedRecordFnv(acc, r) {
+    if (!r || typeof r !== 'object') {
+      fnvMixNumDual(acc, null);
+      return;
+    }
+    const arch = r.speedArchive && typeof r.speedArchive === 'object' ? r.speedArchive : null;
+    fnvMixStrDual(acc, r.callId || r.responseId || r.id || '');
+    fnvMixStrDual(acc, r.cascadeId || '');
+    fnvMixNumDual(acc, r.stepIndex);
+    fnvMixNumDual(acc, r.timestamp);
+    fnvMixStrDual(acc, r.date || r.created_at || '');
+    fnvMixStrDual(acc, r.modelLabel || r.model || r.modelKey || r.familySlug || '');
+    fnvMixStrDual(acc, r.effort || r.reasoningEffort || r.tierKey || '');
+    fnvMixStrDual(acc, r.variant || '');
+    fnvMixStrDual(acc, r.source || '');
+    fnvMixStrDual(acc, r.accountScopeKey || '');
+    fnvMixStrDual(acc, r.origin || '');
+    fnvMixStrDual(acc, r.deviceId || r.machineId || '');
+    fnvMixStrDual(acc, r.status || '');
+    fnvMixNumDual(acc, r.isLocal);
+    fnvMixNumDual(acc, r.isDemo || r.demo || r.synthetic || r.isSynthetic || r.mock);
+    fnvMixNumDual(acc, r.isRemote || r.remote || r.fromRemote);
+    fnvMixNumDual(acc, r.imported || r.isImported || r.synced || r.isSynced);
+    fnvMixNumDual(acc, r.isEstimated);
+    fnvMixNumDual(acc, r.isPriced);
+    fnvMixNumDual(acc, r.outputTokens ?? r.output);
+    fnvMixNumDual(acc, r.inputTokens ?? r.input);
+    fnvMixNumDual(acc, r.cacheReadTokens ?? r.cacheTokens ?? r.cache);
+    fnvMixNumDual(acc, r.thinkingTokens);
+    fnvMixNumDual(acc, r.responseTokens);
+    fnvMixNumDual(acc, r.contextTokens);
+    fnvMixNumDual(acc, r.durationSec ?? r.durationMs ?? r.elapsedMs ?? r.genDurationMs);
+    fnvMixNumDual(acc, r.ttftSec ?? r.ttftMs);
+    fnvMixNumDual(acc, r.streamingSec);
+    fnvMixNumDual(acc, r.tps ?? r.tokensPerSec ?? r.e2eTps);
+    fnvMixNumDual(acc, r.streamingTps ?? r.streamTps);
+    fnvMixNumDual(acc, r.costUSD);
+    if (arch) {
+      fnvMixNumDual(acc, arch.durationSec ?? arch.durationMs);
+      fnvMixNumDual(acc, arch.ttftSec ?? arch.ttftMs);
+      fnvMixNumDual(acc, arch.streamingSec);
+      fnvMixNumDual(acc, arch.tps ?? arch.tokensPerSec);
+      fnvMixNumDual(acc, arch.streamingTps);
+    }
+  }
+
+  function computeRecordsDataFnvSig(sources, localDeviceId = '') {
+    const acc = [0x811c9dc5, 0x050c5d1f];
+    fnvMixStrDual(acc, localDeviceId);
+    const lists = [];
+    if (Array.isArray(sources)) {
+      lists.push(['arr', sources]);
+    } else if (sources && typeof sources === 'object') {
+      for (const k of ['samples', 'rawSpeedCalls', 'speedRecords', 'sessionCalls', 'recentRequestLogs', 'calls']) {
+        if (Array.isArray(sources[k])) lists.push([k, sources[k]]);
+      }
+    }
+    fnvMixNumDual(acc, lists.length);
+    for (let li = 0; li < lists.length; li++) {
+      const [listName, arr] = lists[li];
+      const len = arr.length;
+      fnvMixStrDual(acc, listName);
+      fnvMixNumDual(acc, len);
+      if (len <= 96) {
+        for (let i = 0; i < len; i++) mixSingleSpeedRecordFnv(acc, arr[i]);
+      } else {
+        for (let i = 0; i < 16; i++) mixSingleSpeedRecordFnv(acc, arr[i]);
+        const tailStart = Math.max(16, len - 24);
+        const span = tailStart - 16;
+        if (span > 0) {
+          const anchors = 32;
+          const step = Math.max(1, Math.floor(span / anchors));
+          for (let idx = 16; idx < tailStart; idx += step) {
+            mixSingleSpeedRecordFnv(acc, arr[idx]);
+          }
+        }
+        for (let i = tailStart; i < len; i++) mixSingleSpeedRecordFnv(acc, arr[i]);
+      }
+    }
+    const aggBuckets = sources && !Array.isArray(sources) && Array.isArray(sources.speedAggregateBuckets)
+      ? sources.speedAggregateBuckets
+      : (Array.isArray(sources?._speedAggregateBuckets) ? sources._speedAggregateBuckets : []);
+    fnvMixNumDual(acc, aggBuckets.length);
+    const aggLim = Math.min(aggBuckets.length, 64);
+    for (let i = 0; i < aggLim; i++) {
+      const b = aggBuckets[i];
+      if (!b) continue;
+      fnvMixStrDual(acc, b.model || b.modelKey || b.id || '');
+      fnvMixStrDual(acc, b.effort || b.tierKey || '');
+      fnvMixStrDual(acc, b.source || '');
+      fnvMixStrDual(acc, b.date || '');
+      fnvMixStrDual(acc, b.accountScopeKey || '');
+      fnvMixNumDual(acc, b.count);
+      fnvMixNumDual(acc, b.durationSecSum);
+      fnvMixNumDual(acc, b.ttftSecSum);
+      fnvMixNumDual(acc, b.tpsSum);
+      fnvMixNumDual(acc, b.streamingTpsSum);
+      fnvMixNumDual(acc, b.outputTokens);
+    }
+    const missBuckets = sources && !Array.isArray(sources) && Array.isArray(sources.missingCallBuckets)
+      ? sources.missingCallBuckets
+      : (Array.isArray(sources?._missingCallBuckets) ? sources._missingCallBuckets : []);
+    fnvMixNumDual(acc, missBuckets.length);
+    const missLim = Math.min(missBuckets.length, 64);
+    for (let i = 0; i < missLim; i++) {
+      const b = missBuckets[i];
+      if (!b) continue;
+      fnvMixStrDual(acc, b.model || b.modelKey || b.id || '');
+      fnvMixStrDual(acc, b.date || '');
+      fnvMixNumDual(acc, b.count);
+    }
+    return formatFnvDualHex(acc);
   }
 
   function escHtml(str) {
@@ -893,19 +1131,59 @@
     };
   }
 
+  function isPreNormalizedRecordClean(rec) {
+    if (!rec || rec.isLocal !== true || !rec.familySlug || !rec.tierKey || rec.speedFieldSource === undefined) {
+      return false;
+    }
+    if (!Number.isFinite(rec.outputTokens) || rec.outputTokens < 0) return false;
+    if (!Number.isFinite(rec.inputTokens) || rec.inputTokens < 0) return false;
+    if (rec.durationSec !== null && (!Number.isFinite(rec.durationSec) || rec.durationSec <= 0)) return false;
+    if (rec.streamingSec !== null && (!Number.isFinite(rec.streamingSec) || rec.streamingSec < 0)) return false;
+    if (rec.ttftSec !== null && (!Number.isFinite(rec.ttftSec) || rec.ttftSec < 0)) return false;
+    if (isSleepDistortedTtftSec(rec.ttftSec, rec.durationSec)) return false;
+    if (rec.tps !== null && (!Number.isFinite(rec.tps) || rec.tps <= 0 || rec.tps > MAX_PHYSICAL_E2E_TPS)) return false;
+    if (rec.streamingTps !== null && (!Number.isFinite(rec.streamingTps) || rec.streamingTps <= 0 || rec.streamingTps > MAX_PHYSICAL_STREAM_TPS)) return false;
+    if (rec.outputTokens <= 0 && (rec.ttftSec !== null || rec.tps !== null || rec.streamingTps !== null || rec.hasSpeedData)) return false;
+    return true;
+  }
+
   function normalizeSpeedCallRecord(rec, opts = {}) {
     if (!rec || typeof rec !== 'object') return null;
-    if (rec.isLocal === true && rec.familySlug && rec.tierKey && rec.speedFieldSource !== undefined) {
+    if (isPreNormalizedRecordClean(rec)) {
       return { ...rec };
     }
     const localCheck = classifyLocalRecord(rec, opts);
     const arch = rec.speedArchive && typeof rec.speedArchive === 'object' ? rec.speedArchive : null;
 
+    const rawDurTop = rec.durationSec ?? (rec.durationMs != null ? rec.durationMs : (rec.elapsedMs != null ? rec.elapsedMs : rec.genDurationMs));
+    const rawDurArch = arch ? (arch.durationSec ?? arch.durationMs) : undefined;
+    const rawTtftTop = rec.ttftSec ?? rec.ttftMs;
+    const rawTtftArch = arch ? (arch.ttftSec ?? arch.ttftMs) : undefined;
+    const rawTpsTop = rec.tps ?? rec.tokensPerSec ?? rec.e2eTps;
+    const rawTpsArch = arch ? (arch.tps ?? arch.tokensPerSec) : undefined;
+    const rawStpsTop = rec.streamingTps ?? rec.streamTps;
+    const rawStpsArch = arch ? arch.streamingTps : undefined;
+    const hasExplicitOutputField = rec.outputTokens !== undefined || rec.output !== undefined || (arch !== null && arch.outputTokens !== undefined);
+    const rawExplicitOutput = rec.outputTokens ?? rec.output ?? arch?.outputTokens;
+
+    const hasCorruptExplicitMetric = hasExplicitInvalidNumber(rawDurTop, false)
+      || hasExplicitInvalidNumber(rawDurArch, false)
+      || hasExplicitInvalidNumber(rec.streamingSec, true)
+      || hasExplicitInvalidNumber(arch?.streamingSec, true)
+      || hasExplicitInvalidNumber(rawTtftTop, true)
+      || hasExplicitInvalidNumber(rawTtftArch, true)
+      || hasExplicitInvalidNumber(rawTpsTop, true)
+      || hasExplicitInvalidNumber(rawTpsArch, true)
+      || hasExplicitInvalidNumber(rawStpsTop, true)
+      || hasExplicitInvalidNumber(rawStpsArch, true)
+      || (hasExplicitOutputField && hasExplicitInvalidNumber(rawExplicitOutput, false));
+
     const topTtft = toFiniteNonNeg(rec.ttftSec ?? (rec.ttftMs != null ? Number(rec.ttftMs) / 1000 : null));
     const topStream = toFiniteNonNeg(rec.streamingSec);
-    const topDur = toFinitePos(rec.durationSec ?? (rec.durationMs != null ? Number(rec.durationMs) / 1000 : null));
-    const topTps = toFinitePos(rec.tps ?? rec.tokensPerSec);
-    const topStreamTps = toFinitePos(rec.streamingTps);
+    const rawTopMs = rec.durationMs ?? rec.elapsedMs ?? rec.genDurationMs;
+    const topDur = toFinitePos(rec.durationSec ?? (rawTopMs != null ? Number(rawTopMs) / 1000 : null));
+    const topTps = toFinitePos(rec.tps ?? rec.tokensPerSec ?? rec.e2eTps);
+    const topStreamTps = toFinitePos(rec.streamingTps ?? rec.streamTps);
 
     const archTtft = arch ? toFiniteNonNeg(arch.ttftSec ?? (arch.ttftMs != null ? Number(arch.ttftMs) / 1000 : null)) : null;
     const archStream = arch ? toFiniteNonNeg(arch.streamingSec) : null;
@@ -925,10 +1203,10 @@
     let streamingSec = topStream !== null ? topStream : archStream;
     let durationSec = topDur !== null ? topDur : archDur;
 
-    const inputTokens = Math.max(0, Number(rec.inputTokens ?? rec.input ?? 0) || 0);
-    const cacheReadTokens = Math.max(0, Number(rec.cacheReadTokens ?? rec.cacheTokens ?? rec.cache ?? 0) || 0);
-    const outputTokens = Math.max(0, Number(rec.outputTokens ?? rec.output ?? 0) || 0);
-    const thinkingTokens = Math.max(0, Number(rec.thinkingTokens ?? 0) || 0);
+    const inputTokens = toSafeNonNegNum(rec.inputTokens ?? rec.input);
+    const cacheReadTokens = toSafeNonNegNum(rec.cacheReadTokens ?? rec.cacheTokens ?? rec.cache);
+    const outputTokens = toSafeNonNegNum(rawExplicitOutput);
+    const thinkingTokens = toSafeNonNegNum(rec.thinkingTokens);
     const responseTokens = rec.responseTokens != null && Number.isFinite(Number(rec.responseTokens))
       ? Math.max(0, Number(rec.responseTokens))
       : Math.max(0, outputTokens - thinkingTokens);
@@ -950,9 +1228,12 @@
       rawStreamingTps = Number((outputTokens / streamingSec).toFixed(2));
     }
 
+    const isUnreasonableStreamPeak = (rawStreamingTps !== null && rawStreamingTps > MAX_PHYSICAL_STREAM_TPS)
+      || (outputTokens > 0 && streamingSec !== null && streamingSec > 0 && (outputTokens / streamingSec) > MAX_PHYSICAL_STREAM_TPS);
+
     let isBurstStream = false;
     let streamingTps = rawStreamingTps;
-    if (streamingTps !== null && streamingSec !== null && streamingSec < 0.25 && streamingTps > 500) {
+    if (!isUnreasonableStreamPeak && streamingTps !== null && streamingSec !== null && streamingSec < 0.25 && streamingTps > 500) {
       isBurstStream = true;
       streamingTps = null;
     }
@@ -966,16 +1247,29 @@
     const isInvalidSpeedStatus = (rec.status && String(rec.status).toLowerCase() !== 'final')
       || rec.isEstimated === true
       || rec.isSynthetic === true;
-    const isZeroOutputPlaceholder = outputTokens <= 0
-      && durationSec === null
-      && topTps === null && archTps === null
-      && topStreamTps === null && archStreamTps === null;
-    const isUnreasonableE2e = (tps !== null && tps > 1500)
-      || (outputTokens > 0 && durationSec !== null && durationSec > 0 && (outputTokens / durationSec) > 1500);
-    const speedDisqualified = isInvalidSpeedStatus || isZeroOutputPlaceholder || isUnreasonableE2e;
+    const isZeroOutputDisqualified = hasExplicitOutputField
+      ? !(outputTokens > 0)
+      : (outputTokens <= 0
+        && durationSec === null
+        && topTps === null && archTps === null
+        && topStreamTps === null && archStreamTps === null);
+    const impliedDurSec = durationSec !== null
+      ? durationSec
+      : ((outputTokens > 0 && tps !== null && tps > 0) ? (outputTokens / tps) : null);
+    const isSleepDistorted = isSleepDistortedTtftSec(ttftSec, impliedDurSec);
+    const isUnreasonableE2e = (tps !== null && tps > MAX_PHYSICAL_E2E_TPS)
+      || (outputTokens > 0 && durationSec !== null && durationSec > 0 && (outputTokens / durationSec) > MAX_PHYSICAL_E2E_TPS);
+    const speedDisqualified = hasCorruptExplicitMetric
+      || isInvalidSpeedStatus
+      || isZeroOutputDisqualified
+      || isSleepDistorted
+      || isUnreasonableE2e
+      || isUnreasonableStreamPeak;
     const effTtftSec = speedDisqualified ? null : ttftSec;
     const effTps = speedDisqualified ? null : tps;
     const effStreamingTps = speedDisqualified ? null : streamingTps;
+    const effDurationSec = hasCorruptExplicitMetric ? null : durationSec;
+    const effStreamingSec = hasCorruptExplicitMetric ? null : streamingSec;
     if (speedDisqualified) isBurstStream = false;
 
     const hasSpeedData = Boolean(
@@ -1024,11 +1318,11 @@
       ctxK,
       ttftSec: effTtftSec,
       hasExplicitTtft: effTtftSec !== null,
-      streamingSec,
-      durationSec,
+      streamingSec: effStreamingSec,
+      durationSec: effDurationSec,
       tps: effTps,
       streamingTps: effStreamingTps,
-      rawStreamingTps,
+      rawStreamingTps: speedDisqualified ? null : rawStreamingTps,
       isBurstStream,
       speedFieldSource,
       hasSpeedData
@@ -1037,13 +1331,25 @@
 
   function mergeNormalizedRecords(prev, norm) {
     const pickNonNull = (a, b) => (a !== null && a !== undefined ? a : b);
-    const ttftSec = prev.hasExplicitTtft ? prev.ttftSec : (norm.hasExplicitTtft ? norm.ttftSec : null);
+    let ttftSec = prev.hasExplicitTtft ? prev.ttftSec : (norm.hasExplicitTtft ? norm.ttftSec : null);
     const streamingSec = pickNonNull(prev.streamingSec, norm.streamingSec);
     const durationSec = pickNonNull(prev.durationSec, norm.durationSec);
-    const tps = pickNonNull(prev.tps, norm.tps);
-    const isBurstStream = prev.isBurstStream || norm.isBurstStream;
+    let tps = pickNonNull(prev.tps, norm.tps);
+    let isBurstStream = prev.isBurstStream || norm.isBurstStream;
     const rawStreamingTps = pickNonNull(prev.rawStreamingTps, norm.rawStreamingTps);
-    const streamingTps = isBurstStream ? null : pickNonNull(prev.streamingTps, norm.streamingTps);
+    let streamingTps = isBurstStream ? null : pickNonNull(prev.streamingTps, norm.streamingTps);
+    const mergedOut = Math.max(prev.outputTokens, norm.outputTokens);
+    const impliedDur = durationSec !== null ? durationSec : ((mergedOut > 0 && tps !== null && tps > 0) ? (mergedOut / tps) : null);
+    if (
+      isSleepDistortedTtftSec(ttftSec, impliedDur)
+      || (tps !== null && tps > MAX_PHYSICAL_E2E_TPS)
+      || (streamingTps !== null && streamingTps > MAX_PHYSICAL_STREAM_TPS)
+    ) {
+      ttftSec = null;
+      tps = null;
+      streamingTps = null;
+      isBurstStream = false;
+    }
     const tierResolved = prev.tierKey !== 'unknown' ? prev : (norm.tierKey !== 'unknown' ? norm : prev);
     const speedFieldSource = (prev.speedFieldSource === 'mixed' || norm.speedFieldSource === 'mixed')
       ? 'mixed'
@@ -1086,9 +1392,9 @@
       hasThinking: prev.hasThinking || norm.hasThinking,
       hasResponse: prev.hasResponse || norm.hasResponse,
       responseTokens: prev.hasResponse ? prev.responseTokens : norm.hasResponse ? norm.responseTokens :
-        Math.max(0, Math.max(prev.outputTokens, norm.outputTokens) - Math.max(prev.thinkingTokens, norm.thinkingTokens)),
+        Math.max(0, mergedOut - Math.max(prev.thinkingTokens, norm.thinkingTokens)),
       ...mergePrice(prev, norm),
-      outputTokens: Math.max(prev.outputTokens, norm.outputTokens),
+      outputTokens: mergedOut,
       inputTokens: Math.max(prev.inputTokens, norm.inputTokens),
       cacheReadTokens: Math.max(prev.cacheReadTokens, norm.cacheReadTokens),
       hasSpeedData: Boolean((streamingTps !== null && streamingTps > 0) || (tps !== null && tps > 0) || (ttftSec !== null && ttftSec >= 0))
@@ -1103,6 +1409,7 @@
       if (Array.isArray(sources.samples)) lists.push(sources.samples);
       if (Array.isArray(sources.rawSpeedCalls)) lists.push(sources.rawSpeedCalls);
       if (Array.isArray(sources.speedRecords)) lists.push(sources.speedRecords);
+      if (Array.isArray(sources.sessionCalls)) lists.push(sources.sessionCalls);
       if (Array.isArray(sources.recentRequestLogs)) lists.push(sources.recentRequestLogs);
       if (Array.isArray(sources.calls)) lists.push(sources.calls);
     }
@@ -1323,12 +1630,14 @@
     const allRecords = [];
     let inlineExcluded = 0;
     for (const r of rawList) {
-      if (!r) continue;
-      if (r.isLocal === false) {
+      if (!r || typeof r !== 'object') continue;
+      const cleanRec = isPreNormalizedRecordClean(r) ? r : normalizeSpeedCallRecord(r, opts);
+      if (!cleanRec) continue;
+      if (cleanRec.isLocal === false) {
         inlineExcluded += 1;
         continue;
       }
-      allRecords.push(r);
+      allRecords.push(cleanRec);
     }
 
     const dateRange = String(filters.dateRange || 'all');
@@ -1543,15 +1852,28 @@
       bucket.archiveCount += b.count;
       if (b.source === 'cli') bucket.cliCalls += b.count;
       else bucket.desktopCalls += b.count;
-      const avgDur = b.durationCount > 0 ? b.durationSecSum / b.durationCount : null;
-      const avgTtft = b.ttftCount > 0 ? b.ttftSecSum / b.ttftCount : null;
-      const avgStream = b.streamingCount > 0 ? b.streamingSecSum / b.streamingCount : null;
-      const avgTps = b.tpsCount > 0 ? b.tpsSum / b.tpsCount : null;
-      const avgStps = b.streamingTpsCount > 0 ? b.streamingTpsSum / b.streamingTpsCount : null;
-      const rawOutTotal = Math.max(0, Number(b.outputTokens) || 0);
-      const rawInTotal = Math.max(0, Number(b.inputTokens) || 0);
-      const rawThinkTotal = Math.max(0, Number(b.thinkingTokens) || 0);
-      const rawRespTotal = Math.max(0, Number(b.responseTokens) || 0);
+      const avgDurRaw = b.durationCount > 0 ? b.durationSecSum / b.durationCount : null;
+      const avgDur = avgDurRaw !== null && Number.isFinite(avgDurRaw) && avgDurRaw > 0 ? avgDurRaw : null;
+      const avgTtftRaw = b.ttftCount > 0 ? b.ttftSecSum / b.ttftCount : null;
+      const avgTtft = avgTtftRaw !== null && Number.isFinite(avgTtftRaw) && avgTtftRaw >= 0 && !isSleepDistortedTtftSec(avgTtftRaw, avgDur)
+        ? avgTtftRaw
+        : null;
+      const avgStreamRaw = b.streamingCount > 0 ? b.streamingSecSum / b.streamingCount : null;
+      const avgStream = avgStreamRaw !== null && Number.isFinite(avgStreamRaw) && avgStreamRaw >= 0 ? avgStreamRaw : null;
+      const avgTpsRaw = b.tpsCount > 0 ? b.tpsSum / b.tpsCount : null;
+      const avgTps = avgTpsRaw !== null && Number.isFinite(avgTpsRaw) && avgTpsRaw > 0 && avgTpsRaw <= MAX_PHYSICAL_E2E_TPS ? avgTpsRaw : null;
+      const avgStpsRaw = b.streamingTpsCount > 0 ? b.streamingTpsSum / b.streamingTpsCount : null;
+      const avgStps = avgStpsRaw !== null && Number.isFinite(avgStpsRaw) && avgStpsRaw > 0 && avgStpsRaw <= MAX_PHYSICAL_STREAM_TPS ? avgStpsRaw : null;
+      const rawOutTotal = toSafeNonNegNum(b.outputTokens);
+      const rawInTotal = toSafeNonNegNum(b.inputTokens);
+      const rawThinkTotal = toSafeNonNegNum(b.thinkingTokens);
+      const rawRespTotal = toSafeNonNegNum(b.responseTokens);
+      if (avgTps === null && avgStps === null && avgTtft === null) {
+        validSpeedSamples = Math.max(0, validSpeedSamples - b.count);
+        missingSpeedSamples += b.count;
+        bucket.missingSpeedCount += b.count;
+        continue;
+      }
       const avgOut = b.count > 0 ? rawOutTotal / b.count : 0;
       const avgIn = b.count > 0 ? rawInTotal / b.count : 0;
       const avgThink = b.count > 0 ? rawThinkTotal / b.count : 0;
@@ -1890,16 +2212,27 @@
 
   function pickRate(sample, rateMode) {
     if (!sample) return null;
-    if (rateMode === 'e2e') {
-      return toFinitePos(sample.tps);
+    if (sample.outputTokens !== undefined && sample.outputTokens !== null && !(Number(sample.outputTokens) > 0)) {
+      return null;
     }
-    return toFinitePos(sample.streamingTps);
+    if (rateMode === 'e2e') {
+      const v = toFinitePos(sample.tps);
+      return v !== null && v <= MAX_PHYSICAL_E2E_TPS ? v : null;
+    }
+    const v = toFinitePos(sample.streamingTps);
+    return v !== null && v <= MAX_PHYSICAL_STREAM_TPS ? v : null;
   }
 
   function pickTtft(sample) {
     if (!sample || sample.ttftSec === null || sample.ttftSec === undefined) return null;
+    if (sample.outputTokens !== undefined && sample.outputTokens !== null && !(Number(sample.outputTokens) > 0)) {
+      return null;
+    }
     const v = Number(sample.ttftSec);
-    return Number.isFinite(v) && v >= 0 ? v : null;
+    if (!Number.isFinite(v) || v < 0) return null;
+    const dur = toFinitePos(sample.durationSec);
+    if (dur !== null && isSleepDistortedTtftSec(v, dur)) return null;
+    return v;
   }
 
 
@@ -4020,6 +4353,7 @@
     let activePopoverCleanup = null;
     let activeSelectItemsMap = new WeakMap();
     const activeStripCleanups = new Map();
+    const activeReadoutCleanups = new Map();
     const rectInvalidators = new Set();
     const tooltipSizeCache = new Map();
     let readoutCleanups = [];
@@ -4037,6 +4371,18 @@
     let activeRacePauseLabel = '';
     let pausedByVisibility = false;
     let hasMeasuredPositiveWidth = false;
+    let hasEverBeenConnected = Boolean(containerEl && containerEl.isConnected === true);
+    let lastRecordsDataSig = '';
+    let lastRenderedPollSig = '';
+    let pollShortCircuitHits = 0;
+    let pendingVisibleRender = false;
+    let pendingForceRender = false;
+    let deferredHasRecords = false;
+    let deferredRecordsInput = undefined;
+    let deferredFiltersInput = null;
+    let visibilityAttrObs = null;
+    let userModifiedSelection = false;
+    const autoSeenModelIds = new Set();
     const VISIBILITY_CACHE_TTL_MS = 120;
     const HIDDEN_ANCESTOR_SELECTOR = '[hidden], [aria-hidden="true"], [data-collapsed="true"]';
     let visibilityCacheValue = null;
@@ -4184,10 +4530,28 @@
 
     function clearReadoutCleanups() {
       cancelHoverRaf();
+      for (const cleanup of activeReadoutCleanups.values()) {
+        try { cleanup?.(); } catch { }
+      }
+      activeReadoutCleanups.clear();
       while (readoutCleanups.length) {
         const fn = readoutCleanups.pop();
         try { fn(); } catch { }
       }
+    }
+
+    function pruneDetachedReadoutEntries(liveSet) {
+      for (const [el, cleanup] of activeReadoutCleanups.entries()) {
+        const stillLive = liveSet
+          ? liveSet.has(el)
+          : Boolean(el && rootEl?.contains?.(el) && (rootEl.isConnected === false || el.isConnected !== false));
+        if (!stillLive) {
+          try { cleanup?.(); } catch { }
+          activeReadoutCleanups.delete(el);
+        }
+      }
+      readoutCleanups.length = 0;
+      for (const fn of activeReadoutCleanups.values()) readoutCleanups.push(fn);
     }
 
     function invalidateCachedRects() {
@@ -4270,6 +4634,7 @@
     function hasHiddenAttrOrInlineStyle(el) {
       if (!el || typeof el !== 'object') return false;
       if (el.hidden === true) return true;
+      if (typeof el.hasAttribute === 'function' && el.hasAttribute('hidden')) return true;
       if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) return true;
       if (typeof el.getAttribute === 'function') {
         if (el.getAttribute('aria-hidden') === 'true' || el.getAttribute('data-collapsed') === 'true') return true;
@@ -4282,6 +4647,37 @@
       try {
         const cs = win.getComputedStyle(el);
         if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+      } catch { }
+      return false;
+    }
+
+    function hasPositiveHostLayout() {
+      if (hasMeasuredPositiveWidth) return true;
+      const hostNode = doc?.body || doc?.documentElement || null;
+      if (hostNode && typeof hostNode.getBoundingClientRect === 'function') {
+        try {
+          const hr = hostNode.getBoundingClientRect();
+          if (hr && (Number(hr.width) > 0 || Number(hr.height) > 0)) return true;
+        } catch { }
+      }
+      if (Number(hostNode?.clientWidth) > 0 || Number(hostNode?.clientHeight) > 0) return true;
+      return false;
+    }
+
+    function isZeroSizedBox(el) {
+      if (!el || typeof el.getBoundingClientRect !== 'function') return false;
+      try {
+        const r = el.getBoundingClientRect();
+        if (!r) return false;
+        const w = Number(r.width);
+        const h = Number(r.height);
+        if (Number.isFinite(w) && Number.isFinite(h)) {
+          if (w > 0 || h > 0) return false;
+          if (el.style && (el.style.width === '0px' || el.style.height === '0px' || el.style.width === '0' || el.style.height === '0')) {
+            return true;
+          }
+          return hasPositiveHostLayout();
+        }
       } catch { }
       return false;
     }
@@ -4305,8 +4701,11 @@
           if ((Number.isFinite(sx) && sx <= -30000) || (Number.isFinite(sy) && sy <= -30000)) return true;
         } catch { }
       }
-      if (rootEl && rootEl.isConnected === false) return true;
-      if (containerEl && containerEl.isConnected === false) return true;
+      if (containerEl && containerEl.isConnected === true) hasEverBeenConnected = true;
+      if (hasEverBeenConnected) {
+        if (rootEl && rootEl.isConnected === false) return true;
+        if (containerEl && containerEl.isConnected === false) return true;
+      }
 
       const nowTs = getVisibilityNowMs();
       if (visibilityCacheValue !== null && (nowTs - visibilityCacheAt) < VISIBILITY_CACHE_TTL_MS) {
@@ -4328,23 +4727,20 @@
         } catch { }
       }
       if (!hidden) {
-        let cur = containerEl?.parentElement || rootEl?.parentElement || null;
+        let cur = containerEl?.parentElement || containerEl?.parentNode || rootEl?.parentElement || rootEl?.parentNode || null;
         while (cur && cur !== doc) {
           if (hasHiddenAttrOrInlineStyle(cur)) {
             hidden = true;
             break;
           }
-          cur = cur.parentElement || null;
+          cur = cur.parentElement || cur.parentNode || null;
         }
       }
       if (!hidden && (isComputedStyleHidden(rootEl) || isComputedStyleHidden(containerEl))) {
         hidden = true;
       }
-      if (!hidden && hasMeasuredPositiveWidth && typeof wsEl?.getBoundingClientRect === 'function') {
-        try {
-          const rect = wsEl.getBoundingClientRect();
-          if (rect && rect.width === 0 && rect.height === 0) hidden = true;
-        } catch { }
+      if (!hidden && (isZeroSizedBox(containerEl) || (hasMeasuredPositiveWidth && isZeroSizedBox(wsEl)))) {
+        hidden = true;
       }
 
       visibilityCacheValue = hidden;
@@ -4416,7 +4812,10 @@
       invalidateVisibilityCache();
       if (isViewportOrPanelHidden()) {
         pauseWaterfallRaceForHidden();
+        return;
       }
+      flushPendingVisibleRender();
+      resumeWaterfallRaceIfPaused();
     }
 
     function onWindowBlur() {
@@ -4434,6 +4833,7 @@
         pauseWaterfallRaceForHidden();
         return;
       }
+      flushPendingVisibleRender();
       resumeWaterfallRaceIfPaused();
     }
 
@@ -4463,9 +4863,11 @@
       }
     }
 
-    function clearViewResources() {
-      cancelHoverRaf();
-      hideTooltip();
+    function clearViewResources(opts = {}) {
+      if (!opts.keepTooltip) {
+        cancelHoverRaf();
+        hideTooltip();
+      }
       clearCrossDrag();
       clearRangeDrags();
       clearKdeHover();
@@ -4625,16 +5027,8 @@
 
     function bindReadoutBar(barEl) {
       if (!barEl || typeof barEl.addEventListener !== 'function') return;
+      if (activeReadoutCleanups.has(barEl)) return;
       const cursorEl = barEl.querySelector('.ag-spd-bar-cursor');
-      const maxScale = Number(barEl.getAttribute('data-scale-max') || 100);
-      const unit = barEl.getAttribute('data-unit') || '';
-      const label = barEl.getAttribute('data-model-label') || '';
-      const actualStr = barEl.getAttribute('data-actual-text') || '';
-      const sampleStr = barEl.getAttribute('data-sample-text') || '';
-      const metricName = barEl.getAttribute('data-metric-name') || '';
-      const dec = unit === 's' ? 2 : 1;
-      const tipPrefix = `<div style="font-weight:500; margin-bottom:3px;">${escHtml(label)}</div><div class="ag-spd-mono" style="font-size:10.5px; color:var(--spd-text-sec);">${escHtml(metricName)} · <strong>${escHtml(actualStr)}</strong>${sampleStr ? ` · ${escHtml(sampleStr)}` : ''}<br/>@ `;
-      const tipUnitEsc = escHtml(unit);
       let inspecting = false;
       let capturedPointerId = null;
       let winBound = false;
@@ -4706,6 +5100,16 @@
       const updateAt = (clientX, clientY) => {
         const rect = getRect();
         const w = rect.width > 0 ? rect.width : 200;
+        const maxScaleRaw = Number(barEl.getAttribute('data-scale-max') || 100);
+        const maxScale = Number.isFinite(maxScaleRaw) && maxScaleRaw > 0 ? maxScaleRaw : 100;
+        const unit = barEl.getAttribute('data-unit') || '';
+        const label = barEl.getAttribute('data-model-label') || '';
+        const actualStr = barEl.getAttribute('data-actual-text') || '';
+        const sampleStr = barEl.getAttribute('data-sample-text') || '';
+        const metricName = barEl.getAttribute('data-metric-name') || '';
+        const dec = unit === 's' ? 2 : 1;
+        const tipPrefix = `<div style="font-weight:500; margin-bottom:3px;">${escHtml(label)}</div><div class="ag-spd-mono" style="font-size:10.5px; color:var(--spd-text-sec);">${escHtml(metricName)} · <strong>${escHtml(actualStr)}</strong>${sampleStr ? ` · ${escHtml(sampleStr)}` : ''}<br/>@ `;
+        const tipUnitEsc = escHtml(unit);
         const ratio = Math.max(0, Math.min(1, (Number(clientX || 0) - rect.left) / w));
         const scaleVal = ratio * maxScale;
         if (cursorEl) {
@@ -4796,7 +5200,7 @@
       barEl.addEventListener('pointerleave', onLeave);
       barEl.addEventListener('focus', onFocus);
       barEl.addEventListener('blur', onBlur);
-      readoutCleanups.push(() => {
+      const cleanupReadout = () => {
         unbindWin();
         releaseCapture();
         inspecting = false;
@@ -4812,7 +5216,9 @@
         barEl.removeEventListener('pointerleave', onLeave);
         barEl.removeEventListener('focus', onFocus);
         barEl.removeEventListener('blur', onBlur);
-      });
+      };
+      activeReadoutCleanups.set(barEl, cleanupReadout);
+      readoutCleanups.push(cleanupReadout);
     }
 
     function positionFloatingMenu(menuEl, triggerEl, opts = {}) {
@@ -5330,9 +5736,21 @@
 
       if (!state.initializedSelection && state.models.length) {
         state.initializedSelection = true;
+        state.models.forEach((m) => autoSeenModelIds.add(m.id));
         if (!state.userClearedSelection) {
           state.selectedIds = state.models.map((m) => m.id);
         }
+      } else if (state.initializedSelection && !state.userClearedSelection && !userModifiedSelection) {
+        for (const m of state.models) {
+          if (!autoSeenModelIds.has(m.id)) {
+            autoSeenModelIds.add(m.id);
+            if (!state.selectedIds.includes(m.id)) {
+              state.selectedIds.push(m.id);
+            }
+          }
+        }
+      } else {
+        for (const m of state.models) autoSeenModelIds.add(m.id);
       }
 
       const activeSelIds = state.selectedIds.filter((id) => Boolean(getModel(id)));
@@ -5869,6 +6287,8 @@
       state.selectedIds = [...new Set(ids)];
       state.initializedSelection = true;
       state.userClearedSelection = !ids.length;
+      userModifiedSelection = key !== 'all';
+      if (key === 'all') state.models.forEach((m) => autoSeenModelIds.add(m.id));
       naming = false;
       renderAll();
     }
@@ -5938,9 +6358,10 @@
     function attachInteractiveBars() {
       const liveStrips = Array.from(rootEl.querySelectorAll('[data-spd-hstrip]'));
       pruneDetachedStripEntries(new Set(liveStrips));
-      clearReadoutCleanups();
+      const liveBars = Array.from(rootEl.querySelectorAll('[data-spd-readout-bar]'));
+      pruneDetachedReadoutEntries(new Set(liveBars));
       liveStrips.forEach((el) => bindDragScrollStrip(el));
-      rootEl.querySelectorAll('[data-spd-readout-bar]').forEach((el) => bindReadoutBar(el));
+      liveBars.forEach((el) => bindReadoutBar(el));
     }
 
     function setBaseline(id) {
@@ -5956,6 +6377,7 @@
     }
 
     function toggleModel(id, opts = {}) {
+      userModifiedSelection = true;
       const idx = state.selectedIds.indexOf(id);
       if (idx >= 0) {
         state.selectedIds.splice(idx, 1);
@@ -6013,11 +6435,22 @@
     const dot = (m,rank='') => `<span class="ag-spd-name" style="--c:${m.color}">${rank?`<em>${rank}</em>`:''}<i></i>${name(m)}</span>`;
     const fmt = (n,d=1,u='') => Number.isFinite(n) ? n.toFixed(d)+u : '—';
     const seconds = n => fmt(n,2,' s');
-    const money = n => n == null ? getCopy().costUnpriced : n===0 ? getCopy().costFree : '$'+Number(n.toPrecision(4));
+    const money = n => (n == null || !Number.isFinite(n) || n < 0) ? getCopy().costUnpriced : n===0 ? getCopy().costFree : '$'+Number(n.toPrecision(4));
     const note = label => `<div class="ag-spd-note">${label}</div>`;
     const empty = () => `<div class="ag-spd-empty">${escHtml(getCopy().insufficientDataTitle)}</div>`;
     const maxOf = values => Math.max(0,...values.filter(Number.isFinite)) || 1;
-    const bar = (pct, color, from=0) => `<div class="ag-spd-bar-track" style="cursor:default"><div class="ag-spd-bar-fill" style="--c:${color};--left:${from}%;--right:${100-pct}%"></div></div>`;
+    const clampBarPct = pct => {
+      const n = Number(pct);
+      if (!Number.isFinite(n) || n <= 0) return 3.5;
+      return Math.max(3.5, Math.min(100, n));
+    };
+    const bar = (pct, color, from=0) => {
+      if (!Number.isFinite(pct) || pct <= 0) {
+        return `<div class="ag-spd-bar-track" data-bar-empty="true" style="cursor:default"></div>`;
+      }
+      const safePct = clampBarPct(pct);
+      return `<div class="ag-spd-bar-track" style="cursor:default"><div class="ag-spd-bar-fill" style="--c:${color};--left:${from}%;--right:${Number((100-safePct).toFixed(3))}%"></div></div>`;
+    };
     const metric = (title,value,chart='') => `<div><small>${title}</small><b>${value}</b>${chart}</div>`;
     const row = (m,cells) => `<div class="ag-spd-line" style="--cols:${cells.length}">${dot(m)}${cells.join('')}</div>`;
     const reduced = () => win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
@@ -6059,47 +6492,247 @@
     }
     const fills = new Map();
     function renderLeaderboard(rows) {
+      if (!Array.isArray(rows) || !rows.length || !rows.some((r) => (r.st?.speedN > 0) || (r.st?.ttftN > 0))) {
+        clearReadoutCleanups();
+        wsEl.innerHTML = emptyPoolHtml();
+        return;
+      }
       const copy = getCopy();
-      const labels = {speed:copy.sortFastestOutput,ttft:copy.sortFastestTtft,cost:copy.sortLowestCost,
-        efficiency:copy.sortEfficiency, count:copy.sortMostSamples};
-      const options = Object.entries(labels).map(([value,label])=>({value,label}));
-      const keys = ['speed','ttft','cost','count'];
-      const names = [state.statMode==='efficiency'?'500 tok · '+labels.efficiency:state.rateMode==='e2e'?copy.rateE2e:copy.rateStream,'TTFT · s','USD / 1M out',copy.colSamples];
-      const maxima = keys.map(key=>maxOf(rows.map(r=>r[key])));
-      const format = (k,v) => k==='cost'?money(v):k==='ttft'?seconds(v):k==='speed'?fmt(v,1,' tok/s'):String(v);
-      const kpis = keys.map((k,i)=>{
-        const best = sortedBy(rows,k)[0];
-        return `<div class="ag-spd-card">${k==='count'?names[i]:labels[k]}
-          <strong data-spd-kpi-${k==='count'?'calls':k}="true">${format(k,k==='count'?sum(rows,r=>r.count):best[k])}</strong>
-          ${k==='count'?`${rows.length} ${copy.unitModelsCount}`:best[k]!=null?dot(best.m):'—'}</div>`;
+      const labels = {
+        speed: copy.sortFastestOutput,
+        ttft: copy.sortFastestTtft,
+        cost: copy.sortLowestCost,
+        efficiency: copy.sortEfficiency,
+        count: copy.sortMostSamples
+      };
+      const options = Object.entries(labels).map(([value, label]) => ({ value, label }));
+      const keys = ['speed', 'ttft', 'cost', 'count'];
+      const units = ['tok/s', 's', 'USD', ''];
+      const names = [
+        state.statMode === 'efficiency' ? '500 tok · ' + labels.efficiency : state.rateMode === 'e2e' ? copy.rateE2e : copy.rateStream,
+        'TTFT · s',
+        'USD / 1M out',
+        copy.colSamples
+      ];
+      const maxima = keys.map((key) => maxOf(rows.map((r) => (Number.isFinite(r[key]) && r[key] >= 0 ? r[key] : null))));
+      const format = (k, v) => (
+        k === 'cost'
+          ? money(v)
+          : k === 'ttft'
+            ? seconds(v)
+            : k === 'speed'
+              ? fmt(v, 1, ' tok/s')
+              : (Number.isFinite(v) ? String(v) : '0')
+      );
+
+      let heroRoot = wsEl.querySelector('[data-spd-hero="true"]');
+      if (!heroRoot) {
+        wsEl.innerHTML = `<div data-spd-hero="true" class="ag-spd-stack">`
+          + `<div data-spd-archive-slot="true"></div>`
+          + `<div class="ag-spd-kpis" data-spd-kpis="true"></div>`
+          + `<div class="ag-spd-inline" data-spd-hero-toolbar="true">`
+          + renderStandardSelectTriggerHtml({ act: 'sort', value: state.heroSort, label: labels[state.heroSort] || labels.speed, extraAttr: 'data-spd-hero-sort="true"', minWidth: '142px' })
+          + `<div class="ag-spd-note" data-spd-eff-note="true"></div>`
+          + btn('export-md', '', copy.btnExportMarkdown, 'data-spd-export-btn="true" style="margin-left:auto"')
+          + `</div>`
+          + `<div data-spd-lines="true"></div>`
+          + `</div>`;
+        heroRoot = wsEl.querySelector('[data-spd-hero="true"]');
+      }
+
+      const archiveSlot = heroRoot.querySelector('[data-spd-archive-slot]');
+      const showArchive = rows.some((r) => r.count > r.samples.length);
+      if (archiveSlot) {
+        const nextArchHtml = showArchive ? note(copy.archiveBucketNote) : '';
+        if (archiveSlot._lastHtml !== nextArchHtml) {
+          archiveSlot.innerHTML = nextArchHtml;
+          archiveSlot._lastHtml = nextArchHtml;
+        }
+      }
+
+      const kpisHost = heroRoot.querySelector('[data-spd-kpis]') || heroRoot.querySelector('.ag-spd-kpis');
+      const existingKpiCards = new Map();
+      if (kpisHost) {
+        for (const c of Array.from(kpisHost.querySelectorAll('[data-spd-kpi-card]'))) {
+          existingKpiCards.set(c.getAttribute('data-spd-kpi-card'), c);
+        }
+      }
+      keys.forEach((k, i) => {
+        if (!kpisHost) return;
+        const best = sortedBy(rows, k)[0] || null;
+        const kpiAttr = k === 'count' ? 'calls' : k;
+        const titleText = k === 'count' ? names[i] : labels[k];
+        const valText = format(k, k === 'count' ? sum(rows, (r) => r.count) : (best ? best[k] : null));
+        const subHtml = k === 'count'
+          ? escHtml(`${rows.length} ${copy.unitModelsCount}`)
+          : (best && best[k] != null && Number.isFinite(best[k]) ? dot(best.m) : '—');
+        let cardEl = existingKpiCards.get(k);
+        if (!cardEl) {
+          cardEl = doc.createElement('div');
+          cardEl.className = 'ag-spd-card';
+          cardEl.setAttribute('data-spd-kpi-card', k);
+          cardEl.innerHTML = `<span data-spd-kpi-title="true"></span>`
+            + `<strong data-spd-kpi-${kpiAttr}="true"></strong>`
+            + `<span data-spd-kpi-sub="true"></span>`;
+          kpisHost.appendChild(cardEl);
+        }
+        const tNode = cardEl.querySelector('[data-spd-kpi-title]');
+        if (tNode && tNode.textContent !== titleText) tNode.textContent = titleText;
+        const vNode = cardEl.querySelector(`[data-spd-kpi-${kpiAttr}]`);
+        if (vNode && vNode.textContent !== valText) vNode.textContent = valText;
+        const sNode = cardEl.querySelector('[data-spd-kpi-sub]');
+        if (sNode && sNode._lastHtml !== subHtml) {
+          sNode.innerHTML = subHtml;
+          sNode._lastHtml = subHtml;
+        }
       });
-      const baseline = rows.find(r=>r.m.id===state.baselineId)?.speed;
-      const lines = sortedBy(rows,state.heroSort).map((r,i)=>{
-        const cells = keys.map((k,j)=>{
-          const pct = 100*r[k]/maxima[j];
-          const value = format(k,r[k]);
-          const label = k==='speed' && baseline && r.speed ? fmt(r.speed/baseline,2,'×') : '';
-          const n = [r.st.speedN,r.st.ttftN,r.econ.pricedN,r.count][j];
-          return `<div><small><strong>${value}</strong>${names[j]} ${label}</small>
-            <div class="ag-spd-bar-track" tabindex="0" data-spd-readout-bar="true" data-scale-max="${maxima[j]}" data-model-label="${name(r.m)}" data-metric-name="${names[j]}" data-actual-text="${value}" data-sample-text="n = ${n}">
-            <div class="ag-spd-bar-fill" data-fill="${escHtml(r.m.id)}:${k}" style="--c:${r.m.color};--right:${100-pct}%"></div><div class="ag-spd-bar-cursor"></div></div></div>`;
+
+      const sortTrigger = heroRoot.querySelector('[data-spd-hero-sort]');
+      if (sortTrigger) {
+        const sortLblText = labels[state.heroSort] || labels.speed;
+        sortTrigger.setAttribute('data-value', state.heroSort);
+        sortTrigger.setAttribute('aria-label', sortLblText);
+        sortTrigger.title = sortLblText;
+        const sortLblEl = sortTrigger.querySelector('.ag-ph-select-label');
+        if (sortLblEl && sortLblEl.textContent !== sortLblText) sortLblEl.textContent = sortLblText;
+        registerSelectTrigger(sortTrigger, options, state.heroSort, (value) => {
+          state.heroSort = value;
+          renderWorkspace(false);
+          lastRenderedPollSig = buildCurrentPollSig();
         });
-        return `<div class="ag-spd-line" data-row="${escHtml(r.m.id)}" ${series(r.m)}><div>${dot(r.m,'#'+(i+1))}
-          ${note(`${copy.heroSpeedN} ${r.st.speedN} · TTFT ${r.st.ttftN} · ${copy.labelPriced} ${r.econ.pricedN}`)}</div>${cells.join('')}</div>`;
+      }
+      const effNoteEl = heroRoot.querySelector('[data-spd-eff-note]');
+      if (effNoteEl && effNoteEl.textContent !== copy.efficiencyBarNote) {
+        effNoteEl.textContent = copy.efficiencyBarNote;
+      }
+      const exportBtnEl = heroRoot.querySelector('[data-spd-export-btn]');
+      if (exportBtnEl && exportBtnEl.textContent !== copy.btnExportMarkdown) {
+        exportBtnEl.textContent = copy.btnExportMarkdown;
+      }
+
+      const linesHost = heroRoot.querySelector('[data-spd-lines]') || heroRoot.children[heroRoot.children.length - 1];
+      const existingRows = new Map();
+      for (const el of Array.from(linesHost.querySelectorAll('[data-row]'))) {
+        existingRows.set(el.getAttribute('data-row'), el);
+      }
+
+      const baseline = rows.find((r) => r.m.id === state.baselineId)?.speed;
+      const ordered = sortedBy(rows, state.heroSort);
+      const keepIds = new Set();
+
+      ordered.forEach((r, i) => {
+        const rowId = r.m.id;
+        keepIds.add(rowId);
+        let lineEl = existingRows.get(rowId);
+        if (!lineEl) {
+          lineEl = doc.createElement('div');
+          lineEl.className = 'ag-spd-line';
+          lineEl.setAttribute('data-row', rowId);
+          const cellsInit = keys.map((k) => (
+            `<div data-spd-cell="${k}">`
+            + `<small data-spd-cell-head="true"><strong data-spd-cell-val="true"></strong><span data-spd-cell-meta="true"></span></small>`
+            + `<div class="ag-spd-bar-track" tabindex="0" data-spd-readout-bar="true">`
+            + `<div class="ag-spd-bar-cursor"></div>`
+            + `</div></div>`
+          )).join('');
+          lineEl.innerHTML = `<div data-spd-row-lead="true"><div data-spd-row-dot="true"></div><div class="ag-spd-note" data-spd-row-note="true"></div></div>${cellsInit}`;
+        }
+        lineEl.setAttribute('data-series', rowId);
+        lineEl.style.setProperty('--c', r.m.color);
+
+        const dotHost = lineEl.querySelector('[data-spd-row-dot]');
+        const dotHtml = dot(r.m, '#' + (i + 1));
+        if (dotHost && dotHost._lastHtml !== dotHtml) {
+          dotHost.innerHTML = dotHtml;
+          dotHost._lastHtml = dotHtml;
+        }
+        const noteHost = lineEl.querySelector('[data-spd-row-note]');
+        const noteText = `${copy.heroSpeedN} ${r.st.speedN} · TTFT ${r.st.ttftN} · ${copy.labelPriced} ${r.econ.pricedN}`;
+        if (noteHost && noteHost.textContent !== noteText) {
+          noteHost.textContent = noteText;
+        }
+
+        const modelFullLabel = formatModelFullLabel(r.m, copy);
+        const sampleCounts = [r.st.speedN, r.st.ttftN, r.econ.pricedN, r.count];
+
+        keys.forEach((k, j) => {
+          const cellEl = lineEl.querySelector(`[data-spd-cell="${k}"]`);
+          if (!cellEl) return;
+          const rawVal = r[k];
+          const hasMeasured = rawVal !== null && rawVal !== undefined && Number.isFinite(rawVal) && rawVal >= 0 && (k === 'count' ? rawVal > 0 : true);
+          const denom = Number.isFinite(maxima[j]) && maxima[j] > 0 ? maxima[j] : 1;
+          const pct = hasMeasured ? clampBarPct((100 * rawVal) / denom) : 0;
+          const rightPct = hasMeasured ? `${Number((100 - pct).toFixed(3))}%` : '100%';
+          const valueText = format(k, rawVal);
+          const multLabel = (k === 'speed' && baseline && r.speed && Number.isFinite(r.speed / baseline))
+            ? fmt(r.speed / baseline, 2, '×')
+            : '';
+          const metaText = multLabel ? `${names[j]} ${multLabel}` : `${names[j]} `;
+
+          const valEl = cellEl.querySelector('[data-spd-cell-val]');
+          if (valEl && valEl.textContent !== valueText) valEl.textContent = valueText;
+          const metaEl = cellEl.querySelector('[data-spd-cell-meta]');
+          if (metaEl && metaEl.textContent !== metaText) metaEl.textContent = metaText;
+
+          const trackEl = cellEl.querySelector('[data-spd-readout-bar]');
+          if (!trackEl) return;
+          trackEl.setAttribute('data-scale-max', String(denom));
+          trackEl.setAttribute('data-unit', units[j]);
+          trackEl.setAttribute('data-model-label', modelFullLabel);
+          trackEl.setAttribute('data-metric-name', names[j]);
+          trackEl.setAttribute('data-actual-text', valueText);
+          trackEl.setAttribute('data-sample-text', `n = ${sampleCounts[j]}`);
+          trackEl.setAttribute('data-fill-pct', hasMeasured ? String(Number(pct.toFixed(2))) : '0');
+
+          const fillKey = `${rowId}:${k}`;
+          let fillEl = trackEl.querySelector('[data-fill]');
+          if (hasMeasured) {
+            trackEl.removeAttribute('data-bar-empty');
+            if (!fillEl) {
+              fillEl = doc.createElement('div');
+              fillEl.className = 'ag-spd-bar-fill';
+              fillEl.setAttribute('data-fill', fillKey);
+              const cursorNode = trackEl.querySelector('.ag-spd-bar-cursor');
+              if (cursorNode) trackEl.insertBefore(fillEl, cursorNode);
+              else trackEl.appendChild(fillEl);
+            } else if (fillEl.getAttribute('data-fill') !== fillKey) {
+              fillEl.setAttribute('data-fill', fillKey);
+            }
+            fillEl.style.setProperty('--c', r.m.color);
+            fillEl.style.setProperty('--right', rightPct);
+            const prevEnd = fills.get(fillKey);
+            if (prevEnd !== rightPct) {
+              const clip = (n) => `inset(0 ${n} 0 0 round 9px)`;
+              animate(fillEl, [{ clipPath: clip(prevEnd || '100%') }, { clipPath: clip(rightPct) }]);
+              fills.set(fillKey, rightPct);
+            }
+          } else {
+            trackEl.setAttribute('data-bar-empty', 'true');
+            if (fillEl) {
+              fillEl.remove();
+            }
+            fills.delete(fillKey);
+          }
+        });
+
+        const curAtPos = linesHost.children[i] || null;
+        if (curAtPos !== lineEl) {
+          linesHost.insertBefore(lineEl, curAtPos);
+        }
       });
-      const archiveNote = rows.some(r=>r.count>r.samples.length)
-        ? note(copy.archiveBucketNote) : '';
-      wsEl.innerHTML = `<div data-spd-hero="true" class="ag-spd-stack">${archiveNote}<div class="ag-spd-kpis">${kpis.join('')}</div>
-        <div class="ag-spd-inline">${renderStandardSelectTriggerHtml({act:'sort',value:state.heroSort,label:labels[state.heroSort],extraAttr:'data-spd-hero-sort="true"',minWidth:'142px'})}
-        ${note(copy.efficiencyBarNote)}
-        ${btn('export-md','',copy.btnExportMarkdown,'style="margin-left:auto"')}</div><div>${lines.join('')}</div></div>`;
-      registerSelectTrigger($('[data-spd-hero-sort]'),options,state.heroSort,value=>{state.heroSort=value;renderWorkspace(false);});
-      for (const el of all('[data-fill]')) {
-        const key = el.getAttribute('data-fill');
-        const end = el.style.getPropertyValue?.('--right') || '0%';
-        const clip = n=>`inset(0 ${n} 0 0 round 9px)`;
-        animate(el,[{clipPath:clip(fills.get(key)||'100%')},{clipPath:clip(end)}]);
-        fills.set(key,end);
+
+      for (const [oldId, oldEl] of existingRows.entries()) {
+        if (!keepIds.has(oldId)) {
+          oldEl.remove();
+          for (const k of keys) fills.delete(`${oldId}:${k}`);
+        }
+      }
+      if (fills.size > 512) {
+        for (const fk of Array.from(fills.keys())) {
+          const sepIdx = fk.lastIndexOf(':');
+          const mid = sepIdx > 0 ? fk.slice(0, sepIdx) : fk;
+          if (!keepIds.has(mid)) fills.delete(fk);
+        }
       }
     }
 
@@ -6710,7 +7343,7 @@
         <div><small>${escHtml(copy.agentCostPerSession)}</small><b data-ag-cell="cost">—</b></div>
         <div><small>Token / ${escHtml(copy.agentSessionUnit)}</small><b data-ag-cell="tokens">—</b></div>
         <div><small>${escHtml(copy.agentCallP50P90)}</small><b data-ag-cell="p50p90">—</b>
-          <div class="ag-spd-bar-track" data-ag-bar-track="true" style="cursor:default"><div class="ag-spd-bar-fill" data-ag-bar-fill="true" style="--c:${r.m.color};--left:0%;--right:100%"></div></div>
+          <div class="ag-spd-bar-track" data-ag-bar-track="true" style="cursor:default"><div class="ag-spd-bar-fill" data-ag-bar-fill="true" style="--c:${r.m.color};--left:0%;--right:96.5%"></div></div>
         </div>
       </div>`).join('') + `<div data-agent-empty="true" style="display:none">${empty()}</div>`;
 
@@ -6755,6 +7388,7 @@
           if (!node || !node.el) continue;
           if (!st.n) {
             node.el.style.display = 'none';
+            if (node.barTrackEl) node.barTrackEl.style.display = 'none';
             continue;
           }
           totalMatchedSessions += st.n;
@@ -6765,12 +7399,13 @@
           if (node.tokensEl) node.tokensEl.textContent = fmt(st.tokens, 0);
           if (node.p50p90El) node.p50p90El.textContent = `${seconds(st.p50)} → ${seconds(st.p90)}`;
           if (node.barTrackEl && node.barFillEl) {
-            if (st.p90 == null) {
+            if (st.p90 == null || !(maxP90 > 0)) {
               node.barTrackEl.style.display = 'none';
             } else {
               node.barTrackEl.style.display = '';
-              const leftPct = Math.max(0, Math.min(100, (100 * (st.p50 || 0)) / maxP90));
-              const rightPct = Math.max(0, Math.min(100, 100 - (100 * st.p90) / maxP90));
+              const leftPct = Math.max(0, Math.min(96.5, (100 * (st.p50 || 0)) / maxP90));
+              const rawRight = Math.max(0, Math.min(100, 100 - (100 * st.p90) / maxP90));
+              const rightPct = Math.min(rawRight, Math.max(0, 100 - leftPct - 3.5));
               node.barFillEl.style.setProperty('--left', `${leftPct.toFixed(2)}%`);
               node.barFillEl.style.setProperty('--right', `${rightPct.toFixed(2)}%`);
             }
@@ -7321,11 +7956,28 @@
       }).join('');
       if (paths) draw(CTX_BUCKET_DEFS.map(d=>w<510?d.label.split('–')[0]:d.label),f=>fmt(f*max),options[k],'Context · K',paths);
       else host.innerHTML=`<div data-spd-ctx-empty="true">${empty()}</div>`;
-      const rates=all('[data-sla]'), bars=all('.ag-spd-bar-fill');
+      const rates=all('[data-sla]'), tracks=all('.ag-spd-mini .ag-spd-bar-track');
       connectSlider('tailSla',limit=>rows.forEach((q,i)=>{
         const n=q.times.length, hits=q.times.filter(t=>t<=limit).length;
         rates[i].textContent=n?`${hits}/${n} · ${fmt(100*hits/n,1,'%')}`:'—';
-        bars[i].style.setProperty('--right',n?`${100-100*hits/n}%`:'100%');
+        const trk = tracks[i];
+        if (!trk) return;
+        let fillNode = trk.querySelector('.ag-spd-bar-fill');
+        if (n > 0 && hits > 0) {
+          const pct = clampBarPct((100 * hits) / n);
+          trk.removeAttribute('data-bar-empty');
+          if (!fillNode) {
+            fillNode = doc.createElement('div');
+            fillNode.className = 'ag-spd-bar-fill';
+            trk.appendChild(fillNode);
+          }
+          fillNode.style.setProperty('--c', q.m.color);
+          fillNode.style.setProperty('--left', '0%');
+          fillNode.style.setProperty('--right', `${Number((100 - pct).toFixed(3))}%`);
+        } else {
+          trk.setAttribute('data-bar-empty', 'true');
+          if (fillNode) fillNode.remove();
+        }
       }));
     }
 
@@ -7336,10 +7988,81 @@
       cost:rows=>renderFrontier(rows,true), crossover:renderRace, agent:renderAgent,
       reasoning:renderReasoning, matrix:renderArena, ctxscale:renderContext
     };
+    function buildPollSigForParams(params) {
+      const acc = [0x811c9dc5, 0x050c5d1f];
+      fnvMixStrDual(acc, params.lang);
+      fnvMixStrDual(acc, params.theme);
+      fnvMixStrDual(acc, params.layoutMode);
+      fnvMixStrDual(acc, params.effectiveLayout);
+      fnvMixStrDual(acc, params.localDeviceId);
+      fnvMixStrDual(acc, params.view);
+      fnvMixStrDual(acc, params.rateMode);
+      fnvMixStrDual(acc, params.statMode);
+      fnvMixStrDual(acc, params.heroSort);
+      fnvMixStrDual(acc, params.baselineId || '');
+      fnvMixStrDual(acc, Array.isArray(params.selectedIds) ? params.selectedIds.join('\u0001') : '');
+      fnvMixNumDual(acc, params.initializedSelection);
+      fnvMixNumDual(acc, params.userClearedSelection);
+      fnvMixNumDual(acc, params.crossTokens);
+      fnvMixStrDual(acc, params.matrixRule);
+      fnvMixStrDual(acc, Array.isArray(params.duelPair) ? params.duelPair.join('\u0001') : '');
+      fnvMixNumDual(acc, params.tailSla);
+      fnvMixStrDual(acc, params.ctxMetric);
+      fnvMixNumDual(acc, params.agentMin);
+      fnvMixStrDual(acc, params.mode);
+      fnvMixStrDual(acc, params.dumbMode);
+      fnvMixStrDual(acc, Array.isArray(params.arenaSelectedIds) ? params.arenaSelectedIds.join('\u0001') : '');
+      fnvMixStrDual(acc, Array.isArray(params.arenaFocusPair) ? params.arenaFocusPair.join('\u0001') : '');
+      const f = params.filters || state.filters;
+      fnvMixStrDual(acc, f.dateRange || 'all');
+      fnvMixStrDual(acc, f.source || 'all');
+      fnvMixStrDual(acc, f.accountScope || 'all');
+      fnvMixStrDual(acc, f.customStart || '');
+      fnvMixStrDual(acc, f.customEnd || '');
+      fnvMixStrDual(acc, f.todayStr || formatLocalYmd(new Date()));
+      fnvMixStrDual(acc, params.recordsDataSig || '');
+      const copyProbe = getSpeedCompareCopy(params.lang);
+      fnvMixStrDual(acc, copyProbe?.viewLeaderboard || '');
+      fnvMixStrDual(acc, copyProbe?.heroEmptyTitle || '');
+      return formatFnvDualHex(acc);
+    }
+
+    function buildCurrentPollSig() {
+      return buildPollSigForParams({
+        lang: state.lang,
+        theme: state.theme,
+        layoutMode: state.layoutMode,
+        effectiveLayout: state.effectiveLayout,
+        localDeviceId: state.localDeviceId,
+        view: state.view,
+        rateMode: state.rateMode,
+        statMode: state.statMode,
+        heroSort: state.heroSort,
+        baselineId: state.baselineId,
+        selectedIds: state.selectedIds,
+        initializedSelection: state.initializedSelection,
+        userClearedSelection: state.userClearedSelection,
+        crossTokens: state.crossTokens,
+        matrixRule: state.matrixRule,
+        duelPair: state.duelPair,
+        tailSla: state.tailSla,
+        ctxMetric: state.ctxMetric,
+        agentMin: state.agentMin,
+        mode: state.mode,
+        dumbMode: state.dumbMode,
+        arenaSelectedIds: state.arenaSelectedIds,
+        arenaFocusPair: state.arenaFocusPair,
+        filters: state.filters,
+        recordsDataSig: lastRecordsDataSig
+      });
+    }
+
     function renderNavigation() {
       const labels=viewLabels();
-      if (nav.getAttribute('lang')!==state.lang) {
+      const navSig = `${state.lang}:${labels.leaderboard || ''}:${labels.matrix || ''}`;
+      if (nav.getAttribute('data-nav-sig')!==navSig) {
         nav.setAttribute('lang',state.lang);
+        nav.setAttribute('data-nav-sig',navSig);
         nav.innerHTML=`<div class="ag-spd-seg ag-spd-nav">${ALL_VIEW_IDS.map(id=>{
           const label=id==='matrix'?`<span data-spd-act="toggle-deep-dive"><span data-spd-act="group" data-val="release"><span data-spd-act="view" data-val="dumbbell">${labels[id]}</span></span></span>`:labels[id];
           return `<button type="button" class="ag-spd-seg-btn" data-spd-act="view" data-val="${id}" data-stage-view="${id}">${label}</button>`;
@@ -7353,16 +8076,25 @@
       syncSegmentedIndicator(nav.querySelector('.ag-spd-seg'));
     }
     function renderWorkspace(enter=true) {
+      const prevView = wsEl.getAttribute('data-spd-view');
+      const rows=buildRows();
+      const hasValidHero = state.view === 'leaderboard'
+        && prevView === 'leaderboard'
+        && rows.length > 0
+        && rows.some((r) => (r.st?.speedN > 0) || (r.st?.ttftN > 0))
+        && Boolean(wsEl.querySelector('[data-spd-hero="true"]'));
       const before=positionMap();
       wsEl.style.minHeight = wsEl.getBoundingClientRect().height + 'px';
-      clearViewResources();
+      clearViewResources({ keepTooltip: hasValidHero && tooltipOpen });
       startRace=null;
-      pinned=null;
+      if (!hasValidHero) pinned=null;
       tips.clear();
       wsEl.setAttribute('data-spd-view',state.view);
-      const rows=buildRows();
       if (rows.length) renderers[state.view](rows);
-      else wsEl.innerHTML=emptyPoolHtml();
+      else {
+        clearReadoutCleanups();
+        wsEl.innerHTML=emptyPoolHtml();
+      }
       wsEl.style.minHeight = '';
       if (enter) animateStage();
       else if (state.view==='leaderboard') reorder(before);
@@ -7394,6 +8126,7 @@
         activePopoverEl.setAttribute('data-theme',state.theme);
         renderModelPickerBody(activePopoverEl);
       }
+      lastRenderedPollSig = buildCurrentPollSig();
     }
     function setView(id) {
       if (!ALL_VIEW_IDS.includes(id) || disposed) return;
@@ -7406,15 +8139,18 @@
       renderHeader();
       renderWorkspace();
       syncAllSegmentedIndicators(true,headerEl);
+      lastRenderedPollSig = buildCurrentPollSig();
     }
     function setRateMode(mode) {
       state.rateMode=mode==='e2e'?'e2e':'streaming';
       renderContent(false);
+      lastRenderedPollSig = buildCurrentPollSig();
     }
     function setStatMode(mode) {
       if (!['mean','p50','p90','efficiency'].includes(mode)) return;
       state.statMode=mode;
       renderContent(false);
+      lastRenderedPollSig = buildCurrentPollSig();
     }
     function editName(open) {
       naming=open;
@@ -7513,6 +8249,34 @@
       }
       invalidateCachedRects();
     }
+    function flushPendingVisibleRender() {
+      if (disposed || !pendingVisibleRender) return false;
+      invalidateVisibilityCache();
+      if (isViewportOrPanelHidden()) return false;
+      const shouldForce = pendingForceRender;
+      pendingVisibleRender = false;
+      pendingForceRender = false;
+      if (deferredHasRecords || deferredFiltersInput) {
+        const recPayload = deferredHasRecords ? deferredRecordsInput : undefined;
+        const fltPayload = deferredFiltersInput || undefined;
+        deferredHasRecords = false;
+        deferredRecordsInput = undefined;
+        deferredFiltersInput = null;
+        if (recPayload !== undefined) {
+          lastRecordsDataSig = computeRecordsDataFnvSig(recPayload, state.localDeviceId);
+        }
+        ingestData(recPayload, fltPayload);
+      }
+      const keepPicker = activePopoverType === 'picker' && Boolean(activePopoverEl);
+      renderAll({ preservePicker: keepPicker, force: shouldForce || !dateBarEl.querySelector('[data-spd-date-track]') });
+      const wNow = wsEl.getBoundingClientRect().width;
+      if (wNow > 0) {
+        hasMeasuredPositiveWidth = true;
+        lastWidth = wNow;
+      }
+      return true;
+    }
+
     function onWindowResize() {
       if (disposed) return;
       invalidateVisibilityCache();
@@ -7520,6 +8284,9 @@
       invalidateTooltipCache();
       if (isViewportOrPanelHidden()) {
         pauseWaterfallRaceForHidden();
+        return;
+      }
+      if (flushPendingVisibleRender()) {
         return;
       }
       resolveEffectiveLayout();
@@ -7532,6 +8299,7 @@
       syncDates();
       syncAllSegmentedIndicators(true);
       if (mismatch && !rangeDragging && !state.wfRaceRunning) renderWorkspace(false);
+      lastRenderedPollSig = buildCurrentPollSig();
     }
     rootEl.addEventListener('click',onRootClick);
     rootEl.addEventListener('keydown',onRootKeyDown);
@@ -7559,23 +8327,155 @@
       } catch { resizeObs = null; }
     }
 
-    ingestData(initialOptions.records ?? initialOptions.ledger ?? [], initialOptions.filters || {});
-    renderAll();
+    const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+    if (typeof MO === 'function') {
+      try {
+        visibilityAttrObs = new MO(() => {
+          if (disposed) return;
+          invalidateVisibilityCache();
+          if (isViewportOrPanelHidden()) {
+            pauseWaterfallRaceForHidden();
+            return;
+          }
+          flushPendingVisibleRender();
+        });
+        const attrTargets = [containerEl, containerEl?.parentElement || containerEl?.parentNode].filter(Boolean);
+        for (const tNode of attrTargets) {
+          if (typeof tNode.addEventListener === 'function' || tNode.nodeType === 1) {
+            try {
+              visibilityAttrObs.observe(tNode, {
+                attributes: true,
+                attributeFilter: ['hidden', 'style', 'class', 'aria-hidden', 'data-collapsed']
+              });
+            } catch { }
+          }
+        }
+      } catch { visibilityAttrObs = null; }
+    }
 
+    const initRecordsPayload = initialOptions.records ?? initialOptions.ledger ?? [];
+    invalidateVisibilityCache();
+    if (isViewportOrPanelHidden()) {
+      deferredHasRecords = true;
+      deferredRecordsInput = initRecordsPayload;
+      deferredFiltersInput = initialOptions.filters ? { ...initialOptions.filters } : {};
+      pendingVisibleRender = true;
+      pendingForceRender = true;
+    } else {
+      lastRecordsDataSig = computeRecordsDataFnvSig(initRecordsPayload, state.localDeviceId);
+      ingestData(initRecordsPayload, initialOptions.filters || {});
+      renderAll();
+      lastWidth = wsEl.getBoundingClientRect().width;
+      if (lastWidth > 0) hasMeasuredPositiveWidth = true;
+    }
 
-    lastWidth=wsEl.getBoundingClientRect().width;
-    if (lastWidth > 0) hasMeasuredPositiveWidth = true;
     function update(nextOptions={}) {
       if (disposed) return;
+      const nextLang = nextOptions.lang ? resolveSpeedLang(nextOptions.lang) : state.lang;
+      const nextTheme = nextOptions.theme ? (nextOptions.theme === 'light' ? 'light' : 'dark') : state.theme;
+      const nextLayoutMode = nextOptions.layoutMode || state.layoutMode;
+      const nextDeviceId = nextOptions.localDeviceId !== undefined ? String(nextOptions.localDeviceId || '') : state.localDeviceId;
+      const nextFilters = (nextOptions.filters && typeof nextOptions.filters === 'object')
+        ? { ...state.filters, ...nextOptions.filters }
+        : state.filters;
+      const hasRecordsUpdate = nextOptions.records !== undefined || nextOptions.ledger !== undefined;
+      const incomingRecords = nextOptions.records !== undefined ? nextOptions.records : nextOptions.ledger;
+
+      invalidateVisibilityCache();
+      if (isViewportOrPanelHidden()) {
+        if (nextLang !== state.lang || nextTheme !== state.theme) invalidateTooltipCache();
+        if (nextLang !== state.lang) pendingForceRender = true;
+        state.lang = nextLang;
+        state.theme = nextTheme;
+        state.layoutMode = nextLayoutMode;
+        state.localDeviceId = nextDeviceId;
+        state.filters = nextFilters;
+        rootEl.setAttribute('data-theme', state.theme);
+        if (hasRecordsUpdate) {
+          deferredHasRecords = true;
+          deferredRecordsInput = incomingRecords;
+        }
+        if (nextOptions.filters && typeof nextOptions.filters === 'object') {
+          deferredFiltersInput = { ...(deferredFiltersInput || {}), ...nextOptions.filters };
+        }
+        if (nextOptions.force) pendingForceRender = true;
+        pendingVisibleRender = true;
+        return;
+      }
+
+      if (pendingVisibleRender) {
+        if (nextOptions.lang) state.lang = nextLang;
+        if (nextOptions.theme) state.theme = nextTheme;
+        if (nextOptions.layoutMode) state.layoutMode = nextLayoutMode;
+        if (nextOptions.localDeviceId !== undefined) state.localDeviceId = nextDeviceId;
+        if (hasRecordsUpdate) {
+          deferredHasRecords = true;
+          deferredRecordsInput = incomingRecords;
+        }
+        if (nextOptions.filters && typeof nextOptions.filters === 'object') {
+          deferredFiltersInput = { ...(deferredFiltersInput || {}), ...nextOptions.filters };
+        }
+        if (nextOptions.force) pendingForceRender = true;
+        flushPendingVisibleRender();
+        return;
+      }
+
+      const candidateRecordsSig = (hasRecordsUpdate || nextDeviceId !== state.localDeviceId)
+        ? computeRecordsDataFnvSig(hasRecordsUpdate ? incomingRecords : state.rawRecords, nextDeviceId)
+        : lastRecordsDataSig;
+
+      let nextEffectiveLayout = state.effectiveLayout;
+      if (nextLayoutMode === 'compact' || nextLayoutMode === 'wide') {
+        nextEffectiveLayout = nextLayoutMode;
+      } else {
+        const w = Number(containerEl?.clientWidth || containerEl?.getBoundingClientRect?.()?.width || win?.innerWidth || 1200);
+        nextEffectiveLayout = (w > 0 && w < COMPACT_BREAKPOINT_PX) ? 'compact' : 'wide';
+      }
+
+      if (!nextOptions.force && wsEl.firstChild && lastRenderedPollSig) {
+        const candidatePollSig = buildPollSigForParams({
+          lang: nextLang,
+          theme: nextTheme,
+          layoutMode: nextLayoutMode,
+          effectiveLayout: nextEffectiveLayout,
+          localDeviceId: nextDeviceId,
+          view: state.view,
+          rateMode: state.rateMode,
+          statMode: state.statMode,
+          heroSort: state.heroSort,
+          baselineId: state.baselineId,
+          selectedIds: state.selectedIds,
+          initializedSelection: state.initializedSelection,
+          userClearedSelection: state.userClearedSelection,
+          crossTokens: state.crossTokens,
+          matrixRule: state.matrixRule,
+          duelPair: state.duelPair,
+          tailSla: state.tailSla,
+          ctxMetric: state.ctxMetric,
+          agentMin: state.agentMin,
+          mode: state.mode,
+          dumbMode: state.dumbMode,
+          arenaSelectedIds: state.arenaSelectedIds,
+          arenaFocusPair: state.arenaFocusPair,
+          filters: nextFilters,
+          recordsDataSig: candidateRecordsSig
+        });
+        if (candidatePollSig === lastRenderedPollSig) {
+          pollShortCircuitHits += 1;
+          return;
+        }
+      }
+
       const prev=currentDates(), oldLang=state.lang, oldTheme=state.theme, oldLayout=state.layoutMode;
       const keepPicker = activePopoverType === 'picker' && Boolean(activePopoverEl);
-      if (nextOptions.lang) state.lang = resolveSpeedLang(nextOptions.lang);
-      if (nextOptions.theme) state.theme = nextOptions.theme === 'light' ? 'light' : 'dark';
-      if (nextOptions.layoutMode) state.layoutMode = nextOptions.layoutMode;
-      if (nextOptions.localDeviceId !== undefined) state.localDeviceId = String(nextOptions.localDeviceId || '');
-      if (nextOptions.records !== undefined || nextOptions.ledger !== undefined || nextOptions.filters) {
+      state.lang = nextLang;
+      state.theme = nextTheme;
+      state.layoutMode = nextLayoutMode;
+      state.localDeviceId = nextDeviceId;
+      if (hasRecordsUpdate || nextOptions.filters) {
+        lastRecordsDataSig = candidateRecordsSig;
         ingestData(
-          nextOptions.records !== undefined ? nextOptions.records : nextOptions.ledger,
+          hasRecordsUpdate ? incomingRecords : undefined,
           nextOptions.filters
         );
       }
@@ -7592,6 +8492,18 @@
     function destroy() {
       if (disposed) return;
       disposed = true;
+      pendingVisibleRender = false;
+      pendingForceRender = false;
+      deferredHasRecords = false;
+      deferredRecordsInput = undefined;
+      deferredFiltersInput = null;
+      lastRenderedPollSig = '';
+      lastRecordsDataSig = '';
+      fills.clear();
+      tips.clear();
+      autoSeenModelIds.clear();
+      statsCache = new WeakMap();
+      activeSelectItemsMap = new WeakMap();
       invalidateVisibilityCache();
       invalidateCachedRects();
       invalidateTooltipCache();
@@ -7629,6 +8541,8 @@
       }
       try { resizeObs?.disconnect?.(); } catch { }
       resizeObs = null;
+      try { visibilityAttrObs?.disconnect?.(); } catch { }
+      visibilityAttrObs = null;
       try { rootEl.remove?.(); } catch { }
     }
 
@@ -7679,13 +8593,17 @@
         hasDateDragCleanup: Boolean(dateDragCleanup),
         hasOpenPopover: Boolean(activePopoverEl),
         stripCleanupCount: activeStripCleanups.size,
-        readoutCleanupCount: readoutCleanups.length,
+        readoutCleanupCount: activeReadoutCleanups.size,
         wfRaceRunning: state.wfRaceRunning,
         hasWfRaf: wfRafId !== null,
         hasWfWatchdog: wfWatchdogId !== null,
         hasToastTimer: toastTimer !== null,
         hasResizeObserver: Boolean(resizeObs),
-        rootConnected: Boolean(rootEl.parentElement),
+        hasVisibilityAttrObserver: Boolean(visibilityAttrObs),
+        pendingVisibleRender,
+        pollShortCircuitHits,
+        lastPollSignature: lastRenderedPollSig,
+        rootConnected: Boolean(rootEl.parentElement || rootEl.parentNode),
         pausedByVisibility,
         kdeCacheHits: kdeMemoStats.hits,
         kdeCacheMisses: kdeMemoStats.misses,
@@ -7706,8 +8624,11 @@
     CTX_BUCKET_DEFS,
     SPEED_COMPARE_I18N,
     SPEED_COMPARE_CSS,
+    MAX_PHYSICAL_STREAM_TPS,
+    MAX_PHYSICAL_E2E_TPS,
     resolveSpeedLang,
     getSpeedCompareCopy,
+    computeRecordsDataFnvSig,
     getModelColor,
     parseLocalYmd,
     formatLocalYmd,
