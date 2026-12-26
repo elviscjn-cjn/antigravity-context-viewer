@@ -472,11 +472,56 @@
     return cleanup;
   }
 
+  const QB_NEUTRAL_PLACEHOLDER = '--';
+  const QB_TRANSIENT_SYNC_STATES = new Set([
+    'error',
+    'loading',
+    'offline',
+    'unhydrated',
+    'pending',
+    'stale',
+    'fallback',
+    'timeout',
+    'failed',
+    's0'
+  ]);
+  const QB_MAX_SCOPE_CACHE = 32;
+
   function qbFiniteNumOrNull(val) {
     if (val === null || val === undefined || typeof val === 'boolean') return null;
+    if (typeof val !== 'number' && typeof val !== 'string') return null;
     if (typeof val === 'string' && !val.trim()) return null;
     const n = Number(val);
     return Number.isFinite(n) ? n : null;
+  }
+
+  function qbNormalizeScopeKey(val) {
+    return typeof val === 'string' ? val.trim().toLowerCase() : '';
+  }
+
+  function qbIsZeroPercentString(val) {
+    return typeof val === 'string' && /^0(?:\.0+)?%$/.test(val.trim());
+  }
+
+  function qbResolveBucketRemainingFraction(bucket) {
+    if (!bucket || typeof bucket !== 'object') return null;
+    const frac = qbFiniteNumOrNull(bucket.remainingFraction);
+    if (frac !== null) return qbClamp(frac, 0, 1);
+    const remPct = qbFiniteNumOrNull(bucket.remainingPct);
+    if (remPct !== null) return qbClamp(remPct, 0, 100) / 100;
+    const usedPct = qbFiniteNumOrNull(bucket.usedPct);
+    if (usedPct !== null) return qbClamp(100 - usedPct, 0, 100) / 100;
+    return null;
+  }
+
+  function qbIsTransientViewState(view, pools) {
+    if (!view || typeof view !== 'object') return true;
+    const st = String(view.syncState || '').trim().toLowerCase();
+    if (QB_TRANSIENT_SYNC_STATES.has(st)) return true;
+    if (view.ok === false || Boolean(view.error) || view.isStale === true || view.staleDiscarded === true || view.isTransientError === true) {
+      return true;
+    }
+    return !Array.isArray(pools) || pools.length === 0;
   }
 
   function qbNormalizeEpochMsOrNull(val) {
@@ -904,7 +949,8 @@
 
   function qbFormatAutoStartBadgeCopy(badge, nowMs, clickable) {
     if (!badge || !badge.state) return null;
-    const remMs = Number.isFinite(Number(badge.untilMs)) ? Math.max(0, Number(badge.untilMs) - nowMs) : 0;
+    const untilMsNum = qbNormalizeEpochMsOrNull(badge.untilMs);
+    const remMs = untilMsNum !== null ? Math.max(0, untilMsNum - nowMs) : 0;
     const timeStr = remMs > 0 ? qbFormatAutoStartDuration(remMs) : '';
     let label = '';
     let baseTip = '';
@@ -1075,7 +1121,9 @@
   }
 
   function getDecileStep(pct) {
-    const clamped = qbClamp(Number(pct), 0, 100);
+    const pctNum = qbFiniteNumOrNull(pct);
+    if (pctNum === null) return 0;
+    const clamped = qbClamp(pctNum, 0, 100);
     if (clamped <= 10) return 1;
     return Math.min(10, Math.ceil(clamped / 10));
   }
@@ -1095,7 +1143,15 @@
       return `${Number(clamped.toFixed(2))}%`;
     }
     const cleanUpstream = typeof upstreamPercentText === 'string' ? upstreamPercentText.trim() : '';
-    if (cleanUpstream && cleanUpstream !== '未知' && cleanUpstream !== 'Unknown' && cleanUpstream !== '—') {
+    if (
+      cleanUpstream
+      && cleanUpstream !== '未知'
+      && cleanUpstream !== 'Unknown'
+      && cleanUpstream !== '—'
+      && cleanUpstream !== '--'
+      && cleanUpstream !== '--%'
+      && !qbIsZeroPercentString(cleanUpstream)
+    ) {
       return cleanUpstream;
     }
     return `${Math.round(clamped)}%`;
@@ -1455,6 +1511,16 @@
       : view;
     const pools = Array.isArray(normalizedView?.pools) ? normalizedView.pools.filter(Boolean) : [];
     const accountScopeKey = opts.accountScopeKey || normalizedView?.accountScopeKey || (typeof quotaState !== 'undefined' ? quotaState?.accountScopeKey : null) || null;
+    const scopeKeyNorm = qbNormalizeScopeKey(accountScopeKey);
+    const viewSyncState = String(normalizedView?.syncState || '').trim().toLowerCase();
+    const viewTransient = qbIsTransientViewState(normalizedView, pools);
+    const viewIsStale = Boolean(
+      viewSyncState === 'stale'
+      || viewSyncState === 'fallback'
+      || viewSyncState === 'error'
+      || viewSyncState === 'offline'
+      || normalizedView?.isStale === true
+    );
     const autoStartSummary = qbReadAutoStartSummary(accountScopeKey, safeNowMs, opts);
 
     const isStandaloneGeminiVariant = (p) => {
@@ -1522,8 +1588,7 @@
     }) => {
       const normWindowTag = qbNormalizeWindowTag(windowTag) || String(windowTag || '').toLowerCase();
       const noPermission = Boolean(pool?.noPermission || String(pool?.status || '').trim().toLowerCase() === 'no_permission');
-      const rawFracNum = !noPermission ? qbFiniteNumOrNull(bucket?.remainingFraction) : null;
-      const rawFrac = rawFracNum !== null ? qbClamp(rawFracNum, 0, 1) : null;
+      const rawFrac = !noPermission ? qbResolveBucketRemainingFraction(bucket) : null;
       const isEnterpriseSharedRow = Boolean(
         !noPermission
         && rawFrac === null
@@ -1539,7 +1604,7 @@
         ? t('quota.short.no_permission')
         : (isEnterpriseSharedRow
           ? (isPaygRow ? 'PAYG' : t('quota.short.shared_pool'))
-          : (unknown ? t('quota.time.unknown') : qbFormatBoundaryAwarePercent(pct, bucket?.percentText)));
+          : (unknown ? QB_NEUTRAL_PLACEHOLDER : qbFormatBoundaryAwarePercent(pct, bucket?.percentText)));
 
       const inferredDurationMs = bucket
         ? (coreRef?.inferQuotaWindowDurationMs
@@ -1626,7 +1691,7 @@
       }
 
       let weeklyPacingWarnText = '';
-      if (normWindowTag === '7d' && !noPermission && !unknown && !paceSuppressed && hasResetTime && resetAtMs > safeNowMs && pct > 0) {
+      if (normWindowTag === '7d' && !noPermission && !unknown && !paceSuppressed && hasResetTime && resetAtMs > safeNowMs && pct !== null && pct > 0) {
         const coreApi = typeof globalThis !== 'undefined' ? globalThis.__AGContextMeterCore : null;
         const pacing = coreApi && typeof coreApi.computeWeeklyQuotaPacing === 'function'
           ? coreApi.computeWeeklyQuotaPacing({ remainingPct: pct, resetAtMs, nowMs: safeNowMs })
@@ -1656,6 +1721,11 @@
         groupId,
         groupTitle,
         groupSubtitle,
+        accountScopeKey: scopeKeyNorm,
+        syncState: viewSyncState,
+        isTransientError: viewTransient,
+        isStale: viewIsStale,
+        isStaleFallback: false,
         poolKey: resolvedPoolKey,
         bucketId: bucket?.bucketId || null,
         windowKey: normalizedWindowKey,
@@ -1688,7 +1758,7 @@
       if (!p || p.noPermission || !p.isEnterpriseShared) return false;
       const b7 = findBucketByWindow(p, 'weekly');
       const b5 = findBucketByWindow(p, '5h');
-      return !(b7 && b7.remainingFraction != null) && !(b5 && b5.remainingFraction != null);
+      return qbResolveBucketRemainingFraction(b7) === null && qbResolveBucketRemainingFraction(b5) === null;
     };
 
     const items = [];
@@ -1890,8 +1960,136 @@
       preRefreshItems: null,
       drainDonePromise: null,
       scanWaiter: null,
-      activeScanControl: null
+      activeScanControl: null,
+      lastValidRowsByScope: new Map()
     };
+
+    function getScopeSnapshotMap(scopeKey, createIfMissing) {
+      const key = scopeKey || '__default__';
+      let bucketMap = ctrlState.lastValidRowsByScope.get(key);
+      if (!bucketMap && createIfMissing) {
+        if (ctrlState.lastValidRowsByScope.size >= QB_MAX_SCOPE_CACHE) {
+          const oldestKey = ctrlState.lastValidRowsByScope.keys().next().value;
+          if (oldestKey !== undefined) ctrlState.lastValidRowsByScope.delete(oldestKey);
+        }
+        bucketMap = new Map();
+        ctrlState.lastValidRowsByScope.set(key, bucketMap);
+      }
+      return bucketMap || null;
+    }
+
+    function normalizeIncomingItem(rawItem) {
+      const it = rawItem && typeof rawItem === 'object' ? { ...rawItem } : {};
+      const noPermission = Boolean(it.noPermission);
+      const isEnterpriseShared = Boolean(it.isEnterpriseShared);
+      if (noPermission || isEnterpriseShared) {
+        return it;
+      }
+      const pctNum = it.unknown ? null : qbFiniteNumOrNull(it.pct);
+      if (pctNum === null) {
+        const rawText = typeof it.percentText === 'string' ? it.percentText.trim() : '';
+        const safeText = (rawText && !qbIsZeroPercentString(rawText)) ? rawText : QB_NEUTRAL_PLACEHOLDER;
+        return {
+          ...it,
+          pct: null,
+          unknown: true,
+          percentText: safeText,
+          benchmarkPct: null
+        };
+      }
+      const clampedPct = qbClamp(pctNum, 0, 100);
+      return {
+        ...it,
+        pct: clampedPct,
+        unknown: false,
+        percentText: it.percentText || qbFormatBoundaryAwarePercent(clampedPct, null)
+      };
+    }
+
+    function reconcileItemsWithLastValidSnapshot(rawItems, reconcileOpts = {}) {
+      if (!Array.isArray(rawItems)) return rawItems;
+      const normalized = rawItems.map(normalizeIncomingItem);
+      const hasAnyValidPct = normalized.some((it) => (
+        !it.noPermission
+        && !it.isEnterpriseShared
+        && !it.unknown
+        && qbFiniteNumOrNull(it.pct) !== null
+      ));
+      const batchIsTransient = Boolean(
+        reconcileOpts.kind === 'error'
+        || reconcileOpts.kind === 'fallback'
+        || reconcileOpts.isTransient === true
+        || !hasAnyValidPct
+      );
+      const mismatchBlocked = Boolean(reconcileOpts.accountIdentityMismatch === true);
+      let scopeKey = qbNormalizeScopeKey(reconcileOpts.accountScopeKey);
+      if (!scopeKey) {
+        for (let i = 0; i < normalized.length; i += 1) {
+          const cand = qbNormalizeScopeKey(normalized[i]?.accountScopeKey);
+          if (cand) {
+            scopeKey = cand;
+            break;
+          }
+        }
+      }
+      const existingCache = mismatchBlocked ? null : getScopeSnapshotMap(scopeKey, false);
+      let writeCache = null;
+
+      return normalized.map((it) => {
+        if (it.noPermission || it.isEnterpriseShared) return it;
+        const pctNum = it.unknown ? null : qbFiniteNumOrNull(it.pct);
+        const idKey = it.id ? `id:${it.id}` : '';
+        const pwKey = (it.poolKey && it.windowKey) ? `pw:${it.poolKey}::${it.windowKey}` : '';
+        if (pctNum !== null) {
+          if (!mismatchBlocked) {
+            if (!writeCache) writeCache = getScopeSnapshotMap(scopeKey, true);
+            const snap = {
+              pct: pctNum,
+              percentText: it.percentText,
+              hasResetTime: Boolean(it.hasResetTime),
+              resetAtMs: qbNormalizeEpochMsOrNull(it.resetAtMs),
+              remainSec: qbFiniteNumOrNull(it.remainSec),
+              totalSec: it.totalSec,
+              resetAt: it.resetAt || null,
+              benchmarkPct: qbFiniteNumOrNull(it.benchmarkPct),
+              timeSummary: it.timeSummary || '',
+              resetSubtext: it.resetSubtext || '',
+              tokenCaption: it.tokenCaption || ''
+            };
+            if (idKey) writeCache.set(idKey, snap);
+            if (pwKey) writeCache.set(pwKey, snap);
+          }
+          return it;
+        }
+        if ((batchIsTransient || it.isTransientError) && existingCache) {
+          const cached = (idKey && existingCache.get(idKey))
+            || (pwKey && existingCache.get(pwKey))
+            || null;
+          if (cached && qbFiniteNumOrNull(cached.pct) !== null) {
+            return {
+              ...it,
+              pct: cached.pct,
+              percentText: cached.percentText,
+              unknown: false,
+              hasResetTime: cached.hasResetTime,
+              resetAtMs: cached.resetAtMs,
+              remainSec: cached.remainSec,
+              totalSec: cached.totalSec || it.totalSec,
+              resetAt: cached.resetAt,
+              benchmarkPct: cached.benchmarkPct,
+              timeSummary: cached.timeSummary,
+              resetSubtext: cached.resetSubtext,
+              tokenCaption: cached.tokenCaption,
+              weeklyPacingWarnText: '',
+              paceSuppressed: true,
+              isStale: true,
+              isStaleFallback: true
+            };
+          }
+        }
+        return it;
+      });
+    }
 
     function resolveCurrentLangTag(explicitLang = null) {
       if (typeof explicitLang === 'string' && explicitLang.trim()) return explicitLang.trim();
@@ -1918,27 +2116,31 @@
         const resetBucket = it.resetAtMs != null
           ? `${it.resetAtMs}:${it.remainSec != null ? Math.floor(Number(it.remainSec) / 60) : ''}`
           : `sec:${it.remainSec ?? ''}`;
+        const pctSigVal = qbFiniteNumOrNull(it.pct);
+        const benchSigVal = qbFiniteNumOrNull(it.benchmarkPct);
         const paletteLeadHex = getPoolPalette(it.paletteId).steps[8] || '';
         rowParts.push([
           it.groupId || '',
           it.groupTitle || '',
           it.groupSubtitle || '',
           it.id || '',
+          it.accountScopeKey || '',
           it.poolKey || '',
           it.bucketId || '',
           it.windowKey || '',
           it.paletteId || '',
           paletteLeadHex,
-          it.pct === null || it.pct === undefined || !Number.isFinite(Number(it.pct)) ? 'null' : Number(it.pct).toFixed(4),
+          pctSigVal === null ? 'null' : pctSigVal.toFixed(4),
           it.percentText || '',
           it.unknown ? 1 : 0,
           it.noPermission ? 1 : 0,
           it.isEnterpriseShared ? 1 : 0,
+          it.isStale || it.isStaleFallback ? 1 : 0,
           it.hasResetTime ? 1 : 0,
           resetBucket,
           it.resetAt || '',
           it.totalSec ?? '',
-          it.benchmarkPct === null || it.benchmarkPct === undefined || !Number.isFinite(Number(it.benchmarkPct)) ? '' : Math.round(Number(it.benchmarkPct)),
+          benchSigVal === null ? '' : Math.round(benchSigVal),
           it.title || '',
           it.timeSummary || '',
           it.resetSubtext || '',
@@ -2113,6 +2315,7 @@
       const isPending = Boolean(opts.isPending);
       const isUnknown = Boolean(colorSpec?.isUnknown);
       const isNoPerm = Boolean(colorSpec?.isNoPermission);
+      const pctNum = qbFiniteNumOrNull(pctValue);
 
       if (isPending) {
         qbSetAttrIfChanged(row.ringArc, 'stroke-dashoffset', QB_MINI_C.toFixed(3));
@@ -2123,17 +2326,21 @@
         return;
       }
 
-      if (isUnknown || isNoPerm || pctValue === null || pctValue === undefined || !Number.isFinite(Number(pctValue))) {
+      if (isUnknown || isNoPerm || pctNum === null) {
         qbSetAttrIfChanged(row.ringArc, 'stroke-dashoffset', QB_MINI_C.toFixed(3));
         const nextStroke = isNoPerm ? colorSpec.hex : 'transparent';
         if (row.ringArc.style && row.ringArc.style.stroke !== nextStroke) row.ringArc.style.stroke = nextStroke;
-        qbSetTextIfChanged(row.pctEl, opts.percentText || (isNoPerm ? t('quota.short.no_permission') : t('quota.time.unknown')));
+        const candidateText = typeof opts.percentText === 'string' ? opts.percentText.trim() : '';
+        const neutralText = isNoPerm
+          ? (candidateText || t('quota.short.no_permission'))
+          : ((candidateText && !qbIsZeroPercentString(candidateText)) ? candidateText : QB_NEUTRAL_PLACEHOLDER);
+        qbSetTextIfChanged(row.pctEl, neutralText);
         qbToggleClass(row.pctEl, 'is-pending', true);
         qbToggleClass(row.pctEl, 'is-red-alert', false);
         return;
       }
 
-      const clamped = qbClamp(Number(pctValue), 0, 100);
+      const clamped = qbClamp(pctNum, 0, 100);
       const arcStroke = clamped <= 0.01 ? (colorSpec.isZero ? RED_ALERT_HEX : 'transparent') : colorSpec.hex;
       const offset = clamped <= 0.01 && colorSpec.isZero ? QB_MINI_C * 0.96 : QB_MINI_C * (1 - clamped / 100);
 
@@ -2147,14 +2354,16 @@
 
     function renderPacingRailFrame(row, pct, bench, markerOpacity, colorSpec) {
       const spec = colorSpec || row.visualSpec;
-      if (spec.isUnknown || spec.isNoPermission || bench === null || bench === undefined || !Number.isFinite(Number(bench))) {
+      const pctNum = qbFiniteNumOrNull(pct);
+      const benchNum = qbFiniteNumOrNull(bench);
+      if (spec.isUnknown || spec.isNoPermission || pctNum === null || benchNum === null) {
         setPacingRailEmpty(row);
         row.pacingRailWrap.setAttribute('data-rail-empty', 'true');
         return;
       }
       row.pacingRailWrap.removeAttribute('data-rail-empty');
-      const safePct = qbClamp(Number(pct) || 0, 0, 100);
-      const safeBench = qbClamp(Number(bench), 0, 100);
+      const safePct = qbClamp(pctNum, 0, 100);
+      const safeBench = qbClamp(benchNum, 0, 100);
       const baseEnd = Math.min(safePct, safeBench);
       const deltaWidth = Math.abs(safeBench - safePct);
 
@@ -2189,7 +2398,7 @@
       if (row.pacingMarker.style) {
         row.pacingMarker.style.opacity = '0';
       }
-      row.visualBenchPct = 0;
+      row.visualBenchPct = null;
     }
 
     function setMetaSoftened(row, softened) {
@@ -2202,7 +2411,8 @@
     function renderCircularDial(row, dialPct, remainSec, resetAt, colorSpec, opts = {}) {
       const spec = colorSpec || row.visualSpec || resolveDecileSpec(row.paletteId, row.committed?.pct, getSurfaceOpts());
       const d = row.dial;
-      const isPendingDial = Boolean(opts.pending || remainSec === null || remainSec === undefined || !Number.isFinite(Number(remainSec)));
+      const safeRemainSec = qbFiniteNumOrNull(remainSec);
+      const isPendingDial = Boolean(opts.pending || safeRemainSec === null);
 
       qbSetAttrIfChanged(d.stopStart, 'stop-color', spec.dialStart);
       qbSetAttrIfChanged(d.stopEnd, 'stop-color', spec.dialEnd);
@@ -2228,7 +2438,7 @@
       if (d.wrapper.getAttribute?.('data-dial-pending') !== null) {
         d.wrapper.removeAttribute('data-dial-pending');
       }
-      const clamped = qbClamp(Number(dialPct) || 0, 0, 100);
+      const clamped = qbClamp(qbFiniteNumOrNull(dialPct) ?? 0, 0, 100);
       qbSetAttrIfChanged(d.arc, 'stroke-dashoffset', (QB_DIAL_C * (1 - clamped / 100)).toFixed(3));
 
       if (clamped <= 0.5) {
@@ -2241,14 +2451,14 @@
         if (d.tipDot.style && d.tipDot.style.opacity !== '1') d.tipDot.style.opacity = '1';
       }
 
-      const { left, right, totalHours } = splitDialTotalHours(remainSec);
+      const { left, right, totalHours } = splitDialTotalHours(safeRemainSec);
       qbSetTextIfChanged(d.leftSpan, left);
       qbSetTextIfChanged(d.rightSpan, right);
       if (d.digits.style && d.digits.style.color !== spec.digitColor) d.digits.style.color = spec.digitColor;
       qbToggleClass(d.digits, 'is-three-digits', totalHours >= 100);
 
       const remPct = Math.round(clamped);
-      const baseTipStr = formatExactTotalHoursTooltip(remainSec, remPct, resetAt);
+      const baseTipStr = formatExactTotalHoursTooltip(safeRemainSec, remPct, resetAt);
       const tipStr = row.committed?.weeklyPacingWarnText
         ? `${baseTipStr} · ${row.committed.weeklyPacingWarnText}`
         : baseTipStr;
@@ -2270,7 +2480,7 @@
       }
       const clickable = Boolean(onOpenAutoStartSettings);
       const tag = clickable ? 'button' : 'span';
-      const refNowMs = Number.isFinite(Number(nowMs)) ? Number(nowMs) : (Number.isFinite(Number(badge.resolvedAtMs)) ? Number(badge.resolvedAtMs) : Date.now());
+      const refNowMs = qbNormalizeEpochMsOrNull(nowMs) ?? qbNormalizeEpochMsOrNull(badge.resolvedAtMs) ?? Date.now();
       const copy = qbFormatAutoStartBadgeCopy(badge, refNowMs, clickable);
       if (!copy) {
         if (row.autoStartChip) {
@@ -2384,7 +2594,15 @@
         row.tokenCaptionEl.hidden = true;
       }
 
-      row.segGrid.setAttribute('aria-valuenow', data.pct === null ? '0' : String(Math.round(data.pct)));
+      const pctNum = (data.unknown || data.noPermission) ? null : qbFiniteNumOrNull(data.pct);
+      if (pctNum === null) {
+        row.segGrid.removeAttribute?.('aria-valuenow');
+        qbSetAttrIfChanged(row.segGrid, 'aria-valuetext', data.percentText || QB_NEUTRAL_PLACEHOLDER);
+      } else {
+        const roundedPct = Math.round(qbClamp(pctNum, 0, 100));
+        qbSetAttrIfChanged(row.segGrid, 'aria-valuenow', String(roundedPct));
+        qbSetAttrIfChanged(row.segGrid, 'aria-valuetext', data.percentText || `${roundedPct}%`);
+      }
       row.segGrid.setAttribute('aria-label', data.title || '');
       if (data.weeklyPacingWarnText) {
         row.segGrid.title = data.weeklyPacingWarnText;
@@ -2393,16 +2611,19 @@
         row.segGrid.title = '';
         if (row.pacingRailWrap) row.pacingRailWrap.title = '';
       }
-      row.el.setAttribute('data-quota-state', data.noPermission ? 'no_permission' : (data.unknown ? 'unknown' : (spec.isRedAlert ? 'alert' : 'normal')));
+      row.el.setAttribute('data-quota-state', data.noPermission ? 'no_permission' : (pctNum === null ? 'unknown' : (spec.isRedAlert ? 'alert' : 'normal')));
+      row.el.setAttribute('data-quota-stale', (data.isStale || data.isStaleFallback) ? 'true' : 'false');
       row.el.setAttribute('data-decile-step', String(spec.step));
       row.el.setAttribute('data-red-alert', spec.isRedAlert ? 'true' : 'false');
     }
 
     function renderRowStatic(row, data, rowOpts = {}) {
+      const safeData = normalizeIncomingItem(data);
+      const pctNum = (safeData.unknown || safeData.noPermission) ? null : qbFiniteNumOrNull(safeData.pct);
       const forceRow = rowOpts?.forceRefresh === true;
       const surfaceOpts = getSurfaceOpts();
-      const colorSpec = resolveDecileSpec(row.paletteId, data.pct, { unknown: data.unknown, noPermission: data.noPermission, ...surfaceOpts });
-      const cellSpec = (data.unknown || data.noPermission) ? { activeCells: 0, fullCells: 0, tailRatio: 0 } : computeCellSpec(data.pct);
+      const colorSpec = resolveDecileSpec(row.paletteId, pctNum, { unknown: safeData.unknown || pctNum === null, noPermission: safeData.noPermission, ...surfaceOpts });
+      const cellSpec = (safeData.unknown || safeData.noPermission || pctNum === null) ? { activeCells: 0, fullCells: 0, tailRatio: 0 } : computeCellSpec(pctNum);
 
       row.pacingRailWrap.classList?.remove?.('is-animating-rail');
 
@@ -2413,39 +2634,41 @@
         row.paletteId,
         getPoolPalette(row.paletteId).steps[8],
         ctrlState.colorMode,
-        data.pct === null ? 'null' : Number(data.pct).toFixed(2),
+        pctNum === null ? 'null' : pctNum.toFixed(2),
         String(surfaceOpts?.surface || ''),
         surfaceOpts?.isLight ? 'light' : 'dark'
       ].join('|');
-      const badgeSig = (data.badges || []).map(b => `${b.label}:${b.isCurrent ? 1 : 0}`).join('|');
-      const autoSig = data.autoStartBadge
-        ? `${data.autoStartBadge.state}:${data.autoStartBadge.untilMs ?? ''}:${data.autoStartBadge.label || ''}:${data.autoStartBadge.title || ''}`
+      const badgeSig = (safeData.badges || []).map(b => `${b.label}:${b.isCurrent ? 1 : 0}`).join('|');
+      const autoSig = safeData.autoStartBadge
+        ? `${safeData.autoStartBadge.state}:${safeData.autoStartBadge.untilMs ?? ''}:${safeData.autoStartBadge.label || ''}:${safeData.autoStartBadge.title || ''}`
         : '';
-      const resetSigPart = data.resetAtMs != null
-        ? `${data.resetAtMs}:${data.remainSec != null ? Math.floor(Number(data.remainSec) / 60) : ''}`
-        : String(data.remainSec ?? '');
+      const resetSigPart = safeData.resetAtMs != null
+        ? `${safeData.resetAtMs}:${safeData.remainSec != null ? Math.floor(Number(safeData.remainSec) / 60) : ''}`
+        : String(safeData.remainSec ?? '');
       const langProbe = `${resolveCurrentLangTag()}:${typeof t === 'function' ? String(t('quota.dial.pending') || '') : ''}`;
+      const benchNum = qbFiniteNumOrNull(safeData.benchmarkPct);
       const staticMetaSig = [
         cellSig,
         langProbe,
-        data.title || '',
+        safeData.title || '',
         badgeSig,
         autoSig,
-        data.percentText || '',
-        data.timeSummary || '',
-        data.resetSubtext || '',
-        data.tokenCaption || '',
-        data.weeklyPacingWarnText || '',
-        data.benchmarkPct === null || data.benchmarkPct === undefined ? '' : Math.round(Number(data.benchmarkPct)),
-        data.hasResetTime ? 1 : 0,
+        safeData.percentText || '',
+        safeData.timeSummary || '',
+        safeData.resetSubtext || '',
+        safeData.tokenCaption || '',
+        safeData.weeklyPacingWarnText || '',
+        benchNum === null ? '' : Math.round(benchNum),
+        safeData.hasResetTime ? 1 : 0,
         resetSigPart,
-        data.resetAt || '',
-        data.noPermission ? 1 : 0,
-        data.unknown ? 1 : 0
+        safeData.resetAt || '',
+        safeData.noPermission ? 1 : 0,
+        safeData.unknown || pctNum === null ? 1 : 0,
+        safeData.isStale || safeData.isStaleFallback ? 1 : 0
       ].join('||');
       if (!forceRow && row.lastStaticMetaSig === staticMetaSig && row.committed) {
-        row.liveRemainSec = data.remainSec;
-        row.committed = { ...data };
+        row.liveRemainSec = safeData.remainSec;
+        row.committed = { ...safeData };
         return;
       }
       row.lastStaticMetaSig = staticMetaSig;
@@ -2460,7 +2683,7 @@
         for (let i = 0; i < QB_CELL_COUNT; i += 1) {
           if (i < cellSpec.activeCells) {
             const isTail = i === cellSpec.activeCells - 1 && cellSpec.fullCells < cellSpec.activeCells;
-            const cellHex = resolveCellColor(row.paletteId, i, data.pct, ctrlState.colorMode, surfaceOpts);
+            const cellHex = resolveCellColor(row.paletteId, i, pctNum, ctrlState.colorMode, surfaceOpts);
             setCellLit(row.cells[i], cellHex, isTail ? cellSpec.tailRatio : 1, false);
           } else {
             setCellEmpty(row.cells[i], false);
@@ -2468,19 +2691,20 @@
         }
       }
 
-      setRingAndPct(row, data.pct, colorSpec, { isPending: false, percentText: data.percentText });
-      renderPacingRailFrame(row, data.pct, data.benchmarkPct, 1, colorSpec);
-      applyRowMetaAndBadges(row, data, colorSpec);
+      setRingAndPct(row, pctNum, colorSpec, { isPending: false, percentText: safeData.percentText });
+      renderPacingRailFrame(row, pctNum, benchNum, 1, colorSpec);
+      applyRowMetaAndBadges(row, safeData, colorSpec);
       setMetaSoftened(row, false);
 
-      row.liveRemainSec = data.remainSec;
-      row.committed = { ...data };
-      const dialPct = (data.hasResetTime && data.remainSec !== null && data.totalSec > 0)
-        ? qbClamp((data.remainSec / data.totalSec) * 100, 0, 100)
+      row.liveRemainSec = safeData.remainSec;
+      row.committed = { ...safeData };
+      const remainSecNum = qbFiniteNumOrNull(safeData.remainSec);
+      const dialPct = (safeData.hasResetTime && remainSecNum !== null && safeData.totalSec > 0)
+        ? qbClamp((remainSecNum / safeData.totalSec) * 100, 0, 100)
         : 0;
-      renderCircularDial(row, dialPct, data.remainSec, data.resetAt, colorSpec, { pending: !data.hasResetTime || data.noPermission });
+      renderCircularDial(row, dialPct, remainSecNum, safeData.resetAt, colorSpec, { pending: !safeData.hasResetTime || safeData.noPermission });
 
-      row.visualPct = data.pct === null ? 0 : data.pct;
+      row.visualPct = pctNum;
       row.visualLitCount = cellSpec.activeCells;
       row.visualSpec = colorSpec;
     }
@@ -2504,7 +2728,7 @@
       titleWrap.appendChild(badgeList);
 
       const summary = qbCreateEl('div', 'row-summary', undefined, boardDoc);
-      const pctEl = qbCreateEl('span', 'row-pct', '--%', boardDoc);
+      const pctEl = qbCreateEl('span', 'row-pct', QB_NEUTRAL_PLACEHOLDER, boardDoc);
       const sepEl = qbCreateEl('span', 'row-sep', '·', boardDoc);
       const timeSummaryEl = qbCreateEl('span', 'row-time-summary', '', boardDoc);
 
@@ -2547,7 +2771,6 @@
       segGrid.setAttribute('role', 'progressbar');
       segGrid.setAttribute('aria-valuemin', '0');
       segGrid.setAttribute('aria-valuemax', '100');
-      segGrid.setAttribute('aria-valuenow', '0');
       segGrid.setAttribute('aria-label', item.title || '');
 
       const cells = [];
@@ -2615,12 +2838,12 @@
         cells,
         dial,
         committed: { ...item },
-        visualPct: item.pct === null ? 0 : item.pct,
-        visualBenchPct: item.benchmarkPct === null ? 0 : item.benchmarkPct,
+        visualPct: qbFiniteNumOrNull(item.pct),
+        visualBenchPct: qbFiniteNumOrNull(item.benchmarkPct),
         visualLitCount: 0,
         visualSpec: resolveDecileSpec(item.paletteId, item.pct, { unknown: item.unknown, noPermission: item.noPermission, ...getSurfaceOpts() }),
         dialVisualPct: 0,
-        liveRemainSec: item.remainSec
+        liveRemainSec: qbFiniteNumOrNull(item.remainSec)
       };
     }
 
@@ -2689,16 +2912,18 @@
       const snaps = ctrlState.rows.map((row, idx) => {
         const target = targetItems[idx] || row.committed;
         const targetSpec = resolveDecileSpec(row.paletteId, target.pct, { unknown: target.unknown, noPermission: target.noPermission, ...surfaceOpts });
-        const hasReset = Boolean(target.hasResetTime && target.remainSec !== null && !target.noPermission);
-        const toPct = hasReset ? qbClamp((target.remainSec / Math.max(1, target.totalSec)) * 100, 0, 100) : 0;
+        const targetRemainSec = qbFiniteNumOrNull(target.remainSec);
+        const hasReset = Boolean(target.hasResetTime && targetRemainSec !== null && !target.noPermission);
+        const toPct = hasReset ? qbClamp((targetRemainSec / Math.max(1, target.totalSec)) * 100, 0, 100) : 0;
+        const fromSecNum = qbFiniteNumOrNull(row.liveRemainSec);
         return {
           row,
           target,
           hasReset,
           fromPct: row.dialVisualPct,
           toPct,
-          fromSec: Number.isFinite(Number(row.liveRemainSec)) ? Number(row.liveRemainSec) : (hasReset ? target.remainSec : 0),
-          toSec: hasReset ? target.remainSec : 0,
+          fromSec: fromSecNum !== null ? fromSecNum : (hasReset ? targetRemainSec : 0),
+          toSec: hasReset ? targetRemainSec : 0,
           resetAt: target.resetAt,
           targetSpec
         };
@@ -2764,9 +2989,9 @@
           clearRowScan(row);
           row.pacingRailWrap.classList?.add?.('is-animating-rail');
 
-          const startLit = row.visualLitCount;
-          const startPct = row.visualPct;
-          const startBench = row.visualBenchPct;
+          const startLit = qbFiniteNumOrNull(row.visualLitCount) ?? 0;
+          const startPct = qbFiniteNumOrNull(row.visualPct);
+          const startBench = qbFiniteNumOrNull(row.visualBenchPct) ?? 0;
           const startSpec = row.visualSpec;
 
           let duration = 0;
@@ -2970,19 +3195,21 @@
 
         const k = QB_PROD_SPEED_SCALE;
         const configs = ctrlState.rows.map((row, idx) => {
-          const target = targetItems[idx] || row.committed;
-          const colorSpec = resolveDecileSpec(row.paletteId, target.pct, { unknown: target.unknown, noPermission: target.noPermission, ...surfaceOpts });
-          const cellSpec = (target.unknown || target.noPermission) ? { activeCells: 0, fullCells: 0, tailRatio: 0 } : computeCellSpec(target.pct);
+          const target = normalizeIncomingItem(targetItems[idx] || row.committed);
+          const targetPctNum = (target.unknown || target.noPermission) ? null : qbFiniteNumOrNull(target.pct);
+          const colorSpec = resolveDecileSpec(row.paletteId, targetPctNum, { unknown: target.unknown || targetPctNum === null, noPermission: target.noPermission, ...surfaceOpts });
+          const cellSpec = (target.unknown || target.noPermission || targetPctNum === null) ? { activeCells: 0, fullCells: 0, tailRatio: 0 } : computeCellSpec(targetPctNum);
 
           row.pacingRailWrap.classList?.add?.('is-animating-rail');
 
-          const startPct = Number.isFinite(Number(row.visualPct)) ? Number(row.visualPct) : 0;
-          const startLit = Number.isFinite(Number(row.visualLitCount)) ? Number(row.visualLitCount) : 0;
-          const startBench = Number.isFinite(Number(row.visualBenchPct)) ? Number(row.visualBenchPct) : null;
-          const targetPct = target.pct === null || target.pct === undefined ? 0 : Number(target.pct);
+          const startPctNum = qbFiniteNumOrNull(row.visualPct);
+          const startPct = startPctNum !== null ? startPctNum : 0;
+          const startLit = qbFiniteNumOrNull(row.visualLitCount) ?? 0;
+          const startBench = qbFiniteNumOrNull(row.visualBenchPct);
+          const targetBenchNum = qbFiniteNumOrNull(target.benchmarkPct);
           const deltaCells = Math.abs(cellSpec.activeCells - startLit);
           const syncDuration = qbClamp(deltaCells > 0 ? Math.max(260, deltaCells * 24) : 240, 220, 420) * Math.min(k, 2.2);
-          return { row, target, colorSpec, cellSpec, startPct, startLit, startBench, targetPct, syncDuration, metaRevealed: false };
+          return { row, target, colorSpec, cellSpec, startPct, startLit, startBench, targetPctNum, targetBenchNum, syncDuration, metaRevealed: false };
         });
 
         const startTime = nowPerf();
@@ -2993,17 +3220,19 @@
           let allDone = true;
 
           for (const cfg of configs) {
-            const { row, target, colorSpec, cellSpec, startPct, startLit, startBench, targetPct, syncDuration } = cfg;
+            const { row, target, colorSpec, cellSpec, startPct, startLit, startBench, targetPctNum, targetBenchNum, syncDuration } = cfg;
             const progress = syncDuration > 0 ? qbClamp(elapsed / syncDuration, 0, 1) : 1;
             if (progress < 1) allDone = false;
 
             const eased = qbEaseOutCubic(progress);
-            const curPct = progress >= 1 ? targetPct : (startPct + (targetPct - startPct) * eased);
-            const curBench = target.benchmarkPct === null
+            const curPct = targetPctNum === null
+              ? null
+              : (progress >= 1 ? targetPctNum : (startPct + (targetPctNum - startPct) * eased));
+            const curBench = targetBenchNum === null
               ? null
               : (progress >= 1
-                ? target.benchmarkPct
-                : ((startBench ?? target.benchmarkPct) + (target.benchmarkPct - (startBench ?? target.benchmarkPct)) * eased));
+                ? targetBenchNum
+                : ((startBench ?? targetBenchNum) + (targetBenchNum - (startBench ?? targetBenchNum)) * eased));
 
             const expectedLit = progress >= 1
               ? cellSpec.activeCells
@@ -3012,7 +3241,7 @@
             while (row.visualLitCount < expectedLit) {
               const idx = row.visualLitCount;
               const isTail = idx === cellSpec.activeCells - 1 && cellSpec.fullCells < cellSpec.activeCells;
-              const cellHex = resolveCellColor(row.paletteId, idx, targetPct, ctrlState.colorMode, surfaceOpts);
+              const cellHex = resolveCellColor(row.paletteId, idx, targetPctNum, ctrlState.colorMode, surfaceOpts);
               setCellLit(row.cells[idx], cellHex, isTail ? cellSpec.tailRatio : 1, true);
               row.visualLitCount += 1;
             }
@@ -3023,9 +3252,9 @@
 
             row.visualPct = curPct;
             row.visualSpec = colorSpec;
-            setRingAndPct(row, target.pct === null ? null : curPct, colorSpec, {
+            setRingAndPct(row, curPct, colorSpec, {
               isPending: false,
-              percentText: progress >= 1 ? target.percentText : (target.pct === null ? target.percentText : `${Math.round(curPct)}%`)
+              percentText: curPct === null ? target.percentText : (progress >= 1 ? target.percentText : `${Math.round(curPct)}%`)
             });
             renderPacingRailFrame(row, curPct, curBench, 1, colorSpec);
 
@@ -3040,22 +3269,22 @@
             scheduleRaf(tick);
           } else {
             for (const cfg of configs) {
-              const { row, target, colorSpec, cellSpec } = cfg;
+              const { row, target, colorSpec, cellSpec, targetPctNum, targetBenchNum } = cfg;
               row.pacingRailWrap.classList?.remove?.('is-animating-rail');
               for (let i = 0; i < QB_CELL_COUNT; i += 1) {
                 if (i < cellSpec.activeCells) {
                   const isTail = i === cellSpec.activeCells - 1 && cellSpec.fullCells < cellSpec.activeCells;
-                  const cellHex = resolveCellColor(row.paletteId, i, target.pct, ctrlState.colorMode, surfaceOpts);
+                  const cellHex = resolveCellColor(row.paletteId, i, targetPctNum, ctrlState.colorMode, surfaceOpts);
                   setCellLit(row.cells[i], cellHex, isTail ? cellSpec.tailRatio : 1, false);
                 } else {
                   setCellEmpty(row.cells[i], false);
                 }
               }
-              renderPacingRailFrame(row, target.pct, target.benchmarkPct, 1, colorSpec);
+              renderPacingRailFrame(row, targetPctNum, targetBenchNum, 1, colorSpec);
               applyRowMetaAndBadges(row, target, colorSpec);
               setMetaSoftened(row, false);
-              setRingAndPct(row, target.pct, colorSpec, { isPending: false, percentText: target.percentText });
-              row.visualPct = target.pct === null ? 0 : target.pct;
+              setRingAndPct(row, targetPctNum, colorSpec, { isPending: false, percentText: target.percentText });
+              row.visualPct = targetPctNum;
               row.visualLitCount = cellSpec.activeCells;
               row.visualSpec = colorSpec;
               row.committed = { ...target };
@@ -3076,10 +3305,13 @@
     }
 
     function syncStatic(items, opts = {}) {
-      const effItems = items === undefined && ctrlState.rows.length
+      const rawEffItems = items === undefined && ctrlState.rows.length
         ? ctrlState.rows.map(r => ({ ...r.committed, remainSec: r.liveRemainSec }))
         : items;
-      if (!boardEl || !Array.isArray(effItems)) return false;
+      if (!boardEl || !Array.isArray(rawEffItems)) return false;
+      const effItems = items === undefined
+        ? rawEffItems
+        : reconcileItemsWithLastValidSnapshot(rawEffItems, opts);
 
       if (
         ctrlState.hasRenderedOnce &&
@@ -3158,8 +3390,9 @@
             syncRowAutoStartChip(row, autoBadge, row.visualSpec, nowMs);
           }
         }
-        if (!c.hasResetTime || !Number.isFinite(Number(c.resetAtMs)) || c.noPermission) continue;
-        const remainSec = Math.max(0, Math.floor((Number(c.resetAtMs) - nowMs) / 1000));
+        const resetAtMsNum = qbNormalizeEpochMsOrNull(c.resetAtMs);
+        if (!c.hasResetTime || resetAtMsNum === null || c.noPermission) continue;
+        const remainSec = Math.max(0, Math.floor((resetAtMsNum - nowMs) / 1000));
         row.liveRemainSec = remainSec;
         const dialPct = qbClamp((remainSec / Math.max(1, c.totalSec)) * 100, 0, 100);
         if (ctrlState.activeRafs.size === 0 && !ctrlState.refreshCycleActive) {
@@ -3233,9 +3466,12 @@
         ctrlState.scanWaiter.markRpcArrived();
       }
 
-      const itemsToApply = (Array.isArray(targetItems) && targetItems.length)
+      const rawItemsToApply = (Array.isArray(targetItems) && targetItems.length)
         ? targetItems
         : ctrlState.preRefreshItems;
+      const itemsToApply = Array.isArray(rawItemsToApply)
+        ? reconcileItemsWithLastValidSnapshot(rawItemsToApply, { ...opts, kind })
+        : rawItemsToApply;
 
       if (ctrlState.hasRenderedOnce && isBoardHidden({ useCache: true })) {
         cancelAllAnimations();
@@ -3503,6 +3739,7 @@
       ctrlState.hasRenderedOnce = false;
       ctrlState.pendingHiddenItems = null;
       ctrlState.pendingHiddenOpts = null;
+      ctrlState.lastValidRowsByScope.clear();
       recordContainerSignature('');
     }
 
@@ -3534,8 +3771,10 @@
           visualBenchPct: r.visualBenchPct,
           decileStep: r.visualSpec?.step ?? 0,
           isRedAlert: Boolean(r.visualSpec?.isRedAlert),
+          isZero: Boolean(r.visualSpec?.isZero),
           isUnknown: Boolean(r.visualSpec?.isUnknown),
           isNoPermission: Boolean(r.visualSpec?.isNoPermission),
+          isStale: Boolean(r.committed?.isStale || r.committed?.isStaleFallback),
           colorHex: r.visualSpec?.hex || null,
           rawColorHex: r.visualSpec?.rawHex || r.visualSpec?.hex || null,
           cellColors: r.cells.slice(0, r.visualLitCount).map(c => c.fillEl?.style?.backgroundColor || null),

@@ -191,6 +191,20 @@ function createSidebarAccountController(deps = {}) {
   let quotaCardOpener = null;
   let hoveredQuotaArc = null;
   let lastDualQuota = null;
+  const SA_NEUTRAL_PLACEHOLDER = '--';
+  const SA_TRANSIENT_SYNC_STATES = new Set([
+    'error',
+    'loading',
+    'offline',
+    'unhydrated',
+    'pending',
+    'timeout',
+    'failed',
+    's0'
+  ]);
+  const SA_MAX_ACCOUNT_CACHE = 64;
+  const lastValidDualQuotaByAccount = new Map();
+  const lastValidCompactHintByAccount = new Map();
   let lastPlanInfo = { text: '', fullText: '', isUltra: false, unknown: true };
   let lastLang = 'zh-CN';
   let switchingEmail = null;
@@ -412,7 +426,7 @@ function createSidebarAccountController(deps = {}) {
     }
 
     const code = String(acc?.tierCode || quotaView?.planTierKey || '').trim().toUpperCase();
-    const mult = Number(acc?.multiplier ?? acc?.planMultiplier ?? planStatus?.multiplier);
+    const mult = saFiniteNumOrNull(acc?.multiplier ?? acc?.planMultiplier ?? planStatus?.multiplier);
     const raw = String(
       acc?.planLabel
       || acc?.tierName
@@ -487,11 +501,58 @@ function createSidebarAccountController(deps = {}) {
     return typeof val === 'string' ? val.trim().toLowerCase() : '';
   }
 
+  function saFiniteNumOrNull(val) {
+    if (val === null || val === undefined || typeof val === 'boolean') return null;
+    if (typeof val !== 'number' && typeof val !== 'string') return null;
+    if (typeof val === 'string' && !val.trim()) return null;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function saParseBucketRemainingPct(bucket) {
+    if (!bucket || typeof bucket !== 'object') return null;
+    const frac = saFiniteNumOrNull(bucket.remainingFraction);
+    if (frac !== null) {
+      return Math.max(0, Math.min(100, Math.round(Math.max(0, Math.min(1, frac)) * 1000) / 10));
+    }
+    const remPct = saFiniteNumOrNull(bucket.remainingPct);
+    if (remPct !== null) {
+      return Math.max(0, Math.min(100, Math.round(Math.max(0, Math.min(100, remPct)) * 10) / 10));
+    }
+    const usedPct = saFiniteNumOrNull(bucket.usedPct);
+    if (usedPct !== null) {
+      return Math.max(0, Math.min(100, Math.round(Math.max(0, Math.min(100, 100 - usedPct)) * 10) / 10));
+    }
+    return null;
+  }
+
+  function saResolveAccountCacheKey(acc) {
+    if (!acc || typeof acc !== 'object') return '';
+    return normalizeQuotaIdentity(acc.accountScopeKey)
+      || normalizeQuotaIdentity(acc.email)
+      || normalizeQuotaIdentity(acc.accountId);
+  }
+
+  function saSetBoundedCacheEntry(map, key, value) {
+    if (!map || !key) return;
+    if (map.has(key)) map.delete(key);
+    else if (map.size >= SA_MAX_ACCOUNT_CACHE) {
+      const oldestKey = map.keys().next().value;
+      if (oldestKey !== undefined) map.delete(oldestKey);
+    }
+    map.set(key, value);
+  }
+
   function resolveDualWindowQuota(acc, quotaView) {
     const hasQuotaView = Boolean(quotaView && typeof quotaView === 'object');
     const flaggedMismatch = Boolean(hasQuotaView && quotaView.accountIdentityMismatch === true);
     const flaggedStaleDiscarded = Boolean(hasQuotaView && quotaView.staleDiscarded === true);
     const flaggedUnverified = Boolean(hasQuotaView && quotaView.identityVerified === false);
+    const liveSyncState = hasQuotaView ? String(quotaView.syncState || '').trim().toLowerCase() : '';
+    const liveIsTransientFailure = Boolean(
+      hasQuotaView
+      && (SA_TRANSIENT_SYNC_STATES.has(liveSyncState) || quotaView.ok === false || Boolean(quotaView.error))
+    );
 
     const accScope = normalizeQuotaIdentity(acc?.accountScopeKey);
     const accEmail = normalizeQuotaIdentity(acc?.email);
@@ -511,59 +572,6 @@ function createSidebarAccountController(deps = {}) {
     const livePools = Array.isArray(quotaView?.pools) ? quotaView.pools.filter(Boolean) : [];
     const accPools = Array.isArray(acc?.quotaSnapshot?.pools) ? acc.quotaSnapshot.pools.filter(Boolean) : [];
 
-    let quotaSource = 'none';
-    let pools = [];
-    let isStale = false;
-    let canUseLiveView = false;
-
-    if (acc) {
-      if (!rejectedLive && identityMatched && livePools.length > 0) {
-        quotaSource = 'live';
-        pools = livePools;
-        canUseLiveView = true;
-        isStale = Boolean(quotaView.syncState === 'stale' || quotaView.isStale === true);
-      } else if (accPools.length > 0) {
-        quotaSource = 'snapshot';
-        pools = accPools;
-        isStale = true;
-      } else if (!rejectedLive && !hasQvIdentity && livePools.length > 0) {
-        quotaSource = 'unverified';
-        pools = livePools;
-        canUseLiveView = true;
-        isStale = true;
-      } else {
-        quotaSource = 'none';
-        pools = [];
-        isStale = Boolean(isMismatch || flaggedStaleDiscarded || flaggedUnverified);
-      }
-    }
-
-    const empty = {
-      hasAny: false,
-      pct5h: null,
-      pctWeekly: null,
-      poolKey: '',
-      poolTitle: '',
-      currentModelLabel: canUseLiveView ? String(quotaView?.currentModel?.productLabel || '') : '',
-      currentModelPoolKey: canUseLiveView ? String(quotaView?.currentModel?.poolKey || '') : '',
-      isFallbackPool: false,
-      reset5h: '',
-      resetWeekly: '',
-      reset5hTime: '',
-      resetWeeklyTime: '',
-      fetchedAtMs: Number(
-        (canUseLiveView ? quotaView?.fetchedAtMs : null)
-        || acc?.quotaSnapshot?.fetchedAtMs
-        || acc?.lastQuotaUpdatedAtMs
-        || 0
-      ) || null,
-      credits: null,
-      quotaSource,
-      isStale,
-      isMismatch: Boolean(acc && isMismatch)
-    };
-    if (!acc || pools.length === 0) return empty;
-
     const isPermittedPool = (p) => Boolean(p && !p.noPermission && p.status !== 'no_permission');
     const match5h = (b) => {
       const wk = String(b?.windowKey || '').toLowerCase();
@@ -577,11 +585,7 @@ function createSidebarAccountController(deps = {}) {
       const bid = String(b?.bucketId || '').toLowerCase();
       return wk === 'weekly' || ws === '7d' || bid.includes('weekly') || bid.includes('7d');
     };
-    const parsePct = (bucket) => {
-      const raw = bucket?.remainingFraction;
-      if (raw === null || raw === undefined || typeof raw === 'boolean' || raw === '' || !Number.isFinite(Number(raw))) return null;
-      return Math.max(0, Math.min(100, Math.round(Number(raw) * 1000) / 10));
-    };
+    const parsePct = (bucket) => saParseBucketRemainingPct(bucket);
     const inspectPoolBuckets = (targetPool) => {
       if (!targetPool) {
         return { permitted: false, b5h: null, bWeekly: null, pct5h: null, pctWeekly: null, hasAny: false };
@@ -601,6 +605,78 @@ function createSidebarAccountController(deps = {}) {
         hasAny: pct5h !== null || pctWeekly !== null
       };
     };
+    const poolsHaveAnyValidQuota = (poolList) => poolList.some((p) => {
+      const info = inspectPoolBuckets(p);
+      return info.permitted && info.hasAny;
+    });
+
+    const liveHasValid = poolsHaveAnyValidQuota(livePools);
+    const accHasValid = poolsHaveAnyValidQuota(accPools);
+
+    let quotaSource = 'none';
+    let pools = [];
+    let isStale = false;
+    let canUseLiveView = false;
+
+    if (acc) {
+      if (!rejectedLive && identityMatched && livePools.length > 0) {
+        if (!liveHasValid && accHasValid) {
+          quotaSource = 'snapshot';
+          pools = accPools;
+          canUseLiveView = false;
+          isStale = true;
+        } else {
+          quotaSource = 'live';
+          pools = livePools;
+          canUseLiveView = true;
+          isStale = Boolean(liveIsTransientFailure || liveSyncState === 'stale' || quotaView.isStale === true);
+        }
+      } else if (accPools.length > 0) {
+        quotaSource = 'snapshot';
+        pools = accPools;
+        isStale = true;
+      } else if (!rejectedLive && !hasQvIdentity && livePools.length > 0) {
+        quotaSource = 'unverified';
+        pools = livePools;
+        canUseLiveView = true;
+        isStale = true;
+      } else {
+        quotaSource = 'none';
+        pools = [];
+        isStale = Boolean(isMismatch || flaggedStaleDiscarded || flaggedUnverified || liveIsTransientFailure);
+      }
+    }
+
+    const resolveValidEpoch = (v) => {
+      const n = saFiniteNumOrNull(v);
+      return (n !== null && n > 0) ? n : null;
+    };
+    const resolvedFetchedAtMs = (canUseLiveView ? resolveValidEpoch(quotaView?.fetchedAtMs) : null)
+      ?? resolveValidEpoch(acc?.quotaSnapshot?.fetchedAtMs)
+      ?? resolveValidEpoch(acc?.lastQuotaUpdatedAtMs)
+      ?? null;
+
+    const empty = {
+      hasAny: false,
+      pct5h: null,
+      pctWeekly: null,
+      poolKey: '',
+      poolTitle: '',
+      currentModelLabel: canUseLiveView ? String(quotaView?.currentModel?.productLabel || '') : '',
+      currentModelPoolKey: canUseLiveView ? String(quotaView?.currentModel?.poolKey || '') : '',
+      isFallbackPool: false,
+      reset5h: '',
+      resetWeekly: '',
+      reset5hTime: '',
+      resetWeeklyTime: '',
+      fetchedAtMs: resolvedFetchedAtMs,
+      credits: null,
+      quotaSource,
+      isStale,
+      isMismatch: Boolean(acc && isMismatch),
+      noPermissionOnly: false
+    };
+    if (!acc || pools.length === 0) return empty;
 
     const curPoolKey = canUseLiveView ? String(quotaView?.currentModel?.poolKey || '').trim() : '';
     const matchedCurPool = curPoolKey
@@ -640,26 +716,43 @@ function createSidebarAccountController(deps = {}) {
         ...empty,
         poolKey: resolvedPoolKey,
         poolTitle: String(pool?.title || pool?.poolName || ''),
-        isFallbackPool
+        isFallbackPool,
+        noPermissionOnly: Boolean(pool && !resolvedInfo.permitted)
       };
     }
 
-    const { b5h, bWeekly, pct5h, pctWeekly, hasAny } = resolvedInfo;
+    let { b5h, bWeekly, pct5h, pctWeekly, hasAny } = resolvedInfo;
+    if (canUseLiveView && liveIsTransientFailure && accHasValid && (pct5h === null || pctWeekly === null)) {
+      const snapPool = accPools.find((p) => String(p?.poolKey || '').trim() === resolvedPoolKey && isPermittedPool(p))
+        || accPools.find((p) => isPermittedPool(p) && inspectPoolBuckets(p).hasAny)
+        || null;
+      const snapInfo = inspectPoolBuckets(snapPool);
+      if (snapInfo.permitted) {
+        if (pct5h === null && snapInfo.pct5h !== null) {
+          pct5h = snapInfo.pct5h;
+          b5h = b5h || snapInfo.b5h;
+          isStale = true;
+        }
+        if (pctWeekly === null && snapInfo.pctWeekly !== null) {
+          pctWeekly = snapInfo.pctWeekly;
+          bWeekly = bWeekly || snapInfo.bWeekly;
+          isStale = true;
+        }
+        hasAny = pct5h !== null || pctWeekly !== null;
+      }
+    }
 
     let credits = null;
     const rawCredits = canUseLiveView
       ? (quotaView?.credits || acc?.quotaSnapshot?.credits || null)
       : (acc?.quotaSnapshot?.credits || null);
     if (rawCredits && typeof rawCredits === 'object' && rawCredits.isEstimate !== true) {
-      const rawAvail = rawCredits.remaining ?? rawCredits.available;
-      if (rawAvail !== null && rawAvail !== undefined && typeof rawAvail !== 'boolean' && rawAvail !== '') {
-        const avail = Number(rawAvail);
-        if (Number.isFinite(avail) && avail >= 0) {
-          credits = {
-            remaining: avail,
-            unit: String(rawCredits.unit || 'credits')
-          };
-        }
+      const avail = saFiniteNumOrNull(rawCredits.remaining ?? rawCredits.available);
+      if (avail !== null && avail >= 0) {
+        credits = {
+          remaining: avail,
+          unit: String(rawCredits.unit || 'credits')
+        };
       }
     }
 
@@ -676,16 +769,12 @@ function createSidebarAccountController(deps = {}) {
       resetWeekly: String(bWeekly?.countdownText || bWeekly?.resetTimeText || ''),
       reset5hTime: String(b5h?.resetTimeText || ''),
       resetWeeklyTime: String(bWeekly?.resetTimeText || ''),
-      fetchedAtMs: Number(
-        (canUseLiveView ? quotaView?.fetchedAtMs : null)
-        || acc?.quotaSnapshot?.fetchedAtMs
-        || acc?.lastQuotaUpdatedAtMs
-        || 0
-      ) || null,
+      fetchedAtMs: resolvedFetchedAtMs,
       credits,
       quotaSource,
       isStale,
-      isMismatch
+      isMismatch,
+      noPermissionOnly: false
     };
   }
 
@@ -753,7 +842,12 @@ function createSidebarAccountController(deps = {}) {
     return {
       ...base,
       leftFmt: (n) => String(base.leftTpl || '{n}% left').replace('{n}', String(n)),
-      tipFmt: (label, pct) => pct === null ? `${label} · ${base.unknown}` : `${label} · ${String(base.leftTpl || '{n}% left').replace('{n}', String(pct))}`
+      tipFmt: (label, pct) => {
+        const safePct = saFiniteNumOrNull(pct);
+        return safePct === null
+          ? `${label} · ${SA_NEUTRAL_PLACEHOLDER}`
+          : `${label} · ${String(base.leftTpl || '{n}% left').replace('{n}', String(Math.round(safePct)))}`;
+      }
     };
   }
 
@@ -763,43 +857,95 @@ function createSidebarAccountController(deps = {}) {
     if (acc.authInvalid) return { text: t('accounts.reauthRequired'), pct: null, tone: 'warn' };
     const pools = Array.isArray(acc.quotaSnapshot?.pools) ? acc.quotaSnapshot.pools.filter(Boolean) : [];
     const isPermitted = (p) => Boolean(p && !p.noPermission && p.status !== 'no_permission');
+    if (pools.length > 0 && !pools.some(isPermitted)) {
+      return { text: t('quota.short.no_permission'), pct: null, tone: 'muted', isNoPermission: true };
+    }
     const main = pools.find((p) => p.poolKey === 'shared_gemini_main' && isPermitted(p))
       || pools.find(isPermitted)
       || null;
-    if (!main) return { text: t('accountsPage.quotaUnsynced'), pct: null, tone: 'muted' };
+    if (!main) return { text: SA_NEUTRAL_PLACEHOLDER, pct: null, tone: 'muted' };
     const buckets = Array.isArray(main.buckets) ? main.buckets.filter(Boolean) : [];
     const isCompleteBucket = (b) => {
       const wk = String(b.windowKey || '').trim().toLowerCase();
       const src = String(b.fractionSource || '').trim().toLowerCase();
       return wk !== 'quota' && src !== 'client_config' && !b.isIncompleteSource;
     };
-    const b5h = buckets.find((b) => {
-      if (!isCompleteBucket(b)) return false;
-      const wk = String(b.windowKey || '').toLowerCase();
-      const ws = String(b.windowShort || '').toLowerCase();
-      const bid = String(b.bucketId || '').toLowerCase();
+    const is5hBucket = (b) => {
+      const wk = String(b?.windowKey || '').toLowerCase();
+      const ws = String(b?.windowShort || '').toLowerCase();
+      const bid = String(b?.bucketId || '').toLowerCase();
       return wk === '5h' || ws === '5h' || bid.includes('5h');
-    }) || null;
-    const b7d = buckets.find((b) => {
-      if (!isCompleteBucket(b)) return false;
-      const wk = String(b.windowKey || '').toLowerCase();
-      const ws = String(b.windowShort || '').toLowerCase();
-      const bid = String(b.bucketId || '').toLowerCase();
+    };
+    const is7dBucket = (b) => {
+      const wk = String(b?.windowKey || '').toLowerCase();
+      const ws = String(b?.windowShort || '').toLowerCase();
+      const bid = String(b?.bucketId || '').toLowerCase();
       return wk === 'weekly' || ws === '7d' || bid.includes('weekly') || bid.includes('7d');
-    }) || null;
-    const picked = b5h || b7d || buckets.find(isCompleteBucket) || buckets[0] || null;
-    const winTag = b5h ? '5H' : (b7d ? '7D' : '5H');
-    const rawFrac = picked?.remainingFraction ?? main.remainingFraction;
-    if (rawFrac === null || rawFrac === undefined || typeof rawFrac === 'boolean' || rawFrac === '' || !Number.isFinite(Number(rawFrac))) {
+    };
+    const completeBuckets = buckets.filter(isCompleteBucket);
+    const b5h = completeBuckets.find(is5hBucket) || null;
+    const b7d = completeBuckets.find(is7dBucket) || null;
+    const pct5h = saParseBucketRemainingPct(b5h);
+    const pct7d = saParseBucketRemainingPct(b7d);
+    let picked = null;
+    let rawPct = null;
+    if (pct5h !== null) {
+      picked = b5h;
+      rawPct = pct5h;
+    } else if (pct7d !== null) {
+      picked = b7d;
+      rawPct = pct7d;
+    } else {
+      for (const b of completeBuckets) {
+        const bp = saParseBucketRemainingPct(b);
+        if (bp !== null) {
+          picked = b;
+          rawPct = bp;
+          break;
+        }
+      }
+    }
+    if (!picked) {
+      picked = b5h || b7d || completeBuckets[0] || buckets[0] || null;
+      if (picked && isCompleteBucket(picked)) {
+        rawPct = saParseBucketRemainingPct(picked);
+      }
+      if (rawPct === null && buckets.length === 0) {
+        rawPct = saParseBucketRemainingPct(main);
+      }
+    }
+    if (rawPct === null) {
       if (picked?.isEnterpriseShared || main.isEnterpriseShared) {
         const isPaygMode = (picked?.quotaModel || main.quotaModel) === 'payg_usage';
-        return { text: isPaygMode ? 'PAYG' : t('quota.short.shared_pool'), pct: null, tone: 'ok' };
+        return { text: isPaygMode ? 'PAYG' : t('quota.short.shared_pool'), pct: null, tone: 'ok', isEnterpriseShared: true };
       }
-      return { text: t('accountsPage.quotaUnknown'), pct: null, tone: 'muted' };
+      return { text: SA_NEUTRAL_PLACEHOLDER, pct: null, tone: 'muted' };
     }
-    const pct = Math.max(0, Math.min(100, Math.round(Number(rawFrac) * 100)));
+    const winTag = is7dBucket(picked) ? '7D' : '5H';
+    const pct = Math.max(0, Math.min(100, Math.round(rawPct)));
     const tone = pct <= 15 ? 'danger' : (pct <= 40 ? 'warn' : 'ok');
     return { text: `${winTag} ${pct}%`, pct, tone };
+  }
+
+  function resolveCompactQuotaHintWithCache(acc) {
+    const hint = resolveCompactQuotaHint(acc);
+    const accKey = saResolveAccountCacheKey(acc);
+    if (!accKey) return hint;
+    if (saFiniteNumOrNull(hint.pct) !== null) {
+      saSetBoundedCacheEntry(lastValidCompactHintByAccount, accKey, {
+        text: hint.text,
+        pct: hint.pct,
+        tone: hint.tone
+      });
+      return hint;
+    }
+    if (!acc?.suspended && !acc?.authInvalid && !hint.isNoPermission && !hint.isEnterpriseShared) {
+      const cached = lastValidCompactHintByAccount.get(accKey);
+      if (cached && saFiniteNumOrNull(cached.pct) !== null) {
+        return { ...cached, isStale: true };
+      }
+    }
+    return hint;
   }
 
   function createTickSVG(doc, animate) {
@@ -1907,6 +2053,9 @@ ${sharedTierBadgeCss}
 }
 .sa-quota-ring-btn[data-state="unknown"] .sa-quota-arc-track {
   opacity: 0.48;
+}
+.sa-quota-ring-btn[data-exhausted="true"] .sa-quota-arc-track {
+  stroke: color-mix(in srgb, var(--sa-danger) 55%, transparent);
 }
 .sa-quota-center-diamond {
   fill: var(--sa-quota-diamond);
@@ -3884,11 +4033,11 @@ ${sharedTierBadgeCss}
     const s = getQuotaUiStrings(lastLang);
     const dq = lastDualQuota || { pct5h: null, pctWeekly: null };
     if (arcKey === 'weekly') {
-      const pct = dq.pctWeekly === null ? null : Math.round(dq.pctWeekly);
-      return s.tipFmt(s.arcWeeklyLabel, pct);
+      const pctNum = saFiniteNumOrNull(dq.pctWeekly);
+      return s.tipFmt(s.arcWeeklyLabel, pctNum === null ? null : Math.round(pctNum));
     }
-    const pct = dq.pct5h === null ? null : Math.round(dq.pct5h);
-    return s.tipFmt(s.arc5hLabel, pct);
+    const pctNum = saFiniteNumOrNull(dq.pct5h);
+    return s.tipFmt(s.arc5hLabel, pctNum === null ? null : Math.round(pctNum));
   }
 
   function positionQuotaTooltip() {
@@ -4072,11 +4221,12 @@ ${sharedTierBadgeCss}
       if (reset5h.hidden !== nextHidden) reset5h.hidden = nextHidden;
     }
     if (val5h) {
-      if (dq.pct5h === null) {
-        setTextIfChanged(val5h, s.unknown);
+      const pct5hNum = saFiniteNumOrNull(dq.pct5h);
+      if (pct5hNum === null) {
+        setTextIfChanged(val5h, SA_NEUTRAL_PLACEHOLDER);
         removeAttrIfPresent(val5h, 'data-tone');
       } else {
-        const n = Math.round(dq.pct5h);
+        const n = Math.max(0, Math.min(100, Math.round(pct5hNum)));
         setTextIfChanged(val5h, s.leftFmt(n));
         if (n <= 15) setAttrIfChanged(val5h, 'data-tone', 'danger');
         else if (n <= 30) setAttrIfChanged(val5h, 'data-tone', 'warn');
@@ -4097,11 +4247,12 @@ ${sharedTierBadgeCss}
       if (resetWk.hidden !== nextHidden) resetWk.hidden = nextHidden;
     }
     if (valWk) {
-      if (dq.pctWeekly === null) {
-        setTextIfChanged(valWk, s.unknown);
+      const pctWkNum = saFiniteNumOrNull(dq.pctWeekly);
+      if (pctWkNum === null) {
+        setTextIfChanged(valWk, SA_NEUTRAL_PLACEHOLDER);
         removeAttrIfPresent(valWk, 'data-tone');
       } else {
-        const n = Math.round(dq.pctWeekly);
+        const n = Math.max(0, Math.min(100, Math.round(pctWkNum)));
         setTextIfChanged(valWk, s.leftFmt(n));
         if (n <= 15) setAttrIfChanged(valWk, 'data-tone', 'danger');
         else if (n <= 30) setAttrIfChanged(valWk, 'data-tone', 'warn');
@@ -4109,10 +4260,11 @@ ${sharedTierBadgeCss}
       }
     }
     if (rowCredits) {
-      if (dq.credits && Number.isFinite(Number(dq.credits.remaining))) {
+      const creditsRem = dq.credits ? saFiniteNumOrNull(dq.credits.remaining) : null;
+      if (creditsRem !== null && creditsRem >= 0) {
         if (rowCredits.hidden) rowCredits.hidden = false;
         if (lblCredits) setTextIfChanged(lblCredits, s.creditsTitle);
-        if (valCredits) setTextIfChanged(valCredits, `${dq.credits.remaining} ${dq.credits.unit || 'credits'}`);
+        if (valCredits) setTextIfChanged(valCredits, `${creditsRem} ${dq.credits.unit || 'credits'}`);
       } else {
         if (!rowCredits.hidden) rowCredits.hidden = true;
       }
@@ -4562,19 +4714,28 @@ ${sharedTierBadgeCss}
     const matPrefs = resolvePlanMaterialPrefs(st);
     if (st.lang) lastLang = String(st.lang);
     let dualQuota = resolveDualWindowQuota(activeAcc, quotaView);
-    if (
-      !switchedAccount
-      && activeAcc
-      && (refreshingActive || refreshVisualPhase === 'spinning')
+    const activeAccCacheKey = saResolveAccountCacheKey(activeAcc);
+    if (activeAccCacheKey && dualQuota.hasAny && !dualQuota.isMismatch) {
+      if (!dualQuota.isStale || !lastValidDualQuotaByAccount.has(activeAccCacheKey)) {
+        saSetBoundedCacheEntry(lastValidDualQuotaByAccount, activeAccCacheKey, { ...dualQuota });
+      }
+    } else if (
+      activeAccCacheKey
       && !dualQuota.hasAny
       && !dualQuota.isMismatch
-      && lastDualQuota
-      && lastDualQuota.hasAny
+      && !dualQuota.noPermissionOnly
+      && !activeAcc?.suspended
+      && !activeAcc?.authInvalid
     ) {
-      dualQuota = {
-        ...lastDualQuota,
-        isStale: true
-      };
+      const cachedDual = lastValidDualQuotaByAccount.get(activeAccCacheKey);
+      if (cachedDual && cachedDual.hasAny) {
+        dualQuota = {
+          ...cachedDual,
+          quotaSource: 'snapshot',
+          isStale: true,
+          isMismatch: false
+        };
+      }
     }
     lastDualQuota = dualQuota;
     const planInfo = activeAcc ? normalizePlanBadge(activeAcc, quotaView, planStatus) : { text: '', fullText: '', isUltra: false, unknown: true, visualTier: 'unknown', specKey: 'unknown', isPaid: false };
@@ -4614,7 +4775,10 @@ ${sharedTierBadgeCss}
         Boolean(dualQuota.isMismatch)
       ],
       active: activeAcc ? [activeAcc.accountId || activeAcc.email, activeAcc.name, activeAcc.email, activeAcc.maskedEmail, activeAcc.planLabel || activeAcc.tierName, activeAcc.profilePictureUrl ? activeAcc.profilePictureUrl.slice(0, 48) : '', activeAcc.suspended, activeAcc.authInvalid] : null,
-      list: accounts.map((a) => [a.accountId || a.email, a.isActive, Boolean(a.pendingRestartTarget), a.name, a.email, a.maskedEmail, a.planLabel || a.tierName, a.profilePictureUrl ? a.profilePictureUrl.slice(0, 48) : '', a.suspended, a.authInvalid, a.lastQuotaUpdatedAtMs, resolveCompactQuotaHint(a).text])
+      list: accounts.map((a) => {
+        const h = resolveCompactQuotaHintWithCache(a);
+        return [a.accountId || a.email, a.isActive, Boolean(a.pendingRestartTarget), a.name, a.email, a.maskedEmail, a.planLabel || a.tierName, a.profilePictureUrl ? a.profilePictureUrl.slice(0, 48) : '', a.suspended, a.authInvalid, a.lastQuotaUpdatedAtMs, h.text, h.pct, h.tone, Boolean(h.isStale)];
+      })
     });
     if (!force && sig === lastRenderSig) return;
     lastRenderSig = sig;
@@ -4676,15 +4840,25 @@ ${sharedTierBadgeCss}
         if (quotaCardOpen) closeQuotaCard(false, true);
         if (hoveredQuotaArc) hideQuotaTooltip();
       }
-      setAttrIfChanged(quotaRingEl, 'data-state', dualQuota.hasAny ? 'ready' : 'unknown');
-      setAttrIfChanged(quotaRingEl, 'data-5h-pct', dualQuota.pct5h === null ? '' : String(Math.round(dualQuota.pct5h)));
-      setAttrIfChanged(quotaRingEl, 'data-week-pct', dualQuota.pctWeekly === null ? '' : String(Math.round(dualQuota.pctWeekly)));
+      const safePct5h = saFiniteNumOrNull(dualQuota.pct5h);
+      const safePctWk = saFiniteNumOrNull(dualQuota.pctWeekly);
+      const hasAnySafe = safePct5h !== null || safePctWk !== null;
+      const isExhaustedSafe = Boolean(
+        (safePct5h !== null && safePct5h <= 0)
+        || (safePctWk !== null && safePctWk <= 0)
+      );
+      setAttrIfChanged(quotaRingEl, 'data-state', hasAnySafe ? 'ready' : 'unknown');
+      if (isExhaustedSafe) setAttrIfChanged(quotaRingEl, 'data-exhausted', 'true');
+      else removeAttrIfPresent(quotaRingEl, 'data-exhausted');
+      setAttrIfChanged(quotaRingEl, 'data-5h-pct', safePct5h === null ? '' : String(Math.round(safePct5h)));
+      setAttrIfChanged(quotaRingEl, 'data-week-pct', safePctWk === null ? '' : String(Math.round(safePctWk)));
       setAttrIfChanged(quotaRingEl, 'data-pool-key', dualQuota.poolKey || '');
       setAttrIfChanged(quotaRingEl, 'data-pool-title', dualQuota.poolTitle || '');
       setAttrIfChanged(quotaRingEl, 'aria-label', qStrings.ringAria);
       removeAttrIfPresent(quotaRingEl, 'title');
       const applyArc = (fillNode, trackNode, pctVal) => {
-        if (pctVal === null) {
+        const safePct = saFiniteNumOrNull(pctVal);
+        if (safePct === null) {
           if (trackNode) {
             setAttrIfChanged(trackNode, 'stroke-dasharray', '100 100');
             setAttrIfChanged(trackNode, 'stroke-dashoffset', '0');
@@ -4696,7 +4870,7 @@ ${sharedTierBadgeCss}
           }
           return;
         }
-        const remain = Math.max(0, Math.min(100, pctVal));
+        const remain = Math.max(0, Math.min(100, safePct));
         const used = Math.max(0, 100 - remain);
         if (trackNode) {
           if (used <= 0.1) {
@@ -4719,8 +4893,8 @@ ${sharedTierBadgeCss}
           }
         }
       };
-      applyArc(arc5hFill, arc5hTrack, dualQuota.pct5h);
-      applyArc(arcWeekFill, arcWeekTrack, dualQuota.pctWeekly);
+      applyArc(arc5hFill, arc5hTrack, safePct5h);
+      applyArc(arcWeekFill, arcWeekTrack, safePctWk);
       if (hoveredQuotaArc && !quotaCardOpen && activeAcc) {
         const tip = getQuotaEl('ag-sa-quota-tooltip');
         if (tip && !tip.hidden) {
@@ -4872,7 +5046,7 @@ ${sharedTierBadgeCss}
         matPrefs: [matPrefs.platinumPreset, matPrefs.goldPreset],
         emptyTxt: t('sidebarAccount.emptyAccounts'),
         items: accounts.map((acc) => {
-          const qInfo = resolveCompactQuotaHint(acc);
+          const qInfo = resolveCompactQuotaHintWithCache(acc);
           const pInfo = normalizePlanBadge(acc, acc.isActive ? quotaView : null, acc.isActive ? planStatus : null);
           return [
             acc.accountId || acc.email || '',
@@ -4888,7 +5062,8 @@ ${sharedTierBadgeCss}
             acc.profilePictureUrl ? String(acc.profilePictureUrl).slice(0, 48) : '',
             qInfo.pct,
             qInfo.tone,
-            qInfo.text
+            qInfo.text,
+            Boolean(qInfo.isStale)
           ];
         })
       });
@@ -5003,14 +5178,16 @@ ${sharedTierBadgeCss}
             setTitleIfChanged(em, accDispEmail || '');
           }
 
-          const qInfo = resolveCompactQuotaHint(acc);
+          const qInfo = resolveCompactQuotaHintWithCache(acc);
+          setAttrIfChanged(row, 'data-quota-stale', qInfo.isStale ? 'true' : 'false');
           const qRow = btn.querySelector?.('.sa-opt-quota');
           if (qRow) {
             let bar = qRow.querySelector?.('.sa-opt-bar');
             let fill = bar?.querySelector?.('.sa-opt-fill');
             let qTxt = qRow.querySelector?.('.sa-opt-qtext');
-            const holdBarWhileRefreshing = Boolean((refreshingActive || refreshVisualPhase === 'spinning') && qInfo.pct === null && bar && fill);
-            if (qInfo.pct !== null) {
+            const qPctNum = saFiniteNumOrNull(qInfo.pct);
+            const holdBarWhileRefreshing = Boolean((refreshingActive || refreshVisualPhase === 'spinning') && qPctNum === null && bar && fill);
+            if (qPctNum !== null) {
               if (!bar || !fill) {
                 bar = doc.createElement('span');
                 bar.className = 'sa-opt-bar';
@@ -5020,7 +5197,7 @@ ${sharedTierBadgeCss}
                 qRow.insertBefore(bar, qTxt || qRow.firstChild || null);
               }
               setAttrIfChanged(fill, 'data-tone', qInfo.tone);
-              setStyleIfChanged(fill, 'width', `${qInfo.pct}%`);
+              setStyleIfChanged(fill, 'width', `${qPctNum}%`);
             } else if (bar && !holdBarWhileRefreshing) {
               try { bar.remove(); } catch { qRow.removeChild(bar); }
             }
@@ -6957,6 +7134,8 @@ ${sharedTierBadgeCss}
     origSettingsBtn = null;
     menuAnchorOverride = null;
     mountedOk = false;
+    lastValidDualQuotaByAccount.clear();
+    lastValidCompactHintByAccount.clear();
   }
 
   return {
