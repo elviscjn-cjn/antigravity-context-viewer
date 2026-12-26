@@ -56,6 +56,17 @@ const {
   injectRuntimeI18nIntoTargets,
   probeRuntimeI18nTargets
 } = require(resolveLibModule('live-i18n'));
+const {
+  parseDevToolsActivePortFile,
+  filterWorkbenchCdpPages,
+  discoverCdpTargetsWithBrowserFallback,
+  createPageCdpClientWithBrowserFallback,
+  openCdpClientWithTimeout,
+  evaluateCdpValueWithTimeout,
+  isCdpEvaluateTimeoutError,
+  buildFrozenPageDiagnosticMessage,
+  createFrozenPageLiveError
+} = require(resolveLibModule('live-host'));
 
 const asar = loadAsarEngine();
 
@@ -1322,7 +1333,7 @@ async function waitForLiveWindowReady(cdpOptions = {}, options = {}) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() <= deadline) {
     const snap = await queryFn(cdpOptions);
-    if (snap && snap.running && snap.pageFound) {
+    if (snap && snap.running && snap.pageFound && !snap.pageFrozen) {
       return snap;
     }
     await new Promise(r => setTimeout(r, pollMs));
@@ -1337,6 +1348,24 @@ async function ensureLiveWindowAvailable(customPath = null, cdpOptions = {}, opt
 
   const initial = await queryFn(cdpOptions);
   if (initial && initial.running && initial.pageFound) {
+    if (initial.pageFrozen === true) {
+      const effectivePort = initial.cdpPort || parseExplicitPort(cdpOptions.port) || null;
+      return {
+        ok: false,
+        reason: 'page_frozen',
+        cdpEnabled: true,
+        pageFound: true,
+        pageFrozen: true,
+        port: effectivePort,
+        windowCount: initial.windowCount || 1,
+        diagnostic: initial.diagnostic || buildFrozenPageDiagnosticMessage({
+          port: effectivePort,
+          windowCount: initial.windowCount || 1,
+          includePortFlag: Boolean(cdpOptions.port)
+        }),
+        live: initial
+      };
+    }
     return { ok: true, live: initial, action: 'connected', port: initial.cdpPort };
   }
   if (initial && initial.running && initial.cdpEnabled !== false && !initial.pageFound) {
@@ -1539,30 +1568,168 @@ function discoverHostOriginsWithoutCdp(options = {}) {
   return { runningWithoutCdp: false, origins: [], hubCount: 0, discoverySource: null };
 }
 
+function resolvePositiveProbeTimeoutMs(raw, fallbackMs = 4000) {
+  const num = Number(raw);
+  if (Number.isFinite(num) && num >= 20) return Math.floor(num);
+  return fallbackMs;
+}
+
+function extractSafeTargetOrigin(rawUrl) {
+  const loop = normalizeLoopbackOrigin(rawUrl);
+  if (loop) return loop;
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return null;
+  try {
+    const parsedOrigin = new URL(rawUrl.trim()).origin;
+    return parsedOrigin && parsedOrigin !== 'null' ? parsedOrigin : rawUrl.trim();
+  } catch {
+    return rawUrl.trim();
+  }
+}
+
+async function invokeHotInjectWithBrowserFallback(options = {}) {
+  const appData = getAppDataDir(options);
+  if (
+    (process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test') &&
+    !options.port &&
+    !options.appDataDir &&
+    !options.devToolsActivePortPath &&
+    !Array.isArray(options.targetPages)
+  ) {
+    if (!isIsolatedTestPath(appData)) {
+      return {
+        ok: false,
+        reason: 'test_mode_isolated',
+        windowCount: 0,
+        injectedCount: 0,
+        backendSource: options.backendSource || null,
+        backendVersion: options.backendVersion || null,
+        backendVerified: false,
+        windows: []
+      };
+    }
+  }
+
+  let targets = null;
+  let discoveredPort = parseExplicitPort(options.port ?? process.env.AG_CDP_PORT) || null;
+  if (Array.isArray(options.targetPages) && options.targetPages.length > 0) {
+    targets = filterWorkbenchCdpPages(options.targetPages);
+  } else {
+    try {
+      const discovered = await discoverCdpTargetsWithBrowserFallback(options);
+      discoveredPort = discovered.port || discoveredPort;
+      targets = filterWorkbenchCdpPages(discovered.pages);
+    } catch (cdpErr) {
+      const msg = String(cdpErr?.message || '');
+      const reason = (cdpErr?.code === 'NO_PAGE_TARGETS' || msg.includes('未找到 Antigravity 主窗口'))
+        ? 'no_page_targets'
+        : (msg.includes('连接信息无效') ? 'invalid_cdp_port' : 'cdp_not_enabled');
+      return {
+        ok: false,
+        reason,
+        windowCount: 0,
+        injectedCount: 0,
+        backendSource: options.backendSource || null,
+        backendVersion: options.backendVersion || null,
+        backendVerified: false,
+        windows: []
+      };
+    }
+  }
+
+  if (!targets || targets.length === 0) {
+    return {
+      ok: false,
+      reason: 'no_page_targets',
+      cdpEnabled: Boolean(discoveredPort),
+      cdpPort: discoveredPort,
+      windowCount: 0,
+      injectedCount: 0,
+      backendSource: options.backendSource || null,
+      backendVersion: options.backendVersion || null,
+      backendVerified: false,
+      windows: []
+    };
+  }
+
+  const clientFactory = typeof options._createCdpClient === 'function'
+    ? options._createCdpClient
+    : (wsUrl, wsOpts) => createPageCdpClientWithBrowserFallback(wsUrl, { ...options, ...wsOpts });
+
+  const report = await tryHotInjectDetailed({
+    ...options,
+    ...(discoveredPort && !options.port ? { port: discoveredPort } : {}),
+    targetPages: targets,
+    _createCdpClient: clientFactory
+  });
+
+  if (
+    report &&
+    !report.ok &&
+    report.windowCount > 0 &&
+    Array.isArray(report.windows) &&
+    report.windows.length > 0 &&
+    report.windows.every((w) => !w.injected && isCdpEvaluateTimeoutError(w.error))
+  ) {
+    report.reason = 'page_frozen';
+    report.cdpEnabled = true;
+    report.cdpPort = discoveredPort;
+    report.pageFound = true;
+    report.pageFrozen = true;
+    report.diagnostic = buildFrozenPageDiagnosticMessage({
+      port: discoveredPort,
+      windowCount: report.windowCount,
+      includePortFlag: Boolean(options.port)
+    });
+  }
+
+  return report;
+}
+
 async function queryLiveWindow(options = {}) {
   try {
     const appData = getAppDataDir(options);
-    const hasIsolatedOpts = Boolean(options.port || options.appDataDir || options.homeDir || options.daemonDir || options._discoverDaemonHubOrigins);
+    const hasIsolatedOpts = Boolean(
+      options.port ||
+      options.appDataDir ||
+      options.devToolsActivePortPath ||
+      options.homeDir ||
+      options.daemonDir ||
+      options._discoverDaemonHubOrigins ||
+      options._discoverCdp
+    );
     if ((process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test') && !hasIsolatedOpts) {
       if (!isIsolatedTestPath(appData)) {
         return { running: false };
       }
     }
-    const discovered = await discoverAntigravityCdp(options);
-    const matchedTargets = Array.isArray(discovered.pages) ? discovered.pages : [];
+    const discovered = await discoverCdpTargetsWithBrowserFallback(options);
+    const matchedTargets = filterWorkbenchCdpPages(discovered.pages);
     const pluginIframes = (Array.isArray(discovered.allPages) ? discovered.allPages : [])
       .filter(p => p && p.type === 'iframe' && isAllowedPluginIframeUrl(p.url, options))
       .map(p => ({ id: p.id || null, url: p.url, hasWs: Boolean(p.webSocketDebuggerUrl) }));
-    const target = discovered.page || matchedTargets[0];
     const port = discovered.port;
-    if (!target) return { running: true, cdpEnabled: true, cdpPort: port, pageFound: false, origins: [], pluginIframes, pluginIframeCount: pluginIframes.length };
-    const origin = normalizeLoopbackOrigin(target.url) || new URL(target.url).origin;
+    if (matchedTargets.length === 0) {
+      return {
+        running: true,
+        cdpEnabled: true,
+        cdpPort: port,
+        pageFound: false,
+        origins: [],
+        ...(discovered.discoveryTransport ? { discoveryTransport: discovered.discoveryTransport } : {}),
+        pluginIframes,
+        pluginIframeCount: pluginIframes.length
+      };
+    }
     const origins = Array.from(new Set(matchedTargets.map(p => normalizeLoopbackOrigin(p.url)).filter(Boolean)));
     const lightProbe = Boolean(options.lightProbe);
+    const defaultProbeTimeout = resolvePositiveProbeTimeoutMs(process.env.AG_CDP_EVAL_TIMEOUT_MS, 4000);
+    const connectTimeoutMs = resolvePositiveProbeTimeoutMs(options.connectTimeoutMs ?? options.cdpTimeoutMs, defaultProbeTimeout);
+    const evalTimeoutMs = resolvePositiveProbeTimeoutMs(options.evalTimeoutMs ?? options.cdpTimeoutMs, defaultProbeTimeout);
+    const clientFactory = typeof options._createCdpClient === 'function'
+      ? options._createCdpClient
+      : (wsUrl, wsOpts) => createPageCdpClientWithBrowserFallback(wsUrl, { ...options, ...wsOpts });
 
-    const client = await createCdpClient(target.webSocketDebuggerUrl, { timeoutMs: 4000 });
-    try {
-      const status = await client.evaluateValue(`(async () => {
+    const probeExpression = `(async () => {
         const light = ${lightProbe ? 'true' : 'false'};
         const s = light ? null : window.__AGContextMeter?.snapshot();
         const root = light ? null : document.getElementById('ag-context-meter')?.shadowRoot;
@@ -1608,11 +1775,71 @@ async function queryLiveWindow(options = {}) {
           runtimeI18nBuildHash: window.__AGY_RUNTIME_I18N_META__?.buildHash || null,
           runtimeI18nConfigSig: window.__AGY_RUNTIME_I18N_META__?.configSig || null
         };
-      })()`, { timeoutMs: 4000 });
-      return { running: true, cdpEnabled: true, cdpPort: port, pageFound: true, origin, origins, windowCount: matchedTargets.length, pluginIframes, pluginIframeCount: pluginIframes.length, ...(status || {}) };
-    } finally {
-      client.close();
+      })()`;
+
+    const frozenErrors = [];
+    const otherErrors = [];
+    for (const candTarget of matchedTargets) {
+      let client = null;
+      try {
+        client = await openCdpClientWithTimeout(clientFactory, candTarget.webSocketDebuggerUrl, connectTimeoutMs);
+        const status = await evaluateCdpValueWithTimeout(client, probeExpression, evalTimeoutMs, 'evaluate');
+        return {
+          running: true,
+          cdpEnabled: true,
+          cdpPort: port,
+          pageFound: true,
+          origin: extractSafeTargetOrigin(candTarget.url),
+          origins,
+          windowCount: matchedTargets.length,
+          ...(discovered.discoveryTransport ? { discoveryTransport: discovered.discoveryTransport } : {}),
+          pluginIframes,
+          pluginIframeCount: pluginIframes.length,
+          ...(status || {})
+        };
+      } catch (probeErr) {
+        if (isCdpEvaluateTimeoutError(probeErr)) {
+          frozenErrors.push(probeErr);
+        } else {
+          otherErrors.push(probeErr);
+        }
+      } finally {
+        if (client) {
+          try { client.close(); } catch {}
+        }
+      }
     }
+
+    if (frozenErrors.length > 0 && otherErrors.length === 0) {
+      const primaryTarget = (discovered.page && matchedTargets.includes(discovered.page))
+        ? discovered.page
+        : matchedTargets[0];
+      const firstFrozenErr = frozenErrors[0];
+      return {
+        running: true,
+        cdpEnabled: true,
+        cdpPort: port,
+        pageFound: true,
+        pageFrozen: true,
+        active: false,
+        origin: extractSafeTargetOrigin(primaryTarget.url),
+        origins,
+        windowCount: matchedTargets.length,
+        frozenWindowCount: frozenErrors.length,
+        ...(discovered.discoveryTransport ? { discoveryTransport: discovered.discoveryTransport } : {}),
+        pluginIframes,
+        pluginIframeCount: pluginIframes.length,
+        reason: 'page_frozen',
+        diagnostic: buildFrozenPageDiagnosticMessage({
+          port,
+          windowCount: matchedTargets.length,
+          includePortFlag: Boolean(options.port)
+        }),
+        error: firstFrozenErr?.message || String(firstFrozenErr)
+      };
+    }
+
+    throw otherErrors[0] || frozenErrors[0] || new Error('CDP page evaluation failed');
   } catch (e) {
     const strictExplicitPort = Boolean(options.strictPort === true && parseExplicitPort(options.port ?? process.env.AG_CDP_PORT));
     let cdpFree = { runningWithoutCdp: false, origins: [], hubCount: 0, discoverySource: null };
@@ -1635,16 +1862,11 @@ async function queryLiveWindow(options = {}) {
       let inferredPort = e.cdpPort || explicitPort || null;
       let inferredFromPortFile = Boolean(e.fromDevToolsPortFile);
       if (!inferredPort) {
-        try {
-          const portFile = path.join(getAppDataDir(options), 'Antigravity', 'DevToolsActivePort');
-          if (fs.existsSync(portFile)) {
-            const p = parseExplicitPort(fs.readFileSync(portFile, 'utf8').split(/\r?\n/)[0]);
-            if (p) {
-              inferredPort = p;
-              inferredFromPortFile = true;
-            }
-          }
-        } catch {}
+        const portFileInfo = parseDevToolsActivePortFile(options);
+        if (portFileInfo.valid) {
+          inferredPort = portFileInfo.port;
+          inferredFromPortFile = true;
+        }
       }
       if (inferredPort) {
         let hostConfirmed = Boolean(
@@ -2599,13 +2821,19 @@ async function runWatchDaemon(options = {}) {
     : (liveSnap) => ensureLiveBridgeIfNeeded(liveSnap, { ...options, stateDir, bundleDir: rootDir, ...(watchControl ? { watchControl } : {}) });
   const hotInjectFn = typeof options._hotInject === 'function'
     ? (injectOpts) => options._hotInject({ ...options, ...injectOpts, stateDir, bundleDir: rootDir })
-    : (injectOpts) => tryHotInjectDetailed({ ...options, ...injectOpts, stateDir, bundleDir: rootDir });
+    : (injectOpts) => invokeHotInjectWithBrowserFallback({ ...options, ...injectOpts, stateDir, bundleDir: rootDir });
   const hotDisposeFn = typeof options._hotDispose === 'function'
     ? options._hotDispose
     : () => tryHotDispose(options);
   const injectRuntimeI18nFn = typeof options._injectRuntimeI18n === 'function'
     ? options._injectRuntimeI18n
-    : (i18nOpts) => injectRuntimeI18nIntoTargets({ ...options, ...i18nOpts, stateDir });
+    : (i18nOpts) => injectRuntimeI18nIntoTargets({
+        _discoverCdp: discoverCdpTargetsWithBrowserFallback,
+        _createCdpClient: createPageCdpClientWithBrowserFallback,
+        ...options,
+        ...i18nOpts,
+        stateDir
+      });
 
   const closeGuardFsWatcher = () => {
     if (guardFsWatcher) {
@@ -3563,6 +3791,14 @@ async function runWatchDaemon(options = {}) {
       consecutiveMisses = 0;
       resetTakeoverFailureState();
       if (live.cdpPort) lastKnownCdpPort = live.cdpPort;
+      if (live.pageFrozen === true) {
+        if (cycles >= maxCycles) {
+          exitReason = 'max_cycles';
+          break;
+        }
+        await sleep(pollIntervalMs);
+        continue;
+      }
 
       let meterEnabled = true;
       let modCfgSnapshot = null;
@@ -3946,8 +4182,14 @@ async function cmdStatus(customPath, cdpOptions = {}) {
   const py = resolvePython();
   let runtimeI18n = null;
   try {
-    runtimeI18n = live?.cdpEnabled
-      ? await probeRuntimeI18nTargets({ ...cdpOptions, stateDir: effectiveStateDir, port: live.cdpPort || cdpOptions.port })
+    runtimeI18n = (live?.cdpEnabled && !live?.pageFrozen)
+      ? await probeRuntimeI18nTargets({
+          _discoverCdp: discoverCdpTargetsWithBrowserFallback,
+          _createCdpClient: createPageCdpClientWithBrowserFallback,
+          ...cdpOptions,
+          stateDir: effectiveStateDir,
+          port: live.cdpPort || cdpOptions.port
+        })
       : buildEmptyRuntimeI18nProbe({ stateDir: effectiveStateDir });
   } catch {}
   let hostRecovery = null;
@@ -4056,7 +4298,10 @@ async function cmdCheck(customPath, cdpOptions = {}) {
   const queryFn = typeof cdpOptions._queryLiveWindow === 'function' ? cdpOptions._queryLiveWindow : queryLiveWindow;
   const live = await queryFn(cdpOptions);
   if (live.running && live.cdpEnabled !== false) {
-    console.log(`  - 运行中窗口 CDP 状态: 已连接 (端口 ${live.cdpPort}${live.pageFound ? '' : '，当前暂无打开的主窗口'})`);
+    const windowNote = live.pageFrozen
+      ? '，已定位主窗口但当前处于系统锁屏或后台休眠冻结状态'
+      : (live.pageFound ? '' : '，当前暂无打开的主窗口');
+    console.log(`  - 运行中窗口 CDP 状态: 已连接 (端口 ${live.cdpPort}${windowNote})`);
   } else {
     const procRunning = await isAntigravityHostRunning(customPath, cdpOptions);
     const hostRunning = procRunning || Boolean(live.running && live.cdpEnabled === false && live.discoverySource !== 'daemon_hub');
@@ -4100,10 +4345,24 @@ async function cmdLive(customPath = null, cdpOptions = {}, options = {}) {
           backendVersion: null,
           backendSource: null,
           liveHostPid: null,
-          reason: ensured.reason || 'no_running_window'
+          reason: ensured.reason || 'no_running_window',
+          ...(ensured.pageFrozen ? { cdpEnabled: true, pageFound: true, pageFrozen: true } : {})
         }));
       }
-      return { ok: false, skipped: true, reason: ensured.reason || 'no_running_window', manualCmd: ensured.manualCmd || null };
+      return {
+        ok: false,
+        skipped: true,
+        reason: ensured.reason || 'no_running_window',
+        manualCmd: ensured.manualCmd || null,
+        ...(ensured.pageFrozen ? { cdpEnabled: true, pageFound: true, pageFrozen: true, port: ensured.port || null } : {})
+      };
+    }
+    if (ensured.reason === 'page_frozen' || ensured.pageFrozen === true) {
+      throw createFrozenPageLiveError({
+        port: ensured.port || cdpOptions.port,
+        windowCount: ensured.windowCount || ensured.live?.windowCount || 1,
+        includePortFlag: Boolean(cdpOptions.port)
+      });
     }
     const portArg = cdpOptions.port ? ` --port ${cdpOptions.port}` : '';
     if (ensured.reason === 'port_occupied') {
@@ -4137,7 +4396,7 @@ async function cmdLive(customPath = null, cdpOptions = {}, options = {}) {
     ...(options.bundleDir ? { bundleDir: bundleRoot } : {})
   };
   const ensureBridgeFn = typeof options._ensureBridge === 'function' ? options._ensureBridge : ensureLiveBridgeIfNeeded;
-  const hotInjectFn = typeof options._hotInject === 'function' ? options._hotInject : tryHotInjectDetailed;
+  const hotInjectFn = typeof options._hotInject === 'function' ? options._hotInject : invokeHotInjectWithBrowserFallback;
 
   const bridgePrep = await ensureBridgeFn(ensured.live, effectiveCdpOptions);
   let report;
@@ -4156,6 +4415,13 @@ async function cmdLive(customPath = null, cdpOptions = {}, options = {}) {
   }
   if (!report.ok) {
     await rollbackPreparedLiveBridge(bridgePrep);
+    if (report.pageFrozen === true || report.reason === 'page_frozen') {
+      throw createFrozenPageLiveError({
+        port: ensured.port || cdpOptions.port,
+        windowCount: report.windowCount || ensured.live?.windowCount || 1,
+        includePortFlag: Boolean(cdpOptions.port)
+      });
+    }
     throw new Error('未检测到运行中的 Antigravity 主窗口，请先打开 Antigravity 或使用 node cli.js watch。');
   }
   const deferKillPid = Number(process.env.AG_DEFER_KILL_LIVE_HOST_PID || 0);
@@ -4174,6 +4440,8 @@ async function cmdLive(customPath = null, cdpOptions = {}, options = {}) {
         ? options._injectRuntimeI18n
         : injectRuntimeI18nIntoTargets;
       runtimeI18nReport = await injectFn({
+        _discoverCdp: discoverCdpTargetsWithBrowserFallback,
+        _createCdpClient: createPageCdpClientWithBrowserFallback,
         ...effectiveCdpOptions,
         stateDir: options.stateDir,
         chineseConfig: i18nCfg
@@ -4644,6 +4912,13 @@ async function runLiveCommand(cdpOptions = {}, customPath = null, options = {}) 
     ? cdpOptions._queryLiveWindow
     : (typeof extraOpts._queryLiveWindow === 'function' ? extraOpts._queryLiveWindow : queryLiveWindow);
   const liveBefore = await queryFn(cdpOptions);
+  if (liveBefore.running && liveBefore.pageFound && liveBefore.pageFrozen === true) {
+    throw createFrozenPageLiveError({
+      port: liveBefore.cdpPort || cdpOptions.port,
+      windowCount: liveBefore.windowCount || 1,
+      includePortFlag: Boolean(cdpOptions.port)
+    });
+  }
   if (liveBefore.running && liveBefore.cdpEnabled === false && !liveBefore.pageFound) {
     const guidance = buildManualCdpRestartGuidance(customPath, cdpOptions);
     const err = new Error(guidance.lines.join('\n'));
@@ -4660,7 +4935,7 @@ async function runLiveCommand(cdpOptions = {}, customPath = null, options = {}) 
     : (typeof extraOpts._hotInject === 'function' ? extraOpts._hotInject : null);
   let report;
   try {
-    const injectFn = hotInjectOverride || tryHotInjectDetailed;
+    const injectFn = hotInjectOverride || invokeHotInjectWithBrowserFallback;
     report = await injectFn({
       ...cdpOptions,
       source: effectiveSource,
@@ -4675,6 +4950,13 @@ async function runLiveCommand(cdpOptions = {}, customPath = null, options = {}) 
   }
   if (!report.ok) {
     await rollbackPreparedLiveBridge(bridgePrep);
+    if (report.pageFrozen === true || report.reason === 'page_frozen') {
+      throw createFrozenPageLiveError({
+        port: report.cdpPort || liveBefore?.cdpPort || cdpOptions.port,
+        windowCount: report.windowCount || liveBefore?.windowCount || 1,
+        includePortFlag: Boolean(cdpOptions.port)
+      });
+    }
     if (report.reason === 'cdp_not_enabled') {
       const guidance = buildManualCdpRestartGuidance(customPath, cdpOptions);
       const err = new Error(guidance.lines.join('\n'));
@@ -4703,6 +4985,8 @@ async function runLiveCommand(cdpOptions = {}, customPath = null, options = {}) 
       const effectivePort = cdpOptions.port || liveBefore?.cdpPort || liveBefore?.port || undefined;
       try {
         runtimeI18nReport = await injectFn({
+          _discoverCdp: discoverCdpTargetsWithBrowserFallback,
+          _createCdpClient: createPageCdpClientWithBrowserFallback,
           ...cdpOptions,
           ...(effectivePort ? { port: effectivePort } : {}),
           ...(effectiveStateDir ? { stateDir: effectiveStateDir } : {}),
@@ -6976,6 +7260,7 @@ module.exports = {
   cmdStatus,
   cmdCheck,
   queryLiveWindow,
+  invokeHotInjectWithBrowserFallback,
   discoverHostOriginsWithoutCdp,
   buildManualCdpRestartGuidance,
   formatManualCdpLaunchCommand,
