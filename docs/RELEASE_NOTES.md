@@ -1,48 +1,58 @@
-# v1.1.85
+# v1.1.86
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.85_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.85_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.85_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.85.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.86_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.86_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.86_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.86.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **Windows 媒体同级图库隐藏 / 系统属性过滤与 `>4000` 超大目录单遍流式切片修复**. 在未启用实验性 `node:ffi` 的默认 Node 22/24 运行时下恢复单遍 UTF-16LE 流式扫描 (显式锁定 `windowsHide: true` 与 `cwd` 字面目录隔离防注入), 精准过滤 `+H` / `+S` 与重解析点并保持隐藏目标自身打开时的缓存隔离; 对 `>=248` 超长路径或受限环境自动平滑回退 `opendir` 单遍流式窗口, 同时保留可选 `node:ffi` 零子进程快路径.
-- **自定义模型单槽位锚定、多档退化清理与槽位冲突自愈调和**. 精确区分多档模式切回单模型时的历史残留 (`levelSlots` / 退化 `levels`) 与干净单槽位模型的 `baseEffort` 锚定, 在清理退化孤儿字段的同时确保单槽位模型内联切至 `none` 或编辑再保存前后 `slug` 恒定且可随时切回推理档位; 多档移除旧主档位时自动重锚并自愈冲突子槽位.
-- **独立会话原型面板包原处二次点击 Toggle 双轨镜像同步与导航单链节流校准**. 对齐 `proto-pack-c` 与 `full-session-panel` 内嵌副本的文件热点目录及画布块原处二次点击收起交互 (保留跨目录同名文件唯一规范化路径消歧与轻量省内存模式联动), 并完善命令面板导航栏布局切换按钮的单定时器链式早停校准保护, 并继续优化.
+- **侧边栏「最近会话」原生交互布局、字号与徽标对齐及「最近发送」防跳排序 (`#578`, `#579`)**. 将「最近会话」融入「已固定」与「项目」之间的统一单流滚动并配套下滚吸顶返回胶囊 (全过程零 `:has()` Light DOM 选择器); 字号全面绑定宿主 `var(--text-*)` 变量, 收口为单一自定义菜单入口, 完整镜像原生 PR 装饰徽标、固定微标与磁盘占用徽标; 新增采集宿主 `lastUserInputTime` 并提供「最近发送 (`last_user_prompt`)」默认排序 (含有效时间戳单调回退对齐与无写盘副作用的一次性增量迁移) 及 `Order-Frozen, Data-Live` 防跳冻结原地更新 (支持失焦/滚离/超时自动解冻与轻量省内存模式联动).
+- **指针式瘦身压缩水合 (Python + Rust `acv-native` 双端同步)、`Stop` 空输出单次恢复守护与托管无损升级 (`#580`, `#581`)**. 将压缩后水合默认预算收紧至 `14,000 B` 并切为 `pointers` 活跃文件与 `PLAN.md` 指针模式 (含零软链接跟随与协议边界标签净化)、连续零正文工具折叠为 `[Tool streak]` 并显式锚定 `[LATEST ACTIVE USER TURN]`, 同时 1:1 同步升级原生 `acv-native` Rust 水合引擎保障无 Python 环境一致生效; 新增通用 `Stop` 空输出 1-shot 自动续跑守护 `empty_response_guard.py` (内置合成恢复标记识别、`blake2s` 内容摘要回合键与连续硬熔断防死循环, 并完整豁免子代理/定时/后台任务响应式唤醒等待与已输出可见文本的正常收尾); 支持官方历史托管脚本启动异步无损自动升级, 并继续优化.
 
 ### 致谢
 
+- 感谢社区贡献者 `@Leon40818` 提交 PR `#579` (`#578`) 与 PR `#581` (`#580`).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1185-en">
+<details id="v1186-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.85_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.85_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.85_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.85.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.86_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.86_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.86_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.86.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Windows Hidden/System Media Attribute Filtering & `>4000` Single-Pass Streaming Window**. Restored single-pass UTF-16LE streaming directory listing on default Node 22/24 runtimes without `node:ffi` (enforcing inline `windowsHide: true` and literal `cwd` isolation) to filter `+H` / `+S` / reparse attributes while preserving normal sibling cache isolation when opening a hidden target directly; smoothly falls back to single-pass `opendir` on `>=248` long paths or restricted shells while keeping the optional `node:ffi` fast path.
-- **Custom Model `baseEffort` & `levelSlots` State Hygiene Across Single, Grouped & Inline Modes**. Reconciled orphan `baseEffort` / `levelSlots` cleanup when downgrading grouped multi-effort models to single-model mode while preserving `baseEffort` slug stability and `supportsEffort` recovery when clean single-slot models switch inline to `none`; added automatic `baseEffort` re-anchoring and non-conflicting sub-slot self-healing.
-- **Standalone Proto-Pack Toggle Parity & Chained Navigation Layout Throttle**. Synchronized second-click in-place preview toggle dismissal across `proto-pack-c` and `full-session-panel` (preserving normalized path disambiguation for duplicate basenames and Lite Mode suspension), paired with single-timer chained early-stop layout calibration in `command-palette-and-nav`, with continued optimizations.
+- **Native Sidebar Recent Sessions Layout, Badges & Anti-Jump `last_user_prompt` Sorting (`#578`, `#579`)**. Integrated Recent Sessions into the unified single-stream scroll between Pinned and Projects with a sticky return pill and zero Light DOM `:has()` selectors; bound typography to native `var(--text-*)` tokens, unified the customizer menu entry, and mirrored native PR status stacks, pin micro-badges, and disk badges; added `lastUserInputTime` collection for default `Last Sent (last_user_prompt)` sorting (with monotonic timestamp fallback and side-effect-free incremental V2 migration) plus `Order-Frozen, Data-Live` in-place DOM patching with blur/detach/idle auto-unfreeze and Lite Mode synchronization.
+- **Slim Pointer-Based Rehydration (Python + Native Rust `acv-native` Parity), 1-Shot `Stop` Empty-Response Guard & Lossless Managed Upgrade (`#580`, `#581`)**. Slimmed default post-compaction rehydration to a `14,000 B` `pointers` mode with `[Tool streak]` folding, `[LATEST ACTIVE USER TURN]` anchoring, and zero-symlink/tag-sanitized `PLAN.md` pointers across both Python and native `acv-native` Rust engines; added `empty_response_guard.py` for 1-shot empty-response recovery with synthetic-prompt circuit breaking, `blake2s` content-digest turn keys, consecutive hard caps, and full exemptions for async subagents/background tasks and turns with prior visible replies; added lossless background managed hook upgrades, with continued optimizations.
 
 ### Credits
 
+- Thanks to `@Leon40818` for contributing PRs `#579` (`#578`) and `#581` (`#580`).
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.86 - 2026-12-26
+
+### 简体中文
+- 重构侧边栏「最近会话」分区对齐宿主原生单流滚动、字号、PR/固定/磁盘徽标与单一菜单入口, 新增「最近发送 (`last_user_prompt`)」默认排序及支持自动解冻与轻量模式联动的 `Order-Frozen, Data-Live` 原地防跳刷新 (`#578`, `#579`).
+- 将压缩后水合升级为 `14,000 B` 指针模式与 `[Tool streak]` 折叠并 1:1 同步原生 `acv-native` Rust 引擎, 新增内置防死循环硬熔断与异步子代理/后台任务唤醒豁免的 `Stop` 空输出 1-shot 守护及历史托管脚本无损自动升级 (`#580`, `#581`), 并继续优化.
+
+### English
+- Rebuilt Sidebar Recent Sessions with native single-stream scrolling, typography tokens, mirrored PR/pin/disk badges, default `Last Sent (last_user_prompt)` sorting, and auto-unfreezing / Lite-Mode-aware `Order-Frozen, Data-Live` in-place DOM updates (`#578`, `#579`).
+- Slimmed post-compaction rehydration to a `14,000 B` pointer mode with `[Tool streak]` folding across both Python and native `acv-native` Rust engines, added a loop-safe / async-wakeup-exempt 1-shot `Stop` empty-response guard, and enabled lossless background managed hook upgrades (`#580`, `#581`), with continued optimizations.
 
 ## v1.1.85 - 2026-12-26
 

@@ -531,7 +531,9 @@ const TEST_FILES = [
   'tests/meter-w48-cdp-loopback-ws-strict-guard.test.js',
   'tests/meter-w49-media-preview-win32-hidden-and-stream.test.js',
   'tests/meter-w49-custom-models-effort-slots-hygiene.test.js',
-  'tests/meter-w49-proto-pack-parity-and-nav-reflow.test.js'
+  'tests/meter-w49-proto-pack-parity-and-nav-reflow.test.js',
+  'tests/meter-w50-pr579-audit-fixes.test.js',
+  'tests/meter-w50-pr581-audit-fixes.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);
