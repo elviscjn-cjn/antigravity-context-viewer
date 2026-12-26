@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.75 (2026-12-26)</b> · 修复「Gemini 池最快重置优先」严格按主池 7D 周重置排序, 加固自动会话状态跨重启、多窗口与云同步持久化 (#567), 并增强代理环境下 Star 解锁验证与实时思考过程汉化稳定性 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.76 (2026-12-26)</b> · 将代码折叠栏升级为水平居中的纯折线小箭头手柄 (支持点击一键展开收回与按住上下实时跟手拖拽调节高度), 优化千步长会话切换响应与后台热缓存 (#516), 并修复宽表格底部渐隐遮罩两翼露白 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elvisc06/antigravity-context-viewer/releases">下载发行包</a></b></p>

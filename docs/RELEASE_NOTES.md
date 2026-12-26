@@ -1,50 +1,60 @@
-# v1.1.75
+# v1.1.76
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.75_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.75_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.75_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.75.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.76_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.76_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.76_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.76.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **最快重置排序严格对齐 Gemini 主池 7D 周重置周期**. 修复「Gemini 池最快重置优先」混入 5H 短周期窗口或 Carbon 子池独立时间戳导致后周重置账号排到前排的问题, 现统一以 `shared_gemini_main` 有效 7D 周重置时间升序排列, 同批次 60 秒内优先按 7D 余量降序比较.
-- **自动会话状态跨重启、多窗口与云同步持久化加固 (PR #567)**. 将会话状态独立持久化至原子文件锁存储, 保护跨工作区并发窗口运行态不被越权改写, 补齐窗口关闭 `keepalive` 合并刷盘与云同步拉取回滚校验.
-- **代理环境下 Star 解锁核验与实时思考过程汉化稳定性增强**. 冷启动自动异步预热系统代理探测并扩展 Star 早期页回退校验; 实时工作步骤与思考过程翻译升级为健康域名粘性复用、渐进退避冷却与行内代码整句协同掩码翻译, 并继续优化.
+- **代码折叠栏居中折线小箭头与点击/拖拽双交互**. 移除原右侧「展开代码」文字胶囊框, 在折叠栏水平正中央呈现直观的纯折线小箭头图案; 轻点小箭头即可一键完整展开或收回折叠, 按住小箭头上下拖动即可实时跟手拉伸或收窄代码可视高度 (支持中间阅读高度自由停靠、首尾自动锁态与收回时视口滚动锚定).
+- **千步长会话切换响应与后台线程热缓存优化 (#516)**. 移除会话时间线热缓存指纹中的 30 秒时间戳并按会话隔离账本写入纪元, 将后台 History Worker 空闲保活延长至 10 分钟并改为按单 `.db` 文件增量复用子代理索引; 前端会话快照扩容至 64 槽 6 小时有效期并支持分屏增量续拉, 同步优化压缩横幅有界检测、消息星标时间分片与回合尾标线性对齐.
+- **宽表格底部渐隐遮罩全宽对齐**. 修复出血宽表格滚至输入框上方边缘时中间被内缩渐变遮罩压暗而左右两翼外露的问题, 并继续优化.
 
 ### 致谢
 
-- 感谢社区贡献者 Leon40818 提交会话状态持久化加固 PR (#567).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1175-en">
+<details id="v1176-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.75_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.75_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.75_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.75.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.76_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.76_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.76_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.76.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Strict Primary Gemini 7D Weekly Reset Ordering**. Fixed Fastest Reset sorting so `shared_gemini_main` 7D weekly reset timestamps are ranked cleanly without 5H short-window timestamps or Carbon sub-pool timers jumping ahead, breaking <=60s batch ties by higher 7D remaining quota first.
-- **Hardened Auto Session Status Persistence Across Restarts, Multi-Window & Cloud Sync (PR #567)**. Isolated session status records into lock-guarded storage with cross-workspace active-turn protection, unload `keepalive` flush rescue, and rollback safety during cloud sync pulls.
-- **Proxy Warm-Up for Star Verification & Live Thought Translation Resilience**. Added cold-start async system proxy warm-up and early-stargazer fallback pagination for GitHub Star verification, alongside sticky healthy translation host reuse, progressive cooldowns, and inline-code co-masking for live work-step and thought translation, with continued optimizations.
+- **Centered Polyline Chevron Handle with Click & Smooth Vertical Drag on Collapsed Code Blocks**. Replaced the bordered Expand text button with a clean horizontally centered polyline chevron icon; click once to expand or collapse in full, or press and drag vertically to scrub visible code height smoothly in real time with free intermediate stops, end-zone magnetic snapping, and scroll-anchor preservation.
+- **Long-Session Switching Latency & Worker Cache Optimization (#516)**. Removed 30s idle timestamps from timeline hot-cache fingerprints, isolated ledger write epochs per session, extended History Worker idle keep-alive to 10 minutes with per-file incremental SQLite subagent indexing, expanded renderer session snapshots to 64 slots / 6h TTL with incremental split-pane offsets, and replaced full-tree DOM scans and `O(M × T)` turn-footer lookups with bounded/linear paths.
+- **Full-Width Bottom Fade Alignment for Wide Tables**. Aligned the conversation viewport's bottom fade gradient across the full `md-table-bleed` width so wide Markdown tables fade evenly above the composer without unmasked side wings, alongside continued optimizations.
 
 ### Credits
 
-- Thanks to community contributor Leon40818 for hardening auto session status persistence (#567).
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.76 - 2026-12-26
+
+### 简体中文
+- 将代码折叠栏右侧文字胶囊按钮升级为水平居中的纯折线小箭头手柄, 同时支持轻点一键完整展开/收回与按住上下实时跟手拖拽调节代码高度 (支持中间高度停靠与首尾锁态).
+- 优化千步长会话切换延迟 (#516): 净化时间线热缓存指纹并按会话隔离账本纪元, 后台 History Worker 空闲保活延长至 10 分钟并支持单 `.db` 增量索引, 前端快照扩容至 64 槽 6 小时并优化压缩横幅有界检测、星标分片与回合尾标线性对齐.
+- 对齐会话视口底部渐隐遮罩全宽边界, 消除出血宽表格滚至输入框上方时的左右两翼露白断层, 并继续优化.
+
+### English
+- Replaced the collapsed code block text button with a horizontally centered polyline chevron handle supporting both single-click full toggle and live press-and-drag vertical height scrubbing with intermediate stops.
+- Reduced long-session switching latency (#516) by stabilizing timeline hot-cache fingerprints per session, extending History Worker keep-alive to 10 minutes with per-file incremental `.db` indexing, expanding renderer session snapshots to 64 slots / 6h TTL, and bounding DOM compaction/star/turn-footer passes.
+- Aligned the conversation bottom fade mask across the full `md-table-bleed` width to eliminate unmasked table wings above the composer, with continued optimizations.
 
 ## v1.1.75 - 2026-12-26
 
