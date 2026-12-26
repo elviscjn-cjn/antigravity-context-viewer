@@ -445,20 +445,21 @@ test('R27-02A: injectRuntimeI18nTarget brandOnly 分支在预加载关闭态缺�
   assert.equal(second.skipped, true);
 });
 
-test('R27-02B: isLoopbackWsUrl 同时放行本机回环 ws 与 wss 并拒绝非回环与非 WS 协议', () => {
+test('R27-02B: isLoopbackWsUrl 严格放行本机回环明文 ws 并拒绝 wss、非回环与非 WS 协议', () => {
   for (const okUrl of [
     'ws://127.0.0.1:58321/devtools/page/1',
-    'wss://127.0.0.1:58321/devtools/page/1',
     'ws://localhost:58321/devtools/page/2',
-    'wss://localhost:58321/devtools/page/2',
     'ws://[::1]:58321/devtools/page/3',
-    'wss://[::1]:58321/devtools/page/3',
-    'wss://[0:0:0:0:0:0:0:1]:58321/devtools/page/4'
+    'ws://[0:0:0:0:0:0:0:1]:58321/devtools/page/4'
   ]) {
     assert.equal(liveI18n.isLoopbackWsUrl(okUrl), true, okUrl);
   }
 
   for (const badUrl of [
+    'wss://127.0.0.1:58321/devtools/page/1',
+    'wss://localhost:58321/devtools/page/2',
+    'wss://[::1]:58321/devtools/page/3',
+    'wss://[0:0:0:0:0:0:0:1]:58321/devtools/page/4',
     'http://127.0.0.1:58321/devtools/page/1',
     'https://[::1]:58321/devtools/page/1',
     'wss://example.com:58321/devtools/page/1',
@@ -474,12 +475,13 @@ test('R27-02B: isLoopbackWsUrl 同时放行本机回环 ws 与 wss 并拒绝非�
   const targets = liveI18n.collectLocalizationTargets({
     pages: [
       { id: 'ws-v4', type: 'page', url: 'http://127.0.0.1:41000/', webSocketDebuggerUrl: 'ws://127.0.0.1:58321/devtools/page/ws-v4' },
+      { id: 'ws-v6', type: 'page', url: 'http://[::1]:41000/', webSocketDebuggerUrl: 'ws://[::1]:58321/devtools/page/ws-v6' },
       { id: 'wss-v6', type: 'page', url: 'https://[::1]:41000/', webSocketDebuggerUrl: 'wss://[::1]:58321/devtools/page/wss-v6' },
       { id: 'wss-remote', type: 'page', url: 'https://example.com/', webSocketDebuggerUrl: 'wss://example.com:58321/devtools/page/remote' }
     ],
     allPages: []
   });
-  assert.deepEqual(targets.map(item => item.id), ['ws-v4', 'wss-v6']);
+  assert.deepEqual(targets.map(item => item.id), ['ws-v4', 'ws-v6']);
 });
 
 test('R27-02C: probeRuntimeI18nTargets 2500ms 短期探测缓存在切换语言或品牌标题后立即穿透重检', async (t) => {
@@ -504,7 +506,7 @@ test('R27-02C: probeRuntimeI18nTargets 2500ms 短期探测缓存在切换语言�
     id: 'probe-sig-1',
     type: 'page',
     url: 'http://127.0.0.1:41000/c/probe',
-    webSocketDebuggerUrl: 'wss://[::1]:58321/devtools/page/probe-sig-1'
+    webSocketDebuggerUrl: 'ws://[::1]:58321/devtools/page/probe-sig-1'
   };
   const discover = async () => ({ port: 58321, pages: [target], allPages: [] });
   const factory = async () => {

@@ -98,7 +98,7 @@ test('R23-03 P1: unified loopback validators accept IPv6 [::1]/::1 and reject al
   assert.equal(isLoopbackDebuggerWsUrl('ws://127.0.0.1:9222/devtools/page/1'), true);
   assert.equal(isLoopbackDebuggerWsUrl('ws://localhost:9222/devtools/page/1'), true);
   assert.equal(isLoopbackDebuggerWsUrl('ws://[::1]:9222/devtools/page/1'), true);
-  assert.equal(isLoopbackDebuggerWsUrl('wss://[::1]:9222/devtools/page/1'), true);
+  assert.equal(isLoopbackDebuggerWsUrl('wss://[::1]:9222/devtools/page/1'), false);
   assert.equal(isLoopbackDebuggerWsUrl('ws://[0:0:0:0:0:0:0:1]:9222/devtools/page/1'), true);
   assert.equal(isLoopbackDebuggerWsUrl('ws://example.com:9222/devtools/page/1'), false);
   assert.equal(isLoopbackDebuggerWsUrl('ws://192.168.0.2:9222/devtools/page/1'), false);

@@ -1,20 +1,20 @@
-# v1.1.83
+# v1.1.84
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.83_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.83_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.83_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.83.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.84_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.84_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.84_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.84.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **存储清理保险箱两阶段 `staging` 崩溃恢复与删除前 TOCTOU 软链接防护**. 当清理中途遇到磁盘 I/O 或 `partial` 清单写盘 `ENOSPC` 异常时, 完整保留磁盘上已签名的 `staging` 清单与 `blobs` 备份供重启后列举并通过 `COPYFILE_EXCL` 原子无损恢复缺失文件 (同时不覆盖磁盘已有文件); 在实际执行 `unlink` 前新增逐级无软链接路径链、`realpath` 受管边界与文件身份指纹二次复核, 阻断目录 Junction / 软链接或硬链接调包误删.
-- **Windows 后台子进程零闪窗与主进程延迟恢复 / 常驻守护 `spawn ENOENT` 防护**. 为账号模块的后台 Node 探测内联显式锁定 `windowsHide: true`; 为插件安装器延迟 `app.asar` 恢复与常驻守护进程补齐缺失绝对 `nodeBin` 及 `.asar` 虚拟路径前置拦截、外部真实脚本自动回退与 `try/catch` + `error` 监听保护, 防止无效二进制或虚拟路径异常击穿主进程.
-- **悬浮球 Windows 最小化离屏停帧唤醒与主会话 / 紧凑右侧栏轻量省内存模式联动**. 在窗口处于 Windows `<= -30000` 最小化坐标或后台隐藏时 (保留多联 4K 副屏正常负坐标), 悬浮球、主会话面板与紧凑右侧栏自动短路 DOM 样式写入与动画调度并在任务栏 `focus` 时单帧合并补绘; 开启轻量省内存模式 (`#572`) 时联动停用双面板脉冲定时器与内联毛玻璃合成层, 完整保留数据刷新、抽屉与键盘交互, 并继续优化.
+- **实时工作步骤与思考秒表 31 种非英语语言母语级本地化全覆盖**. 为 `work-steps-translator` 的 `0ms` 同步秒表快路径、动作前缀、子代理类型、消息来往与固定摘要子句补齐全部 31 种非英语支持语种的母语自然语序模板与动态思考折叠头匹配, 消除非中文界面语言下误回退简体中文的问题, 并修复宿主重写回同英文原文时的重翻触发.
+- **Webhook 加密代理隧道 DNS SSRF 预检协调与冷启动系统代理异步预热**. 在 HTTPS 代理隧道模式下对官方固定公网 Webhook 平台域名的本地无外网 DNS 不可解析错误安全交由远端代理隧道解析 (并由本机 TLS 严格校验证书 SNI/SAN), 同时保持自定义域名、DNS 超时与私网/回环/元数据网段 IP 的建连前拦截; 补齐冷启动首次告警系统代理异步预热与全路径 `tunnelSocket` 无泄漏销毁.
+- **双端 CDP WebSocket 明文回环协议与隔离上下文清理安全收口**. 统一收紧 `live-i18n` 与 `live-host` 的本地 CDP 调试端点校验为严格明文 `ws:`、无账密凭据、显式端口 `1..65535` 及精确 IPv4/IPv6 回环地址 (拒绝 Zone ID、非回环与混淆 IP), 在 `/json/list` 与 `DevToolsActivePort` Browser WS 管道全入口阻断异常 URL, 并加固隔离上下文枚举在异常/超时分支下的监听器与 `Runtime.disable` 清理, 并继续优化.
 
 ### 致谢
 
@@ -22,27 +22,39 @@
 
 </details>
 
-<details id="v1183-en">
+<details id="v1184-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.83_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.83_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.83_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.83.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.84_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.84_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.84_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.84.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Two-Phase Staging Vault Crash Recovery & Pre-Unlink TOCTOU Symlink Guards**. Preserved signed `staging` vault manifests and `blobs` backups on mid-reclaim I/O or `ENOSPC` failures so missing files list and restore losslessly via `COPYFILE_EXCL` without overwriting intact files; added pre-`unlink` symlink/junction chain, managed `realpath`, and file-identity (`dev` / `ino` / `size` / `mtimeMs`) re-verification to block TOCTOU directory swaps.
-- **Windows Zero-Console Subprocess Guards & Main-Process `spawn ENOENT` / `.asar` Hardening**. Locked inline `windowsHide: true` across background Node runtime probes in account management, and added preflight `.asar` virtual-path / missing `nodeBin` validation, external live-runtime script fallback, and `try/catch` + `error` listener guards across deferred ASAR restore and persistent host guard daemons.
-- **Windows `-30000` Minimized Frame Suspension & Session/Compact Panel Lite-Mode Sync**. Short-circuited DOM style writes and rAF scheduling across the floating orb, Full Session Panel, and Compact Right Pane while minimized (`<= -30000` offscreen coordinates, preserving multi-monitor negative coordinates) with single-frame `focus` wake recovery; synchronized `data-ag-lite-mode` (`#572`) to suspend panel pulse timers and inline `backdrop-filter` blur while keeping all metrics and interactions intact, with continued optimizations.
+- **31-Language Native Work-Steps Timer, Subagent Message & Header Localization**. Expanded `work-steps-translator` `0ms` synchronous timer fast-paths, action prefixes, subagent labels, message headers, and collapsible thought-header matchers across all 31 non-English supported languages with language-family word-order templates, eliminating fallback to Simplified Chinese on non-Chinese locales and fixing re-translation when the host rewrites identical English text.
+- **Webhook Proxy Tunnel DNS SSRF Precheck Reconciliation & Cold-Start System Proxy Warmup**. Allowed trusted public Webhook endpoints (Telegram, Discord, Slack, Bark, Feishu/Lark, WeCom, DingTalk) to delegate local `ENOTFOUND` / `EAI_AGAIN` resolution through HTTPS proxy tunnels with strict local TLS SNI/SAN verification while blocking private/loopback/metadata IPs, DNS timeouts, and untrusted custom hosts; added cold-start `ensureSystemProxyDetectedAsync` warmup and deterministic `tunnelSocket` teardown.
+- **Strict Plaintext `ws:` Loopback CDP Endpoint Guards & Isolated Context Cleanup**. Unified `live-i18n` and `live-host` CDP endpoint validation to enforce plaintext `ws:`, zero credentials, explicit `1..65535` ports, and exact IPv4/IPv6 loopback literals across `/json/list` and `DevToolsActivePort` Browser WS discovery, while hardening `withIsolatedExecutionContexts` listener and `Runtime.disable` cleanup across error and timeout paths, with continued optimizations.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.84 - 2026-12-26
+
+### 简体中文
+- 为实时工作步骤翻译器的 `0ms` 思考/工作秒表、动作前缀、子代理消息与动态思考折叠头补齐全部 31 种非英语语言母语级自然语序本地化, 消除非中文界面语言下误回退简体中文的问题并修复同原文重写重翻.
+- 协调 HTTPS 代理隧道下官方公网 Webhook 平台域名的本地无外网 DNS 穿透与私网/元数据 IP SSRF 拦截, 补齐冷启动首次告警系统代理异步预热及全路径 `tunnelSocket` 销毁保护.
+- 统一收紧 `live-i18n` 与 `live-host` 本地 CDP WebSocket 校验为严格明文 `ws:`、无账密凭据、显式合法端口与精确 IPv4/IPv6 回环地址, 并加固隔离上下文异常/超时分支清理, 并继续优化.
+
+### English
+- Added native word-order localization across all 31 non-English languages for `0ms` live thinking/working timers, action prefixes, subagent messages, and collapsible thought headers in `work-steps-translator`, eliminating Simplified Chinese fallback on non-Chinese UIs.
+- Reconciled HTTPS proxy tunnel DNS SSRF prechecks for trusted public Webhook platforms under restricted local DNS while blocking private/loopback/metadata IPs and untrusted host errors, paired with cold-start system proxy warmup and full-path `tunnelSocket` teardown.
+- Enforced strict plaintext `ws:`, credential-free, explicit-port IPv4/IPv6 loopback validation across `live-i18n` and `live-host` CDP endpoints and hardened isolated-context error/timeout cleanup, with continued optimizations.
 
 ## v1.1.83 - 2026-12-26
 

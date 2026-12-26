@@ -525,7 +525,10 @@ const TEST_FILES = [
   'tests/meter-issue577-live-i18n-isolated-context-dispose.test.js',
   'tests/meter-w47-storage-vault-crash-and-symlink-guard.test.js',
   'tests/meter-w47-windows-hide-and-spawn-enoent-guard.test.js',
-  'tests/meter-w47-orb-minimized-and-panels-lite-mode.test.js'
+  'tests/meter-w47-orb-minimized-and-panels-lite-mode.test.js',
+  'tests/meter-w48-work-steps-32lang-timers-and-messages.test.js',
+  'tests/meter-w48-webhook-proxy-dns-and-warmup.test.js',
+  'tests/meter-w48-cdp-loopback-ws-strict-guard.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);
