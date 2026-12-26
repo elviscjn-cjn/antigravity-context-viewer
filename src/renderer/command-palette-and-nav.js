@@ -4858,8 +4858,17 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       return (session && typeof session === 'object') ? session : {};
     }
 
+    const fiberStepIndexCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+
     function extractStepIndexFromFiber(node) {
       if (!node || typeof node !== 'object') return null;
+      const routeKeyNow = String(incQueue.sessionRouteKey || '');
+      if (fiberStepIndexCache) {
+        const cached = fiberStepIndexCache.get(node);
+        if (cached && cached.routeKey === routeKeyNow && Number.isInteger(cached.stepIndex) && cached.stepIndex > 0) {
+          return cached.stepIndex;
+        }
+      }
       try {
         const keys = Object.keys(node);
         const fiberKey = keys.find((k) => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
@@ -4874,7 +4883,11 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
               ?? props.step?.stepIndex
               ?? props.step?.index;
             if (raw != null && raw !== '' && Number.isFinite(Number(raw)) && Number(raw) >= 0) {
-              return Math.trunc(Number(raw));
+              const resolved = Math.trunc(Number(raw));
+              if (fiberStepIndexCache && resolved > 0) {
+                fiberStepIndexCache.set(node, { routeKey: routeKeyNow, stepIndex: resolved });
+              }
+              return resolved;
             }
           }
           fiber = fiber.return;
@@ -5200,7 +5213,10 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
     }
 
     function getScopedCurrentSessionMessages(scopeOpts = {}) {
-      return filterMessagesForActiveScope(getCurrentSessionMessages() || [], scopeOpts);
+      const queryOpts = (scopeOpts && (scopeOpts.lite || scopeOpts.countOnly || scopeOpts.skipGeometry))
+        ? { lite: Boolean(scopeOpts.lite), countOnly: Boolean(scopeOpts.countOnly), skipGeometry: Boolean(scopeOpts.skipGeometry) }
+        : undefined;
+      return filterMessagesForActiveScope(getCurrentSessionMessages(queryOpts) || [], scopeOpts);
     }
 
     function toggleBookmarkAt(bookmarkInput = {}) {
@@ -6306,11 +6322,37 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       return updated;
     }
 
+    function scheduleIncrementalStarEnhance(scopeRoot) {
+      if (controllerDisposed || !isNavCapsuleEnabledNow()) return false;
+      const targetRoot = scopeRoot || (doc && (doc.body || doc.documentElement)) || null;
+      if (!targetRoot) return false;
+      let queued = enqueueSingleElement(targetRoot);
+      if (targetRoot === (doc && doc.body) && typeof targetRoot.querySelectorAll === 'function') {
+        try {
+          const views = targetRoot.querySelectorAll('[data-testid="conversation-view"], [data-testid="chat-pane"]');
+          for (let i = 0; i < views.length; i += 1) {
+            if (enqueueSingleElement(views[i])) queued = true;
+          }
+        } catch { }
+      }
+      if (!queued && !hasPendingIncrementalWork()) return false;
+      scheduleIncrementalDrain();
+      if (
+        hasPendingIncrementalWork()
+        && dom.enhanceRaf == null
+        && dom.navIncTypingDeferTimer == null
+        && !dom.navPendingIncrementalWhileHidden
+      ) {
+        flushIncrementalQueue();
+      }
+      return true;
+    }
+
     function syncSessionScope(explicitNextKey) {
       if (controllerDisposed) return 0;
       checkSessionRouteChange(explicitNextKey);
       if (isNavCapsuleEnabledNow()) {
-        try { enhanceMessageStars(); } catch { }
+        try { scheduleIncrementalStarEnhance(doc && doc.body); } catch { }
       }
       const updated = refreshStarStates({ scanDom: mountedStars.size === 0 });
       if (state.bookmarksPanelOpen) renderDrawers();
@@ -6324,7 +6366,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       let count = 0;
       try {
         const session = resolveActiveSession();
-        const turns = getUserTurns(getScopedCurrentSessionMessages({ session }));
+        const turns = getUserTurns(getScopedCurrentSessionMessages({ session, lite: true, countOnly: true }));
         count = turns.length;
       } catch {
         count = 0;
@@ -9931,6 +9973,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       setCodeBlockActionsEnabled,
       isCodeBlockActionsEnabled,
       enhanceMessageStars,
+      scheduleIncrementalStarEnhance,
       refreshStarStates,
       syncSessionScope,
       clearMessageStars,
