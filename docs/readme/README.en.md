@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.74 (2026-12-26)</b> · Adds a right-anchored smooth dark-olive &amp; sage checkmark copy feedback animation on collapsed code blocks with zero neighbor layout shift, adaptive light-theme tones, reduced-motion support, and full 32-language parity · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.75 (2026-12-26)</b> · Aligns Fastest Reset sorting strictly to primary Gemini 7D weekly cycles, hardens auto session status persistence across restarts, multi-window &amp; cloud sync (#567), and adds cold-start system proxy warm-up for Star verification and live thought translation · <a href="../../docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elvisc06/antigravity-context-viewer/releases">Releases</a></b></p>

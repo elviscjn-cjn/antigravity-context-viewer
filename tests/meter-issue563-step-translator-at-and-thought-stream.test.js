@@ -511,16 +511,16 @@ test('Issue #563-2: 双官方域名轮询、按域名独立 302/429/503/非 JSON
     };
 
     const r1 = await stepTranslator.translateWorkStepsBatchAsync(
-      { texts: ['First round robin translation check'], targetLang: 'zh-CN' },
+      { texts: ['First sticky host translation check'], targetLang: 'zh-CN' },
       { fetch: mockFetch, disableDiskCache: true, now: () => fakeNow }
     );
     const r2 = await stepTranslator.translateWorkStepsBatchAsync(
-      { texts: ['Second round robin translation check'], targetLang: 'zh-CN' },
+      { texts: ['Second sticky host translation check'], targetLang: 'zh-CN' },
       { fetch: mockFetch, disableDiskCache: true, now: () => fakeNow }
     );
     assert.equal(r1.ok, true);
     assert.equal(r2.ok, true);
-    assert.deepEqual(hitHosts, ['translate.google.com', 'translate.googleapis.com']);
+    assert.deepEqual(hitHosts, ['translate.google.com', 'translate.google.com']);
 
     hitHosts.length = 0;
     hostBehavior['translate.google.com'] = '302';
@@ -536,18 +536,19 @@ test('Issue #563-2: 双官方域名轮询、按域名独立 302/429/503/非 JSON
     );
 
     const stateAfter302 = stepTranslator.getGoogleTranslateHostCooldownState({ now: () => fakeNow });
+    assert.equal(stateAfter302.stickyHost, 'translate.googleapis.com');
     assert.equal(stateAfter302.cooldowns['translate.google.com'].active, true);
-    assert.equal(stateAfter302.cooldowns['translate.google.com'].remainingMs, 5 * 60 * 1000);
+    assert.equal(stateAfter302.cooldowns['translate.google.com'].remainingMs, 30 * 1000);
     assert.equal(stateAfter302.cooldowns['translate.googleapis.com'].active, false);
 
     hitHosts.length = 0;
-    fakeNow += 4 * 60 * 1000;
+    fakeNow += 20 * 1000;
     const r4 = await stepTranslator.translateWorkStepsBatchAsync(
-      { texts: ['Fourth request skips cooled host for five minutes'], targetLang: 'zh-CN' },
+      { texts: ['Fourth request skips cooled host during progressive window'], targetLang: 'zh-CN' },
       { fetch: mockFetch, disableDiskCache: true, now: () => fakeNow }
     );
     const r5 = await stepTranslator.translateWorkStepsBatchAsync(
-      { texts: ['Fifth request also routes directly to healthy host'], targetLang: 'zh-CN' },
+      { texts: ['Fifth request stays sticky on healthy host'], targetLang: 'zh-CN' },
       { fetch: mockFetch, disableDiskCache: true, now: () => fakeNow }
     );
     assert.equal(r4.ok, true);
@@ -555,26 +556,20 @@ test('Issue #563-2: 双官方域名轮询、按域名独立 302/429/503/非 JSON
     assert.deepEqual(hitHosts, ['translate.googleapis.com', 'translate.googleapis.com']);
 
     hitHosts.length = 0;
-    hostBehavior['translate.google.com'] = 'html_sorry_200';
-    fakeNow += 60 * 1000 + 1;
+    fakeNow += 15 * 1000;
+    hostBehavior['translate.google.com'] = 'ok';
+    hostBehavior['translate.googleapis.com'] = '429';
     const r6a = await stepTranslator.translateWorkStepsBatchAsync(
-      { texts: ['Sixth request alpha rotates back across recovered hosts'], targetLang: 'zh-CN' },
-      { fetch: mockFetch, disableDiskCache: true, now: () => fakeNow }
-    );
-    const r6b = await stepTranslator.translateWorkStepsBatchAsync(
-      { texts: ['Sixth request beta probes recovered host and handles HTML risk page'], targetLang: 'zh-CN' },
+      { texts: ['Sixth request alpha fails over back to recovered primary host'], targetLang: 'zh-CN' },
       { fetch: mockFetch, disableDiskCache: true, now: () => fakeNow }
     );
     assert.equal(r6a.ok, true);
-    assert.equal(r6b.ok, true);
-    assert.equal(hitHosts.includes('translate.google.com'), true);
     assert.equal(hitHosts.includes('translate.googleapis.com'), true);
-    const stateAfterHtml = stepTranslator.getGoogleTranslateHostCooldownState({ now: () => fakeNow });
-    assert.equal(stateAfterHtml.cooldowns['translate.google.com'].active, true);
+    assert.equal(hitHosts.includes('translate.google.com'), true);
 
-    hostBehavior['translate.googleapis.com'] = '429';
+    hostBehavior['translate.google.com'] = 'html_sorry_200';
     const r7 = await stepTranslator.translateWorkStepsBatchAsync(
-      { texts: ['Seventh request hits 429 on second host'], targetLang: 'zh-CN' },
+      { texts: ['Seventh request hits HTML risk page while second host is cooled'], targetLang: 'zh-CN' },
       {
         fetch: mockFetch,
         disableDiskCache: true,
@@ -586,6 +581,7 @@ test('Issue #563-2: 双官方域名轮询、按域名独立 302/429/503/非 JSON
     assert.equal(r7.ok, false);
     const bothCooled = stepTranslator.getGoogleTranslateHostCooldownState({ now: () => fakeNow });
     assert.equal(bothCooled.cooldowns['translate.google.com'].active, true);
+    assert.equal(bothCooled.cooldowns['translate.google.com'].remainingMs, 30 * 1000);
     assert.equal(bothCooled.cooldowns['translate.googleapis.com'].active, true);
 
     stepTranslator.clearWorkStepsTranslationCacheForTest();

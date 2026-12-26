@@ -1,46 +1,62 @@
-# v1.1.74
+# v1.1.75
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.74_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.74_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.74_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.74.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.75_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.75_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.75_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.75.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **折叠代码块复制按钮平滑反馈动效**. 常态采用透明无边框的双页复制线框图标与文案展示, 点击复制成功后保持右锚点固定并自然向左平滑淡入圆角暗橄榄绿胶囊 (`#2E342B`) 与柔和鼠尾草绿纯折线对勾 (`#7FB766`), 保持约 `1.5s` 后以 `200ms` 平滑淡出恢复常态, 全程不挤跳邻近的展开或收起按钮.
-- **深浅色主题自适应、诚实状态保护与 32 语种完整覆盖**. 浅色主题按同色相自适应低饱和柔和鼠尾草绿色调, 严格遵循 `prefers-reduced-motion` 无动画即时切换并在剪贴板未写入或失败时拒绝伪造成功态; 同步对齐全部 32 种界面语言及实时切换刷新, 并继续优化.
+- **最快重置排序严格对齐 Gemini 主池 7D 周重置周期**. 修复「Gemini 池最快重置优先」混入 5H 短周期窗口或 Carbon 子池独立时间戳导致后周重置账号排到前排的问题, 现统一以 `shared_gemini_main` 有效 7D 周重置时间升序排列, 同批次 60 秒内优先按 7D 余量降序比较.
+- **自动会话状态跨重启、多窗口与云同步持久化加固 (PR #567)**. 将会话状态独立持久化至原子文件锁存储, 保护跨工作区并发窗口运行态不被越权改写, 补齐窗口关闭 `keepalive` 合并刷盘与云同步拉取回滚校验.
+- **代理环境下 Star 解锁核验与实时思考过程汉化稳定性增强**. 冷启动自动异步预热系统代理探测并扩展 Star 早期页回退校验; 实时工作步骤与思考过程翻译升级为健康域名粘性复用、渐进退避冷却与行内代码整句协同掩码翻译, 并继续优化.
 
 ### 致谢
 
+- 感谢社区贡献者 Leon40818 提交会话状态持久化加固 PR (#567).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1174-en">
+<details id="v1175-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.74_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.74_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.74_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.74.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.75_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.75_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.75_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.75.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Smooth Copy Feedback Animation on Collapsed Code Blocks**. Renders a clean borderless dual-page copy icon in idle state and smoothly fades into a right-anchored rounded dark-olive badge (`#2E342B`) with a muted sage polyline checkmark (`#7FB766`) upon successful clipboard write, holding for `1.5s` before a `200ms` fade-out without shifting neighboring expand/collapse buttons.
-- **Adaptive Light Theme, Honest Clipboard Handling & 32-Language Parity**. Adapts to a low-saturation sage palette in light themes, honors `prefers-reduced-motion` instant transitions, never forges a copied state when clipboard writes fail, and delivers full parity with live language switching across all 32 supported UI languages alongside continued optimizations.
+- **Strict Primary Gemini 7D Weekly Reset Ordering**. Fixed Fastest Reset sorting so `shared_gemini_main` 7D weekly reset timestamps are ranked cleanly without 5H short-window timestamps or Carbon sub-pool timers jumping ahead, breaking <=60s batch ties by higher 7D remaining quota first.
+- **Hardened Auto Session Status Persistence Across Restarts, Multi-Window & Cloud Sync (PR #567)**. Isolated session status records into lock-guarded storage with cross-workspace active-turn protection, unload `keepalive` flush rescue, and rollback safety during cloud sync pulls.
+- **Proxy Warm-Up for Star Verification & Live Thought Translation Resilience**. Added cold-start async system proxy warm-up and early-stargazer fallback pagination for GitHub Star verification, alongside sticky healthy translation host reuse, progressive cooldowns, and inline-code co-masking for live work-step and thought translation, with continued optimizations.
 
 ### Credits
 
+- Thanks to community contributor Leon40818 for hardening auto session status persistence (#567).
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.75 - 2026-12-26
+
+### 简体中文
+- 修复「Gemini 池最快重置优先」排序混入 5H 短窗口与 Carbon 子池时间戳的问题, 统一按 `shared_gemini_main` 有效 7D 周重置时间升序排列, 同批次 60 秒内按 7D 余量降序比较.
+- 合入自动会话状态持久化加固 (PR #567), 独立存储会话状态并保护跨工作区多窗口运行态、退窗 `keepalive` 合并刷盘与云同步拉取安全回滚.
+- 为 GitHub Star 解锁验证与实时思考过程汉化新增系统代理冷启动异步预热, 升级翻译双域名健康粘性复用、渐进退避冷却与行内代码整句协同翻译, 并继续优化.
+
+### English
+- Fixed Fastest Reset account sorting to rank strictly by active `shared_gemini_main` 7D weekly reset timestamps without 5H short-window or Carbon sub-pool interference, breaking <=60s ties by higher 7D remaining quota.
+- Merged auto session status persistence hardening (PR #567) with isolated lock-guarded storage, cross-workspace active-session protection, unload `keepalive` flush rescue, and safe cloud-pull rollback handling.
+- Added async system proxy warm-up for GitHub Star verification and live thought translation, introducing sticky healthy translation host reuse, progressive cooldown backoff, and inline-code sentence co-masking, with continued optimizations.
 
 ## v1.1.74 - 2026-12-26
 
