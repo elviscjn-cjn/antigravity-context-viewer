@@ -2341,7 +2341,7 @@
       }
       if (toggleBtn) {
         const isExpandedForToggle = !isCollapsed;
-        const rotDeg = isPartial ? (progress * 180) : (isExpandedForToggle ? 180 : 0);
+        const rotDeg = isExpandedForToggle ? 180 : 0;
         setToggleButtonVisual(
           toggleBtn,
           isExpandedForToggle,
@@ -2482,7 +2482,7 @@
                   toggleBtn,
                   nearExpanded,
                   nearExpanded ? translateKey('collapse') : translateKey('expand'),
-                  progress * 180
+                  nearExpanded ? 180 : 0
                 );
               } finally {
                 ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);

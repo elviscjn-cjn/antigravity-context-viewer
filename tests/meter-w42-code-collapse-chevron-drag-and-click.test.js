@@ -302,7 +302,7 @@ test('W42-01: centered pure polyline chevron SVG structure, horizontal center al
 
   assert.ok(r.midDraggingHeight > r.initialCollapsedHeight + 120);
   assert.ok(r.midDraggingHeight < r.expandedHeight - 120);
-  assert.ok(r.midDraggingRot > 45 && r.midDraggingRot < 135);
+  assert.equal(r.midDraggingRot, 0);
   assert.ok(r.midDraggingSummary.includes('37') && !r.midDraggingSummary.includes('31'), 'Hidden line count should decrease dynamically during downward drag');
   assert.equal(r.partialAttrAfterRelease, 'true', 'Post-drag synthetic click must be suppressed so partial drag height holds');
   assert.ok(Math.abs(r.partialSettledHeight - r.midDraggingHeight) <= 2);
