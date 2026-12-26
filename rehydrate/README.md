@@ -20,10 +20,14 @@
    - **失败、阻塞与验证状态追踪**（默认开启，无内容时自动省略不占预算）：将未解决错误限定于当前活跃用户回合（上一回合以非空无工具 `DONE` 回复正常结案后，新用户回合自动清空过时错误与旧验证状态），过滤运行中异步后台任务（`RUNNING`/`PENDING`/`IN_PROGRESS`/`QUEUED` 及 `Tool is running as a background task...`）与 `Task Description:` 源码块，自动剥离 `A pre-tool hook changed...` 等宿主元数据前缀以提取真实报错首行，并在后续同名命令或同文件编辑成功后自动消解；同时记录当前活跃回合内最近一次通过的验证命令，并在后续代码改动后提示重新验证。
    - **高精度文件行号轨迹与实时 Git 工作区上下文**：支持 `read_file`、`view_file`、`read_slices`、`mcp_agy-fast_fast_read_slices`、`quick_outline`、`mcp_agy-fast_fast_quick_outline`，将相邻/重叠行号区间（间隔 `<= 15` 行）合并标注如 ``- [read] `rehydrate/rehydrate_after_compact.py` (L1-220, L440-690)``；在 Git 工作区内通过零子进程定位 `.git` 顶层 + 单次 `git --literal-pathspecs status --porcelain=v2 --branch -z` + 按当前会话活跃文件优先排序的 8 路径有界 `git diff --numstat`（总预算 `<= 0.50s`，跳过 `> 2 MiB` 超大产物并严格过滤敏感路径与符号链接）交叉比对真实脏状态，将紧凑单行 `Git:` 头直接折叠至第 4 节顶部（消除重复文件清单，干净仓库且无触碰文件时零字节输出），优先呈现 `[dirty-mod]`（附增删行统计）、`[untracked]` 与 `[deleted]`，将已提交修改标为 `[committed-mod]`。
    - **增强计划与子代理锚点**：默认扫描 `workspacePaths` 与 `artifactDirectoryPath` 下的 `PLAN.md` / `.agents/active-plan.md` / `implementation_plan.md` / `SKILL.md` / `*SPEC*.md`，经零跟随软链接校验与协议边界标签/反引号清洗后统计复选框进度（`done/total`）、定位活跃 `##` 小节并提取最多 8 条待办（无复选框时回退提取 `## Next Steps` / `## Blockers` / `## Risks` 下列表项）；同时追踪当前活跃回合内未完成的 `invoke_subagent` 子代理（角色上限 `64 B` 避免中文职称截断，收到 `sender=<cid>` 回报、`manage_subagents` 终止或切入新用户回合后自动剔除，且当原生 `<CONTEXT_SUMMARY>` 已含 `# Subagents` 时自动去重省略）。
-5. **压缩后重复读盘防死循环守护（Post-Compact Reread Guard）**：
-   - 在检查点完成回注后的 40 步窗口内，于常规 `PreInvocation` 增量扫描 `transcript.jsonl` 新行，按 `(规范化路径, 50 行分段桶)` 统计未修改状态下的连续重复读取次数；对文件执行编辑或用户发起新回合时自动清零计数。
+5. **子代理与 Swarm / Boost 委派一等公民支持**：
+   - 在 `/boost`（如 `DeepCoder` / `DeepInvestigator`）与 `/swarm`（共享消息板多 Worker 协同）等委派会话中，子代理日志通常不含 `USER_INPUT`，任务指令由父代理或 Coordinator 以 `SYSTEM_MESSAGE` 内嵌 `[Message] ... sender=<parent_cid> ... content=...` 协议下发。
+   - 当会话不存在真实 `USER_INPUT` 时，`rehydrate_after_compact.py` 自动识别合法父代理/Coordinator 委派消息作为等价任务回合锚点（输出 `[LATEST ACTIVE DELEGATED TASK]`、支持超时降级保底、跨委派轮次自动清理旧失败与活锁读计数），并严格过滤 `sender=system`、`sender=<cid>/task-N` 后台命令回调、`[board]`/`[swarm]` 系统提示、周期性 reminder 以及自身派生二级子代理的汇报，避免下属回报篡位或污染主会话。
+   - `empty_response_guard.py` 同步按父代理/Coordinator 新委派消息为子代理切分独立 `turn:msg:<step>` 回合锚点：多轮复用子代理在前一回合通过 `send_message`/`finish` 交差后，新一轮任务若遭遇空回复或瞬态中断可正常触发独立 1-shot 恢复（而当前回合自身完成 `send_message`/`finish` 交差后仍严格豁免）。
+6. **压缩后重复读盘防死循环守护（Post-Compact Reread Guard）**：
+   - 在检查点完成回注后的 40 步窗口内，于常规 `PreInvocation` 增量扫描 `transcript.jsonl` 新行，按 `(规范化路径, 50 行分段桶)` 统计未修改状态下的连续重复读取次数；对文件执行编辑、用户发起新回合或子代理收到新委派任务时自动清零计数。
    - 当同一区段连续未修改重读达到 3 次时，对每个 `(cp_token, key)` 仅触发 1 次精简提醒（`<= 380B`），引导模型转向编辑、验证或查看其他区段。
-6. **空回复与瞬态中断 1-shot 恢复守护（`empty_response_guard.py`）**：
+7. **空回复与瞬态中断 1-shot 恢复守护（`empty_response_guard.py`）**：
    - 随 `post-compact-rehydrate` 一并注册为 `Stop` Hook（仅在检测到可用 Python 3.10+ 时挂载）。
    - 对 `status == "DONE"` 的空可见回复（`""`、`"\n"`、纯空白、纯 thinking 块）保持 1-shot 恢复；默认开启瞬态错误恢复（`AGY_EMPTY_GUARD_RECOVER_ERROR=1`），当尾部 `status == "ERROR"` 且存在明确瞬态网络/流式中断信号（如 `502`/`503`/`504`/`timeout`/`ECONNRESET`/`stream EOF`）时触发 1-shot 恢复（支持流式断连中途截断恢复），对配额、限流、鉴权、计费、安全策略、用户取消、上下文超限及无明确瞬态信号的裸错误一律跳过，并与空回复共享单回合重试上限（默认 1 次，最高 2 次）。
    - **多重防死循环熔断**：回扫命中含 `[EMPTY-RESPONSE RECOVERY GUARD]` 或 `[EMPTY-RESPONSE RECOVERY GUARD | TRANSIENT ERROR]` 的合成 `user`/`system` 恢复记录时立即熔断；缺少整数 `step_index` 时采用 `blake2s`（16 字节摘要）规范化内容回合键免疫 256KB 尾窗漂移；在同目录 `empty_response_guard_state.json` 中按 `conversationId`/`cascadeId` 维护有界 LRU（最多 128 个会话）与连续触发硬熔断计数器——同一会话在未观察到新的真实非空助手可见正文回复前，最多仅触发 1 次恢复，连续第 2 次直接硬熔断。

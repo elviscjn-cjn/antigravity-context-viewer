@@ -45,6 +45,20 @@ BG_TASK_RESULT_PATTERNS = (
     "background task with task id",
     "running in the background",
 )
+NON_TASK_SENDERS = frozenset({"system", "host", "timer", "cron", "scheduler", "hook"})
+NON_TASK_MSG_PREFIXES = (
+    "[POST-COMPACT REHYDRATION",
+    "[EMPTY-RESPONSE RECOVERY GUARD]",
+    "[POST-COMPACT REREAD GUARD]",
+    "[swarm] new board message",
+    "[board] the latest message",
+    'Task id "',
+    "This is a periodic system reminder",
+)
+DELEGATED_MSG_RE = re.compile(r"\[Message\][^\r\n]*?\bsender=([^\s\r\n]+)[^\r\n]*?\bcontent=(.*)", re.DOTALL)
+SYS_MSG_CLOSE_RE = re.compile(r"\s*</SYSTEM_MESSAGE>\s*$", re.IGNORECASE)
+SUBAGENT_CID_RE = re.compile(r"""(?i)(?:conversation[_-]?id|agent[_-]?id)["']?\s*[:=]\s*["']?([A-Za-z0-9._-]{8,64})["']?""")
+SUBAGENT_HANDOFF_TOOLS = frozenset({"send_message", "finish"})
 ERROR_TERM_REASONS = frozenset({
     "NO_TOOL_CALL", "ERROR", "MODEL_ERROR", "STREAM_ERROR", "INTERRUPTED",
     "INTERNAL_ERROR", "NETWORK_ERROR", "TIMEOUT", "UNAVAILABLE",
@@ -452,6 +466,51 @@ def _is_system_record(rtype: str, role: str) -> bool:
     return rtype == "SYSTEM_MESSAGE" or role == "system"
 
 
+def _cid_matches(a: str, b: str) -> bool:
+    if not a or not b:
+        return False
+    return a == b or (len(a) >= 8 and b.startswith(a)) or (len(b) >= 8 and a.startswith(b))
+
+
+def _collect_own_subagent_cids(records: list[dict], limit_idx: int) -> set[str]:
+    out: set[str] = set()
+    saw_invoke = False
+    for idx in range(0, min(limit_idx, len(records))):
+        rec = records[idx]
+        rtype = str(rec.get("type") or "").upper()
+        role = str(rec.get("role") or "").lower()
+        if _is_assistant_record(rtype, role):
+            names = _tool_call_names(rec)
+            saw_invoke = any(n in ("invoke_subagent", "swarm") or ASYNC_DELEGATION_TOOL_RE.search(n) for n in names)
+        elif saw_invoke and not _is_system_record(rtype, role) and not _is_user_record(rtype, role) and rtype != "CHECKPOINT":
+            txt = _record_visible_text(rec)
+            for m in SUBAGENT_CID_RE.finditer(txt):
+                out.add(m.group(1))
+            saw_invoke = False
+    return out
+
+
+def _is_delegated_task_system_msg(rec: dict, own_sub_cids: set[str], self_cid: str) -> bool:
+    txt = _record_visible_text(rec)
+    if "[Message]" not in txt:
+        return False
+    m = DELEGATED_MSG_RE.search(txt)
+    if not m:
+        return False
+    sender = m.group(1).strip()
+    if not sender or "/" in sender or sender.lower() in NON_TASK_SENDERS:
+        return False
+    if self_cid and _cid_matches(sender, self_cid):
+        return False
+    if any(_cid_matches(sender, sc) for sc in own_sub_cids):
+        return False
+    body = SYS_MSG_CLOSE_RE.sub("", m.group(2)).strip()
+    if not body:
+        return False
+    body_l = body.lower()
+    return not any(body_l.startswith(p.lower()) for p in NON_TASK_MSG_PREFIXES)
+
+
 def _inspect_trailing_empty_response(
     records: list[dict],
     term_reason: str,
@@ -508,7 +567,15 @@ def _inspect_trailing_empty_response(
     else:
         return None
 
+    session_has_user = any(
+        _is_user_record(str(r.get("type") or "").upper(), str(r.get("role") or "").lower())
+        for r in records[:target_idx]
+    )
+    self_cid = str(payload.get("conversationId") or "").strip()
+    own_sub_cids = set() if session_has_user else _collect_own_subagent_cids(records, target_idx)
+
     turn_anchor: str = "start"
+    turn_start_idx = -1
     cp_fallback: str | None = None
     crossed_checkpoint = False
 
@@ -521,6 +588,12 @@ def _inspect_trailing_empty_response(
         if _is_user_record(rtype, role):
             si = rec.get("step_index")
             turn_anchor = str(si) if _strict_int(si) else _record_digest_anchor(rec, "u")
+            turn_start_idx = idx
+            break
+        if not session_has_user and _is_system_record(rtype, role) and _is_delegated_task_system_msg(rec, own_sub_cids, self_cid):
+            si = rec.get("step_index")
+            turn_anchor = f"msg:{si}" if _strict_int(si) else _record_digest_anchor(rec, "m")
+            turn_start_idx = idx
             break
         if rtype == "CHECKPOINT":
             crossed_checkpoint = True
@@ -553,13 +626,21 @@ def _inspect_trailing_empty_response(
             _is_assistant_record(vrtype, vrole)
             and vstatus != "ERROR"
             and vrec.get("error") in (None, False, "")
-            and _record_visible_text(vrec)
         ):
-            vsi = vrec.get("step_index")
-            vanchor = str(vsi) if _strict_int(vsi) else _record_digest_anchor(vrec, "v")
-            vcreated = str(vrec.get("created_at") or vrec.get("completed_at") or "").strip()
-            latest_visible_key = f"{vanchor}|{vcreated}"
-            break
+            has_vis = bool(_record_visible_text(vrec))
+            has_prior_handoff = (
+                not session_has_user
+                and turn_start_idx >= 0
+                and vidx < turn_start_idx
+                and bool(_tool_call_names(vrec) & SUBAGENT_HANDOFF_TOOLS)
+            )
+            if has_vis or has_prior_handoff:
+                vsi = vrec.get("step_index")
+                vprefix = "v" if has_vis else "h"
+                vanchor = f"{vprefix}:{vsi}" if _strict_int(vsi) else _record_digest_anchor(vrec, vprefix)
+                vcreated = str(vrec.get("created_at") or vrec.get("completed_at") or "").strip()
+                latest_visible_key = f"{vanchor}|{vcreated}"
+                break
 
     resp_step = (
         str(target_rec.get("step_index"))

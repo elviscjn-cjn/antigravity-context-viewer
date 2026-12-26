@@ -2137,3 +2137,221 @@ test('V2-18 (Deep Audit Fixes): gRPC/underscore Stop Guard tokens, 4-level error
     fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
+
+test('V2-19 (Subagent & Swarm First-Class Rehydration): /boost nested subagents, /swarm briefs, turn failure reset, timeout fallback, livelock reset & main-session isolation', (t) => {
+  const py = requirePython(t);
+  if (!py) return;
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-rh-v2-subagent-'));
+  try {
+    const ws = path.join(tmpRoot, 'ws');
+    fs.mkdirSync(ws, { recursive: true });
+    const srcFile = path.join(ws, 'worker_target.js');
+    fs.writeFileSync(srcFile, Array.from({ length: 120 }, (_, i) => `const line${i + 1} = ${i + 1};`).join('\n') + '\n', 'utf8');
+
+    const parentCid = '3452d3a7-fa15-414e-a9d7-fb2e559a9e22';
+    const childCid = '872e40b4-9264-496a-ac26-7b2e44368b9e';
+    const nestedChildCid = '3df00c2d-b24e-4b27-a6ca-36adb2e7cab1';
+
+    const wrapSys = (inner) => `The following is a <SYSTEM_MESSAGE> not actually sent by the user.\n\n<SYSTEM_MESSAGE>\n${inner}\n</SYSTEM_MESSAGE>`;
+    const wrapMsg = (sender, content) => wrapSys(`[Message] timestamp=2026-12-26T08:00:00Z sender=${sender} priority=MESSAGE_PRIORITY_HIGH content=${content}`);
+
+    const sBoost = makeSessionDirs(tmpRoot, childCid);
+    const boostRecs = [
+      { step_index: 0, type: 'SYSTEM_MESSAGE', content: wrapSys('The following system message was injected by a SessionStart hook:\n[agy-fast startup snapshot]') },
+      { step_index: 1, type: 'SYSTEM_MESSAGE', content: wrapSys('This is a periodic system reminder.\nCritical Instructions: stay on track.') },
+      { step_index: 2, type: 'SYSTEM_MESSAGE', content: wrapMsg(parentCid, '**Task**: /boost Implement V2 rehydration engine and verify cleanly.') },
+      { step_index: 3, type: 'PLANNER_RESPONSE', status: 'DONE', content: 'Spawning internal verifier.', tool_calls: [{ id: 'sub1', name: 'invoke_subagent', arguments: { Role: 'Internal Verifier', Prompt: 'audit' } }, { id: 'cmd1', name: 'run_command', arguments: { CommandLine: 'npm test' } }] },
+      { step_index: 4, type: 'GENERIC', status: 'DONE', tool_call_id: 'sub1', content: `{"conversationId":"${nestedChildCid}"}` },
+      { step_index: 5, type: 'GENERIC', status: 'DONE', tool_call_id: 'cmd1', content: 'Command exited with code 1.\nRound1ObsoleteError: already fixed in round 1' },
+      { step_index: 6, type: 'SYSTEM_MESSAGE', content: wrapMsg(nestedChildCid, 'NESTED_SUBAGENT_REPORT_MUST_NOT_BECOME_TASK_ANCHOR') },
+      { step_index: 7, type: 'SYSTEM_MESSAGE', content: wrapMsg(`${childCid}/task-42`, 'Task id "872e40b4/task-42" finished with result:\nCommand exited with code 0.') },
+      { step_index: 8, type: 'SYSTEM_MESSAGE', content: wrapMsg('system', '[swarm] new board message #103') },
+      { step_index: 9, type: 'SYSTEM_MESSAGE', content: wrapSys('[board] the latest message is #103 (you have read up to #102).') },
+      { step_index: 10, type: 'PLANNER_RESPONSE', status: 'DONE', content: 'Round 1 finished and fixed.' },
+      { step_index: 11, type: 'SYSTEM_MESSAGE', content: wrapMsg(parentCid, '**Task**: /boost Round 2 polish: fix timeout monotonicity and add V2-19 tests.') },
+      { step_index: 12, type: 'PLANNER_RESPONSE', status: 'DONE', content: 'Running round 2 check.', tool_calls: [{ id: 'cmd2', name: 'run_command', arguments: { CommandLine: 'node --test tests/meter-rehydrate-v2.test.js' } }, { id: 'r1', name: 'read_file', arguments: { Path: srcFile, StartLine: 10, EndLine: 40 } }] },
+      { step_index: 13, type: 'GENERIC', status: 'DONE', tool_call_id: 'cmd2', content: 'Command exited with code 1.\nRound2ActiveError: expected monotonic cp' },
+      { step_index: 14, type: 'GENERIC', status: 'DONE', tool_call_id: 'r1', content: 'Showing lines 10-40 of 120' },
+      { step_index: 15, type: 'CHECKPOINT', created_at: '2026-12-26T08:10:00Z', content: 'Compacted' },
+    ];
+    writeJsonl(sBoost.tPath, boostRecs);
+    writeJsonl(sBoost.fullPath, boostRecs);
+
+    const rBoost = runPyScript(py, REHYDRATE_PY, {
+      conversationId: childCid,
+      transcriptPath: sBoost.tPath,
+      workspacePaths: [ws],
+      cwd: ws,
+    }, { AGY_REHYDRATE_GIT_CONTEXT: '0' });
+    const boostMsg = rBoost.injectSteps[0].systemMessage.systemMessage;
+    assert.match(boostMsg, /## 1\. Complete Delegated Task Timeline \(2 messages\)/);
+    assert.ok(boostMsg.includes('[LATEST ACTIVE DELEGATED TASK] **Task**: /boost Round 2 polish'));
+    assert.ok(boostMsg.includes('Implement V2 rehydration engine'));
+    assert.ok(!boostMsg.includes('NESTED_SUBAGENT_REPORT_MUST_NOT_BECOME_TASK_ANCHOR'));
+    assert.ok(!boostMsg.includes('periodic system reminder'));
+    assert.ok(!boostMsg.includes('[swarm] new board message'));
+    assert.ok(!boostMsg.includes('latest message is #103'));
+    assert.ok(!boostMsg.includes('Round1ObsoleteError'), 'Completed delegated round 1 failures must clear on new parent delegation');
+    assert.ok(boostMsg.includes('Round2ActiveError'), 'Active delegated round 2 failure must be preserved');
+    assert.ok(boostMsg.includes('worker_target.js` (L10-40)'));
+
+    const postCpReads = [
+      { step_index: 16, type: 'PLANNER_RESPONSE', status: 'DONE', content: '', tool_calls: [{ id: 'rr1', name: 'read_file', arguments: { Path: srcFile, StartLine: 10, EndLine: 40 } }] },
+      { step_index: 17, type: 'PLANNER_RESPONSE', status: 'DONE', content: '', tool_calls: [{ id: 'rr2', name: 'read_file', arguments: { Path: srcFile, StartLine: 10, EndLine: 40 } }] },
+      { step_index: 18, type: 'SYSTEM_MESSAGE', content: wrapMsg(parentCid, '**Task**: Round 3 new directive resets reread livelock counter.') },
+      { step_index: 19, type: 'PLANNER_RESPONSE', status: 'DONE', content: '', tool_calls: [{ id: 'rr3', name: 'read_file', arguments: { Path: srcFile, StartLine: 10, EndLine: 40 } }] },
+    ];
+    fs.appendFileSync(sBoost.tPath, postCpReads.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+    const rReset = runPyScript(py, REHYDRATE_PY, {
+      conversationId: childCid,
+      transcriptPath: sBoost.tPath,
+      workspacePaths: [ws],
+      cwd: ws,
+    }, { AGY_REHYDRATE_GIT_CONTEXT: '0' });
+    assert.deepEqual(rReset, {}, 'New delegated task message must reset post-compact reread livelock counts');
+
+    const sSwarm = makeSessionDirs(tmpRoot, 'dbd667a9-95e9-4db1-8267-1eed94c3b335');
+    const swarmBrief = 'You have just started. Your assignment (recorded on the board as #107 for @pkg-builder):\n\n```text\n' + 'pkg-tree-line\n'.repeat(160) + '```\nFinal step: Post @coordinator [done].';
+    const swarmRecs = [
+      { step_index: 0, type: 'SYSTEM_MESSAGE', content: wrapMsg('258a69fd-eb08-4edd-b268-b18d3bf6e23d', swarmBrief) },
+      { step_index: 1, type: 'SYSTEM_MESSAGE', content: wrapMsg('dbd667a9-95e9-4db1-8267-1eed94c3b335/task-108', 'Task id "dbd667a9/task-108" finished with result:\nCommand exited with code 0.') },
+      { step_index: 2, type: 'CHECKPOINT', created_at: '2026-12-26T09:00:00Z', content: 'Compacted' },
+    ];
+    writeJsonl(sSwarm.tPath, swarmRecs);
+    writeJsonl(sSwarm.fullPath, swarmRecs);
+    const rSwarm = runPyScript(py, REHYDRATE_PY, {
+      conversationId: 'dbd667a9-95e9-4db1-8267-1eed94c3b335',
+      transcriptPath: sSwarm.tPath,
+      workspacePaths: [ws],
+      cwd: ws,
+    }, { AGY_REHYDRATE_GIT_CONTEXT: '0' });
+    const swarmMsg = rSwarm.injectSteps[0].systemMessage.systemMessage;
+    assert.ok(swarmMsg.includes('@pkg-builder'));
+    assert.ok(swarmMsg.includes('Post @coordinator [done]'));
+    assert.equal((swarmMsg.match(/```/g) || []).length % 2, 0, 'Truncated delegated brief code fences must remain balanced');
+
+    const sSwarmTimeout = makeSessionDirs(tmpRoot, 'swarm-timeout-cid-0001');
+    const pad = 'Z'.repeat(3000);
+    const timeoutRecs = [
+      { step_index: 0, type: 'SYSTEM_MESSAGE', content: wrapMsg('258a69fd-eb08-4edd-b268-b18d3bf6e23d', 'Swarm Worker @auditor: verify timeout anchor keeps brief.') },
+      ...Array.from({ length: 600 }, (_, i) => ({ step_index: i + 1, type: 'GENERIC', status: 'DONE', content: pad })),
+      { step_index: 601, type: 'SYSTEM_MESSAGE', content: wrapMsg('258a69fd-eb08-4edd-b268-b18d3bf6e23d', 'Swarm Worker @auditor: FINAL_DELEGATED_TIMEOUT_ANCHOR') },
+      { step_index: 602, type: 'CHECKPOINT', created_at: '2026-12-26T09:10:00Z', content: 'Compacted' },
+    ];
+    writeJsonl(sSwarmTimeout.tPath, timeoutRecs);
+    writeJsonl(sSwarmTimeout.fullPath, timeoutRecs);
+    const rTimeout = runPyScript(py, REHYDRATE_PY, {
+      conversationId: 'swarm-timeout-cid-0001',
+      transcriptPath: sSwarmTimeout.tPath,
+      workspacePaths: [ws],
+      cwd: ws,
+    }, { AGY_REHYDRATE_GIT_CONTEXT: '0', AGY_REHYDRATE_SCAN_BUDGET_SEC: '0.001' });
+    const tMsg = rTimeout.injectSteps[0].systemMessage.systemMessage;
+    assert.ok(tMsg.includes('diag=partial_timeout'));
+    assert.ok(tMsg.includes('FINAL_DELEGATED_TIMEOUT_ANCHOR'));
+
+    const sMain = makeSessionDirs(tmpRoot, 'main-session-isolation-01');
+    const mainRecs = [
+      { step_index: 0, type: 'USER_INPUT', content: 'Real human request in main session' },
+      { step_index: 1, type: 'SYSTEM_MESSAGE', content: wrapMsg(childCid, 'SUBAGENT_REPLY_MUST_NEVER_POLLUTE_MAIN_TIMELINE') },
+      { step_index: 2, type: 'CHECKPOINT', created_at: '2026-12-26T09:20:00Z', content: 'Compacted' },
+    ];
+    writeJsonl(sMain.tPath, mainRecs);
+    writeJsonl(sMain.fullPath, mainRecs);
+    const rMain = runPyScript(py, REHYDRATE_PY, {
+      conversationId: 'main-session-isolation-01',
+      transcriptPath: sMain.tPath,
+      workspacePaths: [ws],
+      cwd: ws,
+    }, { AGY_REHYDRATE_GIT_CONTEXT: '0' });
+    const mainMsg = rMain.injectSteps[0].systemMessage.systemMessage;
+    assert.match(mainMsg, /## 1\. Complete User Request Timeline \(1 messages\)/);
+    assert.ok(mainMsg.includes('Real human request in main session'));
+    assert.ok(!mainMsg.includes('SUBAGENT_REPLY_MUST_NEVER_POLLUTE_MAIN_TIMELINE'));
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+});
+
+test('V2-20 (Subagent & Swarm Multimodal Stop Guard): per-delegated-turn msg anchor, Round 1 send_message isolation vs Round 2 recovery, and noise rejection', (t) => {
+  const py = requirePython(t);
+  if (!py) return;
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-guard-v2-subagent-'));
+  try {
+    const parentCid = '3452d3a7-fa15-414e-a9d7-fb2e559a9e22';
+    const subCid = '872e40b4-9264-496a-ac26-7b2e44368b9e';
+    const nestedCid = '3df00c2d-b24e-4b27-a6ca-36adb2e7cab1';
+    const wrapMsg = (sender, content) => `The following is a <SYSTEM_MESSAGE>.\n\n<SYSTEM_MESSAGE>\n[Message] timestamp=2026-12-26T08:00:00Z sender=${sender} priority=MESSAGE_PRIORITY_HIGH content=${content}\n</SYSTEM_MESSAGE>`;
+
+    const s = makeSessionDirs(tmpRoot, subCid);
+
+    const round1Empty = [
+      { step_index: 1, type: 'SYSTEM_MESSAGE', content: wrapMsg(parentCid, '**Task**: Round 1 implement feature') },
+      { step_index: 2, type: 'PLANNER_RESPONSE', status: 'DONE', content: '', created_at: 't1' },
+    ];
+    writeJsonl(s.tPath, round1Empty);
+    const g1 = runPyScript(py, EMPTY_GUARD_PY, {
+      hookEventName: 'Stop',
+      terminationReason: 'NO_TOOL_CALL',
+      conversationId: subCid,
+      transcriptPath: s.tPath,
+    });
+    assert.equal(g1.decision, 'continue', 'Round 1 subagent empty response must recover 1-shot');
+    const st1 = JSON.parse(fs.readFileSync(path.join(s.logsDir, 'empty_response_guard_state.json'), 'utf8'));
+    assert.equal(st1.sessions[subCid].last_recovered_turn, 'turn:msg:1');
+
+    const round1DoneThenRound2 = [
+      ...round1Empty,
+      { step_index: 3, type: 'PLANNER_RESPONSE', status: 'DONE', content: '', tool_calls: [{ name: 'send_message', arguments: { Recipient: parentCid, Message: 'Round 1 done' } }], created_at: 't2' },
+      { step_index: 4, type: 'GENERIC', status: 'DONE', content: 'Message sent.' },
+      { step_index: 5, type: 'SYSTEM_MESSAGE', content: wrapMsg(parentCid, '**Task**: Round 2 fix regression') },
+      { step_index: 6, type: 'PLANNER_RESPONSE', status: 'ERROR', error: { httpStatus: 503, message: 'service unavailable' }, content: '', created_at: 't3' },
+    ];
+    writeJsonl(s.tPath, round1DoneThenRound2);
+    const g2 = runPyScript(py, EMPTY_GUARD_PY, {
+      hookEventName: 'Stop',
+      terminationReason: 'ERROR',
+      conversationId: subCid,
+      transcriptPath: s.tPath,
+    });
+    assert.equal(g2.decision, 'continue', 'Round 2 after Round 1 send_message must NOT be masked by Round 1 handoff and must get fresh turn:msg:5 recovery');
+    const st2 = JSON.parse(fs.readFileSync(path.join(s.logsDir, 'empty_response_guard_state.json'), 'utf8'));
+    assert.equal(st2.sessions[subCid].last_recovered_turn, 'turn:msg:5');
+
+    const round2HandoffExempt = [
+      ...round1DoneThenRound2,
+      { step_index: 7, type: 'PLANNER_RESPONSE', status: 'DONE', content: '', tool_calls: [{ name: 'send_message', arguments: { Recipient: parentCid, Message: 'Round 2 done' } }], created_at: 't4' },
+      { step_index: 8, type: 'GENERIC', status: 'DONE', content: 'Message sent.' },
+      { step_index: 9, type: 'PLANNER_RESPONSE', status: 'DONE', content: '', created_at: 't5' },
+    ];
+    writeJsonl(s.tPath, round2HandoffExempt);
+    const g3 = runPyScript(py, EMPTY_GUARD_PY, {
+      hookEventName: 'Stop',
+      terminationReason: 'NO_TOOL_CALL',
+      conversationId: subCid,
+      transcriptPath: s.tPath,
+    });
+    assert.deepEqual(g3, {}, 'Subagent silent exit after sending Round 2 handoff must remain exempt');
+
+    const sNoise = makeSessionDirs(tmpRoot, 'subagent-noise-check-01');
+    const noiseRecs = [
+      { step_index: 1, type: 'SYSTEM_MESSAGE', content: wrapMsg(parentCid, 'Swarm @worker-1: build package') },
+      { step_index: 2, type: 'PLANNER_RESPONSE', status: 'DONE', content: '', tool_calls: [{ name: 'invoke_subagent', arguments: { Role: 'Helper' } }, { name: 'send_message', arguments: { Recipient: parentCid, Message: 'Done' } }] },
+      { step_index: 3, type: 'GENERIC', status: 'DONE', content: `{"conversationId":"${nestedCid}"}` },
+      { step_index: 4, type: 'SYSTEM_MESSAGE', content: wrapMsg('system', '[swarm] new board message #109') },
+      { step_index: 5, type: 'SYSTEM_MESSAGE', content: wrapMsg('subagent-noise-check-01/task-9', 'Task id "subagent-noise-check-01/task-9" finished with result:\nCommand exited with code 0.') },
+      { step_index: 6, type: 'SYSTEM_MESSAGE', content: wrapMsg(nestedCid, 'Helper finished.') },
+      { step_index: 7, type: 'PLANNER_RESPONSE', status: 'DONE', content: '', created_at: 'tn1' },
+    ];
+    writeJsonl(sNoise.tPath, noiseRecs);
+    const gNoise = runPyScript(py, EMPTY_GUARD_PY, {
+      hookEventName: 'Stop',
+      terminationReason: 'NO_TOOL_CALL',
+      conversationId: 'subagent-noise-check-01',
+      transcriptPath: sNoise.tPath,
+    });
+    assert.deepEqual(gNoise, {}, 'system/[swarm], /task-N, and nested subagent callbacks must NOT forge a new turn boundary to bypass handoff exemption');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+});
