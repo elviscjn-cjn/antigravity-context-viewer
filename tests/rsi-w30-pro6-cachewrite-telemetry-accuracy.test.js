@@ -617,7 +617,11 @@ test('R30-11.3 heatmap: computeDailyMapSig 键序无关且纳入 cacheWrite/step
   const targetCell = allCells.find((c) => c.getAttribute('data-date') === '2026-12-20');
   assert.ok(targetCell);
 
-  targetCell.dispatchEvent({ type: 'mouseenter', target: targetCell });
+  if (targetCell.listeners.has('mouseenter')) {
+    targetCell.dispatchEvent({ type: 'mouseenter', target: targetCell });
+  } else {
+    colsBox.dispatchEvent({ type: 'mouseover', target: targetCell });
+  }
   assert.equal(heatPopVal.textContent, '200000 Tokens');
 
   const valMatches = Array.from(

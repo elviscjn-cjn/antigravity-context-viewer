@@ -388,11 +388,47 @@
 
   function resolveHeatDailyPromptTokens(rec) {
     if (!rec || typeof rec !== 'object') return 0;
-    const baseIn = Number(rec.input);
-    const safeIn = Number.isFinite(baseIn) && baseIn > 0 ? baseIn : 0;
-    const cwRaw = Number(rec.cacheWrite ?? rec.cacheCreation ?? rec.cacheCreationTokens ?? rec.cacheWriteTokens ?? rec.cacheCreationInputTokens ?? 0);
+    const rawIn = Number(rec.input ?? rec.inputTokens ?? rec.freshInput ?? rec.freshInputTokens ?? 0);
+    const safeIn = Number.isFinite(rawIn) && rawIn > 0 ? rawIn : 0;
+    const cwRaw = Number(
+      rec.cacheWrite
+      ?? rec.cacheCreation
+      ?? rec.cacheCreationTokens
+      ?? rec.cacheWriteTokens
+      ?? rec.cacheCreationInputTokens
+      ?? rec.cacheWriteInputTokens
+      ?? 0
+    );
     const safeCw = Number.isFinite(cwRaw) && cwRaw > 0 ? cwRaw : 0;
-    return safeIn + safeCw;
+    const cacheRaw = Number(rec.cache ?? rec.cacheRead ?? rec.cacheReadTokens ?? 0);
+    const safeCache = Number.isFinite(cacheRaw) && cacheRaw > 0 ? cacheRaw : 0;
+    const inc = rec.cacheCreationTokensIncluded;
+    const incNum = typeof inc === 'number' && Number.isFinite(inc) && inc > 0 ? Math.min(safeCw, inc) : 0;
+    const cwAlreadyIncluded = rec.freshInputIncludesCacheWrite === true
+      || inc === true
+      || (incNum > 0 && incNum >= safeCw)
+      || (rec.inputIncludesCache === true && inc !== false);
+    let pureFresh = safeIn;
+    if (rec.inputIncludesCache === true) {
+      pureFresh = Math.max(0, pureFresh - safeCache - (inc !== false ? (incNum > 0 ? incNum : safeCw) : 0));
+    } else if (cwAlreadyIncluded) {
+      pureFresh = Math.max(0, pureFresh - safeCw);
+    } else if (incNum > 0) {
+      pureFresh = Math.max(0, pureFresh - incNum);
+    }
+    return pureFresh + safeCw;
+  }
+
+  function resolveHeatDailyBreakdown(rec, fallbackTotal = 0) {
+    const prompt = resolveHeatDailyPromptTokens(rec);
+    const outRaw = Number(rec?.output ?? rec?.outputTokens ?? 0);
+    const output = Number.isFinite(outRaw) && outRaw > 0 ? outRaw : 0;
+    const cacheRaw = Number(rec?.cache ?? rec?.cacheRead ?? rec?.cacheReadTokens ?? 0);
+    const cache = Number.isFinite(cacheRaw) && cacheRaw > 0 ? cacheRaw : 0;
+    const partsTotal = prompt + output + cache;
+    const baseTotal = Number.isFinite(Number(fallbackTotal)) && Number(fallbackTotal) > 0 ? Number(fallbackTotal) : 0;
+    const total = Math.max(baseTotal, partsTotal);
+    return { prompt, output, cache, total };
   }
 
   function isCompactHeatVisible(node) {
@@ -518,6 +554,16 @@
     return parts.join(';');
   }
 
+  function mixDailySigValue(h, val) {
+    const num = Number.isFinite(val) ? val : 0;
+    const lo = num >>> 0;
+    const hi = Math.floor(num / 4294967296) >>> 0;
+    h ^= lo;
+    h = Math.imul(h, 16777619) >>> 0;
+    h ^= hi;
+    return Math.imul(h, 16777619) >>> 0;
+  }
+
   function computeDailyMapSig() {
     const map = ANTIGRAVITY_TOKEN_DATA?.dailyMap;
     if (!map) return '0:0';
@@ -535,24 +581,34 @@
         h = Math.imul(h, 16777619) >>> 0;
       }
       if (rec) {
-        const tot = Number(rec.total || 0) || 0;
-        const inp = Number(rec.input || 0) || 0;
-        const cwRaw = Number(rec.cacheWrite ?? rec.cacheCreation ?? rec.cacheCreationTokens ?? rec.cacheWriteTokens ?? rec.cacheCreationInputTokens ?? 0);
+        const tot = Number(rec.total ?? rec.tokens ?? 0) || 0;
+        const inp = Number(rec.input ?? rec.inputTokens ?? rec.freshInput ?? 0) || 0;
+        const cwRaw = Number(
+          rec.cacheWrite
+          ?? rec.cacheCreation
+          ?? rec.cacheCreationTokens
+          ?? rec.cacheWriteTokens
+          ?? rec.cacheCreationInputTokens
+          ?? rec.cacheWriteInputTokens
+          ?? 0
+        );
         const cw = Number.isFinite(cwRaw) && cwRaw > 0 ? cwRaw : 0;
-        const out = Number(rec.output || 0) || 0;
-        const cac = Number(rec.cache || 0) || 0;
-        const stepsRaw = Number(rec.steps ?? rec.calls ?? 0);
+        const out = Number(rec.output ?? rec.outputTokens ?? 0) || 0;
+        const cacRaw = Number(rec.cache ?? rec.cacheRead ?? rec.cacheReadTokens ?? 0);
+        const cac = Number.isFinite(cacRaw) && cacRaw > 0 ? cacRaw : 0;
+        const stepsRaw = Number(rec.steps ?? 0);
         const steps = Number.isFinite(stepsRaw) && stepsRaw > 0 ? stepsRaw : 0;
-        const costBits = Math.round((Number(rec.costUSD || 0) || 0) * 10000);
-        const vals = [tot, inp, cw, out, cac, steps, costBits];
-        for (let v = 0; v < vals.length; v++) {
-          const lo = vals[v] >>> 0;
-          const hi = Math.floor(vals[v] / 4294967296) >>> 0;
-          h ^= lo;
-          h = Math.imul(h, 16777619) >>> 0;
-          h ^= hi;
-          h = Math.imul(h, 16777619) >>> 0;
-        }
+        const callsRaw = Number(rec.calls ?? 0);
+        const calls = Number.isFinite(callsRaw) && callsRaw > 0 ? callsRaw : 0;
+        const costBits = Math.round((Number(rec.costUSD ?? rec.cost ?? 0) || 0) * 10000);
+        h = mixDailySigValue(h, tot);
+        h = mixDailySigValue(h, inp);
+        h = mixDailySigValue(h, cw);
+        h = mixDailySigValue(h, out);
+        h = mixDailySigValue(h, cac);
+        h = mixDailySigValue(h, steps);
+        h = mixDailySigValue(h, calls);
+        h = mixDailySigValue(h, costBits);
       }
       sumH = (sumH + h) >>> 0;
       xorH = (xorH ^ Math.imul(h ^ 0x9e3779b9, 2246822519)) >>> 0;
@@ -716,15 +772,16 @@
       heatPopDate.textContent = `${dateLabel}${meta.isToday ? t('heat.today') : (meta.key === meta.firstStr ? t('heat.firstUse') : '')}`;
       const costInfo = getDailyModelCost(meta.rec, meta.key, activeCostModel, { mode: activeCostMode });
       const costStr = costInfo.costUSD > 0 ? ` · ${formatUsdMetricDisplay(costInfo.costUSD, { detail: true })}` : '';
-      heatPopVal.textContent = meta.tokens > 0
-        ? `${fmtYi(meta.tokens)} Tokens${costStr}`
+      const breakdown = meta.rec ? resolveHeatDailyBreakdown(meta.rec, meta.tokens) : null;
+      const displayTokens = breakdown ? breakdown.total : meta.tokens;
+      heatPopVal.textContent = displayTokens > 0
+        ? `${fmtYi(displayTokens)} Tokens${costStr}`
         : (meta.isFuture ? t('heat.future') : (meta.isUnactivated ? t('tokens.heat.unactivatedTip') : '0 Tokens'));
-      if (meta.rec) {
-        const promptTokens = resolveHeatDailyPromptTokens(meta.rec);
+      if (meta.rec && breakdown) {
         heatPopDet.innerHTML = `
-          <div class="pop-det-col"><span class="pop-det-val">Prompt: ${fmtYi(promptTokens)}</span><span class="pop-det-trans">${t('heat.prompt')}</span></div>
-          <div class="pop-det-col"><span class="pop-det-val">Output: ${fmtYi(meta.rec.output)}</span><span class="pop-det-trans">${t('heat.output')}</span></div>
-          <div class="pop-det-col"><span class="pop-det-val">Cache: ${fmtYi(meta.rec.cache)}</span><span class="pop-det-trans">${t('heat.cache')}</span></div>
+          <div class="pop-det-col"><span class="pop-det-val">Prompt: ${fmtYi(breakdown.prompt)}</span><span class="pop-det-trans">${t('heat.prompt')}</span></div>
+          <div class="pop-det-col"><span class="pop-det-val">Output: ${fmtYi(breakdown.output)}</span><span class="pop-det-trans">${t('heat.output')}</span></div>
+          <div class="pop-det-col"><span class="pop-det-val">Cache: ${fmtYi(breakdown.cache)}</span><span class="pop-det-trans">${t('heat.cache')}</span></div>
         `.trim();
         heatPopDet.style.display = 'flex';
       } else {
@@ -1703,15 +1760,16 @@
           }
         })();
         heatPopDate.textContent = `${mDateLabel}${isToday ? t('heat.today') : ''}`;
-        heatPopVal.textContent = tokens > 0
-          ? `${fmtYi(tokens)} Tokens${costStr}`
+        const mBreakdown = rec ? resolveHeatDailyBreakdown(rec, tokens) : null;
+        const mDisplayTokens = mBreakdown ? mBreakdown.total : tokens;
+        heatPopVal.textContent = mDisplayTokens > 0
+          ? `${fmtYi(mDisplayTokens)} Tokens${costStr}`
           : (isFuture ? t('heat.future') : (isUnactivated ? t('tokens.heat.unactivatedTip') : '0 Tokens'));
-        if (rec) {
-          const promptTokens = resolveHeatDailyPromptTokens(rec);
+        if (rec && mBreakdown) {
           heatPopDet.innerHTML = `
-            <div class="pop-det-col"><span class="pop-det-val">Prompt: ${fmtYi(promptTokens)}</span><span class="pop-det-trans">${t('heat.prompt')}</span></div>
-            <div class="pop-det-col"><span class="pop-det-val">Output: ${fmtYi(rec.output)}</span><span class="pop-det-trans">${t('heat.output')}</span></div>
-            <div class="pop-det-col"><span class="pop-det-val">Cache: ${fmtYi(rec.cache)}</span><span class="pop-det-trans">${t('heat.cache')}</span></div>
+            <div class="pop-det-col"><span class="pop-det-val">Prompt: ${fmtYi(mBreakdown.prompt)}</span><span class="pop-det-trans">${t('heat.prompt')}</span></div>
+            <div class="pop-det-col"><span class="pop-det-val">Output: ${fmtYi(mBreakdown.output)}</span><span class="pop-det-trans">${t('heat.output')}</span></div>
+            <div class="pop-det-col"><span class="pop-det-val">Cache: ${fmtYi(mBreakdown.cache)}</span><span class="pop-det-trans">${t('heat.cache')}</span></div>
           `.trim();
           heatPopDet.style.display = 'flex';
         } else {
@@ -3738,6 +3796,16 @@ function omHmComputeEntriesFastSig(entries) {
   return parts.join(';');
 }
 
+function omHmMixHash64(h, val) {
+  const num = Number.isFinite(val) ? val : 0;
+  const lo = num >>> 0;
+  const hi = Math.floor(num / 4294967296) >>> 0;
+  h ^= lo;
+  h = Math.imul(h, 16777619) >>> 0;
+  h ^= hi;
+  return Math.imul(h, 16777619) >>> 0;
+}
+
 function omHmComputeObjMapFastSig(map) {
   if (!map || typeof map !== 'object') return '0';
   const keys = Object.keys(map);
@@ -3755,17 +3823,21 @@ function omHmComputeObjMapFastSig(map) {
     }
     if (rec && typeof rec === 'object') {
       const v0 = Number(rec.total ?? rec.tokens ?? 0) || 0;
-      const v1 = Number(rec.input ?? rec.inputTokens ?? 0) || 0;
-      const v2 = Number(rec.cacheWrite ?? rec.cacheCreation ?? rec.cacheCreationTokens ?? rec.cacheWriteTokens ?? 0) || 0;
+      const v1 = Number(rec.input ?? rec.inputTokens ?? rec.freshInput ?? 0) || 0;
+      const v2 = Number(rec.cacheWrite ?? rec.cacheCreation ?? rec.cacheCreationTokens ?? rec.cacheWriteTokens ?? rec.cacheCreationInputTokens ?? 0) || 0;
       const v3 = Number(rec.cache ?? rec.cacheRead ?? rec.cacheReadTokens ?? 0) || 0;
       const v4 = Number(rec.output ?? rec.outputTokens ?? 0) || 0;
       const v5 = Math.round((Number(rec.costUSD ?? rec.cost ?? 0) || 0) * 10000);
-      const v6 = Number(rec.calls ?? rec.steps ?? 0) || 0;
-      const vals = [v0, v1, v2, v3, v4, v5, v6];
-      for (let m = 0; m < vals.length; m++) {
-        h ^= vals[m] >>> 0;
-        h = Math.imul(h, 16777619) >>> 0;
-      }
+      const v6 = Number(rec.steps ?? 0) || 0;
+      const v7 = Number(rec.calls ?? 0) || 0;
+      h = omHmMixHash64(h, v0);
+      h = omHmMixHash64(h, v1);
+      h = omHmMixHash64(h, v2);
+      h = omHmMixHash64(h, v3);
+      h = omHmMixHash64(h, v4);
+      h = omHmMixHash64(h, v5);
+      h = omHmMixHash64(h, v6);
+      h = omHmMixHash64(h, v7);
     }
     sumH = (sumH + h) >>> 0;
     xorH = (xorH ^ Math.imul(h ^ 0x9e3779b9, 2246822519)) >>> 0;
