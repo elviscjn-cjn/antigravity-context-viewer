@@ -11,7 +11,7 @@ pub const BUILD_GIT_SHA: &str = env!("ACV_GIT_SHA");
 pub const BUILD_PROFILE: &str = env!("ACV_PROFILE");
 
 pub const PINNED_REHYDRATE: &str =
-    "d4b73dabc56900b2f235f35411d4fc944bde625893762c3bbe318add7ca59ab8";
+    "d408c5c00bcc11d5fe41f031da45109114d42f2fb319db99a8247195df4e2957";
 pub const PINNED_NUDGE: &str =
     "c5e318b918198339cca6da7342f4a338a545be24842aaef876a1c220ea0c6c9f";
 pub const PINNED_ATTACH: &str =

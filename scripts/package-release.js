@@ -92,6 +92,7 @@ const COMMON_FILES = [
   'i18n/i18n-runtime.js',
   'rehydrate/README.md',
   'rehydrate/rehydrate_after_compact.py',
+  'rehydrate/empty_response_guard.py',
   'rehydrate/silent_turn_nudge.py',
   'autoguard/auto_guard_hook.js',
   'unlock/README.md',

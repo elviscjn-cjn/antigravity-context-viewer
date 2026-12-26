@@ -8,8 +8,9 @@ use std::time::Instant;
 
 use serde_json::{Map, Value};
 
-use crate::fsguard::open_rb_nofollow;
+use crate::fsguard::{open_rb_nofollow, safe_abs_path};
 use crate::hook::rehydrate::redact::redact;
+use crate::hook::rehydrate::render::open_fence;
 use crate::hook::rehydrate::scan::{
     bytes_contains, cp_uid, find_step_index_hint, read_bounded_line, BoundedLineRead,
     DEADLINE_CHECK_BYTES, MAX_LINE_BYTES,
@@ -26,6 +27,7 @@ pub const MODIFY_TOOLS: &[&str] = &[
     "replace_file_content",
     "multi_replace_file_content",
 ];
+pub const BATCH_MODIFY_TOOLS: &[&str] = &["apply_edits", "mcp_agy-fast_fast_apply_edits"];
 pub const PATH_KEYS: &[&str] = &[
     "Path",
     "path",
@@ -61,22 +63,45 @@ fn stream_res() -> &'static StreamRegexes {
     })
 }
 
+fn is_non_visible_dict_block(map: &Map<String, Value>, include_tool_types: bool) -> bool {
+    if matches!(map.get("thought"), Some(Value::Bool(true))) {
+        return true;
+    }
+    if let Some(Value::String(t)) = map.get("type") {
+        if matches!(t.as_str(), "thinking" | "thought" | "reasoning") {
+            return true;
+        }
+        if include_tool_types && matches!(t.as_str(), "tool_use" | "tool_call" | "function_call") {
+            return true;
+        }
+    }
+    false
+}
+
 pub fn extract_text(content: Option<&Value>) -> String {
     let Some(v) = content else {
         return String::new();
     };
     match v {
         Value::String(s) => s.clone(),
-        Value::Object(map) => match map.get("text") {
-            Some(Value::String(s)) => s.clone(),
-            _ => String::new(),
-        },
+        Value::Object(map) => {
+            if is_non_visible_dict_block(map, false) {
+                return String::new();
+            }
+            match map.get("text") {
+                Some(Value::String(s)) => s.clone(),
+                _ => String::new(),
+            }
+        }
         Value::Array(arr) => {
             let mut parts: Vec<&str> = Vec::new();
             for x in arr {
                 match x {
                     Value::String(s) => parts.push(s.as_str()),
                     Value::Object(m) => {
+                        if is_non_visible_dict_block(m, true) {
+                            continue;
+                        }
                         if let Some(Value::String(s)) = m.get("text") {
                             parts.push(s.as_str());
                         }
@@ -146,62 +171,137 @@ fn resolve_tool_name<'a>(tc: &'a Map<String, Value>) -> Result<Option<&'a Value>
     Ok(None)
 }
 
-pub fn summarize_tools(tcs: &[Value], include_cmd: bool) -> Result<Vec<String>, Abort> {
+fn resolve_tool_name_str(tc: &Map<String, Value>) -> Result<String, Abort> {
+    let raw = match resolve_tool_name(tc)? {
+        Some(v) => py_str(v),
+        None => "tool".to_string(),
+    };
+    let trimmed = py_strip(&raw);
+    if trimmed.is_empty() {
+        Ok("tool".to_string())
+    } else {
+        Ok(trimmed.to_string())
+    }
+}
+
+fn extract_batch_mod_paths(args: &Map<String, Value>, fallback_cwd: &str) -> Vec<String> {
+    if matches!(args.get("dryRun"), Some(Value::Bool(true))) {
+        return Vec::new();
+    }
+    let Some(Value::Array(edits)) = args.get("edits") else {
+        return Vec::new();
+    };
+    let base_raw = match args.get("cwd") {
+        Some(v) if py_truthy(v) => py_str(v),
+        _ => fallback_cwd.to_string(),
+    };
+    let base = py_strip(&base_raw).to_string();
     let mut out = Vec::new();
+    for item in edits {
+        let Value::Object(map) = item else {
+            continue;
+        };
+        let p_raw = match map.get("path") {
+            Some(v) if py_truthy(v) => py_str(v),
+            _ => String::new(),
+        };
+        let mut p = py_strip(&p_raw).to_string();
+        if p.is_empty() {
+            continue;
+        }
+        if !safe_abs_path(&p) && !base.is_empty() && safe_abs_path(&base) {
+            p = Path::new(&base).join(&p).to_string_lossy().into_owned();
+        }
+        if safe_abs_path(&p) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+fn summarize_tools_compact(tcs: &[Value], include_cmd: bool) -> Result<String, Abort> {
+    let mut counts: Vec<(String, usize)> = Vec::new();
+    let mut cmds: Vec<String> = Vec::new();
+
     for item in tcs {
         let Value::Object(tc) = item else {
             continue;
         };
-        let name_val = resolve_tool_name(tc)?;
-        let is_run_cmd = matches!(name_val, Some(Value::String(s)) if s == "run_command");
-        let name_str = match name_val {
-            Some(v) => py_str(v),
-            None => "tool".to_string(),
-        };
-        let args = tool_args(tc)?;
-        if is_run_cmd {
+        let name = resolve_tool_name_str(tc)?;
+        if let Some(entry) = counts.iter_mut().find(|(k, _)| *k == name) {
+            entry.1 += 1;
+        } else {
+            counts.push((name.clone(), 1));
+        }
+        if include_cmd && name == "run_command" {
+            let args = tool_args(tc)?;
             let summary_raw = first_truthy(&args, &["toolSummary", "Description"])
                 .map(py_str)
                 .unwrap_or_else(|| "run_command".to_string());
             let s = redact(py_strip(&summary_raw))?;
-            let cmd = if include_cmd {
-                match args.get("CommandLine") {
-                    Some(Value::String(c)) => redact(c)?,
-                    _ => String::new(),
-                }
-            } else {
-                String::new()
+            let cmd = match args.get("CommandLine") {
+                Some(Value::String(c)) => redact(c)?,
+                _ => String::new(),
             };
             if !cmd.is_empty() {
-                out.push(format!("[tool: run_command \u{2014} {} | cmd: {}]", s, cmd));
-            } else {
-                out.push(format!("[tool: run_command \u{2014} {}]", s));
-            }
-        } else {
-            let mut tgt = String::new();
-            for k in PATH_KEYS {
-                if let Some(Value::String(sv)) = args.get(*k) {
-                    let st = py_strip(sv);
-                    if !st.is_empty() {
-                        tgt = st.to_string();
-                        break;
-                    }
-                }
-            }
-            if tgt.is_empty() {
-                let q = first_truthy(&args, &["query", "Query"])
-                    .map(py_str)
-                    .unwrap_or_default();
-                tgt = py_strip(&q).to_string();
-            }
-            if !tgt.is_empty() {
-                out.push(format!("[tool: {}({})]", name_str, redact(&tgt)?));
-            } else {
-                out.push(format!("[tool: {}]", name_str));
+                cmds.push(format!("{} | cmd: {}", s, cmd));
             }
         }
     }
-    Ok(out)
+
+    if counts.is_empty() {
+        return Ok(String::new());
+    }
+    let parts: Vec<String> = counts
+        .into_iter()
+        .map(|(k, v)| if v > 1 { format!("{} x{}", k, v) } else { k })
+        .collect();
+    let mut summary = format!("[tools: {}]", parts.join(", "));
+    if !cmds.is_empty() {
+        let cmd_lines: Vec<String> = cmds.into_iter().map(|c| format!("[cmd: {}]", c)).collect();
+        summary.push('\n');
+        summary.push_str(&cmd_lines.join("\n"));
+    }
+    Ok(summary)
+}
+
+struct ToolStreak {
+    start: i64,
+    end: i64,
+    total: usize,
+    counts: HashMap<String, usize>,
+    cmds: Vec<String>,
+}
+
+fn format_tool_streak(streak: &ToolStreak) -> String {
+    let mut items: Vec<(&String, &usize)> = streak.counts.iter().collect();
+    items.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+    let detail: String = items
+        .into_iter()
+        .take(6)
+        .map(|(k, v)| format!("{} x{}", k, v))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let step_span = if streak.start == streak.end {
+        format!("step {}", streak.start)
+    } else {
+        format!("steps {}-{}", streak.start, streak.end)
+    };
+    let plural = if streak.total != 1 { "s" } else { "" };
+    let mut line = format!(
+        "[Tool streak | {}: {} call{} ({})]",
+        step_span, streak.total, plural, detail
+    );
+    if !streak.cmds.is_empty() {
+        let tail_start = streak.cmds.len().saturating_sub(3);
+        let cmd_lines: Vec<String> = streak.cmds[tail_start..]
+            .iter()
+            .map(|c| format!("[cmd: {}]", c))
+            .collect();
+        line.push('\n');
+        line.push_str(&cmd_lines.join("\n"));
+    }
+    line
 }
 
 pub fn is_confirmed_result(rec: &Map<String, Value>) -> bool {
@@ -255,6 +355,14 @@ impl Segment {
     }
 }
 
+fn flush_streak(streak: &mut Option<ToolStreak>, entries: &mut Vec<String>) {
+    if let Some(st) = streak.take() {
+        if st.total > 0 {
+            entries.push(format_tool_streak(&st));
+        }
+    }
+}
+
 pub fn stream_full(
     full_path: &Path,
     target_cp: Option<i64>,
@@ -262,15 +370,17 @@ pub fn stream_full(
     max_collect: i64,
     check_post: bool,
     deadline: Instant,
+    fallback_cwd: &str,
 ) -> Result<Segment, Abort> {
     let mut res = Segment::empty();
-    let mut by_id: HashMap<String, (&'static str, String)> = HashMap::new();
-    let mut batch: VecDeque<(&'static str, String)> = VecDeque::new();
+    let mut by_id: HashMap<String, (&'static str, Vec<String>)> = HashMap::new();
+    let mut batch: VecDeque<(&'static str, Vec<String>)> = VecDeque::new();
     let mut batch_file = false;
     let inc_cmd = std::env::var("AGY_REHYDRATE_INCLUDE_CMD")
         .map(|v| py_strip(&v) == "1")
         .unwrap_or(false);
     let mut bytes_chk: usize = 0;
+    let mut streak: Option<ToolStreak> = None;
 
     let cp_check_re = target_cp.map(|cp| Regex::new(&format!(r"checkpoint={}\b", cp)).unwrap());
     let sres = stream_res();
@@ -374,6 +484,7 @@ pub fn stream_full(
 
         if rtype == Some("CHECKPOINT") && target_cp == Some(si) {
             if cp_uid(si, rec.get("created_at")) == target_uid {
+                flush_streak(&mut streak, &mut res.entries);
                 res.found_target = true;
                 by_id.clear();
                 batch.clear();
@@ -386,6 +497,7 @@ pub fn stream_full(
         }
 
         if rtype == Some("USER_INPUT") {
+            flush_streak(&mut streak, &mut res.entries);
             by_id.clear();
             batch.clear();
             batch_file = false;
@@ -410,7 +522,7 @@ pub fn stream_full(
             ) {
                 continue;
             }
-            let body = redact(py_strip(&extract_text(rec.get("content"))))?;
+            let mut body = redact(py_strip(&extract_text(rec.get("content"))))?;
             let tcs_slice: &[Value] = match rec.get("tool_calls") {
                 Some(Value::Array(arr)) => arr.as_slice(),
                 _ => &[],
@@ -424,55 +536,97 @@ pub fn stream_full(
                     Some(Value::String(s)) => s.as_str(),
                     _ => "",
                 };
-                let kind: &'static str = if MODIFY_TOOLS.contains(&tn) {
+                let kind: &'static str = if MODIFY_TOOLS.contains(&tn)
+                    || BATCH_MODIFY_TOOLS.contains(&tn)
+                {
                     "mod"
                 } else if READ_TOOLS.contains(&tn) {
                     "read"
                 } else {
                     ""
                 };
-                let fp = if !kind.is_empty() {
+                let mut fps: Vec<String> = Vec::new();
+                if !kind.is_empty() {
                     let args = tool_args(tc)?;
-                    let mut found = String::new();
-                    for k in PATH_KEYS {
-                        if let Some(Value::String(sv)) = args.get(*k) {
-                            let st = py_strip(sv);
-                            if !st.is_empty() {
-                                found = st.to_string();
-                                break;
+                    if BATCH_MODIFY_TOOLS.contains(&tn) {
+                        fps = extract_batch_mod_paths(&args, fallback_cwd);
+                    } else {
+                        for k in PATH_KEYS {
+                            if let Some(Value::String(sv)) = args.get(*k) {
+                                let st = py_strip(sv);
+                                if !st.is_empty() {
+                                    fps.push(st.to_string());
+                                    break;
+                                }
                             }
                         }
                     }
-                    found
-                } else {
-                    String::new()
-                };
+                }
 
                 let cid_val = first_truthy(tc, &["id", "call_id", "tool_call_id", "toolCallId"]);
                 if let Some(Value::String(cid)) = cid_val {
                     if !cid.is_empty() {
-                        if !kind.is_empty() && !fp.is_empty() {
-                            by_id.insert(cid.clone(), (kind, fp));
+                        if !kind.is_empty() && !fps.is_empty() {
+                            by_id.insert(cid.clone(), (kind, fps));
                         }
                     } else {
-                        batch_file = batch_file || (!kind.is_empty() && !fp.is_empty());
-                        batch.push_back((kind, fp));
+                        batch_file = batch_file || (!kind.is_empty() && !fps.is_empty());
+                        batch.push_back((kind, fps));
                     }
                 } else {
-                    batch_file = batch_file || (!kind.is_empty() && !fp.is_empty());
-                    batch.push_back((kind, fp));
+                    batch_file = batch_file || (!kind.is_empty() && !fps.is_empty());
+                    batch.push_back((kind, fps));
                 }
             }
-            let tool_lines = summarize_tools(tcs_slice, inc_cmd)?.join("\n");
-            let combined = match (!body.is_empty(), !tool_lines.is_empty()) {
-                (true, true) => format!("{}\n{}", body, tool_lines),
-                (true, false) => body,
-                (false, true) => tool_lines,
-                (false, false) => String::new(),
-            };
-            if !combined.is_empty() {
+            if !body.is_empty() {
+                flush_streak(&mut streak, &mut res.entries);
+                let closer = open_fence(&body);
+                if !closer.is_empty() {
+                    body = format!("{}\n{}", body, closer);
+                }
+                let tool_note = if !tcs_slice.is_empty() {
+                    summarize_tools_compact(tcs_slice, inc_cmd)?
+                } else {
+                    String::new()
+                };
+                let combined = if !tool_note.is_empty() {
+                    format!("{}\n{}", body, tool_note)
+                } else {
+                    body
+                };
                 res.entries
                     .push(format!("[Assistant | step {}]\n{}", si, combined));
+            } else if !tcs_slice.is_empty() {
+                let st = streak.get_or_insert_with(|| ToolStreak {
+                    start: si,
+                    end: si,
+                    total: 0,
+                    counts: HashMap::new(),
+                    cmds: Vec::new(),
+                });
+                st.end = si;
+                for item in tcs_slice {
+                    let Value::Object(tc) = item else {
+                        continue;
+                    };
+                    let tn = resolve_tool_name_str(tc)?;
+                    st.total += 1;
+                    *st.counts.entry(tn.clone()).or_insert(0) += 1;
+                    if inc_cmd && tn == "run_command" {
+                        let args = tool_args(tc)?;
+                        let summary_raw = first_truthy(&args, &["toolSummary", "Description"])
+                            .map(py_str)
+                            .unwrap_or_else(|| "run_command".to_string());
+                        let s = redact(py_strip(&summary_raw))?;
+                        let cmd = match args.get("CommandLine") {
+                            Some(Value::String(c)) => redact(c)?,
+                            _ => String::new(),
+                        };
+                        if !cmd.is_empty() {
+                            st.cmds.push(format!("{} | cmd: {}", s, cmd));
+                        }
+                    }
+                }
             }
         } else if !matches!(rtype, Some("CHECKPOINT") | Some("SYSTEM_MESSAGE")) {
             let mut cid_opt: Option<String> = match first_truthy(
@@ -495,29 +649,30 @@ pub fn stream_full(
                 }
             }
             if let Some(ref cid) = cid_opt {
-                if let Some((kind, fp)) = by_id.remove(cid) {
-                    if !kind.is_empty() && is_confirmed_result(&rec) {
+                if let Some((kind, fps)) = by_id.remove(cid) {
+                    if !kind.is_empty() && !fps.is_empty() && is_confirmed_result(&rec) {
                         if kind == "mod" {
-                            res.mods.push(fp);
+                            res.mods.extend(fps);
                         } else {
-                            res.reads.push(fp);
+                            res.reads.extend(fps);
                         }
                     }
                     continue;
                 }
             }
-            if let Some((kind, fp)) = batch.pop_front() {
+            if let Some((kind, fps)) = batch.pop_front() {
                 batch_file = batch.iter().any(|(k, p)| !k.is_empty() && !p.is_empty());
-                if !kind.is_empty() && is_confirmed_result(&rec) {
+                if !kind.is_empty() && !fps.is_empty() && is_confirmed_result(&rec) {
                     if kind == "mod" {
-                        res.mods.push(fp);
+                        res.mods.extend(fps);
                     } else {
-                        res.reads.push(fp);
+                        res.reads.extend(fps);
                     }
                 }
             }
         }
     }
 
+    flush_streak(&mut streak, &mut res.entries);
     Ok(res)
 }
