@@ -261,9 +261,265 @@ function getPanelLanguage() {
   return currentPanelLanguage;
 }
 
-const _BUILTIN_PANEL_LOCALE_BUNDLES = Object.assign({}, /* @INSERT_PANEL_LOCALES */ {});
-const PANEL_LOCALE_BUNDLES = Object.assign({}, _BUILTIN_PANEL_LOCALE_BUNDLES);
+const _BASE_TRI_PANEL_LANGUAGES = new Set(['zh-CN', 'zh-TW', 'en']);
+const MAX_HYDRATED_EXTENSION_LOCALES = 2;
+const _LOCALE_ROOT_SCOPE = (typeof this !== 'undefined' && this && typeof this === 'object') ? this : null;
+const _PREDEFINED_SANDBOX_LOCALE_BUNDLES = (
+  (typeof globalThis !== 'undefined' && globalThis && typeof globalThis.PANEL_LOCALE_BUNDLES === 'object' && !Array.isArray(globalThis.PANEL_LOCALE_BUNDLES) && globalThis.PANEL_LOCALE_BUNDLES)
+  || (typeof window !== 'undefined' && window && typeof window.PANEL_LOCALE_BUNDLES === 'object' && !Array.isArray(window.PANEL_LOCALE_BUNDLES) && window.PANEL_LOCALE_BUNDLES)
+  || (_LOCALE_ROOT_SCOPE && typeof _LOCALE_ROOT_SCOPE.PANEL_LOCALE_BUNDLES === 'object' && !Array.isArray(_LOCALE_ROOT_SCOPE.PANEL_LOCALE_BUNDLES) && _LOCALE_ROOT_SCOPE.PANEL_LOCALE_BUNDLES)
+  || null
+);
+const _RAW_LOCALE_INSERT = /* @INSERT_PANEL_LOCALES */ {};
+const _EFFECTIVE_RAW_LOCALE_SOURCE = (
+  _RAW_LOCALE_INSERT
+  && typeof _RAW_LOCALE_INSERT === 'object'
+  && !Array.isArray(_RAW_LOCALE_INSERT)
+  && Object.keys(_RAW_LOCALE_INSERT).length > 0
+)
+  ? _RAW_LOCALE_INSERT
+  : (_PREDEFINED_SANDBOX_LOCALE_BUNDLES || {});
+
+const _IS_PACKED_LOCALE_MODE = Boolean(
+  _EFFECTIVE_RAW_LOCALE_SOURCE
+  && _EFFECTIVE_RAW_LOCALE_SOURCE.__agPackedLocalesV1__ === 1
+  && typeof _EFFECTIVE_RAW_LOCALE_SOURCE.keysJson === 'string'
+  && _EFFECTIVE_RAW_LOCALE_SOURCE.payloads
+  && typeof _EFFECTIVE_RAW_LOCALE_SOURCE.payloads === 'object'
+  && !Array.isArray(_EFFECTIVE_RAW_LOCALE_SOURCE.payloads)
+);
+
+const _PACKED_LOCALE_KEYS_JSON = _IS_PACKED_LOCALE_MODE ? _EFFECTIVE_RAW_LOCALE_SOURCE.keysJson : '';
+const _PACKED_LOCALE_PAYLOADS = _IS_PACKED_LOCALE_MODE ? _EFFECTIVE_RAW_LOCALE_SOURCE.payloads : null;
+const _PACKED_LOCALE_CODES = Object.freeze(
+  _IS_PACKED_LOCALE_MODE
+    ? Object.keys(_PACKED_LOCALE_PAYLOADS).filter((code) => (
+      code !== '__proto__'
+      && code !== 'constructor'
+      && code !== 'prototype'
+      && typeof _PACKED_LOCALE_PAYLOADS[code] === 'string'
+    ))
+    : []
+);
+const _PACKED_LOCALE_CODE_SET = new Set(_PACKED_LOCALE_CODES);
+
+let _parsedSharedLocaleKeys = null;
+let _localePayloadParseCount = 0;
+const _hydratedBuiltinLocales = new Map();
+const _panelLocaleCustomOverrides = new Map();
+const _deletedPanelLocaleCodes = new Set();
 const PANEL_LOCALIZED_DICT_CACHE = new Map();
+
+function _purgeLocaleDerivedCaches(code) {
+  if (!code || typeof code !== 'string') return;
+  const prefix = `${code}::`;
+  for (const cacheKey of PANEL_LOCALIZED_DICT_CACHE.keys()) {
+    if (cacheKey === code || (typeof cacheKey === 'string' && cacheKey.startsWith(prefix))) {
+      PANEL_LOCALIZED_DICT_CACHE.delete(cacheKey);
+    }
+  }
+  if (RTL_PANEL_LANGUAGES.has(code) && typeof _i18nRtlLru !== 'undefined' && _i18nRtlLru && typeof _i18nRtlLru.clear === 'function') {
+    _i18nRtlLru.clear();
+  }
+}
+
+function _ensureSharedLocaleKeysParsed() {
+  if (_parsedSharedLocaleKeys !== null) return _parsedSharedLocaleKeys;
+  if (!_IS_PACKED_LOCALE_MODE || !_PACKED_LOCALE_KEYS_JSON) {
+    _parsedSharedLocaleKeys = [];
+    return _parsedSharedLocaleKeys;
+  }
+  const parsed = JSON.parse(_PACKED_LOCALE_KEYS_JSON);
+  _parsedSharedLocaleKeys = Array.isArray(parsed) ? parsed : [];
+  return _parsedSharedLocaleKeys;
+}
+
+function _hydratePackedBuiltinLocale(code) {
+  if (!_IS_PACKED_LOCALE_MODE || typeof code !== 'string' || !_PACKED_LOCALE_CODE_SET.has(code)) {
+    return undefined;
+  }
+  if (_hydratedBuiltinLocales.has(code)) {
+    const cached = _hydratedBuiltinLocales.get(code);
+    _hydratedBuiltinLocales.delete(code);
+    _hydratedBuiltinLocales.set(code, cached);
+    return cached;
+  }
+  const rawPayload = _PACKED_LOCALE_PAYLOADS[code];
+  if (typeof rawPayload !== 'string') return undefined;
+  const sharedKeys = _ensureSharedLocaleKeysParsed();
+  const tuple = JSON.parse(rawPayload);
+  _localePayloadParseCount += 1;
+  const values = Array.isArray(tuple) ? tuple[0] : null;
+  const phrases = Array.isArray(tuple) ? tuple[1] : null;
+  const ver = Array.isArray(tuple) ? tuple[2] : null;
+  const hydratedObj = {};
+  if (Array.isArray(values)) {
+    const limit = Math.min(sharedKeys.length, values.length);
+    for (let i = 0; i < limit; i++) {
+      const v = values[i];
+      if (v !== null && v !== undefined) {
+        hydratedObj[sharedKeys[i]] = v;
+      }
+    }
+  }
+  if (phrases && typeof phrases === 'object' && !Array.isArray(phrases)) {
+    hydratedObj.__phrases__ = phrases;
+  }
+  if (ver !== null && ver !== undefined) {
+    hydratedObj.__version__ = ver;
+  }
+  while (_hydratedBuiltinLocales.size >= MAX_HYDRATED_EXTENSION_LOCALES) {
+    const evictedCode = _hydratedBuiltinLocales.keys().next().value;
+    if (evictedCode === undefined) break;
+    _hydratedBuiltinLocales.delete(evictedCode);
+    _purgeLocaleDerivedCaches(evictedCode);
+  }
+  _hydratedBuiltinLocales.set(code, hydratedObj);
+  return hydratedObj;
+}
+
+function getLocaleHydrationStats() {
+  return {
+    packedMode: _IS_PACKED_LOCALE_MODE,
+    totalPackedLocales: _IS_PACKED_LOCALE_MODE ? _PACKED_LOCALE_CODES.length : 0,
+    hydratedLocales: Array.from(_hydratedBuiltinLocales.keys()),
+    hydratedCount: _hydratedBuiltinLocales.size,
+    parseCount: _localePayloadParseCount,
+    keysParsed: _parsedSharedLocaleKeys !== null
+  };
+}
+
+function evictHydratedLocales({ keepCurrent = true } = {}) {
+  const activeNorm = keepCurrent ? normalizePanelLanguage(currentPanelLanguage) : null;
+  const evictedLocales = [];
+  for (const code of Array.from(_hydratedBuiltinLocales.keys())) {
+    if (keepCurrent && activeNorm && code === activeNorm) continue;
+    _hydratedBuiltinLocales.delete(code);
+    _purgeLocaleDerivedCaches(code);
+    evictedLocales.push(code);
+  }
+  return {
+    evictedLocales,
+    hydratedLocales: Array.from(_hydratedBuiltinLocales.keys()),
+    hydratedCount: _hydratedBuiltinLocales.size
+  };
+}
+
+const _builtinLocaleShell = {};
+if (_IS_PACKED_LOCALE_MODE) {
+  for (let i = 0; i < _PACKED_LOCALE_CODES.length; i++) {
+    _builtinLocaleShell[_PACKED_LOCALE_CODES[i]] = undefined;
+  }
+} else if (_EFFECTIVE_RAW_LOCALE_SOURCE && typeof _EFFECTIVE_RAW_LOCALE_SOURCE === 'object') {
+  Object.assign(_builtinLocaleShell, _EFFECTIVE_RAW_LOCALE_SOURCE);
+}
+
+const _BUILTIN_PANEL_LOCALE_BUNDLES = _IS_PACKED_LOCALE_MODE
+  ? new Proxy(_builtinLocaleShell, {
+      get(target, prop, receiver) {
+        if (typeof prop === 'string' && _PACKED_LOCALE_CODE_SET.has(prop) && Object.prototype.hasOwnProperty.call(target, prop)) {
+          return _hydratePackedBuiltinLocale(prop);
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+      getOwnPropertyDescriptor(target, prop) {
+        if (typeof prop === 'string' && Object.prototype.hasOwnProperty.call(target, prop)) {
+          const val = _hydratedBuiltinLocales.has(prop) ? _hydratedBuiltinLocales.get(prop) : undefined;
+          return { value: val, writable: true, enumerable: true, configurable: true };
+        }
+        return Reflect.getOwnPropertyDescriptor(target, prop);
+      }
+    })
+  : _builtinLocaleShell;
+
+const _panelLocaleShell = {};
+if (_IS_PACKED_LOCALE_MODE) {
+  for (let i = 0; i < _PACKED_LOCALE_CODES.length; i++) {
+    _panelLocaleShell[_PACKED_LOCALE_CODES[i]] = undefined;
+  }
+} else {
+  Object.assign(_panelLocaleShell, _BUILTIN_PANEL_LOCALE_BUNDLES);
+}
+
+function _hasExplicitLocaleOverride(code) {
+  if (typeof code !== 'string') return false;
+  if (_IS_PACKED_LOCALE_MODE) {
+    return _panelLocaleCustomOverrides.has(code);
+  }
+  return Object.prototype.hasOwnProperty.call(_panelLocaleShell, code);
+}
+
+function _restoreBuiltinPanelLocaleSlot(code) {
+  if (typeof code !== 'string') return;
+  _panelLocaleCustomOverrides.delete(code);
+  _deletedPanelLocaleCodes.delete(code);
+  if (_IS_PACKED_LOCALE_MODE) {
+    if (_PACKED_LOCALE_CODE_SET.has(code)) {
+      _panelLocaleShell[code] = undefined;
+    } else {
+      delete _panelLocaleShell[code];
+    }
+  } else if (Object.prototype.hasOwnProperty.call(_BUILTIN_PANEL_LOCALE_BUNDLES, code)) {
+    _panelLocaleShell[code] = _BUILTIN_PANEL_LOCALE_BUNDLES[code];
+  } else {
+    delete _panelLocaleShell[code];
+  }
+  _purgeLocaleDerivedCaches(code);
+}
+
+const PANEL_LOCALE_BUNDLES = _IS_PACKED_LOCALE_MODE
+  ? new Proxy(_panelLocaleShell, {
+      get(target, prop, receiver) {
+        if (typeof prop === 'string') {
+          if (_panelLocaleCustomOverrides.has(prop)) {
+            return _panelLocaleCustomOverrides.get(prop);
+          }
+          if (_deletedPanelLocaleCodes.has(prop)) {
+            return undefined;
+          }
+          if (_PACKED_LOCALE_CODE_SET.has(prop) && Object.prototype.hasOwnProperty.call(target, prop)) {
+            return _hydratePackedBuiltinLocale(prop);
+          }
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+      set(target, prop, value, receiver) {
+        if (typeof prop === 'string' && prop !== '__proto__' && prop !== 'constructor' && prop !== 'prototype') {
+          _deletedPanelLocaleCodes.delete(prop);
+          _panelLocaleCustomOverrides.set(prop, value);
+          target[prop] = undefined;
+          _purgeLocaleDerivedCaches(prop);
+          return true;
+        }
+        return Reflect.set(target, prop, value, receiver);
+      },
+      deleteProperty(target, prop) {
+        if (typeof prop === 'string') {
+          _panelLocaleCustomOverrides.delete(prop);
+          if (_PACKED_LOCALE_CODE_SET.has(prop)) {
+            _deletedPanelLocaleCodes.add(prop);
+            if (_hydratedBuiltinLocales.has(prop)) {
+              _hydratedBuiltinLocales.delete(prop);
+            }
+          }
+          delete target[prop];
+          _purgeLocaleDerivedCaches(prop);
+          return true;
+        }
+        return Reflect.deleteProperty(target, prop);
+      },
+      getOwnPropertyDescriptor(target, prop) {
+        if (typeof prop === 'string' && Object.prototype.hasOwnProperty.call(target, prop)) {
+          const val = _panelLocaleCustomOverrides.has(prop)
+            ? _panelLocaleCustomOverrides.get(prop)
+            : (_hydratedBuiltinLocales.has(prop) ? _hydratedBuiltinLocales.get(prop) : undefined);
+          return { value: val, writable: true, enumerable: true, configurable: true };
+        }
+        return Reflect.getOwnPropertyDescriptor(target, prop);
+      }
+    })
+  : _panelLocaleShell;
+
 let _localeBundleGeneration = 0;
 let _lastGlobalLocaleRegistryRef = null;
 const _mergedGlobalLocaleMeta = new Map();
@@ -312,11 +568,7 @@ function _syncGlobalLocaleBundles(forceReset = false) {
   if (!changed) return false;
 
   for (const prevCode of _mergedGlobalLocaleMeta.keys()) {
-    if (Object.prototype.hasOwnProperty.call(_BUILTIN_PANEL_LOCALE_BUNDLES, prevCode)) {
-      PANEL_LOCALE_BUNDLES[prevCode] = _BUILTIN_PANEL_LOCALE_BUNDLES[prevCode];
-    } else {
-      delete PANEL_LOCALE_BUNDLES[prevCode];
-    }
+    _restoreBuiltinPanelLocaleSlot(prevCode);
   }
   _mergedGlobalLocaleMeta.clear();
 
@@ -444,18 +696,26 @@ function _isolateRtlCached(text, normLang) {
 function lookupLocaleBundleValue(lang, key, enFallback = null) {
   const norm = VALID_PANEL_LANGUAGES.has(lang) ? lang : normalizePanelLanguage(lang);
   const globalReg = _readGlobalLocaleRegistry();
+  const hasGlobalEntry = Boolean(globalReg && Object.prototype.hasOwnProperty.call(globalReg, norm));
+  if (_BASE_TRI_PANEL_LANGUAGES.has(norm) && !hasGlobalEntry && !_hasExplicitLocaleOverride(norm)) {
+    return null;
+  }
   let needsForceSync = false;
-  if (globalReg && Object.prototype.hasOwnProperty.call(globalReg, norm)) {
+  if (hasGlobalEntry) {
     const gPack = globalReg[norm];
-    const curPack = PANEL_LOCALE_BUNDLES && PANEL_LOCALE_BUNDLES[norm];
+    const curPack = _IS_PACKED_LOCALE_MODE
+      ? _panelLocaleCustomOverrides.get(norm)
+      : (PANEL_LOCALE_BUNDLES && PANEL_LOCALE_BUNDLES[norm]);
     if (gPack && typeof gPack === 'object' && !Array.isArray(gPack)) {
-      if (key && Object.prototype.hasOwnProperty.call(gPack, key) && (!curPack || curPack[key] !== gPack[key])) {
+      if (!curPack) {
+        needsForceSync = true;
+      } else if (key && Object.prototype.hasOwnProperty.call(gPack, key) && curPack[key] !== gPack[key]) {
         needsForceSync = true;
       } else if (
         enFallback
         && gPack.__phrases__
         && Object.prototype.hasOwnProperty.call(gPack.__phrases__, enFallback)
-        && (!curPack || !curPack.__phrases__ || curPack.__phrases__[enFallback] !== gPack.__phrases__[enFallback])
+        && (!curPack.__phrases__ || curPack.__phrases__[enFallback] !== gPack.__phrases__[enFallback])
       ) {
         needsForceSync = true;
       }
@@ -500,12 +760,20 @@ function localizeDictObjectRecursive(lang, baseObj, nsPrefix, bundle) {
 }
 
 function localizeDictForLang(lang, triDict, namespace = '') {
-  _syncGlobalLocaleBundles();
-  const norm = normalizePanelLanguage(lang);
   if (!triDict || typeof triDict !== 'object') return {};
-  if (norm === 'zh-CN' || norm === 'zh-TW' || norm === 'en') {
-    return triDict[norm] || triDict.en || triDict['zh-CN'] || {};
+  const norm = VALID_PANEL_LANGUAGES.has(lang) ? lang : normalizePanelLanguage(lang);
+  const globalReg = _readGlobalLocaleRegistry();
+  if (_BASE_TRI_PANEL_LANGUAGES.has(norm)) {
+    const hasGlobalEntry = Boolean(globalReg && Object.prototype.hasOwnProperty.call(globalReg, norm));
+    if (!hasGlobalEntry && !_hasExplicitLocaleOverride(norm)) {
+      return triDict[norm] || triDict.en || triDict['zh-CN'] || {};
+    }
+    _syncGlobalLocaleBundles();
+    const overrideBundle = _hasExplicitLocaleOverride(norm) ? PANEL_LOCALE_BUNDLES[norm] : null;
+    const baseTri = triDict[norm] || triDict.en || triDict['zh-CN'] || {};
+    return overrideBundle ? localizeDictObjectRecursive(norm, baseTri, namespace, overrideBundle) : baseTri;
   }
+  _syncGlobalLocaleBundles();
   const cacheKey = `${norm}::${namespace}`;
   if (namespace && PANEL_LOCALIZED_DICT_CACHE.has(cacheKey)) {
     return PANEL_LOCALIZED_DICT_CACHE.get(cacheKey);
@@ -544,6 +812,8 @@ try {
     g.__AG_GET_PANEL_DATE_LOCALE__ = getPanelDateLocale;
     g.__AG_LOCALIZE_DICT__ = localizeDictForLang;
     g.__AG_TR__ = translateUiPhrase;
+    g.__AG_GET_LOCALE_HYDRATION_STATS__ = getLocaleHydrationStats;
+    g.__AG_EVICT_HYDRATED_LOCALES__ = evictHydratedLocales;
     g.__AG_T__ = t;
     g.__AG_T_FOR_LANG__ = tForLang;
     g.__AG_TRANSLATE_BACKEND_TEXT__ = translateBackendText;
@@ -3724,6 +3994,14 @@ const PANEL_I18N = {
   'ns.cat.network.desc': { 'zh-CN': '本地免 TUN 代理开关、代理地址配置与连通性测试', 'zh-TW': '本機免 TUN 代理開關、代理位址設定與連通性測試', en: 'No-TUN local proxy toggle, endpoint address and connection test' },
   'ns.cat.updates.title': { 'zh-CN': '更新、恢复与诊断', 'zh-TW': '更新、恢復與診斷', en: 'Updates, Recovery & Diagnostics' },
   'ns.cat.updates.desc': { 'zh-CN': '版本与在线更新、自动检查、测试版通道、安装路径、自动恢复、诊断导出与清理缓存', 'zh-TW': '版本與線上更新、自動檢查、測試版通道、安裝路徑、自動恢復、診斷匯出與清理快取', en: 'Versions, updates, beta channel, install path, auto-recovery, diagnostics and cache' },
+  'ns.liteMode.title': { 'zh-CN': '轻量省内存模式（关闭动效）', 'zh-TW': '輕量省記憶體模式（關閉動效）', en: 'Lite Low-Memory Mode (Disable Motion & Blur)' },
+  'ns.liteMode.desc': { 'zh-CN': '一键停用动态光学背景、输入框流光、打字粒子光束与全局毛玻璃合成层，并收紧后台快照缓存，显著降低 16GB 及核显设备内存占用与界面切换掉帧', 'zh-TW': '一鍵停用動態光學背景、輸入框流光、打字粒子光束與全域毛玻璃合成層，並收緊背景快照快取，顯著降低 16GB 及內顯裝置記憶體佔用與介面切換掉幀', en: 'Turn off dynamic optical background, composer glow, typing particle beams and backdrop blur layers while tightening snapshot caches to lower RAM usage and eliminate view-switch frame drops' },
+  'ns.liteMode.badge': { 'zh-CN': '省内存 · 稳帧', 'zh-TW': '省記憶體 · 穩幀', en: 'Low RAM · Smooth FPS' },
+  'ns.liteMode.activeHint': { 'zh-CN': '轻量省内存模式已启用：高开销画布动效与毛玻璃合成层已休眠释放', 'zh-TW': '輕量省記憶體模式已啟用：高開銷畫布動效與毛玻璃合成層已休眠釋放', en: 'Lite low-memory mode active: canvas effects and backdrop blur layers are suspended' },
+  'ns.liteMode.pausedByLite': { 'zh-CN': '已由轻量省内存模式暂停（关闭轻量模式后自动恢复原有偏好）', 'zh-TW': '已由輕量省記憶體模式暫停（關閉輕量模式後自動恢復原有偏好）', en: 'Paused by Lite Low-Memory Mode (restores your saved preference when turned off)' },
+  'ns.liteMode.toastOn': { 'zh-CN': '已开启轻量省内存模式：动效与毛玻璃层已释放', 'zh-TW': '已開啟輕量省記憶體模式：動效與毛玻璃層已釋放', en: 'Lite Low-Memory Mode enabled: motion effects and blur layers released' },
+  'ns.liteMode.toastOff': { 'zh-CN': '已关闭轻量省内存模式：已恢复常规视觉效果', 'zh-TW': '已關閉輕量省記憶體模式：已恢復常規視覺效果', en: 'Lite Low-Memory Mode disabled: standard visual effects restored' },
+  'ns.cat.performance.liteKeywords': { 'zh-CN': '轻量模式 省内存 低内存 卡顿 掉帧 关闭动效 精简版 毛玻璃 核显', 'zh-TW': '輕量模式 省記憶體 低記憶體 卡頓 掉幀 關閉動效 精簡版 毛玻璃 內顯', en: 'lite mode low memory ram lag stutter frame drop disable animation motion blur integrated gpu' },
   'ns.capsuleFontSize.title': { 'zh-CN': '五槽位胶囊读数字号', 'zh-TW': '五槽位膠囊讀數字級', en: '5-slot capsule metric font size' },
   'ns.capsuleFontSize.desc': { 'zh-CN': '独立调节五槽位胶囊中生成速度 tok/s 与首字等待时间 TTFT 的实际像素字号，范围 8 至 14px，保留图标在上与数字在下，不影响底栏与回复尾标', 'zh-TW': '獨立調節五槽位膠囊中生成速度 tok/s 與首字等待時間 TTFT 的實際像素字級，範圍 8 至 14px，保留圖示在上與數字在下，不影響底欄與回覆尾標', en: 'Adjust pixel font size from 8 to 14px for tok/s speed and TTFT inside the 5-slot capsule without affecting bottom bar or reply footers' },
   'ns.billingRegion.onlyTitle': { 'zh-CN': '账单地区', 'zh-TW': '帳單地區', en: 'Billing Region' },
@@ -7318,8 +7596,14 @@ function tForLang(lang, key, vars = null) {
   const entry = PANEL_I18N[key];
   let text = key;
   if (entry) {
-    if (norm === 'zh-CN' || norm === 'zh-TW' || norm === 'en') {
-      text = entry[norm] ?? entry.en ?? entry['zh-CN'] ?? key;
+    if (_BASE_TRI_PANEL_LANGUAGES.has(norm)) {
+      const globalReg = _readGlobalLocaleRegistry();
+      const hasTriOverride = _hasExplicitLocaleOverride(norm)
+        || Boolean(globalReg && Object.prototype.hasOwnProperty.call(globalReg, norm));
+      const overrideVal = hasTriOverride ? lookupLocaleBundleValue(norm, key, null) : null;
+      text = overrideVal !== null && overrideVal !== undefined
+        ? overrideVal
+        : (entry[norm] ?? entry.en ?? entry['zh-CN'] ?? key);
     } else {
       const locVal = lookupLocaleBundleValue(norm, key, entry.en);
       text = locVal !== null && locVal !== undefined ? locVal : (entry.en ?? entry['zh-CN'] ?? key);
@@ -8482,5 +8766,31 @@ function resolveWebhookErrorText(out, langOpt = null) {
     }
   }
   return tr('accounts.actionFail');
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    PANEL_LANGUAGES,
+    VALID_PANEL_LANGUAGES,
+    RTL_PANEL_LANGUAGES,
+    PANEL_DATE_LOCALES,
+    MAX_HYDRATED_EXTENSION_LOCALES,
+    PANEL_I18N,
+    PANEL_LOCALE_BUNDLES,
+    getLocaleHydrationStats,
+    evictHydratedLocales,
+    getPanelLanguage,
+    normalizePanelLanguage,
+    normalizePanelLanguageExact,
+    isRtlPanelLanguage,
+    getPanelDateLocale,
+    isolateRtlNumericSegments,
+    lookupLocaleBundleValue,
+    localizeDictForLang,
+    translateUiPhrase,
+    tForLang,
+    t,
+    translateBackendText
+  };
 }
 
