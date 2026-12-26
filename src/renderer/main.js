@@ -10066,7 +10066,7 @@
         '[data-ag-aux-split-single="true"] > [data-side-panel-strip]{display:none !important;height:0 !important;min-height:0 !important;border:0 !important;padding:0 !important;margin:0 !important;overflow:hidden !important;}',
         '.surface-composer [data-lexical-editor="true"],.surface-composer-card [data-lexical-editor="true"],[data-testid="agent-input-box"] [data-lexical-editor="true"]{min-height:2.5rem;min-height:calc(var(--tw-leading,1.5rem) + var(--spacing,0.25rem) * 4);min-height:calc(1lh + var(--spacing,0.25rem) * 4);}',
         '.surface-composer [data-lexical-editor="true"] > p:only-child:empty::before,.surface-composer-card [data-lexical-editor="true"] > p:only-child:empty::before,[data-testid="agent-input-box"] [data-lexical-editor="true"] > p:only-child:empty::before{content:"\\200B";display:inline-block;}',
-        'html:has(#ag-context-meter[data-dock="page"]) [data-testid="aux-pane-floating-composer-host"],html:has(#ag-context-meter[data-dock="page"]) .agy-floating-composer-host,html:has(#ag-context-meter[data-dock="page"]) [data-testid="aux-pane-floating-composer"],html[data-ag-cm-aux-tab-active="true"] [data-testid="aux-pane-floating-composer-host"],html[data-ag-cm-aux-tab-active="true"] .agy-floating-composer-host,html[data-ag-cm-aux-tab-active="true"] [data-testid="aux-pane-floating-composer"]{display:none !important;visibility:hidden !important;pointer-events:none !important;}'
+        'html[data-ag-page-dock-active="true"] [data-testid="aux-pane-floating-composer-host"],html[data-ag-page-dock-active="true"] .agy-floating-composer-host,html[data-ag-page-dock-active="true"] [data-testid="aux-pane-floating-composer"],html[data-ag-cm-aux-tab-active="true"] [data-testid="aux-pane-floating-composer-host"],html[data-ag-cm-aux-tab-active="true"] .agy-floating-composer-host,html[data-ag-cm-aux-tab-active="true"] [data-testid="aux-pane-floating-composer"]{display:none !important;visibility:hidden !important;pointer-events:none !important;}'
       ].join('\n');
       document.head.appendChild(st);
       try { markHostTopRightControlWrappers({ skipEnsureStyles: true }); } catch { }
@@ -24587,6 +24587,7 @@
 
     try {
       setAttrIfChanged(document?.documentElement, 'data-om-fullpage-active', standalonePageActive ? 'true' : 'false');
+      setAttrIfChanged(document?.documentElement, 'data-ag-page-dock-active', pageDockFullVisible ? 'true' : 'false');
     } catch { }
     try {
       ensureTopbarUsageStripMounted({ force: !standalonePageActive });
@@ -58925,15 +58926,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           try { if (opts?.textEl && typeof opts.text === 'string') opts.textEl.textContent = opts.text; } catch { }
           try { opts?.onComplete?.(); } catch { }
           return {
-            cancel() { },
-            dispose() { },
-            finishNow() { },
-            isRunning() { return false; },
-            isPaused() { return false; },
-            hasActiveFrame() { return false; },
-            getParticleCount() { return 0; },
-            getGeneration() { return 0; },
-            getPendingTimerCount() { return 0; },
+            cancel: () => { },
+            dispose: () => { },
+            finishNow: () => { },
+            isRunning: () => false,
+            isPaused: () => false,
+            hasActiveFrame: () => false,
+            getParticleCount: () => 0,
+            getGeneration: () => 0,
+            getPendingTimerCount: () => 0,
             tokenCount: 0,
             totalSec: 0
           };

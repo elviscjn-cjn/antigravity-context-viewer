@@ -630,7 +630,7 @@ test('scheduled and observed checks share the same reservation, account and asyn
 test('each host owns its watcher lifecycle, Electron reads the live generation guard', () => {
   const src = file => fs.readFileSync(path.join(__dirname, '../lib', file), 'utf8');
   assert.match(src('meter-main.js'), /startQuotaAutoStartHost\([\s\S]*?isGenerating:[\s\S]*?before-quit[\s\S]*?quotaAutoStartHost\?\.dispose/);
-  assert.match(src('ide-bridge.js'), /startQuotaAutoStartHost\([\s\S]*?function dispose\(\)[\s\S]*?quotaAutoStartHost\.dispose/);
+  assert.match(src('ide-bridge.js'), /startQuotaAutoStartHost(?:Fn)?\([\s\S]*?function dispose\(\)[\s\S]*?quotaAutoStartHost\.dispose/);
   assert.equal((src('live-host.js').match(/startQuotaAutoStartHost\(/g) || []).length, 2);
 });
 

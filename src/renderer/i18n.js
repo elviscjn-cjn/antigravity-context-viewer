@@ -578,6 +578,10 @@ function _syncGlobalLocaleBundles(forceReset = false) {
       if (code === '__proto__' || code === 'constructor' || code === 'prototype') continue;
       const pack = globalReg[code];
       _mergedGlobalLocaleMeta.set(code, { ref: pack, fp: _computeLocalePackFingerprint(pack) });
+      if (pack === null) {
+        delete PANEL_LOCALE_BUNDLES[code];
+        continue;
+      }
       if (!pack || typeof pack !== 'object' || Array.isArray(pack)) continue;
       const basePack = Object.prototype.hasOwnProperty.call(_BUILTIN_PANEL_LOCALE_BUNDLES, code)
         ? _BUILTIN_PANEL_LOCALE_BUNDLES[code]

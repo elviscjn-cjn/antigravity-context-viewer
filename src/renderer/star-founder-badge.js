@@ -514,7 +514,7 @@
 
 .ag-star-corner-pill.is-founder:hover::after,
 .ag-star-corner-pill.is-founder:focus-visible::after,
-.ag-star-corner-pill.is-founder:has(:focus-visible)::after {
+.ag-star-corner-pill.is-founder:focus-within::after {
   will-change: transform, opacity;
   animation: agFounderBadgeSheen 1.15s cubic-bezier(0.4, 0, 0.2, 1) 1 forwards;
 }
@@ -867,7 +867,7 @@
 
 .ag-star-cyber-nameplate.is-founder:hover::after,
 .ag-star-cyber-nameplate.is-founder:focus-visible::after,
-.ag-star-cyber-nameplate.is-founder:has(:focus-visible)::after {
+.ag-star-cyber-nameplate.is-founder:focus-within::after {
   will-change: transform, opacity;
   animation: agFounderBadgeSheen 1.15s cubic-bezier(0.4, 0, 0.2, 1) 1 forwards;
 }
@@ -1064,8 +1064,8 @@
 [data-founder-gold-theme="true"] .ag-ns-card:hover::after,
 :host([data-founder-gold-theme="true"]) .ag-ns-card:focus-visible::after,
 [data-founder-gold-theme="true"] .ag-ns-card:focus-visible::after,
-:host([data-founder-gold-theme="true"]) .ag-ns-card:has(:focus-visible)::after,
-[data-founder-gold-theme="true"] .ag-ns-card:has(:focus-visible)::after {
+:host([data-founder-gold-theme="true"]) .ag-ns-card:focus-within::after,
+[data-founder-gold-theme="true"] .ag-ns-card:focus-within::after {
   will-change: transform, opacity;
   animation: agFounderGoldSweep 1.25s cubic-bezier(0.4, 0, 0.2, 1) 1 forwards;
 }

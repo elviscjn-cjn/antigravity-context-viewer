@@ -157,11 +157,12 @@ function slimIdeJsSource(source) {
   let lastToken = null;
   let i = 0;
 
-  const SAFE_NO_SPACE_DELIMS = new Set(['{', '}', '(', ')', '[', ']', ',', ';', ':']);
-  const flushSpace = (nextTokFirstChar = '') => {
+  const SAFE_NO_SPACE_DELIMS = new Set(['{', '}', '(', ')', '[', ']', ',', ';', ':', '=', '===', '!==', '==', '!=', '=>', '&&', '||', '??']);
+  const SAFE_SKIP_NEWLINE_AFTER = new Set(['{', ',', ';', '(', '[', '${', ':', '=', '===', '!==', '==', '!=', '=>', '&&', '||', '??']);
+  const flushSpace = (nextTok = '') => {
     if (pendingSpace) {
       const prevWasSafeDelim = Boolean(lastToken && lastToken.type === 'punct' && SAFE_NO_SPACE_DELIMS.has(lastToken.value));
-      const nextIsSafeDelim = Boolean(nextTokFirstChar && SAFE_NO_SPACE_DELIMS.has(nextTokFirstChar));
+      const nextIsSafeDelim = Boolean(nextTok && SAFE_NO_SPACE_DELIMS.has(nextTok));
       if (!prevWasSafeDelim && !nextIsSafeDelim) {
         out.push(' ');
       }
@@ -215,10 +216,14 @@ function slimIdeJsSource(source) {
 
     if (ch === 10 || ch === 13) {
       i += 1;
-      pendingSpace = false;
       if (!atLineStart) {
-        out.push('\n');
-        atLineStart = true;
+        if (lastToken && lastToken.type === 'punct' && SAFE_SKIP_NEWLINE_AFTER.has(lastToken.value)) {
+          pendingSpace = true;
+        } else {
+          pendingSpace = false;
+          out.push('\n');
+          atLineStart = true;
+        }
       }
       continue;
     }
@@ -427,6 +432,24 @@ function slimIdeJsSource(source) {
       out.push(op);
       i += 2;
       lastToken = { type: 'punct', value: op };
+    } else if ((ch === 61 || ch === 33) && i + 1 < len && src.charCodeAt(i + 1) === 61) {
+      const opLen = (i + 2 < len && src.charCodeAt(i + 2) === 61) ? 3 : 2;
+      const op = src.slice(i, i + opLen);
+      flushSpace(op);
+      out.push(op);
+      i += opLen;
+      lastToken = { type: 'punct', value: op };
+    } else if (ch === 61 && i + 1 < len && src.charCodeAt(i + 1) === 62) {
+      flushSpace('=>');
+      out.push('=>');
+      i += 2;
+      lastToken = { type: 'punct', value: '=>' };
+    } else if ((ch === 38 && i + 1 < len && src.charCodeAt(i + 1) === 38) || (ch === 124 && i + 1 < len && src.charCodeAt(i + 1) === 124) || (ch === 63 && i + 1 < len && src.charCodeAt(i + 1) === 63)) {
+      const op = src.slice(i, i + 2);
+      flushSpace(op);
+      out.push(op);
+      i += 2;
+      lastToken = { type: 'punct', value: op };
     } else {
       const s = src[i];
       flushSpace(s);
@@ -539,6 +562,9 @@ function buildRenderer(options = {}) {
       .replace(/\/\* === BEGIN FSP_PROTO_CSS === \*\/[\s\S]*?\/\* === END FSP_PROTO_CSS === \*\//g, '')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/^[ \t]+/gm, '')
+      .replace(/\s*\{\s*/g, '{')
+      .replace(/;\s*\n\s*/g, ';')
+      .replace(/,\s*\n\s*/g, ',')
       .replace(/\n{2,}/g, '\n')
       .trim()
     : rawStyles;

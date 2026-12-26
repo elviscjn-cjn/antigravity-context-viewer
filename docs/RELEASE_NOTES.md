@@ -1,20 +1,20 @@
-# v1.1.80
+# v1.1.81
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.80_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.80_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.80_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.80.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.81_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.81_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.81_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.81.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **52/53 周活跃热力图与用量计费中心跨年精度及两万条账本 `O(1)` 短路优化**. 统一跨年周网格与自然年本地日历日分桶精度, 为全部 32 种界面语言接入月份标题像素与列距双防碰撞退让; 热力图与计费中心支持 20,000+ 历史账本记录 `O(1)` 快速签名短路 (自动感应跨午夜日期切换)、单一容器事件委托与复用浮窗零回流定位.
-- **执行轨迹 `Turn Clips` 三级宽度文字适配与多代理协同面板加速**. 按轮次色块净宽与位数分级渲染完整标签、紧凑短标 `T<N>` 或纯色块悬停浮窗, 消除窄块半截文字裁剪; 为 Astro 多代理协同面板引入 60+ 代理编队 FNV-1a 快照签名短路、容器事件委托与隐藏容器惰性补绘.
-- **模型测速竞技场与洞察面板异常样本稳健清洗及原地无闪烁复用**. 剔除中断空输出、系统休眠畸变首字延迟与非物理伪峰值测速噪声以保护排行榜比例尺, 并为测速竞技场与洞察面板引入 FNV-1a 轮询短路与卡片原地 DOM 复用, 并继续优化.
+- **29 扩展语言包共享键表压缩与按需单语种懒解析 (`#572`)**. 将渲染层内置的 29 个扩展语言包由 24.3 万个对象属性字面量重构为共享有序键表与单语种紧凑载荷, 默认简繁英三语启动实现零扩展包 `JSON.parse`、桌面渲染包体积缩减约 `5.2 MiB`、国际化运行时 V8 常驻堆内存降低 `40%+`, 切换扩展语言时按有界 LRU (`<= 2`) 按需解压并自动释放未用语种缓存.
+- **主进程、Sidecar 与 Collector 常驻内存主动瘦身 (`#572`)**. 大体积渲染源码改为 `12s` 瞬态复用后自动释放, 运行时汉化词典与组装脚本支持 `30s` 空闲内存回收, 收紧历史对话大文本解析缓存上限并在 Sidecar 空闲心跳联动清理过期快照与非活跃会话重型缓存.
+- **一键「轻量省内存模式 (关闭动效)」与视图切换防掉帧 (`#572`)**. 在设置页「外观与主题」首行新增 32 语种轻量省内存开关 (支持搜索关键词直达), 开启后非破坏性休眠并卸载动态光学背景、输入框流光、打字粒子光束画布以释放显存 (默认未启用动态背景亦零画布预创建), 全局停用高合成开销的 `backdrop-filter` 毛玻璃滤镜并切换高对比实色底板、将前端快照缓存收紧至 `12` 槽; 同时新增 `120ms` 会话与全屏页切换帧预算保护及 Light DOM 零 `:has()` 样式优化, 并修复 VS Code IDE 扩展小组件 `omTraceFnv1aBoundStr` 作用域引用, 并继续优化.
 
 ### 致谢
 
@@ -22,27 +22,39 @@
 
 </details>
 
-<details id="v1180-en">
+<details id="v1181-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.80_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.80_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.80_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.80.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.81_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.81_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.81_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.81.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Cross-Year 52/53-Week Heatmap Precision, 32-Language Month Header Anti-Collision & 20,000-Entry `O(1)` Short-Circuiting**. Unified year-boundary calendar bucketing across rolling and natural-year grids, prevented leading partial-month header collisions across all 32 locales, replaced 371 per-cell listeners with container delegation and a single zero-reflow tooltip, and added midnight-aware `O(1)` ledger signature short-circuits across Heatmap and Usage & Billing Center.
-- **Three-Tier `Turn Clips` Label Fitting & Multi-Agent Collaboration Hub Acceleration**. Added pixel-width tiered label fitting (`Turn N` / `TN` / clean block with hover popover) on Execution Trace `Turn Clips` to prevent partial digit clipping, and added `O(1)` FNV-1a signature short-circuits, event delegation, and hidden/`0x0` deferral for 60+ agent fleets in Agent Collaboration Hub.
-- **Model Speed Arena & Insights Outlier Filtering and In-Place DOM Reuse**. Filtered non-physical sleep-skewed TTFT, zero-output, and clock-jitter outlier samples so leaderboard bar scales remain proportional, paired with FNV-1a poll short-circuits and flicker-free in-place card reuse, alongside continued optimizations.
+- **Shared-Key Packed Locales & Lazy Per-Locale LRU Hydration (`#572`)**. Refactored the 29 extension locale bundles from 243,700+ eager object literal properties into a shared key table with per-locale compact JSON payloads, cutting the desktop renderer bundle by `~5.2 MiB`, reducing i18n V8 resident heap usage by `40%+`, keeping `zh-CN` / `zh-TW` / `en` startup at zero extension `JSON.parse` calls, and bounding hydrated extension locales to a 2-slot LRU.
+- **Main Process, Sidecar & Collector Resident Memory Trimming (`#572`)**. Converted large compiled renderer source caching to a `12s` transient TTL, added `30s` idle cache release for runtime localization assets, tightened historical transcript/metadata cache bounds, and wired periodic Sidecar idle sweeps to prune expired single-flight responses and inactive session caches.
+- **One-Click Lite Low-Memory Mode & View-Switch Frame Coalescing (`#572`)**. Added a 32-language `Lite Low-Memory Mode (Disable Motion & Blur)` toggle at the top of Appearance settings that non-destructively unloads dynamic optical background, composer glow, and typing beam canvases (with zero pre-allocated canvas when dynamic background is off by default), disables `backdrop-filter` blur layers in favor of high-contrast solid surfaces, trims frontend session snapshot slots to `12`, adds a `120ms` view/session switch frame-coalescing guard, eliminates Light DOM `:has()` selectors, and fixes `omTraceFnv1aBoundStr` scoping in the VS Code IDE widget, with continued optimizations.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.81 - 2026-12-26
+
+### 简体中文
+- 重构 29 个扩展语言包为共享键表与按需单语种 LRU 懒解析 (`#572`), 桌面渲染包体积缩减约 `5.2 MiB`、国际化模块 V8 常驻堆内存下降 `40%+`, 默认简繁英三语零扩展包解析.
+- 为主进程、Sidecar、运行时汉化与 Collector 增加大体积源码瞬态释放、字典空闲回收与历史会话重型缓存主动裁剪 (`#572`).
+- 在设置页「外观与主题」顶部新增一键「轻量省内存模式 (关闭动效)」开关 (32 语种覆盖), 一键卸载三大画布光效显存、关闭全局毛玻璃合成层并收紧快照槽位, 同时引入 `120ms` 会话切换错峰防掉帧与 VS Code 小组件作用域修复, 并继续优化.
+
+### English
+- Packed 29 extension locale bundles with a shared key table and lazy 2-slot LRU hydration (`#572`), shrinking the desktop renderer bundle by `~5.2 MiB`, cutting i18n V8 resident heap by `40%+`, and keeping default `zh-CN` / `zh-TW` / `en` startup at zero extension `JSON.parse` calls.
+- Added transient TTL release for large renderer source buffers, idle eviction for runtime localization bundles, and periodic Sidecar/Collector idle memory trimming (`#572`).
+- Added a one-click 32-language `Lite Low-Memory Mode (Disable Motion & Blur)` switch in Appearance settings to unload canvas effects, disable `backdrop-filter` blur layers, and trim frontend snapshot caches, paired with `120ms` view-switch frame coalescing and a VS Code Execution Trace widget scoping fix, with continued optimizations.
 
 ## v1.1.80 - 2026-12-26
 

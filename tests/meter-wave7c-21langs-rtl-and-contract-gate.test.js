@@ -714,9 +714,9 @@ test.describe('Group 5: 全仓 48 安装器依赖模块导出契约与纯加载�
   const nativePluginFiles = extractStringArrayFromSource(nativeInstallerSrc, /const NATIVE_PLUGIN_FILES = \[([\s\S]*?)\];/, 'native-plugin-installer.js NATIVE_PLUGIN_FILES');
   const restoreAdditions = extractStringArrayFromSource(restoreSrc, /const additions = \[([\s\S]*?)\];/, 'restore.js additions');
 
-  test('5.1 59 个安装器依赖模块在 install/release/live/native-plugin/restore 五方清单 100% 对齐且磁盘存在', () => {
-    assert.equal(installAdditions.length, 59, `install.js additions 应为 59 个模块，实际 ${installAdditions.length}`);
-    assert.equal(new Set(installAdditions).size, 59, 'install.js additions 中存在重复条目');
+  test('5.1 60 个安装器依赖模块在 install/release/live/native-plugin/restore 五方清单 100% 对齐且磁盘存在', () => {
+    assert.equal(installAdditions.length, 60, `install.js additions 应为 60 个模块，实际 ${installAdditions.length}`);
+    assert.equal(new Set(installAdditions).size, 60, 'install.js additions 中存在重复条目');
 
     const missingInRelease = installAdditions.filter((f) => !releaseCommon.includes(f));
     const missingInLive = installAdditions.filter((f) => !liveRuntime.includes(f));
@@ -734,9 +734,9 @@ test.describe('Group 5: 全仓 48 安装器依赖模块导出契约与纯加载�
     }
   });
 
-  test('5.2 逐一 require 全部 57 个 Node 核心模块 + 校验 renderer bundle 与 python 扫描器关键公开 API 契约', () => {
+  test('5.2 逐一 require 全部 58 个 Node 核心模块 + 校验 renderer bundle 与 python 扫描器关键公开 API 契约', () => {
     const nodeModules = installAdditions.filter((f) => f.endsWith('.js') && f !== 'meter-renderer.js');
-    assert.equal(nodeModules.length, 57, '应包含 57 个 Node.js 核心模块');
+    assert.equal(nodeModules.length, 58, '应包含 58 个 Node.js 核心模块');
 
     const publicApiContract = {
       'asar-engine.js': ['loadAsarEngine', 'readAsarHeader', 'findAsarPath', 'getStateDir', 'isIsolatedTestPath'],
@@ -791,6 +791,7 @@ test.describe('Group 5: 全仓 48 安装器依赖模块导出契约与纯加载�
       'meter-metrics-spec.js': ['normalizeLang', 'toFiniteNonNeg', 'toPositive'],
       'meter-session-batch.js': ['isTestOrSandboxMode', 'assertSafeBatchDirectory', 'resolveBatchStateDir'],
       'meter-session-storage-stats.js': ['isValidConversationId', 'isValidTxId', 'normalizeReclaimPolicy'],
+      'meter-session-bookmarks.js': ['readSessionBookmarksStoreSync', 'writeSessionBookmarksStoreSync', 'dispatchSessionBookmarksAction', 'sanitizeBookmarksResponseForClient'],
       'meter-session-search-index.js': ['normalizeTag', 'normalizeTagList', 'normalizeCascadeId'],
       'meter-ledger-export.js': ['normalizeLedgerExportFormat', 'normalizeStatusFilter', 'normalizeSourceFilter'],
       'macos-binary-utils.js': ['isMachO64Buffer', 'parseMachO64'],
@@ -817,7 +818,7 @@ test.describe('Group 5: 全仓 48 安装器依赖模块导出契约与纯加载�
     assert.ok(pySrc.includes('def ') && pySrc.includes('__main__'), 'lib/attachment_scan.py 缺少标准 Python 入口');
   });
 
-  test('5.3 独立隔离沙盒进程批量 require 全部 56 个 Node 核心模块：纯库零落盘且主入口仅写隔离路径', () => {
+  test('5.3 独立隔离沙盒进程批量 require 全部 57 个 Node 核心模块：纯库零落盘且主入口仅写隔离路径', () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-w7c-sideeffect-'));
     try {
       const fakeLocalAppData = path.join(tmpRoot, 'localappdata');
@@ -831,7 +832,7 @@ test.describe('Group 5: 全仓 48 安装器依赖模块导出契约与纯加载�
 
       const allNodeModules = installAdditions.filter((f) => f.endsWith('.js') && f !== 'meter-renderer.js');
       const pureLibModules = allNodeModules.filter((f) => f !== 'meter-main.js');
-      assert.equal(pureLibModules.length, 56, '除主进程入口 meter-main.js 外应有 56 个纯库模块');
+      assert.equal(pureLibModules.length, 57, '除主进程入口 meter-main.js 外应有 57 个纯库模块');
 
       const probeScript = [
         'const path = require("path");',
@@ -861,7 +862,7 @@ test.describe('Group 5: 全仓 48 安装器依赖模块导出契约与纯加载�
 
       const parsedPure = JSON.parse(rawOutPure.trim());
       assert.equal(parsedPure.ok, true);
-      assert.equal(parsedPure.loaded, 56);
+      assert.equal(parsedPure.loaded, 57);
 
       for (const [label, dir] of [
         ['LOCALAPPDATA', fakeLocalAppData],
@@ -871,7 +872,7 @@ test.describe('Group 5: 全仓 48 安装器依赖模块导出契约与纯加载�
         ['CWD', fakeCwd]
       ]) {
         const entries = fs.readdirSync(dir);
-        assert.deepEqual(entries, [], `56 个纯库模块加载阶段不应向 ${label} 写入任何文件: ${entries.join(', ')}`);
+        assert.deepEqual(entries, [], `57 个纯库模块加载阶段不应向 ${label} 写入任何文件: ${entries.join(', ')}`);
       }
 
       const rawOutMain = execFileSync(process.execPath, ['-e', probeScript], {

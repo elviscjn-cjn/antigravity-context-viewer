@@ -5918,7 +5918,11 @@
         ind = doc.createElement('span');
         ind.className = 'ag-spd-seg-indicator';
         ind.setAttribute('aria-hidden', 'true');
-        segEl.insertBefore(ind, segEl.firstChild);
+        if (typeof segEl.insertBefore === 'function') {
+          segEl.insertBefore(ind, segEl.firstChild);
+        } else {
+          segEl.appendChild(ind);
+        }
       }
       segEl.classList.add('has-indicator');
       if (immediate) {
@@ -6693,7 +6697,7 @@
               fillEl.className = 'ag-spd-bar-fill';
               fillEl.setAttribute('data-fill', fillKey);
               const cursorNode = trackEl.querySelector('.ag-spd-bar-cursor');
-              if (cursorNode) trackEl.insertBefore(fillEl, cursorNode);
+              if (cursorNode && typeof trackEl.insertBefore === 'function') trackEl.insertBefore(fillEl, cursorNode);
               else trackEl.appendChild(fillEl);
             } else if (fillEl.getAttribute('data-fill') !== fillKey) {
               fillEl.setAttribute('data-fill', fillKey);
@@ -6717,7 +6721,8 @@
 
         const curAtPos = linesHost.children[i] || null;
         if (curAtPos !== lineEl) {
-          linesHost.insertBefore(lineEl, curAtPos);
+          if (typeof linesHost.insertBefore === 'function') linesHost.insertBefore(lineEl, curAtPos);
+          else linesHost.appendChild(lineEl);
         }
       });
 

@@ -52,6 +52,62 @@ function omTraceFindByAttr(parent, attrName, value) {
   return null;
 }
 
+function omTraceFnv1aMix(hash, str) {
+  let h = hash >>> 0;
+  const s = String(str ?? '');
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h;
+}
+
+function omTraceFnv1aNum(hash, num) {
+  let h = hash >>> 0;
+  const n = Number(num);
+  if (!Number.isFinite(n)) {
+    h ^= 0x7fffffff;
+    return Math.imul(h, 16777619) >>> 0;
+  }
+  const scaled = Math.trunc(n * 1000);
+  h ^= scaled & 0xffffffff;
+  h = Math.imul(h, 16777619) >>> 0;
+  const hi = Math.floor(scaled / 4294967296);
+  if (hi !== 0) {
+    h ^= hi & 0xffffffff;
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h;
+}
+
+function omTraceFnv1aBoundStr(hash, val) {
+  let h = hash >>> 0;
+  if (val == null || val === '') {
+    h ^= 1;
+    return Math.imul(h, 16777619) >>> 0;
+  }
+  const s = String(val);
+  const len = s.length;
+  h ^= len;
+  h = Math.imul(h, 16777619) >>> 0;
+  if (len <= 64) {
+    for (let i = 0; i < len; i += 1) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h;
+  }
+  for (let i = 0; i < 48; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  for (let i = len - 16; i < len; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h;
+}
+
 var renderExecutionTraceInto = function () {
   return {
     update() {},
@@ -603,62 +659,6 @@ function omTraceSanitizeText(text, maxLen = 1800) {
     .replace(/(?:sk|pk|ghp|AIza)[A-Za-z0-9_\-]{12,}/g, '[REDACTED]')
     .replace(/Bearer\s+[A-Za-z0-9._\-]{12,}/gi, 'Bearer [REDACTED]')
     .slice(0, maxLen);
-}
-
-function omTraceFnv1aMix(hash, str) {
-  let h = hash >>> 0;
-  const s = String(str ?? '');
-  for (let i = 0; i < s.length; i += 1) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return h;
-}
-
-function omTraceFnv1aNum(hash, num) {
-  let h = hash >>> 0;
-  const n = Number(num);
-  if (!Number.isFinite(n)) {
-    h ^= 0x7fffffff;
-    return Math.imul(h, 16777619) >>> 0;
-  }
-  const scaled = Math.trunc(n * 1000);
-  h ^= scaled & 0xffffffff;
-  h = Math.imul(h, 16777619) >>> 0;
-  const hi = Math.floor(scaled / 4294967296);
-  if (hi !== 0) {
-    h ^= hi & 0xffffffff;
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return h;
-}
-
-function omTraceFnv1aBoundStr(hash, val) {
-  let h = hash >>> 0;
-  if (val == null || val === '') {
-    h ^= 1;
-    return Math.imul(h, 16777619) >>> 0;
-  }
-  const s = String(val);
-  const len = s.length;
-  h ^= len;
-  h = Math.imul(h, 16777619) >>> 0;
-  if (len <= 64) {
-    for (let i = 0; i < len; i += 1) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul(h, 16777619) >>> 0;
-    }
-    return h;
-  }
-  for (let i = 0; i < 48; i += 1) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  for (let i = len - 16; i < len; i += 1) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return h;
 }
 
 function omTraceResolveKernelXray() {

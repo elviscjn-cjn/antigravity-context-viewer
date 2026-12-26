@@ -2883,7 +2883,6 @@
     let hostOverlayHidden = false;
     let chatViewHidden = false;
     let liteModeSuspended = Boolean(doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true');
-    let liteModeListenersBound = false;
     let hostSendKeyPref = null;
     let reducedMotionOverride = null;
     let reducedMotionMql = null;
@@ -3685,28 +3684,6 @@
 
     let attachRuntimeObservers = null;
 
-    function onLiteModeChange(ev) {
-      if (disposed) return;
-      const next = (ev && ev.detail && typeof ev.detail.enabled === 'boolean')
-        ? ev.detail.enabled
-        : (doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true');
-      setLiteModeSuspended(next);
-    }
-
-    function bindLiteModeListeners() {
-      if (liteModeListenersBound || disposed) return;
-      liteModeListenersBound = true;
-      try { win?.addEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
-      try { doc?.addEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
-    }
-
-    function unbindLiteModeListeners() {
-      if (!liteModeListenersBound) return;
-      liteModeListenersBound = false;
-      try { win?.removeEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
-      try { doc?.removeEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
-    }
-
     function setLiteModeSuspended(suspended) {
       const next = Boolean(suspended);
       const changed = next !== liteModeSuspended;
@@ -3829,7 +3806,6 @@
       if (disposed || started || !doc || !win) return;
       started = true;
       liteModeSuspended = Boolean(doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true');
-      bindLiteModeListeners();
       if (isEffectivelyEnabled()) ensureGlobalGlowStyles(doc);
 
       if (typeof win.matchMedia === 'function') {
@@ -4058,7 +4034,6 @@
       if (disposed) return;
       disposed = true;
       started = false;
-      unbindLiteModeListeners();
       clearIdleSleepTimer();
       clearBlurCheckTimer();
       clearThinkingIdleTimer();
