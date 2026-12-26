@@ -1,48 +1,62 @@
-# v1.1.86
+# v1.1.87
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.86_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.86_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.86_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.86.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.87_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.87_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.87_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.87.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **侧边栏「最近会话」原生交互布局、字号与徽标对齐及「最近发送」防跳排序 (`#578`, `#579`)**. 将「最近会话」融入「已固定」与「项目」之间的统一单流滚动并配套下滚吸顶返回胶囊 (全过程零 `:has()` Light DOM 选择器); 字号全面绑定宿主 `var(--text-*)` 变量, 收口为单一自定义菜单入口, 完整镜像原生 PR 装饰徽标、固定微标与磁盘占用徽标; 新增采集宿主 `lastUserInputTime` 并提供「最近发送 (`last_user_prompt`)」默认排序 (含有效时间戳单调回退对齐与无写盘副作用的一次性增量迁移) 及 `Order-Frozen, Data-Live` 防跳冻结原地更新 (支持失焦/滚离/超时自动解冻与轻量省内存模式联动).
-- **指针式瘦身压缩水合 (Python + Rust `acv-native` 双端同步)、`Stop` 空输出单次恢复守护与托管无损升级 (`#580`, `#581`)**. 将压缩后水合默认预算收紧至 `14,000 B` 并切为 `pointers` 活跃文件与 `PLAN.md` 指针模式 (含零软链接跟随与协议边界标签净化)、连续零正文工具折叠为 `[Tool streak]` 并显式锚定 `[LATEST ACTIVE USER TURN]`, 同时 1:1 同步升级原生 `acv-native` Rust 水合引擎保障无 Python 环境一致生效; 新增通用 `Stop` 空输出 1-shot 自动续跑守护 `empty_response_guard.py` (内置合成恢复标记识别、`blake2s` 内容摘要回合键与连续硬熔断防死循环, 并完整豁免子代理/定时/后台任务响应式唤醒等待与已输出可见文本的正常收尾); 支持官方历史托管脚本启动异步无损自动升级, 并继续优化.
+- **外部自定义模型与「防失绑自动重连」自解绑循环修复及状态机加固 (`#582`)**. 修复启用外部模型时 `post_load_code_assist` 与静默兜底重绑重复调用 `GetUserStatus({ forceRefresh: true })` 引发的二次解绑循环; 确保无论 `autoRebind` 是否开启, 首次目录刷新 `GetUserStatus` 后均在同一绑定事务内无条件补发 `SetCloudCodeURL` 并携带 `bindGeneration` 与存活守卫阻断停用期死端口反绑; 识别绑定冷却期内的回声流量以保护 `1x -> 2x -> 4x -> 8x` 指数退避生效, 并按纯上下文代理 (`7min`) 与外部模型 (`3min`) 差异化收敛静默巡检阈值以减少对原生语音输入的影响.
+- **代码块折叠栏居中小箭头轻量省内存模式联动、窄栏防碰撞居中与双主题对比度精修**. 为折叠栏居中小箭头手柄接入轻量省内存模式 (`data-ag-lite-mode="true"`), 开启时即时关闭渐隐遮罩、阴影与过渡合成开销并完整保留点击展开收起、按住垂直拖拽高度调节、键盘步进与右侧复制确认胶囊; 升级防碰撞三列 Grid 轨道与 `40x24px` 拖拽热区, 保障 `320px` 极窄分屏与长译文语种下零重叠、复制右锚点零漂移、深浅双主题高对比度 (`> 7.0:1`) 及拖拽防误选文本保护.
+- **CloudCode 双窗配额模型分池契约对齐与 `acv-native` 原生编译零警告加固**. 对齐 CloudCode `snake_case` 双窗配额下 `Orchestrator (Neon)` 自动合成与 `is_internal` 双向过滤回归校验, 并收紧 `acv-native` 附件扫描测试辅助入口的条件编译边界以达成 Release 全目标零警告构建, 并继续优化.
 
 ### 致谢
 
-- 感谢社区贡献者 `@Leon40818` 提交 PR `#579` (`#578`) 与 PR `#581` (`#580`).
+- 感谢社区贡献者 `@Yevunye` 提交 PR `#582`.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1186-en">
+<details id="v1187-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.86_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.86_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.86_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.86.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.87_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.87_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.87_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.87.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Native Sidebar Recent Sessions Layout, Badges & Anti-Jump `last_user_prompt` Sorting (`#578`, `#579`)**. Integrated Recent Sessions into the unified single-stream scroll between Pinned and Projects with a sticky return pill and zero Light DOM `:has()` selectors; bound typography to native `var(--text-*)` tokens, unified the customizer menu entry, and mirrored native PR status stacks, pin micro-badges, and disk badges; added `lastUserInputTime` collection for default `Last Sent (last_user_prompt)` sorting (with monotonic timestamp fallback and side-effect-free incremental V2 migration) plus `Order-Frozen, Data-Live` in-place DOM patching with blur/detach/idle auto-unfreeze and Lite Mode synchronization.
-- **Slim Pointer-Based Rehydration (Python + Native Rust `acv-native` Parity), 1-Shot `Stop` Empty-Response Guard & Lossless Managed Upgrade (`#580`, `#581`)**. Slimmed default post-compaction rehydration to a `14,000 B` `pointers` mode with `[Tool streak]` folding, `[LATEST ACTIVE USER TURN]` anchoring, and zero-symlink/tag-sanitized `PLAN.md` pointers across both Python and native `acv-native` Rust engines; added `empty_response_guard.py` for 1-shot empty-response recovery with synthetic-prompt circuit breaking, `blake2s` content-digest turn keys, consecutive hard caps, and full exemptions for async subagents/background tasks and turns with prior visible replies; added lossless background managed hook upgrades, with continued optimizations.
+- **Custom-Model & `autoRebind` Self-Unbind Loop Fix and Proxy State-Machine Hardening (`#582`)**. Prevented `post_load_code_assist` and stale-traffic fallback rebinds from re-invoking `GetUserStatus({ forceRefresh: true })`; ensured initial catalog refreshes always re-assert `SetCloudCodeURL` regardless of `autoRebind` state while guarding against concurrent `stop()` dead-port rebinds via `bindGeneration` and server-liveness checks; exempted bind-echo traffic within the cooldown window so `1x -> 2x -> 4x -> 8x` exponential backoff holds on real Language Servers with differentiated idle thresholds (`7min` context-only / `3min` custom models).
+- **Code-Block Collapse Center Chevron Lite-Mode Sync, Narrow-Pane Collision-Free Grid & Dual-Theme Contrast Polish**. Linked the center chevron handle to Lite Low-Memory Mode (`data-ag-lite-mode="true"`), disabling fade masks and transition compositing overhead while preserving instant click toggle, vertical drag resizing, keyboard stepping, and right-anchored copy feedback; upgraded the bar to a collision-free three-track Grid with a `40x24px` hit target, `> 7.0:1` WCAG stroke contrast across dark/light themes, zero overlap down to `320px` narrow panes across all 32 locales, and drag text-selection guards.
+- **CloudCode Dual-Window Quota Pool Contract Alignment & Zero-Warning `acv-native` Release Build**. Aligned CloudCode `snake_case` dual-window quota pool verification with `Orchestrator (Neon)` synthesis and `is_internal` filtering, and gated test-only attachment helpers in `acv-native` under `#[cfg(test)]` for a clean zero-warning release build, with continued optimizations.
 
 ### Credits
 
-- Thanks to `@Leon40818` for contributing PRs `#579` (`#578`) and `#581` (`#580`).
+- Thanks to `@Yevunye` for contributing PR `#582`.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.87 - 2026-12-26
+
+### 简体中文
+- 修复开启外部自定义模型与自动重连时 `GetUserStatus` 引发的自解绑循环 (`#582`), 补齐默认 `autoRebind=false` 首次目录刷新后的无条件重绑闭环、并发停用 `bindGeneration` 死端口防护及回声免疫指数退避.
+- 为代码块折叠栏居中小箭头手柄补齐轻量省内存模式联动、`320px` 窄分屏防碰撞居中 Grid、深浅双主题高对比度 (`> 7.0:1`) 与双击/拖拽防误选文本保护.
+- 对齐 CloudCode 双窗配额 `Orchestrator (Neon)` 模型合成与过滤回归校验, 并收紧 `acv-native` 条件编译边界实现零警告 Release 构建, 并继续优化.
+
+### English
+- Fixed the custom-model `GetUserStatus` self-unbind loop (`#582`), ensuring unconditional post-refresh `SetCloudCodeURL` re-assertion even when `autoRebind` is off, `bindGeneration` liveness guards against dead-port rebinds during `stop()`, and echo-immune exponential backoff.
+- Added Lite Low-Memory Mode linkage, a `320px` collision-free three-track Grid, `> 7.0:1` dual-theme contrast, and drag text-selection guards to the code-block collapse center chevron handle.
+- Aligned CloudCode dual-window quota pool contracts with `Orchestrator (Neon)` synthesis and gated test-only `acv-native` helpers for zero-warning release builds, with continued optimizations.
 
 ## v1.1.86 - 2026-12-26
 
