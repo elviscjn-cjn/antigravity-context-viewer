@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.81 (2026-12-26)</b> · 重构 29 扩展语言包共享键表按需懒解析 (渲染包缩减 5.2 MiB、i18n V8 堆内存降低 40%+) 并增加后端与 Sidecar 空闲内存回收, 新增一键「轻量省内存模式 (关闭动效)」与 120ms 视图切换帧分片防掉帧 (#572) · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.82 (2026-12-26)</b> · 修复 CDP 热更新或关闭汉化时 Electron 隔离上下文 preload 旧观察器抢改闪回 (#577), 支持思考/工作计时标题 0ms 同步翻写 (#574), 加固侧边栏汇总锚点防误挂与透明毛玻璃输入卡流光识别 (#573, #575), 并补齐 Antigravity 2.42+ 模型选择器推理档位边界 (#576) · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elvisc06/antigravity-context-viewer/releases">下载发行包</a></b></p>

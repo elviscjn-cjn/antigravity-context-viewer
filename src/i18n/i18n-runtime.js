@@ -2155,10 +2155,12 @@
         return;
       }
 
-      if (node.nodeType === 1) {
-        if (inspectIgnoreState(checkEl) === 1) return;
-      } else if (shouldIgnoreElement(checkEl)) {
-        return;
+      if (!isInModelSelector(checkEl)) {
+        if (node.nodeType === 1) {
+          if (inspectIgnoreState(checkEl) === 1) return;
+        } else if (shouldIgnoreElement(checkEl)) {
+          return;
+        }
       }
     }
     if (pendingNodeSet) {
@@ -2261,7 +2263,7 @@
           if (activeEditable && mt && (mt === activeEditable || (activeEditable.contains && activeEditable.contains(mt)))) {
             continue;
           }
-          if (mt && mt.nodeType === 1 && (isPluginOwnedNode(mt) || shouldIgnoreElement(mt))) {
+          if (mt && mt.nodeType === 1 && (isPluginOwnedNode(mt) || (shouldIgnoreElement(mt) && !isInModelSelector(mt)))) {
             continue;
           }
           if (mutation.type === 'childList') {
@@ -2397,11 +2399,13 @@
       if (root) {
         root.__AGY_I18N_DISPOSE__ = function () {
           try { disconnectObserver(); } catch (e) { }
+          try { doc.removeEventListener('DOMContentLoaded', startObserver); } catch (e) { }
           try { doc.removeEventListener('pointerenter', onHoverAction, { capture: true }); } catch (e) { }
           try { doc.removeEventListener('contextmenu', onHoverAction, { capture: true }); } catch (e) { }
           pendingNodes.length = 0;
           if (pendingNodeSet) pendingNodeSet.clear();
           rafScheduled = false;
+          root.__AGY_I18N_INITIALIZED__ = false;
         };
       }
     } catch (e) { }

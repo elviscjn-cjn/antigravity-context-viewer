@@ -5599,11 +5599,14 @@
         wrap.setAttribute('aria-hidden', 'true');
         wrap.appendChild(createSvg(doc, 'refresh', iconSize, 'ag-cl-ico-refresh'));
         wrap.appendChild(createSvg(doc, 'check', iconSize, 'ag-cl-ico-done'));
-        if (btn.firstChild) btn.insertBefore(wrap, btn.firstChild);
+        if (btn.firstChild && typeof btn.insertBefore === 'function') btn.insertBefore(wrap, btn.firstChild);
         else btn.appendChild(wrap);
       }
-      if (!btn.hasAttribute('data-refresh-state')) {
-        btn.setAttribute('data-refresh-state', 'idle');
+      const hasRefreshState = typeof btn.hasAttribute === 'function'
+        ? btn.hasAttribute('data-refresh-state')
+        : (btn.getAttribute?.('data-refresh-state') != null);
+      if (!hasRefreshState) {
+        btn.setAttribute?.('data-refresh-state', 'idle');
       }
       return wrap;
     }

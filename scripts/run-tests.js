@@ -517,7 +517,12 @@ const TEST_FILES = [
   'tests/meter-w45-speed-insights-outlier-and-smooth-dom.test.js',
   'tests/meter-w46-issue572-lazy-locale-hydration-memory.test.js',
   'tests/meter-w46-issue572-backend-sidecar-memory-trim.test.js',
-  'tests/meter-w46-issue572-lite-mode-and-switch-fps.test.js'
+  'tests/meter-w46-issue572-lite-mode-and-switch-fps.test.js',
+  'tests/meter-sidebar-insights-anchor-guard.test.js',
+  'tests/meter-work-steps-thinking-timer-instant.test.js',
+  'tests/meter-composer-glow-singleton-and-card.test.js',
+  'tests/meter-i18n-model-selector-242.test.js',
+  'tests/meter-issue577-live-i18n-isolated-context-dispose.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

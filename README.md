@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.81 (2026-12-26)</b> · Cuts resident RAM with shared-key lazy 29-locale hydration (-5.2 MiB bundle, -40% i18n V8 heap) and backend/Sidecar idle cache trimming, plus a one-click Lite Low-Memory Mode (disabling canvas FX &amp; backdrop blur) and 120ms view-switch frame coalescing (#572) · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.82 (2026-12-26)</b> · Disposes Electron Isolated Context preload localization observers on CDP hot-update/disable (#577), translates live thinking/working timers synchronously in 0ms (#574), hardens sidebar insights anchor &amp; glassmorphic composer-glow card detection (#573, #575), and covers Antigravity 2.42+ model-selector boundaries (#576) · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elvisc06/antigravity-context-viewer/releases">Releases</a></b></p>

@@ -1,48 +1,62 @@
-# v1.1.81
+# v1.1.82
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.81_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.81_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.81_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.81.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.82_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.82_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.82_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.82.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **29 扩展语言包共享键表压缩与按需单语种懒解析 (`#572`)**. 将渲染层内置的 29 个扩展语言包由 24.3 万个对象属性字面量重构为共享有序键表与单语种紧凑载荷, 默认简繁英三语启动实现零扩展包 `JSON.parse`、桌面渲染包体积缩减约 `5.2 MiB`、国际化运行时 V8 常驻堆内存降低 `40%+`, 切换扩展语言时按有界 LRU (`<= 2`) 按需解压并自动释放未用语种缓存.
-- **主进程、Sidecar 与 Collector 常驻内存主动瘦身 (`#572`)**. 大体积渲染源码改为 `12s` 瞬态复用后自动释放, 运行时汉化词典与组装脚本支持 `30s` 空闲内存回收, 收紧历史对话大文本解析缓存上限并在 Sidecar 空闲心跳联动清理过期快照与非活跃会话重型缓存.
-- **一键「轻量省内存模式 (关闭动效)」与视图切换防掉帧 (`#572`)**. 在设置页「外观与主题」首行新增 32 语种轻量省内存开关 (支持搜索关键词直达), 开启后非破坏性休眠并卸载动态光学背景、输入框流光、打字粒子光束画布以释放显存 (默认未启用动态背景亦零画布预创建), 全局停用高合成开销的 `backdrop-filter` 毛玻璃滤镜并切换高对比实色底板、将前端快照缓存收紧至 `12` 槽; 同时新增 `120ms` 会话与全屏页切换帧预算保护及 Light DOM 零 `:has()` 样式优化, 并修复 VS Code IDE 扩展小组件 `omTraceFnv1aBoundStr` 作用域引用, 并继续优化.
+- **Electron 隔离执行上下文 `preload` 汉化实例协同卸载与 Antigravity 2.42+ 模型选择器边界补齐 (`#576`, `#577`)**. 在 `live-i18n` 通过 CDP 热更新配置或关闭客户端汉化时, 自动枚举当前窗口所有 `isolated` 执行上下文, 将已驻留的 `preload` 汉化实例还原并断开其 `MutationObserver` 与悬停监听器 (同时支持探测 `preload-isolated` 运行状态), 消除跨上下文双观察器争夺导致的旧译文闪回; 并在双端 `i18n-runtime.js` 补齐 `model-selector-effort-group-row`、`model-selector-orchestrator` 与 `model-selector-orchestrator-model` 边界以统一推理档位术语.
+- **实时思考与工作计时标题 `0ms` 同步翻写 (`#574`)**. 为 `Thinking for Xs`、`Working...`、`Worked for Xs` 等高频秒表型短文本增加有界本地同步翻写快路径, 在 `MutationObserver` 回调内即时改写而无需等待 `240ms` 流式防抖, 消除每秒读秒跳变时的英文闪回.
+- **侧边栏「上下文汇总」锚点防误挂与动态背景毛玻璃输入卡流光单例守护 (`#573`, `#575`)**. 排除会话行与自定义侧栏按钮被误选为导航锚点、剥离继承的 `absolute` / `inset-0` 定位类并在 `plugins-button` 晚到时自动迁移自愈; 输入框流光优先锁定透明毛玻璃内卡 `.surface-composer-card` 并增加热重载控制器单例防重入与孤立画布清理; 同时加固社区讨论页刷新按钮 DOM 兼容护栏, 并继续优化.
 
 ### 致谢
 
+- 感谢社区贡献者 `@zhanghf170-dotcom` 提交 PR `#573`、`#574`、`#575`、`#576` 与 Issue `#577`.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1181-en">
+<details id="v1182-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.81_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.81_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.81_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.81.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.82_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.82_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.82_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.82.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Shared-Key Packed Locales & Lazy Per-Locale LRU Hydration (`#572`)**. Refactored the 29 extension locale bundles from 243,700+ eager object literal properties into a shared key table with per-locale compact JSON payloads, cutting the desktop renderer bundle by `~5.2 MiB`, reducing i18n V8 resident heap usage by `40%+`, keeping `zh-CN` / `zh-TW` / `en` startup at zero extension `JSON.parse` calls, and bounding hydrated extension locales to a 2-slot LRU.
-- **Main Process, Sidecar & Collector Resident Memory Trimming (`#572`)**. Converted large compiled renderer source caching to a `12s` transient TTL, added `30s` idle cache release for runtime localization assets, tightened historical transcript/metadata cache bounds, and wired periodic Sidecar idle sweeps to prune expired single-flight responses and inactive session caches.
-- **One-Click Lite Low-Memory Mode & View-Switch Frame Coalescing (`#572`)**. Added a 32-language `Lite Low-Memory Mode (Disable Motion & Blur)` toggle at the top of Appearance settings that non-destructively unloads dynamic optical background, composer glow, and typing beam canvases (with zero pre-allocated canvas when dynamic background is off by default), disables `backdrop-filter` blur layers in favor of high-contrast solid surfaces, trims frontend session snapshot slots to `12`, adds a `120ms` view/session switch frame-coalescing guard, eliminates Light DOM `:has()` selectors, and fixes `omTraceFnv1aBoundStr` scoping in the VS Code IDE widget, with continued optimizations.
+- **Electron Isolated Context Preload Observer Disposal & Antigravity 2.42+ Model-Selector Boundaries (`#576`, `#577`)**. Updated `live-i18n` CDP hot-update and disable flows to enumerate `isolated` execution contexts, restore hidden brand titles, and dispose active preload `i18n-runtime.js` observers and hover listeners (with `preload-isolated` probe reporting) so dynamic DOM nodes no longer revert to legacy translations; added `model-selector-effort-group-row`, `model-selector-orchestrator`, and `model-selector-orchestrator-model` boundaries to both `i18n-runtime.js` copies.
+- **Synchronous `0ms` Live Thinking & Working Timer Header Translation (`#574`)**. Added a bounded synchronous local fast-path for `Thinking for Xs`, `Working...`, and `Worked for Xs` timer mutations so per-second ticks translate in `0ms` without a `240ms` debounce English flash.
+- **Sidebar Insights Anchor Guard & Glassmorphic Composer-Glow Singleton Protection (`#573`, `#575`)**. Guarded `findSidebarInsightsAnchor` against conversation rows and `customize-sidebar-button`, stripped inherited `absolute` / `inset-0` positioning classes, and auto-migrated when `plugins-button` hydrates late; prioritized glassmorphic `.surface-composer-card` detection (`backdrop-filter` / `box-shadow`) and hot-reload singleton cleanup in `composer-glow`, hardened refresh-icon DOM guards in Community Lounge, with continued optimizations.
 
 ### Credits
 
+- Thanks to `@zhanghf170-dotcom` for contributing PRs `#573`, `#574`, `#575`, `#576`, and reporting Issue `#577`.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.82 - 2026-12-26
+
+### 简体中文
+- 修复 `live-i18n` 通过 CDP 热更新或关闭客户端汉化时未销毁 Electron 隔离上下文 `preload` 旧观察器导致动态文案闪回旧翻译的问题 (`#577`), 并补齐 Antigravity 2.42+ 模型选择器推理档位与 Orchestrator 边界 (`#576`).
+- 为实时思考与工作计时标题增加 `0ms` 有界同步本地翻写快路径, 消除读秒更新时的 `240ms` 英文闪烁 (`#574`).
+- 加固侧边栏「上下文汇总」锚点防误挂会话行与定位类剥离自愈 (`#573`), 支持透明毛玻璃输入卡 `.surface-composer-card` 流光识别与热重载单例守护 (`#575`), 并继续优化.
+
+### English
+- Disposed Electron Isolated Context preload `i18n-runtime.js` observers during CDP hot-updates and disables to stop cross-world translation reverts (`#577`), and added Antigravity 2.42+ model-selector effort/orchestrator boundaries (`#576`).
+- Added a bounded `0ms` synchronous local translation fast-path for live thinking/working timer headers to eliminate `240ms` debounce flashes (`#574`).
+- Guarded Sidebar Insights anchor mounting against conversation rows and positioning class bleed (`#573`), added glassmorphic `.surface-composer-card` detection and hot-reload singleton cleanup in `composer-glow` (`#575`), with continued optimizations.
 
 ## v1.1.81 - 2026-12-26
 
