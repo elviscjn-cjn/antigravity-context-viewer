@@ -106,7 +106,7 @@
 ### 2.3 下拉菜单 / 弹出层 / 上下文右键菜单（Dropdown / Popover / Context Menu）
 - **标准主题下拉触发器与弹层**：`dropdown.js`（`#ag-themed-select-menu`）、`insights-and-views.js:L6290`（`createThemedSelect` / `.ag-ph-select-trigger`）、`req-sort-dropdown.js`（`.ag-req-*`）、`usage-billing-center.js`（`.ub .dd-trigger` / `.ub .dd-menu`）。
 - **复杂筛选弹层**：`model-speed-compare.js:L2822-3157`（`.ag-spd-floating-menu` / `.ag-spd-picker-popover`）。
-- **全局右键菜单**：`context-menu-hub.js:L249-295`（`.ag-cm-menu` / `.ag-cm-submenu`）。
+- **全局右键与侧栏二级菜单**：`context-menu-hub.js:L249-295`（`.ag-cm-menu` / `.ag-cm-submenu`）、`sidebar-recent.js`（`.ag-sbr-submenu`，消费 `--ag-panel-popover-bg` / `--ag-host-*` 配色引擎令牌，未启用自定义面板色时同步采样相邻原生一级菜单实色表面，并监听 `ag-host-theme-palette-change` 实时刷新）。
 - **原生 `<select>` 收敛目标**：
   - `quota-activity.js:L1842` 的 `.om-qa-pool`（周额度模型池选择器）：优先通过注入的 `createThemedSelect` 渲染主题化下拉，仅在无注入回调时保留降级 `<select>`；
   - `template.html` 中的 10 处 `<select>`（L996/1019/1683/1735/1773/1841/1944/1992/2050/2094）、`context-settings-ui.js` 中的 3 处（L4706/9846/9910）与 `typing-prediction-fx.js` 中的 2 处（L4957/4976）：已由 `dropdown.js` 包装者须确保动态重绘后不退化回原生样式，未包装者逐步接入 `dropdown.js`。
@@ -243,11 +243,15 @@
 
 为了避免后续功能迭代再次引入同类视觉退化，建议在 `scripts/` 与 `.github/pull_request_template.md` 中引入以下轻量、无外部依赖的守卫项：
 
-### 6.1 静态规范检查（秒级，可合入 `npm test` 或 `scripts/check-ui-spec.js`）
-1. **横滚条双重隐藏守卫**：匹配 `overflow-x:\s*auto` 且带有 `scrollbar-width:\s*none` 的单行胶囊条，检查是否成对声明 `::-webkit-scrollbar` 与 `!important` 且接入统一横滚增强；
-2. **焦点环禁删守卫**：扫描新增 CSS 中对 `:focus-visible` 设置 `outline:\s*none` 却未在同一规则块提供 `box-shadow` / `border-color` 替代焦环的写法；
-3. **裸 `<select>` 新增告警**：检测在渲染模块中新增裸 `<select>` 未经过 `dropdown.js` 或 `createThemedSelect` 包装的情况；
-4. **硬编码弹层背景与 `opacity` 预警**：对新建浮层/菜单（`position: fixed`）检测是否消费 `--ag-panel-popover-bg` / `--ag-host-fg` / `--ag-host-border`，避免绕过 `#350` 主题同步；
+### 6.1 静态规范检查（秒级，已落地 `npm run check:ui-theme` 并纳入 `npm test` 前置门禁）
+1. **配色引擎浮层强制接入守卫（已实现：`scripts/check-ui-theme-tokens.js` / `npm run check:ui-theme`）**：
+   - 拦截任何 CSS 中裸用 `var(--popover)` / `var(--popover-foreground)` 绕过 `colors.js` 配色引擎的写法；
+   - 扫描全部 `position: fixed` 菜单/弹层/浮层规则块（含 `.ag-sbr-submenu`、dropdown、context-menu、popover、modal 等），追踪 CSS 变量定义链验证背景必须接入 `--ag-panel-popover-bg` / `--ag-panel-elevated` / `--ag-custom-panel-bg` / `--ag-host-*` 配色引擎令牌；
+   - 校验 `CONTRIBUTING.md`、`.github/pull_request_template.md`、`AGENTS.md` 与本文档的前置准入声明完整保留，并由 `tests/meter-sidebar-recent-submenu-theme-and-ui-gate.test.js` 随 `npm test` 自动执行；
+   - 支持**开发期非阻断提醒**（`npm run build:renderer` 发现未接配色引擎的样式时在终端即时提示，合规时零噪音输出，且不打断半成品预览）与**增量严检模式**（`npm run check:ui-theme -- --diff-base origin/main` 或 `--staged`，针对本次 PR 新增 `src/renderer/` 行一并拦截内联硬编码背景色、新增硬编码暗/浅底色 hex 与裸 `<select>`，且零存量误报）；
+2. **横滚条双重隐藏守卫**：匹配 `overflow-x:\s*auto` 且带有 `scrollbar-width:\s*none` 的单行胶囊条，检查是否成对声明 `::-webkit-scrollbar` 与 `!important` 且接入统一横滚增强；
+3. **焦点环禁删守卫**：扫描新增 CSS 中对 `:focus-visible` 设置 `outline:\s*none` 却未在同一规则块提供 `box-shadow` / `border-color` 替代焦环的写法；
+4. **裸 `<select>` 新增告警**：检测在渲染模块中新增裸 `<select>` 未经过 `dropdown.js` 或 `createThemedSelect` 包装的情况；
 5. **IDE 8 MiB 包体预算守卫**：延续 `tests/ide-vscode.test.js` 对精简包 `< 8,388,608 B` 的校验，并提醒桌面专属 UI 模块加入 `IDE_EXCLUDED_RENDERER_MODULES`。
 
 ### 6.2 真 Chromium 自动化视觉回归门禁（涉及主题/组件改造 PR 必跑）

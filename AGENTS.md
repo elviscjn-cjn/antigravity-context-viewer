@@ -4,6 +4,7 @@
 
 - Edit renderer code in `src/renderer/`, then run `npm run build:renderer`.
   `lib/meter-renderer.js` is the generated bundle; include it with renderer changes.
+- **UI component library & theme-engine precondition**: Any new or modified UI control, menu, popover, dialog, or panel in `src/renderer/` must follow `docs/UI_COMPONENT_SPEC.md` (reusing existing primitives) and wire surfaces/text/borders/accents to `src/renderer/colors.js` theme-engine tokens (`--ag-panel-popover-bg`, `--ag-panel-popover-fg`, `--ag-host-fg`, `--ag-host-border`, `--ag-host-control-border`, `--ag-host-accent*`, `--ag-panel-row-bg`, etc.) with `ag-host-theme-palette-change` sync — never bare `var(--popover, #...)` or hardcoded overlay backgrounds. Run `npm run check:ui-theme` before committing UI changes.
 - Run `npm test` after source changes. Tests use temporary directories for settings and usage data.
 - Keep local transcripts, installation manifests, backups and capture output outside the repository.
 - The runtime uses Node.js built-ins and the bundled ASAR engine. No `npm install` is needed.

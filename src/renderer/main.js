@@ -17908,9 +17908,9 @@
           max-width: 280px !important;
           padding: 10px 12px !important;
           border-radius: 8px !important;
-          border: 1px solid var(--border, rgba(128, 128, 128, 0.2)) !important;
-          background: var(--popover, #1e1e1e) !important;
-          color: var(--popover-foreground, #eee) !important;
+          border: 1px solid var(--ag-host-control-border, var(--ag-host-border, var(--border, rgba(128, 128, 128, 0.2)))) !important;
+          background: var(--ag-panel-popover-bg, var(--ag-panel-elevated, var(--ag-host-card, var(--popover, #1e1e1e)))) !important;
+          color: var(--ag-panel-popover-fg, var(--ag-host-fg, var(--popover-foreground, #eee))) !important;
           box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.25) !important;
           backdrop-filter: blur(12px) !important;
           -webkit-backdrop-filter: blur(12px) !important;
