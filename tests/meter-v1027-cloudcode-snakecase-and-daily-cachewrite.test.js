@@ -101,11 +101,39 @@ test('Round 16-1: fetchAccountQuotaViaCloudCode 完整兼容 CloudCode snake_cas
   assert.equal(res20x.tierCode, 'ULTRA');
   assert.equal(res20x.tierName, 'Google AI Ultra 20x');
   assert.match(String(res20x.tierId || ''), /20x/i);
-  const allModels20x = (res20x.snapshot?.pools || []).flatMap((p) => Array.isArray(p.models) ? p.models : []);
-  assert.equal(allModels20x.length, 2, '应仅保留支持的 2 个非内部核心模型');
-  assert.ok(!allModels20x.some((m) => String(m.modelId || m.label || '').includes('internal')), 'is_internal 模型应被过滤');
-  const gemPool20x = (res20x.snapshot?.pools || []).find((p) => p.poolKey === 'shared_gemini_main');
+  const pools20x = res20x.snapshot?.pools || [];
+  const allModels20x = pools20x.flatMap((p) => Array.isArray(p.models) ? p.models : []);
+  const allModelIds20x = allModels20x.flatMap((m) => (Array.isArray(m.modelIds) && m.modelIds.length ? m.modelIds : [m.modelId]).filter(Boolean));
+  const uniqueModelIds20x = Array.from(new Set(allModelIds20x));
+  assert.equal(uniqueModelIds20x.length, allModelIds20x.length, '各池挂载的 modelId 应全局唯一无重复');
+  assert.ok(
+    !allModels20x.some((m) => [
+      m.modelId,
+      m.label,
+      m.productKey,
+      m.productLabel,
+      ...(Array.isArray(m.modelIds) ? m.modelIds : []),
+      ...(Array.isArray(m.aliases) ? m.aliases : [])
+    ].join(' ').toLowerCase().includes('internal')),
+    'is_internal 模型应被彻底过滤'
+  );
+  assert.ok(
+    !(res20x.snapshot?.availableModels || []).some((name) => String(name || '').toLowerCase().includes('internal')),
+    'availableModels 中不得泄露 is_internal 模型'
+  );
+  assert.deepEqual(
+    uniqueModelIds20x.filter((id) => id !== 'gemini-pro-orchestrator-neon'),
+    ['gemini-4-neon', 'claude-opus-5-5'],
+    '应仅保留服务端支持的 2 个非内部核心模型'
+  );
+  assert.ok(
+    uniqueModelIds20x.includes('gemini-pro-orchestrator-neon'),
+    '拥有 Neon 权限且下发 agent_model_sorts 时应按客户端契约自动合成 Orchestrator (Neon)'
+  );
+  const gemPool20x = pools20x.find((p) => p.poolKey === 'shared_gemini_main');
+  const pool3p20x = pools20x.find((p) => p.poolKey === 'shared_3p_pool');
   assert.ok(gemPool20x && gemPool20x.remainingFraction === 0.85, 'snake_case quota_info 应准确映射剩余比例');
+  assert.ok(pool3p20x && pool3p20x.remainingFraction === 0.72, 'snake_case quota_info 应准确映射 3P 池剩余比例');
   const resolved20x = resolveAccountSubscriptionTier({
     quotaSnapshot: {
       ...res20x.snapshot,

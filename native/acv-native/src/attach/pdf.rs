@@ -3,13 +3,16 @@ use regex::bytes::Regex;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
+#[cfg(test)]
 use std::path::Path;
 use std::sync::OnceLock;
 
+#[cfg(test)]
 use crate::fsguard::open_rb_nofollow;
 
 const MAX_PDF_DEPTH: usize = 64;
 const MAX_OBJSTM_DECOMP: usize = 32 * 1024 * 1024;
+#[cfg(test)]
 const MAX_PDF_BYTES: u64 = 256 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -228,6 +231,7 @@ pub fn count_pdf_pages_file(f: &mut File, max_bytes: u64) -> PdfPageResult {
     count_pdf_pages_bytes(&raw)
 }
 
+#[cfg(test)]
 pub fn count_pdf_pages(path: &Path) -> PdfPageResult {
     let Ok(mut f) = open_rb_nofollow(path) else {
         return PdfPageResult::Unrecognized;

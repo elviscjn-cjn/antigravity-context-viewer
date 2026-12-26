@@ -17,6 +17,9 @@
   const CODE_COLLAPSE_PARTIAL_ATTR = 'data-ag-code-partial';
   const CODE_COLLAPSE_MASKED_ATTR = 'data-ag-code-masked';
   const CODE_COLLAPSE_PROGRESS_ATTR = 'data-ag-code-progress';
+  const CODE_COLLAPSE_LITE_ATTR = 'data-ag-lite-mode';
+  const CODE_COLLAPSE_LOCAL_LITE_ATTR = 'data-ag-cc-lite';
+  const LITE_MODE_EVENT_NAMES = Object.freeze(['ag:lite-mode-changed', 'ag-lite-mode-change']);
   const CODE_COLLAPSE_STORAGE_KEY = 'ag_code_collapse_prefs_v1';
   const COPY_FEEDBACK_HOLD_MS = 1500;
   const DRAG_START_THRESHOLD_PX = 5;
@@ -1135,9 +1138,10 @@
       }
       [${CODE_COLLAPSE_BAR_ATTR}="true"] {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr) auto minmax(min-content, 1fr);
         align-items: center;
-        gap: 8px;
+        column-gap: 8px;
+        row-gap: 0;
         position: relative;
         z-index: 1;
         margin-top: -4px;
@@ -1151,11 +1155,13 @@
         line-height: 1.4;
         color: inherit;
         user-select: none;
+        -webkit-user-select: none;
         box-sizing: border-box;
-        --ag-cc-chevron-fg: #C8CCD4;
-        --ag-cc-chevron-hover-fg: #F3F4F6;
-        --ag-cc-chevron-hover-bg: rgba(255, 255, 255, 0.08);
-        --ag-cc-chevron-drag-bg: rgba(255, 255, 255, 0.13);
+        --ag-cc-chevron-fg: #D5D9E2;
+        --ag-cc-chevron-hover-fg: #FFFFFF;
+        --ag-cc-chevron-hover-bg: rgba(255, 255, 255, 0.11);
+        --ag-cc-chevron-drag-bg: rgba(255, 255, 255, 0.16);
+        --ag-cc-chevron-focus-ring: rgba(127, 183, 102, 0.72);
         --ag-cc-copy-fg: #D2D2D7;
         --ag-cc-copy-ok-bg: #2E342B;
         --ag-cc-copy-ok-fg: #7FB766;
@@ -1166,6 +1172,8 @@
       html[${CODE_COLLAPSE_GLOBAL_DRAGGING_ATTR}="true"],
       html[${CODE_COLLAPSE_GLOBAL_DRAGGING_ATTR}="true"] * {
         cursor: ns-resize !important;
+        user-select: none !important;
+        -webkit-user-select: none !important;
       }
       [${CODE_COLLAPSE_BAR_ATTR}="true"][data-ag-cc-dragging="true"],
       [${CODE_COLLAPSE_BAR_ATTR}="true"].ag-cc-dragging {
@@ -1178,6 +1186,7 @@
       html.light [${CODE_COLLAPSE_BAR_ATTR}="true"],
       html.theme-light [${CODE_COLLAPSE_BAR_ATTR}="true"],
       html.light-theme [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      html.ag-dynbg-light [${CODE_COLLAPSE_BAR_ATTR}="true"],
       body[data-theme="light"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
       body[data-agy-theme="light"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
       body[data-color-scheme="light"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
@@ -1186,17 +1195,33 @@
       body.theme-light [${CODE_COLLAPSE_BAR_ATTR}="true"],
       body.light-theme [${CODE_COLLAPSE_BAR_ATTR}="true"],
       body.vscode-light [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      [data-theme="light"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
       [${CODE_COLLAPSE_BAR_ATTR}="true"][data-ag-theme="light"] {
-        --ag-cc-chevron-fg: #4B5260;
-        --ag-cc-chevron-hover-fg: #1E293B;
-        --ag-cc-chevron-hover-bg: rgba(15, 23, 42, 0.07);
-        --ag-cc-chevron-drag-bg: rgba(15, 23, 42, 0.12);
+        --ag-cc-chevron-fg: #384152;
+        --ag-cc-chevron-hover-fg: #0F172A;
+        --ag-cc-chevron-hover-bg: rgba(15, 23, 42, 0.09);
+        --ag-cc-chevron-drag-bg: rgba(15, 23, 42, 0.14);
+        --ag-cc-chevron-focus-ring: rgba(45, 110, 42, 0.62);
         --ag-cc-copy-fg: #4E5561;
         --ag-cc-copy-ok-bg: rgba(63, 125, 56, 0.13);
         --ag-cc-copy-ok-fg: #3B7A36;
         --ag-cc-copy-err-bg: rgba(180, 67, 57, 0.10);
         --ag-cc-copy-err-fg: #B44339;
         --ag-cc-copy-focus-ring: rgba(59, 122, 54, 0.45);
+      }
+      [data-theme="dark"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      [${CODE_COLLAPSE_BAR_ATTR}="true"][data-ag-theme="dark"] {
+        --ag-cc-chevron-fg: #D5D9E2;
+        --ag-cc-chevron-hover-fg: #FFFFFF;
+        --ag-cc-chevron-hover-bg: rgba(255, 255, 255, 0.11);
+        --ag-cc-chevron-drag-bg: rgba(255, 255, 255, 0.16);
+        --ag-cc-chevron-focus-ring: rgba(127, 183, 102, 0.72);
+        --ag-cc-copy-fg: #D2D2D7;
+        --ag-cc-copy-ok-bg: #2E342B;
+        --ag-cc-copy-ok-fg: #7FB766;
+        --ag-cc-copy-err-bg: rgba(217, 138, 130, 0.12);
+        --ag-cc-copy-err-fg: #D98A82;
+        --ag-cc-copy-focus-ring: rgba(127, 183, 102, 0.55);
       }
       [${CODE_COLLAPSE_BAR_ATTR}="true"][dir="rtl"] {
         direction: rtl;
@@ -1219,6 +1244,7 @@
         justify-content: flex-end;
         gap: 6px;
         flex-shrink: 0;
+        min-width: 0;
       }
       [${CODE_COLLAPSE_BAR_ATTR}="true"] .ag-cc-sr-only {
         position: absolute;
@@ -1264,7 +1290,8 @@
       [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-chevron-btn {
         position: relative;
         justify-self: center;
-        width: 36px;
+        min-width: 40px;
+        width: 40px;
         height: 24px;
         padding: 0;
         margin: 0;
@@ -1277,6 +1304,8 @@
         cursor: pointer;
         touch-action: none;
         user-select: none;
+        -webkit-user-select: none;
+        -webkit-tap-highlight-color: transparent;
         transform: none;
         will-change: auto;
         transition: background-color 140ms ease, color 140ms ease;
@@ -1291,7 +1320,7 @@
         opacity: 1;
       }
       [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-chevron-btn:focus-visible {
-        outline: 1.5px solid var(--ag-cc-copy-focus-ring);
+        outline: 1.5px solid var(--ag-cc-chevron-focus-ring);
         outline-offset: 1px;
       }
       [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-chevron-btn:active {
@@ -1442,6 +1471,47 @@
       @keyframes ag-cc-copy-fade-in {
         0% { opacity: 0.42; }
         100% { opacity: 1; }
+      }
+      :root[${CODE_COLLAPSE_LITE_ATTR}="true"] pre[${CODE_COLLAPSE_STATE_ATTR}="true"] .code-block[${CODE_COLLAPSE_TARGET_ATTR}],
+      :root[${CODE_COLLAPSE_LITE_ATTR}="true"] pre[${CODE_COLLAPSE_STATE_ATTR}="true"][${CODE_COLLAPSE_PLAIN_ATTR}="true"],
+      :root[${CODE_COLLAPSE_LITE_ATTR}="true"] pre[${CODE_COLLAPSE_MASKED_ATTR}="true"] .code-block[${CODE_COLLAPSE_TARGET_ATTR}],
+      :root[${CODE_COLLAPSE_LITE_ATTR}="true"] pre[${CODE_COLLAPSE_MASKED_ATTR}="true"][${CODE_COLLAPSE_PLAIN_ATTR}="true"],
+      [${CODE_COLLAPSE_LITE_ATTR}="true"] pre[${CODE_COLLAPSE_STATE_ATTR}="true"] .code-block[${CODE_COLLAPSE_TARGET_ATTR}],
+      [${CODE_COLLAPSE_LITE_ATTR}="true"] pre[${CODE_COLLAPSE_STATE_ATTR}="true"][${CODE_COLLAPSE_PLAIN_ATTR}="true"],
+      [${CODE_COLLAPSE_LITE_ATTR}="true"] pre[${CODE_COLLAPSE_MASKED_ATTR}="true"] .code-block[${CODE_COLLAPSE_TARGET_ATTR}],
+      [${CODE_COLLAPSE_LITE_ATTR}="true"] pre[${CODE_COLLAPSE_MASKED_ATTR}="true"][${CODE_COLLAPSE_PLAIN_ATTR}="true"],
+      pre[${CODE_COLLAPSE_LOCAL_LITE_ATTR}="true"] .code-block[${CODE_COLLAPSE_TARGET_ATTR}],
+      pre[${CODE_COLLAPSE_LOCAL_LITE_ATTR}="true"][${CODE_COLLAPSE_PLAIN_ATTR}="true"] {
+        mask-image: none !important;
+        -webkit-mask-image: none !important;
+      }
+      :root[${CODE_COLLAPSE_LITE_ATTR}="true"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      [${CODE_COLLAPSE_LITE_ATTR}="true"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
+      [${CODE_COLLAPSE_BAR_ATTR}="true"][${CODE_COLLAPSE_LITE_ATTR}="true"],
+      [${CODE_COLLAPSE_BAR_ATTR}="true"][${CODE_COLLAPSE_LOCAL_LITE_ATTR}="true"],
+      :root[${CODE_COLLAPSE_LITE_ATTR}="true"] [${CODE_COLLAPSE_BAR_ATTR}="true"] *,
+      [${CODE_COLLAPSE_LITE_ATTR}="true"] [${CODE_COLLAPSE_BAR_ATTR}="true"] *,
+      [${CODE_COLLAPSE_BAR_ATTR}="true"][${CODE_COLLAPSE_LITE_ATTR}="true"] *,
+      [${CODE_COLLAPSE_BAR_ATTR}="true"][${CODE_COLLAPSE_LOCAL_LITE_ATTR}="true"] * {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        box-shadow: none !important;
+        transition: none !important;
+        transition-duration: 0s !important;
+        animation: none !important;
+        will-change: auto !important;
+      }
+      :root[${CODE_COLLAPSE_LITE_ATTR}="true"] [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn:active,
+      [${CODE_COLLAPSE_LITE_ATTR}="true"] [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn:active,
+      [${CODE_COLLAPSE_BAR_ATTR}="true"][${CODE_COLLAPSE_LITE_ATTR}="true"] button.ag-cc-btn:active,
+      [${CODE_COLLAPSE_BAR_ATTR}="true"][${CODE_COLLAPSE_LOCAL_LITE_ATTR}="true"] button.ag-cc-btn:active {
+        transform: none !important;
+      }
+      :root[${CODE_COLLAPSE_LITE_ATTR}="true"] [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-chevron-btn:hover .ag-cc-chevron-svg,
+      [${CODE_COLLAPSE_LITE_ATTR}="true"] [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-chevron-btn:hover .ag-cc-chevron-svg,
+      [${CODE_COLLAPSE_BAR_ATTR}="true"][${CODE_COLLAPSE_LITE_ATTR}="true"] button.ag-cc-btn.ag-cc-chevron-btn:hover .ag-cc-chevron-svg,
+      [${CODE_COLLAPSE_BAR_ATTR}="true"][${CODE_COLLAPSE_LOCAL_LITE_ATTR}="true"] button.ag-cc-btn.ag-cc-chevron-btn:hover .ag-cc-chevron-svg {
+        transform: rotate(var(--ag-cc-chevron-rot, 0deg)) !important;
       }
       @media (prefers-reduced-motion: reduce) {
         [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn,
@@ -1612,6 +1682,34 @@
     return false;
   }
 
+  function readDomLiteModeFlag(docObj) {
+    if (!docObj) return null;
+    try {
+      const rootVal = typeof docObj.documentElement?.getAttribute === 'function'
+        ? docObj.documentElement.getAttribute(CODE_COLLAPSE_LITE_ATTR)
+        : null;
+      const bodyVal = typeof docObj.body?.getAttribute === 'function'
+        ? docObj.body.getAttribute(CODE_COLLAPSE_LITE_ATTR)
+        : null;
+      if (rootVal === 'true' || bodyVal === 'true') return true;
+      if (rootVal === 'false' || bodyVal === 'false') return false;
+    } catch { }
+    return null;
+  }
+
+  function extractLiteModeEventFlag(ev) {
+    if (!ev || typeof ev !== 'object') return null;
+    const detail = ev.detail;
+    if (typeof detail === 'boolean') return detail;
+    if (detail && typeof detail === 'object') {
+      const keys = ['enabled', 'active', 'liteMode', 'lite', 'litePerformanceMode'];
+      for (let i = 0; i < keys.length; i += 1) {
+        if (typeof detail[keys[i]] === 'boolean') return detail[keys[i]];
+      }
+    }
+    return null;
+  }
+
   function createSvgNode(doc, tag, attrs) {
     const el = (doc && typeof doc.createElementNS === 'function')
       ? doc.createElementNS(SVG_NS, tag)
@@ -1732,6 +1830,9 @@
     let visibilityListener = null;
     let windowFocusListener = null;
     let focusListenerTarget = null;
+    let liteModeListener = null;
+    let liteModeListenerTarget = null;
+    let liteModeEventState = null;
     let routeEpoch = 0;
     let lastKnownRoutePath = '';
 
@@ -1809,10 +1910,56 @@
       if (hit) return hit;
       const pillFixedOverhead = 16 + 13 + 5;
       const maxTextW = Math.max(measureLabelWidthPx(copyLabel), measureLabelWidthPx(copiedLabel));
-      const slotPx = Math.max(48, Math.ceil(pillFixedOverhead + maxTextW + 2));
+      const slotPx = Math.max(48, Math.ceil(pillFixedOverhead + maxTextW + 4));
       if (copySlotWidthCache.size > 96) copySlotWidthCache.clear();
       copySlotWidthCache.set(cacheKey, slotPx);
       return slotPx;
+    }
+
+    function isLiteModeActive() {
+      const domFlag = readDomLiteModeFlag(doc);
+      if (domFlag !== null) return domFlag;
+      return liteModeEventState === true;
+    }
+
+    function syncNodeLocalLiteAttr(preEl, barEl) {
+      const useFallbackAttr = liteModeEventState === true && readDomLiteModeFlag(doc) === null;
+      const targets = [preEl, barEl];
+      for (let i = 0; i < targets.length; i += 1) {
+        const el = targets[i];
+        if (!el) continue;
+        if (useFallbackAttr) {
+          if (typeof el.setAttribute === 'function' && (typeof el.getAttribute !== 'function' || el.getAttribute(CODE_COLLAPSE_LOCAL_LITE_ATTR) !== 'true')) {
+            el.setAttribute(CODE_COLLAPSE_LOCAL_LITE_ATTR, 'true');
+          }
+        } else if (typeof el.removeAttribute === 'function' && (typeof el.getAttribute !== 'function' || el.getAttribute(CODE_COLLAPSE_LOCAL_LITE_ATTR) !== null)) {
+          el.removeAttribute(CODE_COLLAPSE_LOCAL_LITE_ATTR);
+        }
+      }
+    }
+
+    function syncAllBarsLocalLiteAttr() {
+      ownDomMutationDepth += 1;
+      try {
+        for (const [preEl, barEl] of barMap.entries()) {
+          syncNodeLocalLiteAttr(preEl, barEl);
+        }
+      } finally {
+        ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
+      }
+    }
+
+    function handleLiteModeEvent(ev) {
+      const domFlag = readDomLiteModeFlag(doc);
+      const evFlag = extractLiteModeEventFlag(ev);
+      if (domFlag !== null) {
+        liteModeEventState = null;
+      } else if (evFlag !== null) {
+        liteModeEventState = evFlag;
+      } else {
+        liteModeEventState = null;
+      }
+      syncAllBarsLocalLiteAttr();
     }
 
     function addClassToken(el, token) {
@@ -2037,7 +2184,7 @@
           d: 'M4.25 6.75L9 11.5L13.75 6.75',
           fill: 'none',
           stroke: 'currentColor',
-          'stroke-width': '1.95',
+          'stroke-width': '2',
           'stroke-linecap': 'round',
           'stroke-linejoin': 'round'
         }));
@@ -2667,6 +2814,7 @@
           preEl.removeAttribute(CODE_COLLAPSE_PLAIN_ATTR);
           preEl.removeAttribute(CODE_COLLAPSE_USER_ATTR);
           preEl.removeAttribute(CODE_COLLAPSE_LINES_ATTR);
+          preEl.removeAttribute(CODE_COLLAPSE_LOCAL_LITE_ATTR);
         }
         syncOwnCodeBlockTargets(preEl, null, knownOwnBlocks);
         try { preFingerprintMap.delete(preEl); } catch { }
@@ -2939,10 +3087,20 @@
             }
           };
 
+          bar.addEventListener('selectstart', (ev) => {
+            if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+          });
+
+          toggleBtn.addEventListener('selectstart', (ev) => {
+            if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+          });
           toggleBtn.addEventListener('pointerdown', (ev) => {
             startToggleDrag(ev, 'pointer');
           });
           toggleBtn.addEventListener('mousedown', (ev) => {
+            if (ev && Number(ev.detail) >= 2 && typeof ev.preventDefault === 'function') {
+              ev.preventDefault();
+            }
             if (win && typeof win.PointerEvent === 'function') return;
             startToggleDrag(ev, 'mouse');
           });
@@ -3082,7 +3240,7 @@
               clearCopyFeedbackTimer(preEl);
               if (ok) {
                 const wasAlreadyCopied = copyBtn.getAttribute(CODE_COLLAPSE_COPIED_ATTR) === 'true';
-                const canAnimate = !wasAlreadyCopied && !isPageHidden() && !isReducedMotionPreferred(win);
+                const canAnimate = !wasAlreadyCopied && !isPageHidden() && !isReducedMotionPreferred(win) && !isLiteModeActive();
                 setCopyButtonVisual(copyBtn, 'copied', translateKey('copied'), { animateFade: canAnimate });
               } else {
                 setCopyButtonVisual(copyBtn, 'error', translateKey('copyFailed'), { animateFade: false });
@@ -3192,6 +3350,7 @@
         }
         preEl.setAttribute(CODE_COLLAPSE_ENHANCED_ATTR, 'true');
         preEl.setAttribute(CODE_COLLAPSE_LINES_ATTR, String(totalLines));
+        syncNodeLocalLiteAttr(preEl, bar);
         updateBarView(preEl, bar, totalLines);
       } finally {
         ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
@@ -3874,6 +4033,13 @@
         focusWin.addEventListener('focus', windowFocusListener);
         focusWin.addEventListener('blur', windowFocusListener);
       }
+      if (focusWin && typeof focusWin.addEventListener === 'function' && !liteModeListener) {
+        liteModeListener = handleLiteModeEvent;
+        liteModeListenerTarget = focusWin;
+        for (let i = 0; i < LITE_MODE_EVENT_NAMES.length; i += 1) {
+          focusWin.addEventListener(LITE_MODE_EVENT_NAMES[i], liteModeListener);
+        }
+      }
     }
 
     function clearRouteRecheckTimers() {
@@ -4013,6 +4179,14 @@
       }
       windowFocusListener = null;
       focusListenerTarget = null;
+      if (liteModeListenerTarget && liteModeListener && typeof liteModeListenerTarget.removeEventListener === 'function') {
+        for (let i = 0; i < LITE_MODE_EVENT_NAMES.length; i += 1) {
+          try { liteModeListenerTarget.removeEventListener(LITE_MODE_EVENT_NAMES[i], liteModeListener); } catch { }
+        }
+      }
+      liteModeListener = null;
+      liteModeListenerTarget = null;
+      liteModeEventState = null;
       cancelActiveDragSession();
       clearAllCopyFeedbackTimers();
       for (const preEl of Array.from(barMap.keys())) {
@@ -4048,6 +4222,7 @@
         scanRafActive: scanRafId !== null,
         sliceRafActive: sliceRafId !== null,
         sliceTimerActive: sliceTimerId !== null,
+        liteModeActive: isLiteModeActive(),
         routeEpoch
       }),
       dispose
@@ -4068,6 +4243,7 @@
     CODE_COLLAPSE_PARTIAL_ATTR,
     CODE_COLLAPSE_MASKED_ATTR,
     CODE_COLLAPSE_PROGRESS_ATTR,
+    CODE_COLLAPSE_LITE_ATTR,
     CODE_COLLAPSE_STORAGE_KEY,
     CODE_COLLAPSE_I18N,
     COPY_FEEDBACK_HOLD_MS,
