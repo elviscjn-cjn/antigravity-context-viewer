@@ -285,6 +285,10 @@
         outline: 2px solid var(--ag-host-accent, var(--primary, #3274f6));
         outline-offset: 2px;
       }
+      [data-testid="conversation-view"] > div > div.pointer-events-none.bottom-0[style*="linear-gradient"][style*="--background"] {
+        left: 0 !important;
+        right: 0 !important;
+      }
     `;
     const existing = document.getElementById?.(MERMAID_CENTER_STYLE_ID);
     if (existing) {

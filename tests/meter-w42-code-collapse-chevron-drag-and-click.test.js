@@ -318,3 +318,82 @@ test('W42-01: centered pure polyline chevron SVG structure, horizontal center al
   assert.ok(Math.abs(r.dragCollapsedHeight - r.initialCollapsedHeight) <= 2);
   assert.equal(r.dragCollapsedRot, '0.0deg');
 });
+
+test('W42-02: host bottom fade mask spans full md-table-bleed viewport width without left/right unmasked table wings in Chromium E2E', async (t) => {
+  const lbSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'media-lightbox.js'), 'utf8');
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --background: #181818; --conversation-nav-reserve: 44px; }
+  html, body { margin: 0; padding: 0; background: #181818; color: #f3f4f6; }
+  [data-testid="conversation-view"] { position: relative; width: 760px; height: 520px; display: flex; flex-direction: column; }
+  .msg-stage { position: relative; width: 100%; height: 400px; }
+  [data-testid="autoscroll-viewport"] { width: 100%; height: 100%; box-sizing: border-box; padding-left: 16px; }
+  table.wide-bleed { width: 728px; border-collapse: collapse; }
+  .bottom-fade { position: absolute; bottom: 0; z-index: 10; pointer-events: none; }
+</style>
+<script src="/media-lightbox.js"></script>
+</head>
+<body>
+  <div data-testid="conversation-view" id="conv">
+    <div class="msg-stage" id="stage">
+      <div data-testid="autoscroll-viewport" class="md-table-bleed">
+        <table class="wide-bleed" id="wide-tbl"><tr><td>A</td><td>B</td><td>C</td><td>D</td></tr></table>
+      </div>
+      <div id="fade-bar" class="absolute bottom-0 z-10 pointer-events-none left-4 bottom-fade" style="height: 48px; background: linear-gradient(to top, var(--background), transparent); right: calc(0px + 1rem); left: calc(var(--conversation-nav-reserve, 0px) + 1rem);"></div>
+    </div>
+  </div>
+  <script>
+    (async () => {
+      try {
+        const ctrl = window.AGMediaLightbox.createMediaLightbox({ document, window });
+        ctrl.start();
+        await new Promise((r) => requestAnimationFrame(r));
+        const stageRect = document.getElementById('stage').getBoundingClientRect();
+        const tableRect = document.getElementById('wide-tbl').getBoundingClientRect();
+        const fadeRect = document.getElementById('fade-bar').getBoundingClientRect();
+        await fetch('/__report__', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            result: {
+              stageLeft: stageRect.left,
+              stageRight: stageRect.right,
+              tableLeft: tableRect.left,
+              tableRight: tableRect.right,
+              fadeLeft: fadeRect.left,
+              fadeRight: fadeRect.right
+            }
+          })
+        });
+      } catch (err) {
+        await fetch('/__report__', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ error: String(err && err.stack || err) })
+        });
+      }
+    })();
+  </script>
+</body>
+</html>`;
+
+  const out = await runBrowserAssertion(html, {
+    '/media-lightbox.js': {
+      body: lbSrc,
+      contentType: 'application/javascript; charset=utf-8'
+    }
+  });
+  if (out.skipped) {
+    t.skip('No local Chromium/Edge binary found');
+    return;
+  }
+
+  const r = out.result;
+  assert.equal(r.fadeLeft, r.stageLeft);
+  assert.equal(r.fadeRight, r.stageRight);
+  assert.ok(r.fadeLeft <= r.tableLeft, 'Bottom fade mask must cover left wing of wide md-table-bleed table');
+  assert.ok(r.fadeRight >= r.tableRight, 'Bottom fade mask must cover right wing of wide md-table-bleed table');
+});
