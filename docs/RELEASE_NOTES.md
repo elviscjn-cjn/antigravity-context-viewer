@@ -1,20 +1,20 @@
-# v1.1.78
+# v1.1.79
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.78_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.78_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.78_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.78.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.79_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.79_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.79_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.79.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **两千步超长会话分析面板幂等签名短路与隐藏态惰性渲染优化**. 为请求账本表、执行轨迹瀑布流与 WizTree 上下文树图引入 `O(1)` FNV-1a 快照签名短路 (自动联动语言、主题、筛选与排序状态)、容器级事件委托、隐藏/零尺寸容器惰性跳过与恢复自动补绘, 并将快照缓存与查找映射收敛至固定上限, 显著降低超长会话稳态轮询 CPU 与重排开销.
-- **代码折叠小箭头键盘渐进调节、AI 流式刷字防打断与失焦安全收敛**. 聚焦居中折线小箭头时支持方向键、`Shift+方向键`、`Home` / `End` 渐进调节代码阅读高度并同步无障碍状态; AI 流式追加代码行期间原地平滑更新行数摘要, 保持活跃拖拽手势、手动展开态与已复制绿色胶囊反馈不被打断, 并在 `pointercancel`、窗口失焦或切后台时自动收敛清理拖拽状态.
-- **Electron 33+ `DevToolsActivePort` 浏览器 WebSocket 管道回退发现与锁屏休眠诚实诊断**. 支持在 `/json/list` 不可用时通过 `DevToolsActivePort` Browser WebSocket `Target.getTargets` 与 `attachToTarget` 发现并热注入主工作台窗口, 自动跳过 `data:` 与启动过渡冻结背景页, 并在系统锁屏或窗口休眠冻结时输出准确状态诊断, 并继续优化.
+- **执行轨迹多小时自适应时间标尺防叠字、同轮次峰值去重与轨道胶囊碰撞退让**. 突破标尺步长 20 秒上限, 按轨道实测像素宽度与 `h:mm:ss` 标签宽度动态选取相邻间距不低于 72 像素的可读时间阶梯; 聚合同一轮次内的重复高费用峰值标记并全量保留压缩节点, 对轨道内重叠的次级胶囊执行优先级碰撞退让.
+- **配额看板与左下角账号浮层瞬态空值防误报 `0%` 耗尽保护**. 严格区分真实 `0%` 额度耗尽与未采样、空桶或网络抖动瞬态空值; 存在历史有效快照时按账号隔离稳态保留上次百分比并标记陈旧态, 无历史快照时渲染中性 `--` 占位符而不再误报红色 `0%` 告警.
+- **Founders Gold 星标解锁五态语义消歧与设置后台刷新焦点保护**. 统一未解锁、验证中、确认未 Star、瞬态网络限流与已解锁五态属性及视觉边界, 确保网络超时或 API 403/429 限流不误撤销已解锁状态; 同步保护设置搜索框、账号搜索框与备注内联编辑框 (含中文输入法组词态) 在后台轮询刷新期间的焦点、光标选区与滚动位置, 并继续优化.
 
 ### 致谢
 
@@ -22,27 +22,39 @@
 
 </details>
 
-<details id="v1178-en">
+<details id="v1179-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.78_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.78_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.78_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.78.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.79_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.79_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.79_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.79.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **2,000+ Step Long-Session Analytics Panel Short-Circuiting & Lazy Rendering**. Added `O(1)` FNV-1a snapshot signature short-circuits (tracking locale, theme, filters, and sort order), container event delegation, hidden/`0x0` container lazy deferral with automatic `ResizeObserver` catch-up, and bounded LRU caches across Request Ledger, Execution Trace Waterfall, and WizTree Context Inspector.
-- **Code-Collapse Chevron Keyboard Scrubbing, AI Streaming Stability & Safe Drag Convergence**. Focused polyline chevron handles now support `ArrowDown`/`ArrowUp`, `Shift+Arrow`, `Home`, and `End` progressive height stepping; live AI code streaming updates line counts in place without interrupting active drags, manual expansions, or `#2E342B` `Copied` confirmation pills, with clean drag recovery on `pointercancel`, `blur`, and `visibilitychange`.
-- **Electron 33+ `DevToolsActivePort` Browser WebSocket Discovery & Frozen-Window Diagnostics**. Added Browser WebSocket `Target.getTargets` / `attachToTarget` fallback when HTTP `/json/list` is unavailable, skipped `data:` / splash placeholder targets without wasting evaluation timeouts, and introduced accurate `pageFrozen` diagnostics when the host window is suspended during OS screen lock, alongside continued optimizations.
+- **Multi-Hour Adaptive Trace Ruler Spacing, Per-Turn Spike Deduplication & Track Flag Collision Avoidance**. Extended ruler tick steps across multi-hour spans (`h:mm:ss`) constrained by measured track pixel width (`>= 72px` major tick spacing) to eliminate label overlaps, deduplicated repeated per-turn cost spikes while preserving all compaction flags, and added priority-based horizontal collision avoidance on the ruler flag track.
+- **Quota Board & Sidebar Account Popover Transient Null vs. Zero Exhaustion Guard**. Strictly separated genuine `0%` quota exhaustion from unhydrated, empty-bucket, or transient fetch-failure payloads; retains the last known valid per-account percentage marked stale during transient errors and displays neutral `--` placeholders when unhydrated instead of false red `0%` alerts.
+- **Founders Gold Five-State Badge Disambiguation & Active Input Focus/IME Protection**. Unified visual classes and attributes across locked, verifying, unstarred, transient rate-limited, and unlocked states so transient network or GitHub API `403/429` errors never downgrade unlocked themes, while preserving active input focus, IME composition, selection ranges, and scroll positions during background settings and account refreshes, alongside continued optimizations.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.79 - 2026-12-26
+
+### 简体中文
+- 修复长跨度会话下执行轨迹瀑布流时间标尺刻度重叠与同轮次峰值标记重复刷屏问题, 支持多小时 `h:mm:ss` 自适应像素间距、全量保留压缩事件及轨道胶囊优先级防碰撞布局.
+- 加固配额看板与左下角侧栏账号浮层数值解析, 严格区分真实 `0%` 耗尽与未采样/瞬态失败空值, 按账号稳态保留上次有效百分比或展示中性 `--` 占位符.
+- 消除 Founders Gold 星标解锁卡片五态视觉歧义并防止瞬态网络限流撤销已解锁状态, 保护设置页与账号备注编辑框 (含 IME 组词期) 在后台刷新时的焦点与选区, 并继续优化.
+
+### English
+- Eliminated Execution Trace ruler label overlaps and duplicate per-turn cost spike flags on multi-hour sessions via width-aware `h:mm:ss` tick stepping, full compaction retention, and priority-based horizontal flag collision avoidance.
+- Hardened Quota Board and Sidebar Account popover parsing to distinguish genuine `0%` exhaustion from unhydrated or transient null payloads, retaining per-account last-valid stale snapshots or neutral `--` placeholders.
+- Disambiguated Founders Gold five-state badge visuals so transient network/rate-limit errors never downgrade unlocked status, and preserved active input focus, IME composition, and selection ranges across background settings refreshes, with continued optimizations.
 
 ## v1.1.78 - 2026-12-26
 

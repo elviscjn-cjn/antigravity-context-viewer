@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.78 (2026-12-26)</b> · Accelerates 2,000+ step analytics panels with O(1) signature short-circuits and lazy rendering, adds keyboard scrubbing &amp; live AI streaming stability to code-collapse chevrons, and upgrades Electron 33+ DevToolsActivePort WebSocket diagnostics · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.79 (2026-12-26)</b> · Introduces multi-hour adaptive Execution Trace ruler spacing with per-turn spike deduplication, guards Quota Board &amp; Sidebar Account popovers against false 0% transient alerts, and protects active settings input focus &amp; IME states · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elvisc06/antigravity-context-viewer/releases">Releases</a></b></p>

@@ -508,7 +508,10 @@ const TEST_FILES = [
   'tests/meter-w42-issue516-session-switch-perf.test.js',
   'tests/meter-w43-cdp-pipe-and-frozen-page-diagnostics.test.js',
   'tests/meter-w43-long-session-panels-perf-and-bounds.test.js',
-  'tests/meter-w43-code-collapse-streaming-keyboard-and-resize.test.js'
+  'tests/meter-w43-code-collapse-streaming-keyboard-and-resize.test.js',
+  'tests/meter-w44-trace-ruler-anti-overlap-and-flag-dedup.test.js',
+  'tests/meter-w44-quota-transient-null-vs-zero-guard.test.js',
+  'tests/meter-w44-founders-badge-clarity-and-settings-focus.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);
