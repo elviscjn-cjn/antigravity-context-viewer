@@ -1,50 +1,60 @@
-# v1.1.82
+# v1.1.83
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.82_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.82_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.82_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.82.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.83_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.83_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.83_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.83.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **Electron 隔离执行上下文 `preload` 汉化实例协同卸载与 Antigravity 2.42+ 模型选择器边界补齐 (`#576`, `#577`)**. 在 `live-i18n` 通过 CDP 热更新配置或关闭客户端汉化时, 自动枚举当前窗口所有 `isolated` 执行上下文, 将已驻留的 `preload` 汉化实例还原并断开其 `MutationObserver` 与悬停监听器 (同时支持探测 `preload-isolated` 运行状态), 消除跨上下文双观察器争夺导致的旧译文闪回; 并在双端 `i18n-runtime.js` 补齐 `model-selector-effort-group-row`、`model-selector-orchestrator` 与 `model-selector-orchestrator-model` 边界以统一推理档位术语.
-- **实时思考与工作计时标题 `0ms` 同步翻写 (`#574`)**. 为 `Thinking for Xs`、`Working...`、`Worked for Xs` 等高频秒表型短文本增加有界本地同步翻写快路径, 在 `MutationObserver` 回调内即时改写而无需等待 `240ms` 流式防抖, 消除每秒读秒跳变时的英文闪回.
-- **侧边栏「上下文汇总」锚点防误挂与动态背景毛玻璃输入卡流光单例守护 (`#573`, `#575`)**. 排除会话行与自定义侧栏按钮被误选为导航锚点、剥离继承的 `absolute` / `inset-0` 定位类并在 `plugins-button` 晚到时自动迁移自愈; 输入框流光优先锁定透明毛玻璃内卡 `.surface-composer-card` 并增加热重载控制器单例防重入与孤立画布清理; 同时加固社区讨论页刷新按钮 DOM 兼容护栏, 并继续优化.
+- **存储清理保险箱两阶段 `staging` 崩溃恢复与删除前 TOCTOU 软链接防护**. 当清理中途遇到磁盘 I/O 或 `partial` 清单写盘 `ENOSPC` 异常时, 完整保留磁盘上已签名的 `staging` 清单与 `blobs` 备份供重启后列举并通过 `COPYFILE_EXCL` 原子无损恢复缺失文件 (同时不覆盖磁盘已有文件); 在实际执行 `unlink` 前新增逐级无软链接路径链、`realpath` 受管边界与文件身份指纹二次复核, 阻断目录 Junction / 软链接或硬链接调包误删.
+- **Windows 后台子进程零闪窗与主进程延迟恢复 / 常驻守护 `spawn ENOENT` 防护**. 为账号模块的后台 Node 探测内联显式锁定 `windowsHide: true`; 为插件安装器延迟 `app.asar` 恢复与常驻守护进程补齐缺失绝对 `nodeBin` 及 `.asar` 虚拟路径前置拦截、外部真实脚本自动回退与 `try/catch` + `error` 监听保护, 防止无效二进制或虚拟路径异常击穿主进程.
+- **悬浮球 Windows 最小化离屏停帧唤醒与主会话 / 紧凑右侧栏轻量省内存模式联动**. 在窗口处于 Windows `<= -30000` 最小化坐标或后台隐藏时 (保留多联 4K 副屏正常负坐标), 悬浮球、主会话面板与紧凑右侧栏自动短路 DOM 样式写入与动画调度并在任务栏 `focus` 时单帧合并补绘; 开启轻量省内存模式 (`#572`) 时联动停用双面板脉冲定时器与内联毛玻璃合成层, 完整保留数据刷新、抽屉与键盘交互, 并继续优化.
 
 ### 致谢
 
-- 感谢社区贡献者 `@zhanghf170-dotcom` 提交 PR `#573`、`#574`、`#575`、`#576` 与 Issue `#577`.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1182-en">
+<details id="v1183-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.82_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.82_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.82_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.82.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.83_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.83_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.83_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.83.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Electron Isolated Context Preload Observer Disposal & Antigravity 2.42+ Model-Selector Boundaries (`#576`, `#577`)**. Updated `live-i18n` CDP hot-update and disable flows to enumerate `isolated` execution contexts, restore hidden brand titles, and dispose active preload `i18n-runtime.js` observers and hover listeners (with `preload-isolated` probe reporting) so dynamic DOM nodes no longer revert to legacy translations; added `model-selector-effort-group-row`, `model-selector-orchestrator`, and `model-selector-orchestrator-model` boundaries to both `i18n-runtime.js` copies.
-- **Synchronous `0ms` Live Thinking & Working Timer Header Translation (`#574`)**. Added a bounded synchronous local fast-path for `Thinking for Xs`, `Working...`, and `Worked for Xs` timer mutations so per-second ticks translate in `0ms` without a `240ms` debounce English flash.
-- **Sidebar Insights Anchor Guard & Glassmorphic Composer-Glow Singleton Protection (`#573`, `#575`)**. Guarded `findSidebarInsightsAnchor` against conversation rows and `customize-sidebar-button`, stripped inherited `absolute` / `inset-0` positioning classes, and auto-migrated when `plugins-button` hydrates late; prioritized glassmorphic `.surface-composer-card` detection (`backdrop-filter` / `box-shadow`) and hot-reload singleton cleanup in `composer-glow`, hardened refresh-icon DOM guards in Community Lounge, with continued optimizations.
+- **Two-Phase Staging Vault Crash Recovery & Pre-Unlink TOCTOU Symlink Guards**. Preserved signed `staging` vault manifests and `blobs` backups on mid-reclaim I/O or `ENOSPC` failures so missing files list and restore losslessly via `COPYFILE_EXCL` without overwriting intact files; added pre-`unlink` symlink/junction chain, managed `realpath`, and file-identity (`dev` / `ino` / `size` / `mtimeMs`) re-verification to block TOCTOU directory swaps.
+- **Windows Zero-Console Subprocess Guards & Main-Process `spawn ENOENT` / `.asar` Hardening**. Locked inline `windowsHide: true` across background Node runtime probes in account management, and added preflight `.asar` virtual-path / missing `nodeBin` validation, external live-runtime script fallback, and `try/catch` + `error` listener guards across deferred ASAR restore and persistent host guard daemons.
+- **Windows `-30000` Minimized Frame Suspension & Session/Compact Panel Lite-Mode Sync**. Short-circuited DOM style writes and rAF scheduling across the floating orb, Full Session Panel, and Compact Right Pane while minimized (`<= -30000` offscreen coordinates, preserving multi-monitor negative coordinates) with single-frame `focus` wake recovery; synchronized `data-ag-lite-mode` (`#572`) to suspend panel pulse timers and inline `backdrop-filter` blur while keeping all metrics and interactions intact, with continued optimizations.
 
 ### Credits
 
-- Thanks to `@zhanghf170-dotcom` for contributing PRs `#573`, `#574`, `#575`, `#576`, and reporting Issue `#577`.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.83 - 2026-12-26
+
+### 简体中文
+- 加固存储清理保险箱两阶段 `staging` 事务在磁盘 I/O 或 `ENOSPC` 中断下的保留列举与原子防覆盖还原闭环, 并补齐 `unlink` 前逐级无软链接、`realpath` 与文件指纹二次 TOCTOU 复核.
+- 为后台 Node 运行时探测内联锁定 `windowsHide: true`, 并为插件延迟 `app.asar` 恢复与常驻守护补齐 `.asar` 虚拟路径拦截、外部脚本回退及 `spawn` 异常监听防护.
+- 为悬浮球、主会话面板与紧凑右侧栏补齐 Windows `<= -30000` 最小化离屏零样式写入停帧、`focus` 单帧唤醒补绘及轻量省内存模式 (`#572`) 深度联动, 并继续优化.
+
+### English
+- Preserved signed two-phase `staging` vault manifests across mid-reclaim I/O or `ENOSPC` interruptions for lossless `COPYFILE_EXCL` recovery of missing files, paired with pre-`unlink` TOCTOU symlink/junction, `realpath`, and file-identity re-verification.
+- Enforced inline `windowsHide: true` on background runtime probes and hardened deferred ASAR restore and host-guard daemons with `.asar` virtual-path rejection, external script fallback, and `spawn` error guards.
+- Suspended DOM style writes and rAF loops while minimized (`<= -30000`) with single-frame `focus` wake recovery across the floating orb, Full Session Panel, and Compact Right Pane, and linked both panels into `Lite Low-Memory Mode` (`#572`), with continued optimizations.
 
 ## v1.1.82 - 2026-12-26
 

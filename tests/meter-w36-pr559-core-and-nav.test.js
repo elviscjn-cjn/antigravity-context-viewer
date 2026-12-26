@@ -647,7 +647,18 @@ test('W36-PR559-2: rollbackUnpublishedReclaim atomically restores unlinked files
     }
     assert.ok(caught && caught.code === 'EIO');
     assert.ok(caught.manifestError && caught.manifestError.code === 'ENOSPC');
-    assert.deepEqual(caught.rollbackErrors, []);
+    assert.equal(fs.existsSync(file1), false);
+    assert.equal(sha256Hex(await fsp.readFile(file2)), meta2.sha256);
+    const recoveryScanner = storageStats.createSessionStorageScanner({
+      appDataDir,
+      stateDir,
+      persistThrottleMs: 0
+    });
+    const stagingTxs = await recoveryScanner.listReclaimTransactions();
+    assert.equal(stagingTxs.length, 1);
+    assert.equal(stagingTxs[0].state, 'staging');
+    const stagingRestore = await recoveryScanner.restoreReclaimedStorage(stagingTxs[0].txId);
+    assert.equal(stagingRestore.ok, true);
     assert.equal(sha256Hex(await fsp.readFile(file1)), meta1.sha256);
     assert.equal(sha256Hex(await fsp.readFile(file2)), meta2.sha256);
   }

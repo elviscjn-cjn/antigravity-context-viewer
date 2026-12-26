@@ -522,7 +522,10 @@ const TEST_FILES = [
   'tests/meter-work-steps-thinking-timer-instant.test.js',
   'tests/meter-composer-glow-singleton-and-card.test.js',
   'tests/meter-i18n-model-selector-242.test.js',
-  'tests/meter-issue577-live-i18n-isolated-context-dispose.test.js'
+  'tests/meter-issue577-live-i18n-isolated-context-dispose.test.js',
+  'tests/meter-w47-storage-vault-crash-and-symlink-guard.test.js',
+  'tests/meter-w47-windows-hide-and-spawn-enoent-guard.test.js',
+  'tests/meter-w47-orb-minimized-and-panels-lite-mode.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);
