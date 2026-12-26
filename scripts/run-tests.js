@@ -505,7 +505,10 @@ const TEST_FILES = [
   'tests/meter-w40-code-collapse-copy-anim-32lang.test.js',
   'tests/meter-w41-star-verify-and-step-translator-proxy.test.js',
   'tests/meter-w42-code-collapse-chevron-drag-and-click.test.js',
-  'tests/meter-w42-issue516-session-switch-perf.test.js'
+  'tests/meter-w42-issue516-session-switch-perf.test.js',
+  'tests/meter-w43-cdp-pipe-and-frozen-page-diagnostics.test.js',
+  'tests/meter-w43-long-session-panels-perf-and-bounds.test.js',
+  'tests/meter-w43-code-collapse-streaming-keyboard-and-resize.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);

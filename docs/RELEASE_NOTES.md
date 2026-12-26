@@ -1,50 +1,60 @@
-# v1.1.77
+# v1.1.78
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.77_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.77_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.77_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.77.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.78_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.78_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.78_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.78.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **输入框草稿备份纳入会话磁盘占用分析与可撤销清理 (PR #569, #568)**. 扫描草稿正文与 `.data/` 附件计入独立草稿分类 (保持原有四分类会话总字节口径不变), 支持在顶栏占用浮层与存储清理中心一键清理当前会话草稿、孤儿草稿或清空全部草稿, 配套 SHA-256 回收保险箱一键还原、活跃编辑指纹校验与原地列表平滑更新.
-- **会话消息书签磁盘持久化、存储 GC 与防跨会话串台加固 (PR #571, #570)**. 将消息星标书签原子持久化至本地状态目录并接入配置同步与回收保险箱孤儿清理, 打通原生 Sidecar 白名单与 WSL2 多根目录离线保护, 隔离会话切换期间未卸载 DOM 过渡态并优化书签抽屉窄屏按钮布局与互斥收起.
-- **存储清理中心全量 32 种界面语言对齐与折叠小箭头视觉微调**. 补齐存储清理中心草稿、书签及事务状态提示的全部 32 语种母语译文, 优化代码折叠小箭头在中间拖拽停靠时的端正朝下视觉反馈, 并继续优化.
+- **两千步超长会话分析面板幂等签名短路与隐藏态惰性渲染优化**. 为请求账本表、执行轨迹瀑布流与 WizTree 上下文树图引入 `O(1)` FNV-1a 快照签名短路 (自动联动语言、主题、筛选与排序状态)、容器级事件委托、隐藏/零尺寸容器惰性跳过与恢复自动补绘, 并将快照缓存与查找映射收敛至固定上限, 显著降低超长会话稳态轮询 CPU 与重排开销.
+- **代码折叠小箭头键盘渐进调节、AI 流式刷字防打断与失焦安全收敛**. 聚焦居中折线小箭头时支持方向键、`Shift+方向键`、`Home` / `End` 渐进调节代码阅读高度并同步无障碍状态; AI 流式追加代码行期间原地平滑更新行数摘要, 保持活跃拖拽手势、手动展开态与已复制绿色胶囊反馈不被打断, 并在 `pointercancel`、窗口失焦或切后台时自动收敛清理拖拽状态.
+- **Electron 33+ `DevToolsActivePort` 浏览器 WebSocket 管道回退发现与锁屏休眠诚实诊断**. 支持在 `/json/list` 不可用时通过 `DevToolsActivePort` Browser WebSocket `Target.getTargets` 与 `attachToTarget` 发现并热注入主工作台窗口, 自动跳过 `data:` 与启动过渡冻结背景页, 并在系统锁屏或窗口休眠冻结时输出准确状态诊断, 并继续优化.
 
 ### 致谢
 
-- 感谢 Leon40818 贡献 PR #569 与 PR #571.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1177-en">
+<details id="v1178-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.77_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.77_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.77_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.77.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.78_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.78_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.78_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.78.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Composer Draft Backup Disk Inspection & Undoable Cleanup (PR #569, #568)**. Integrates composer draft texts and `.data/` attachments into topbar storage popovers and Storage Cleanup Center without altering the 4-category session byte total, supporting current-session, orphan, and two-step clear-all cleanup backed by SHA-256 vault undo, live edit fingerprint protection, and in-place row DOM updates.
-- **Persistent Session Bookmarks, Storage GC & Cross-Session Isolation (PR #571, #570)**. Persists message star bookmarks atomically on disk across localhost port rotations with config-sync and vault-backed orphan pruning, wires native Sidecar routing and WSL2 multi-root offline circuit breakers, prevents unmounted DOM transition bleed across session switches, and refines bookmark drawer button layout and mutual exclusion.
-- **32-Language Storage Cleanup Center Parity & Chevron Handle Polish**. Completed native translations across all 32 UI languages for draft, bookmark, and vault transaction states in Storage Cleanup Center, refined intermediate drag-stop orientation on collapsed code block chevrons, alongside continued optimizations.
+- **2,000+ Step Long-Session Analytics Panel Short-Circuiting & Lazy Rendering**. Added `O(1)` FNV-1a snapshot signature short-circuits (tracking locale, theme, filters, and sort order), container event delegation, hidden/`0x0` container lazy deferral with automatic `ResizeObserver` catch-up, and bounded LRU caches across Request Ledger, Execution Trace Waterfall, and WizTree Context Inspector.
+- **Code-Collapse Chevron Keyboard Scrubbing, AI Streaming Stability & Safe Drag Convergence**. Focused polyline chevron handles now support `ArrowDown`/`ArrowUp`, `Shift+Arrow`, `Home`, and `End` progressive height stepping; live AI code streaming updates line counts in place without interrupting active drags, manual expansions, or `#2E342B` `Copied` confirmation pills, with clean drag recovery on `pointercancel`, `blur`, and `visibilitychange`.
+- **Electron 33+ `DevToolsActivePort` Browser WebSocket Discovery & Frozen-Window Diagnostics**. Added Browser WebSocket `Target.getTargets` / `attachToTarget` fallback when HTTP `/json/list` is unavailable, skipped `data:` / splash placeholder targets without wasting evaluation timeouts, and introduced accurate `pageFrozen` diagnostics when the host window is suspended during OS screen lock, alongside continued optimizations.
 
 ### Credits
 
-- Thanks to Leon40818 for contributing PR #569 and PR #571.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.78 - 2026-12-26
+
+### 简体中文
+- 为请求账本表、执行轨迹瀑布流与 WizTree 上下文树图引入 2,000+ 步长会话 `O(1)` 签名短路、容器事件委托、隐藏容器惰性跳过与有界缓存回收, 大幅降低稳态轮询重绘开销.
+- 为代码折叠居中折线小箭头新增键盘方向键渐进高度步进、`Home`/`End` 快捷开合、AI 流式追加代码期原地平滑更新 (不打断活跃拖拽与已复制绿色胶囊反馈) 以及失焦安全收敛.
+- 支持通过 `DevToolsActivePort` Browser WebSocket 管道回退发现主工作台窗口并跳过 `data:` 启动冻结页, 修复系统锁屏或窗口休眠冻结时 `cli.js live` 与 `status` 的诊断提示, 并继续优化.
+
+### English
+- Optimized Request Ledger, Execution Trace Waterfall, and WizTree Context Inspector for 2,000+ step sessions with `O(1)` FNV-1a signature short-circuits, container event delegation, hidden/`0x0` lazy deferral, and bounded caches.
+- Added keyboard progressive height stepping (`ArrowDown`/`ArrowUp`, `Shift+Arrow`, `Home`, `End`), uninterrupted in-place updates during live AI code streaming, and safe `pointercancel`/`blur` drag recovery on collapsed code block chevrons.
+- Added `DevToolsActivePort` Browser WebSocket target discovery fallback, skipped `data:`/splash placeholder pages, and reported accurate `pageFrozen` diagnostics when the desktop window is suspended under OS screen lock, with continued optimizations.
 
 ## v1.1.77 - 2026-12-26
 

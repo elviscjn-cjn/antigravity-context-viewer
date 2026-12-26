@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.77 (2026-12-26)</b> · 将输入框草稿备份 (#569) 与持久化消息书签 (#571) 纳入存储清理中心, 支持 SHA-256 回收保险箱一键还原、跨会话防串台保护与全量 32 语种母语对齐 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.78 (2026-12-26)</b> · 为两千步超长会话三大分析面板引入 O(1) 签名短路与隐藏态惰性渲染, 为代码折叠折线小箭头补齐键盘渐进步进与 AI 流式刷字防打断保护, 并增强 DevToolsActivePort 管道发现与锁屏休眠诚实诊断 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elvisc06/antigravity-context-viewer/releases">下载发行包</a></b></p>
