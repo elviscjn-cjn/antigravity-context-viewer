@@ -5,7 +5,37 @@
   const MODULE_NAME = 'AGCommandPaletteAndNav';
   const GLOBAL_KEY = '__AGCommandPaletteAndNav';
   const STYLE_ID = 'ag-command-palette-and-nav-styles';
+  const LITE_MODE_ATTR = 'data-ag-lite-mode';
+  const LITE_MODE_EVENT_NAMES = Object.freeze(['ag:lite-mode-changed', 'ag-lite-mode-change']);
   const SHORTCUTS_STORAGE_KEY = 'ag.commandPalette.shortcuts.v1';
+
+  function readDomLiteModeFlag(doc) {
+    if (!doc) return null;
+    try {
+      const rootAttr = doc.documentElement && typeof doc.documentElement.getAttribute === 'function'
+        ? doc.documentElement.getAttribute(LITE_MODE_ATTR)
+        : null;
+      const bodyAttr = doc.body && typeof doc.body.getAttribute === 'function'
+        ? doc.body.getAttribute(LITE_MODE_ATTR)
+        : null;
+      if (rootAttr === 'true' || bodyAttr === 'true') return true;
+      if (rootAttr === 'false' || bodyAttr === 'false') return false;
+    } catch { }
+    return null;
+  }
+
+  function extractLiteModeEventFlag(ev) {
+    if (!ev || typeof ev !== 'object') return null;
+    const detail = ev.detail;
+    if (typeof detail === 'boolean') return detail;
+    if (detail && typeof detail === 'object') {
+      if (typeof detail.enabled === 'boolean') return detail.enabled;
+      if (typeof detail.active === 'boolean') return detail.active;
+      if (typeof detail.liteMode === 'boolean') return detail.liteMode;
+      if (typeof detail.lite === 'boolean') return detail.lite;
+    }
+    return null;
+  }
   const BOOKMARKS_STORAGE_KEY = 'ag.sessionBookmarks.v1';
   const BOOKMARKS_CHANGED_EVENT = 'ag:session-bookmarks-changed';
   const BOOKMARK_STAR_GUIDE_STORAGE_KEY = 'ag.bookmarkStarGuideSeen.v1';
@@ -3635,6 +3665,79 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
     transition: none !important;
   }
 }
+:root[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root,
+body[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root,
+#ag-cmdk-nav-root[${LITE_MODE_ATTR}="true"] {
+  --ag-cp-bg: rgba(24, 26, 31, 0.98);
+  --ag-cp-panel: rgba(30, 33, 39, 0.98);
+  --ag-cp-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+}
+:root[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root.light-theme:not(.dark-theme):not([data-ag-cp-theme="dark"]),
+:root[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root[data-ag-cp-theme="light"]:not(.dark-theme),
+body[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root.light-theme:not(.dark-theme):not([data-ag-cp-theme="dark"]),
+body[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root[data-ag-cp-theme="light"]:not(.dark-theme),
+#ag-cmdk-nav-root[${LITE_MODE_ATTR}="true"].light-theme:not(.dark-theme):not([data-ag-cp-theme="dark"]),
+#ag-cmdk-nav-root[${LITE_MODE_ATTR}="true"][data-ag-cp-theme="light"]:not(.dark-theme) {
+  --ag-cp-bg: rgba(248, 250, 252, 0.98);
+  --ag-cp-panel: rgba(255, 255, 255, 0.98);
+  --ag-cp-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+}
+:root[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root,
+:root[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root *,
+:root[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root *::before,
+:root[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root *::after,
+body[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root,
+body[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root *,
+body[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root *::before,
+body[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root *::after,
+#ag-cmdk-nav-root[${LITE_MODE_ATTR}="true"],
+#ag-cmdk-nav-root[${LITE_MODE_ATTR}="true"] *,
+#ag-cmdk-nav-root[${LITE_MODE_ATTR}="true"] *::before,
+#ag-cmdk-nav-root[${LITE_MODE_ATTR}="true"] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: none !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  animation: none !important;
+  will-change: auto !important;
+}
+:root[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root .ag-cp-overlay,
+body[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root .ag-cp-overlay,
+#ag-cmdk-nav-root[${LITE_MODE_ATTR}="true"] .ag-cp-overlay {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(8, 9, 12, 0.76) !important;
+}
+:root[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root.light-theme:not(.dark-theme):not([data-ag-cp-theme="dark"]) .ag-cp-overlay,
+:root[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root[data-ag-cp-theme="light"]:not(.dark-theme) .ag-cp-overlay,
+body[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root.light-theme:not(.dark-theme):not([data-ag-cp-theme="dark"]) .ag-cp-overlay,
+body[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root[data-ag-cp-theme="light"]:not(.dark-theme) .ag-cp-overlay,
+#ag-cmdk-nav-root[${LITE_MODE_ATTR}="true"].light-theme:not(.dark-theme):not([data-ag-cp-theme="dark"]) .ag-cp-overlay,
+#ag-cmdk-nav-root[${LITE_MODE_ATTR}="true"][data-ag-cp-theme="light"]:not(.dark-theme) .ag-cp-overlay {
+  background: rgba(15, 23, 42, 0.36) !important;
+}
+:root[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root .ag-cp-panel,
+:root[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root .ag-cp-drawer,
+:root[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root .ag-nav-capsule,
+:root[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root .ag-nav-toast,
+:root[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root .ag-star-guide-popover,
+body[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root .ag-cp-panel,
+body[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root .ag-cp-drawer,
+body[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root .ag-nav-capsule,
+body[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root .ag-nav-toast,
+body[${LITE_MODE_ATTR}="true"] #ag-cmdk-nav-root .ag-star-guide-popover,
+#ag-cmdk-nav-root[${LITE_MODE_ATTR}="true"] .ag-cp-panel,
+#ag-cmdk-nav-root[${LITE_MODE_ATTR}="true"] .ag-cp-drawer,
+#ag-cmdk-nav-root[${LITE_MODE_ATTR}="true"] .ag-nav-capsule,
+#ag-cmdk-nav-root[${LITE_MODE_ATTR}="true"] .ag-nav-toast,
+#ag-cmdk-nav-root[${LITE_MODE_ATTR}="true"] .ag-star-guide-popover {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: var(--ag-cp-thinking-bg, rgba(24, 26, 31, 0.98)) !important;
+  border-color: var(--ag-cp-thinking-border, rgba(255, 255, 255, 0.18));
+  box-shadow: var(--ag-cp-shadow);
+}
 `;
   }
 
@@ -4142,6 +4245,102 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       return 'system';
     }
 
+    let liteModeEventState = null;
+    let liteModeListener = null;
+    let liteModeTargets = [];
+    let liteModeAttrObserver = null;
+
+    function isLiteModeActive() {
+      const domFlag = readDomLiteModeFlag(doc);
+      if (domFlag !== null) return domFlag;
+      return liteModeEventState === true;
+    }
+
+    function syncRootLiteModeAttr() {
+      if (!dom.root) return;
+      const active = isLiteModeActive();
+      if (active) {
+        if (typeof dom.root.setAttribute === 'function' && (typeof dom.root.getAttribute !== 'function' || dom.root.getAttribute(LITE_MODE_ATTR) !== 'true')) {
+          dom.root.setAttribute(LITE_MODE_ATTR, 'true');
+        }
+      } else if (typeof dom.root.removeAttribute === 'function' && (typeof dom.root.getAttribute !== 'function' || dom.root.getAttribute(LITE_MODE_ATTR) !== null)) {
+        dom.root.removeAttribute(LITE_MODE_ATTR);
+      }
+    }
+
+    function handleLiteModeEvent(ev) {
+      const domFlag = readDomLiteModeFlag(doc);
+      const evFlag = extractLiteModeEventFlag(ev);
+      if (domFlag !== null) {
+        liteModeEventState = null;
+      } else if (evFlag !== null) {
+        liteModeEventState = evFlag;
+      } else {
+        liteModeEventState = null;
+      }
+      syncRootLiteModeAttr();
+    }
+
+    function attachLiteModeWatchers() {
+      if (!liteModeListener) {
+        liteModeListener = (ev) => {
+          if (controllerDisposed) return;
+          handleLiteModeEvent(ev);
+        };
+        const candidateTargets = [];
+        if (navWindow && typeof navWindow.addEventListener === 'function') candidateTargets.push(navWindow);
+        if (doc && doc !== navWindow && typeof doc.addEventListener === 'function') candidateTargets.push(doc);
+        for (let tIdx = 0; tIdx < candidateTargets.length; tIdx += 1) {
+          const tgt = candidateTargets[tIdx];
+          for (let eIdx = 0; eIdx < LITE_MODE_EVENT_NAMES.length; eIdx += 1) {
+            try { tgt.addEventListener(LITE_MODE_EVENT_NAMES[eIdx], liteModeListener); } catch { }
+          }
+          liteModeTargets.push(tgt);
+        }
+      }
+      const MutationObs = (navWindow && navWindow.MutationObserver) || (rootScope && rootScope.MutationObserver) || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (!liteModeAttrObserver && MutationObs && doc) {
+        const obsTargets = [];
+        if (doc.documentElement) obsTargets.push(doc.documentElement);
+        if (doc.body && doc.body !== doc.documentElement) obsTargets.push(doc.body);
+        if (obsTargets.length > 0) {
+          try {
+            liteModeAttrObserver = new MutationObs(() => {
+              if (controllerDisposed) return;
+              const domFlag = readDomLiteModeFlag(doc);
+              if (domFlag !== null) liteModeEventState = null;
+              syncRootLiteModeAttr();
+            });
+            for (let i = 0; i < obsTargets.length; i += 1) {
+              liteModeAttrObserver.observe(obsTargets[i], { attributes: true, attributeFilter: [LITE_MODE_ATTR] });
+            }
+          } catch {
+            liteModeAttrObserver = null;
+          }
+        }
+      }
+      syncRootLiteModeAttr();
+    }
+
+    function detachLiteModeWatchers() {
+      if (liteModeListener) {
+        for (let tIdx = 0; tIdx < liteModeTargets.length; tIdx += 1) {
+          const tgt = liteModeTargets[tIdx];
+          if (!tgt || typeof tgt.removeEventListener !== 'function') continue;
+          for (let eIdx = 0; eIdx < LITE_MODE_EVENT_NAMES.length; eIdx += 1) {
+            try { tgt.removeEventListener(LITE_MODE_EVENT_NAMES[eIdx], liteModeListener); } catch { }
+          }
+        }
+      }
+      liteModeTargets = [];
+      liteModeListener = null;
+      liteModeEventState = null;
+      if (liteModeAttrObserver) {
+        try { liteModeAttrObserver.disconnect(); } catch { }
+        liteModeAttrObserver = null;
+      }
+    }
+
     function applyRootTheme() {
       if (!dom.root) return;
       const theme = resolveTheme();
@@ -4149,6 +4348,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       if (typeof dom.root.setAttribute === 'function') {
         dom.root.setAttribute('data-ag-cp-theme', theme);
       }
+      syncRootLiteModeAttr();
     }
 
     function refreshCommandItems() {
@@ -9597,7 +9797,8 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
         pendingWorkCount: incQueue.walkStack.length
           + Math.max(0, incQueue.preList.length - incQueue.preHead)
           + Math.max(0, incQueue.starList.length - incQueue.starHead),
-        hasActiveRaf: dom.enhanceRaf != null || dom.navGeoRaf != null
+        hasActiveRaf: dom.enhanceRaf != null || dom.navGeoRaf != null,
+        liteModeActive: isLiteModeActive()
       };
     }
 
@@ -10238,6 +10439,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
         if (head && typeof head.appendChild === 'function') head.appendChild(styleEl);
       }
       if (!buildRootDom()) return api;
+      attachLiteModeWatchers();
       if (typeof dom.root.addEventListener === 'function') {
         dom.root.addEventListener('click', onRootClick);
         dom.root.addEventListener('input', onRootInput);
@@ -10514,6 +10716,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       }
       questionCountDirty = false;
       detachNavCapsuleWatchers();
+      detachLiteModeWatchers();
       destroyBookmarkStarGuide();
       syncRootNavObscuredAttr(false);
       if (dom.navToastTimer && clearTimer) {
@@ -10822,6 +11025,8 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
     MODULE_NAME,
     GLOBAL_KEY,
     STYLE_ID,
+    LITE_MODE_ATTR,
+    LITE_MODE_EVENT_NAMES,
     SHORTCUTS_STORAGE_KEY,
     BOOKMARKS_STORAGE_KEY,
     BOOKMARKS_CHANGED_EVENT,

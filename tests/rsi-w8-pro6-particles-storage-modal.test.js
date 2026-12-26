@@ -982,18 +982,21 @@ test('R8-12 session-storage-ui：后台回包保留搜索框实例/选区/焦点
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(env.doc.getElementById('ag-scc-undo-restore-btn'), null);
 
+  const firstFocusable = env.doc.getElementById('ag-scc-refresh-btn') || env.doc.getElementById('ag-scc-close-btn');
   const closeBtn = env.doc.getElementById('ag-scc-close-btn');
-  closeBtn.focus();
+  assert.ok(firstFocusable && closeBtn);
+  firstFocusable.focus();
   const shiftTabEvt = env.doc.dispatchEvent({ type: 'keydown', key: 'Tab', shiftKey: true });
   assert.equal(shiftTabEvt.defaultPrevented, true);
   assert.equal(shiftTabEvt.propagationStopped, true);
   const lastFocusable = env.doc.activeElement;
+  assert.notEqual(lastFocusable, firstFocusable);
   assert.notEqual(lastFocusable, closeBtn);
 
   const forwardTabEvt = env.doc.dispatchEvent({ type: 'keydown', key: 'Tab', shiftKey: false });
   assert.equal(forwardTabEvt.defaultPrevented, true);
   assert.equal(forwardTabEvt.propagationStopped, true);
-  assert.equal(env.doc.activeElement, closeBtn);
+  assert.equal(env.doc.activeElement, firstFocusable);
 
   env.doc.dispatchEvent({ type: 'keydown', key: 'Escape' });
   assert.equal(ctrl.isCleanupCenterOpen(), false);
