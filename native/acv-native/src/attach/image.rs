@@ -1,7 +1,9 @@
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
+#[cfg(test)]
 use std::path::Path;
 
+#[cfg(test)]
 use crate::fsguard::open_rb_nofollow;
 
 const MAX_JPEG_SCAN_BYTES: u64 = 16 * 1024 * 1024;
@@ -305,6 +307,7 @@ pub fn parse_image_dimensions_file(f: &mut File) -> Option<(u32, u32)> {
     None
 }
 
+#[cfg(test)]
 pub fn parse_image_dimensions(path: &Path) -> Option<(u32, u32)> {
     let mut f = open_rb_nofollow(path).ok()?;
     parse_image_dimensions_file(&mut f)
