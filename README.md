@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.76 (2026-12-26)</b> · Introduces a centered polyline chevron handle on collapsed code blocks supporting single-click toggle and smooth vertical drag-to-scrub height, accelerates 1,700+ step long-session switching (#516), and aligns full-width bottom table fade masks · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.77 (2026-12-26)</b> · Integrates composer draft backups (#569) and disk-persisted session bookmarks (#571) into Storage Cleanup Center with SHA-256 vault undo, cross-session isolation, and full 32-language localization parity · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elvisc06/antigravity-context-viewer/releases">Releases</a></b></p>

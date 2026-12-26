@@ -1,48 +1,62 @@
-# v1.1.76
+# v1.1.77
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.76_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.76_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.76_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.76.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.77_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.77_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.77_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.77.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **代码折叠栏居中折线小箭头与点击/拖拽双交互**. 移除原右侧「展开代码」文字胶囊框, 在折叠栏水平正中央呈现直观的纯折线小箭头图案; 轻点小箭头即可一键完整展开或收回折叠, 按住小箭头上下拖动即可实时跟手拉伸或收窄代码可视高度 (支持中间阅读高度自由停靠、首尾自动锁态与收回时视口滚动锚定).
-- **千步长会话切换响应与后台线程热缓存优化 (#516)**. 移除会话时间线热缓存指纹中的 30 秒时间戳并按会话隔离账本写入纪元, 将后台 History Worker 空闲保活延长至 10 分钟并改为按单 `.db` 文件增量复用子代理索引; 前端会话快照扩容至 64 槽 6 小时有效期并支持分屏增量续拉, 同步优化压缩横幅有界检测、消息星标时间分片与回合尾标线性对齐.
-- **宽表格底部渐隐遮罩全宽对齐**. 修复出血宽表格滚至输入框上方边缘时中间被内缩渐变遮罩压暗而左右两翼外露的问题, 并继续优化.
+- **输入框草稿备份纳入会话磁盘占用分析与可撤销清理 (PR #569, #568)**. 扫描草稿正文与 `.data/` 附件计入独立草稿分类 (保持原有四分类会话总字节口径不变), 支持在顶栏占用浮层与存储清理中心一键清理当前会话草稿、孤儿草稿或清空全部草稿, 配套 SHA-256 回收保险箱一键还原、活跃编辑指纹校验与原地列表平滑更新.
+- **会话消息书签磁盘持久化、存储 GC 与防跨会话串台加固 (PR #571, #570)**. 将消息星标书签原子持久化至本地状态目录并接入配置同步与回收保险箱孤儿清理, 打通原生 Sidecar 白名单与 WSL2 多根目录离线保护, 隔离会话切换期间未卸载 DOM 过渡态并优化书签抽屉窄屏按钮布局与互斥收起.
+- **存储清理中心全量 32 种界面语言对齐与折叠小箭头视觉微调**. 补齐存储清理中心草稿、书签及事务状态提示的全部 32 语种母语译文, 优化代码折叠小箭头在中间拖拽停靠时的端正朝下视觉反馈, 并继续优化.
 
 ### 致谢
 
+- 感谢 Leon40818 贡献 PR #569 与 PR #571.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1176-en">
+<details id="v1177-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.76_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.76_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.76_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.76.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.77_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.77_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.77_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.77.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Centered Polyline Chevron Handle with Click & Smooth Vertical Drag on Collapsed Code Blocks**. Replaced the bordered Expand text button with a clean horizontally centered polyline chevron icon; click once to expand or collapse in full, or press and drag vertically to scrub visible code height smoothly in real time with free intermediate stops, end-zone magnetic snapping, and scroll-anchor preservation.
-- **Long-Session Switching Latency & Worker Cache Optimization (#516)**. Removed 30s idle timestamps from timeline hot-cache fingerprints, isolated ledger write epochs per session, extended History Worker idle keep-alive to 10 minutes with per-file incremental SQLite subagent indexing, expanded renderer session snapshots to 64 slots / 6h TTL with incremental split-pane offsets, and replaced full-tree DOM scans and `O(M × T)` turn-footer lookups with bounded/linear paths.
-- **Full-Width Bottom Fade Alignment for Wide Tables**. Aligned the conversation viewport's bottom fade gradient across the full `md-table-bleed` width so wide Markdown tables fade evenly above the composer without unmasked side wings, alongside continued optimizations.
+- **Composer Draft Backup Disk Inspection & Undoable Cleanup (PR #569, #568)**. Integrates composer draft texts and `.data/` attachments into topbar storage popovers and Storage Cleanup Center without altering the 4-category session byte total, supporting current-session, orphan, and two-step clear-all cleanup backed by SHA-256 vault undo, live edit fingerprint protection, and in-place row DOM updates.
+- **Persistent Session Bookmarks, Storage GC & Cross-Session Isolation (PR #571, #570)**. Persists message star bookmarks atomically on disk across localhost port rotations with config-sync and vault-backed orphan pruning, wires native Sidecar routing and WSL2 multi-root offline circuit breakers, prevents unmounted DOM transition bleed across session switches, and refines bookmark drawer button layout and mutual exclusion.
+- **32-Language Storage Cleanup Center Parity & Chevron Handle Polish**. Completed native translations across all 32 UI languages for draft, bookmark, and vault transaction states in Storage Cleanup Center, refined intermediate drag-stop orientation on collapsed code block chevrons, alongside continued optimizations.
 
 ### Credits
 
+- Thanks to Leon40818 for contributing PR #569 and PR #571.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.77 - 2026-12-26
+
+### 简体中文
+- 合入输入框草稿备份磁盘占用分析与快速清理 (PR #569, #568), 支持顶栏浮层与存储清理中心清理当前会话草稿、孤儿草稿及二次确认清空全部草稿, 配套 SHA-256 回收保险箱一键还原与原地平滑刷新.
+- 合入会话书签磁盘持久化与存储 GC 管控 (PR #571, #570), 支持跨随机端口留存、配置同步、Sidecar 路由白名单、WSL2 多根目录离线防误删、跨会话 DOM 隔离与书签抽屉窄屏防溢出布局.
+- 补齐存储清理中心草稿、书签及保险箱事务提示的全部 32 种界面语言母语译文, 微调代码折叠小箭头半展开停靠朝向, 并继续优化.
+
+### English
+- Merged composer draft backup disk usage inspection and quick cleanup (PR #569, #568) across the topbar storage popover and Storage Cleanup Center with current-session/orphan/clear-all actions, SHA-256 vault undo, and in-place smooth row updates.
+- Merged disk-persisted session bookmarks and storage GC governance (PR #571, #570) with port-rotation survival, config sync, Sidecar route allowlisting, WSL2 multi-root offline safety guards, cross-session DOM isolation, and responsive drawer layout polish.
+- Completed 32-language native localization parity across Storage Cleanup Center draft, bookmark, and vault transaction notices, refined partial drag-stop chevron orientation on collapsed code blocks, with continued optimizations.
 
 ## v1.1.76 - 2026-12-26
 
