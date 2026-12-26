@@ -758,14 +758,50 @@
     })
   });
 
+  const INSIGHTS_LANG_LOOKUP = Object.freeze((() => {
+    const codes = [
+      'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de',
+      'pt-BR', 'it', 'ru', 'uk', 'ar', 'hi', 'id', 'vi',
+      'th', 'tr', 'nl', 'pl', 'nb-NO', 'es-419', 'bn', 'cs',
+      'fi', 'fil', 'kk', 'ms', 'ro', 'si', 'sv', 'uz'
+    ];
+    const map = Object.create(null);
+    for (const c of codes) {
+      const lo = c.toLowerCase();
+      map[lo] = c;
+      map[lo.replace(/-/g, '_')] = c;
+      const base = lo.split('-')[0];
+      if (!map[base] && base !== 'zh') map[base] = c;
+    }
+    map['zh'] = 'zh-CN';
+    map['zh-hans'] = 'zh-CN';
+    map['zh_hans'] = 'zh-CN';
+    map['zh-sg'] = 'zh-CN';
+    map['zh-hk'] = 'zh-TW';
+    map['zh_hk'] = 'zh-TW';
+    map['zh-mo'] = 'zh-TW';
+    map['zh-hant'] = 'zh-TW';
+    map['zh_hant'] = 'zh-TW';
+    map['pt'] = 'pt-BR';
+    map['nb'] = 'nb-NO';
+    map['no'] = 'nb-NO';
+    map['tl'] = 'fil';
+    return map;
+  })());
+
   function resolveLang(lang) {
     if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_NORMALIZE_PANEL_LANG__ === 'function') {
       return globalThis.__AG_NORMALIZE_PANEL_LANG__(lang);
     }
-    const raw = String(lang || 'zh-CN');
-    if (raw === 'zh-TW' || /^zh[-_](tw|hk|mo|hant)/i.test(raw)) return 'zh-TW';
-    if (/^en/i.test(raw)) return 'en';
-    return 'zh-CN';
+    const raw = String(lang || '').trim().toLowerCase().replace(/_/g, '-');
+    if (!raw) return 'zh-CN';
+    if (INSIGHTS_LANG_LOOKUP[raw]) return INSIGHTS_LANG_LOOKUP[raw];
+    const base = raw.split('-')[0];
+    if (base === 'zh') {
+      return /(?:tw|hk|mo|hant)/.test(raw) ? 'zh-TW' : 'zh-CN';
+    }
+    if (base === 'es' && /419|mx|ar|co|cl|pe/.test(raw)) return 'es-419';
+    return INSIGHTS_LANG_LOOKUP[base] || 'zh-CN';
   }
 
   function getInsightsCopy(lang) {
@@ -773,7 +809,306 @@
     if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_LOCALIZE_DICT__ === 'function') {
       return globalThis.__AG_LOCALIZE_DICT__(norm, INSIGHTS_I18N, 'insights');
     }
-    return INSIGHTS_I18N[norm] || INSIGHTS_I18N['zh-CN'];
+    return INSIGHTS_I18N[norm] || INSIGHTS_I18N.en || INSIGHTS_I18N['zh-CN'];
+  }
+
+  const IV_MAX_PHYSICAL_TPS = 5000;
+  const IV_SLEEP_TTFT_RATIO = 1.05;
+  const IV_SLEEP_TTFT_GRACE_MS = 500;
+
+  function ivHasExplicitInvalidNum(rawVal, allowZero = true) {
+    if (rawVal === undefined || rawVal === null || rawVal === '') return false;
+    if (typeof rawVal === 'boolean') return true;
+    const n = Number(rawVal);
+    if (!Number.isFinite(n)) return true;
+    return allowZero ? n < 0 : n <= 0;
+  }
+
+  function sanitizeInsightsSpeedRecord(rec) {
+    if (!rec || typeof rec !== 'object') {
+      return { disqualified: true, durationMs: null, ttftMs: null, tps: null, toolDurationMs: 0 };
+    }
+    const arch = rec.speedArchive && typeof rec.speedArchive === 'object' ? rec.speedArchive : null;
+    const rawToolMs = Number(rec.toolDurationMs ?? 0);
+    const toolDurationMs = Number.isFinite(rawToolMs) && rawToolMs > 0 ? rawToolMs : 0;
+
+    if ((rec.status && String(rec.status).toLowerCase() !== 'final') || rec.isEstimated === true || rec.isSynthetic === true) {
+      return { disqualified: true, durationMs: null, ttftMs: null, tps: null, toolDurationMs };
+    }
+
+    const hasOutField = rec.outputTokens !== undefined || rec.output !== undefined || (arch !== null && arch.outputTokens !== undefined);
+    const rawOut = rec.outputTokens ?? rec.output ?? arch?.outputTokens;
+    if (hasOutField) {
+      const outNum = Number(rawOut);
+      if (!Number.isFinite(outNum) || outNum <= 0) {
+        return { disqualified: true, durationMs: null, ttftMs: null, tps: null, toolDurationMs };
+      }
+    }
+
+    const rawDurTop = rec.durationMs ?? rec.elapsedMs ?? rec.genDurationMs ?? (rec.durationSec !== undefined ? rec.durationSec : undefined);
+    const rawDurArch = arch ? (arch.durationMs ?? arch.durationSec) : undefined;
+    const rawTtftTop = rec.ttftMs ?? (rec.ttftSec !== undefined ? rec.ttftSec : undefined);
+    const rawTtftArch = arch ? (arch.ttftMs ?? arch.ttftSec) : undefined;
+    const rawTpsTop = rec.streamingTps ?? rec.streamTps ?? rec.tps ?? rec.tokensPerSec ?? rec.e2eTps;
+    const rawTpsArch = arch ? (arch.streamingTps ?? arch.tps ?? arch.tokensPerSec) : undefined;
+
+    if (
+      ivHasExplicitInvalidNum(rawDurTop, false)
+      || ivHasExplicitInvalidNum(rawDurArch, false)
+      || ivHasExplicitInvalidNum(rec.streamingSec, true)
+      || ivHasExplicitInvalidNum(arch?.streamingSec, true)
+      || ivHasExplicitInvalidNum(rawTtftTop, true)
+      || ivHasExplicitInvalidNum(rawTtftArch, true)
+      || ivHasExplicitInvalidNum(rawTpsTop, true)
+      || ivHasExplicitInvalidNum(rawTpsArch, true)
+    ) {
+      return { disqualified: true, durationMs: null, ttftMs: null, tps: null, toolDurationMs };
+    }
+
+    const readFin = (obj, k) => {
+      const v = obj?.[k];
+      if (v === undefined || v === null || v === '') return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    };
+
+    const dMsDirect = readFin(rec, 'durationMs') ?? readFin(rec, 'elapsedMs') ?? readFin(rec, 'genDurationMs') ?? readFin(arch, 'durationMs');
+    const dSec = readFin(rec, 'durationSec') ?? readFin(arch, 'durationSec');
+    const durationMs = dMsDirect !== null ? dMsDirect : (dSec !== null ? dSec * 1000 : null);
+    if (durationMs !== null && durationMs <= 0) {
+      return { disqualified: true, durationMs: null, ttftMs: null, tps: null, toolDurationMs };
+    }
+
+    const streamSec = readFin(rec, 'streamingSec') ?? readFin(arch, 'streamingSec');
+    if (streamSec !== null && streamSec < 0) {
+      return { disqualified: true, durationMs: null, ttftMs: null, tps: null, toolDurationMs };
+    }
+
+    const tMsDirect = readFin(rec, 'ttftMs') ?? readFin(arch, 'ttftMs');
+    const tSec = readFin(rec, 'ttftSec') ?? readFin(arch, 'ttftSec');
+    const ttftMs = tMsDirect !== null ? tMsDirect : (tSec !== null ? tSec * 1000 : null);
+    if (ttftMs !== null && ttftMs < 0) {
+      return { disqualified: true, durationMs: null, ttftMs: null, tps: null, toolDurationMs };
+    }
+
+    const outVal = hasOutField ? Number(rawOut) : (readFin(rec, 'outputTokens') ?? readFin(rec, 'output') ?? 0);
+    if (outVal > 0 && streamSec !== null && streamSec > 0 && (outVal / streamSec) > IV_MAX_PHYSICAL_TPS) {
+      return { disqualified: true, durationMs: null, ttftMs: null, tps: null, toolDurationMs };
+    }
+    const e2eVal = readFin(rec, 'tps') ?? readFin(rec, 'tokensPerSec') ?? readFin(rec, 'e2eTps') ?? readFin(arch, 'tps') ?? readFin(arch, 'tokensPerSec');
+    if ((e2eVal !== null && e2eVal > 1500) || (outVal > 0 && durationMs !== null && durationMs > 0 && (outVal / (durationMs / 1000)) > 1500)) {
+      return { disqualified: true, durationMs: null, ttftMs: null, tps: null, toolDurationMs };
+    }
+    let tps = readFin(rec, 'streamingTps')
+      ?? readFin(rec, 'streamTps')
+      ?? readFin(arch, 'streamingTps')
+      ?? e2eVal;
+    if (tps === null && outVal > 0 && durationMs !== null && durationMs > 0) {
+      tps = outVal / (durationMs / 1000);
+    }
+    if (tps !== null && tps > IV_MAX_PHYSICAL_TPS) {
+      return { disqualified: true, durationMs: null, ttftMs: null, tps: null, toolDurationMs };
+    }
+
+    const impliedDurMs = durationMs !== null
+      ? durationMs
+      : ((outVal > 0 && tps !== null && tps > 0) ? ((outVal / tps) * 1000) : null);
+    if (ttftMs !== null && impliedDurMs !== null && impliedDurMs > 0 && ttftMs > impliedDurMs * IV_SLEEP_TTFT_RATIO + IV_SLEEP_TTFT_GRACE_MS) {
+      return { disqualified: true, durationMs: null, ttftMs: null, tps: null, toolDurationMs };
+    }
+
+    return {
+      disqualified: false,
+      durationMs: durationMs !== null && durationMs > 0 ? durationMs : null,
+      ttftMs: ttftMs !== null && ttftMs > 0 ? ttftMs : null,
+      tps: tps !== null && tps > 0 && tps <= IV_MAX_PHYSICAL_TPS ? tps : null,
+      toolDurationMs
+    };
+  }
+
+  function ivFnvMixStr(pair, str) {
+    const s = String(str ?? '');
+    let h1 = pair[0] >>> 0;
+    let h2 = pair[1] >>> 0;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      h1 ^= c;
+      h1 = Math.imul(h1, 0x01000193) >>> 0;
+      h2 ^= (c + i) & 0xffff;
+      h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+    }
+    h1 ^= 0xff;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= 0xa5;
+    h2 = Math.imul(h2, 0xc2b2ae35) >>> 0;
+    pair[0] = h1;
+    pair[1] = h2;
+  }
+
+  function ivFnvMixNum(pair, val) {
+    let tag = 0;
+    let lo = 0;
+    let hi = 0;
+    if (val === undefined) {
+      tag = 1;
+    } else if (val === null || val === '') {
+      tag = 2;
+    } else if (typeof val === 'boolean') {
+      tag = val ? 4 : 3;
+    } else {
+      const n = Number(val);
+      if (Number.isNaN(n)) {
+        tag = 5;
+      } else if (!Number.isFinite(n)) {
+        tag = n > 0 ? 6 : 7;
+      } else {
+        tag = 8;
+        const scaled = Math.round(n * 1000);
+        lo = scaled | 0;
+        hi = Math.trunc(scaled / 4294967296) | 0;
+      }
+    }
+    let h1 = pair[0] >>> 0;
+    let h2 = pair[1] >>> 0;
+    h1 ^= tag;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h1 ^= lo >>> 0;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= (tag << 4) ^ (hi >>> 0);
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+    h2 ^= lo >>> 0;
+    h2 = Math.imul(h2, 0xc2b2ae35) >>> 0;
+    pair[0] = h1;
+    pair[1] = h2;
+  }
+
+  function ivFormatFnvHex(pair) {
+    return `${(pair[0] >>> 0).toString(16).padStart(8, '0')}${(pair[1] >>> 0).toString(16).padStart(8, '0')}`;
+  }
+
+  function ivMixOneSpeedItem(pair, r) {
+    if (!r || typeof r !== 'object') {
+      ivFnvMixNum(pair, null);
+      return;
+    }
+    ivFnvMixStr(pair, r.callId || r.responseId || r.model || r.modelKey || '');
+    ivFnvMixStr(pair, r.source || '');
+    ivFnvMixStr(pair, r.accountScopeKey || '');
+    ivFnvMixStr(pair, r.date || '');
+    ivFnvMixNum(pair, r.timestamp);
+    ivFnvMixNum(pair, r.outputTokens ?? r.output);
+    ivFnvMixNum(pair, r.inputTokens ?? r.input);
+    ivFnvMixNum(pair, r.durationSec ?? r.durationMs ?? r.elapsedMs);
+    ivFnvMixNum(pair, r.ttftSec ?? r.ttftMs);
+    ivFnvMixNum(pair, r.streamingTps ?? r.streamTps ?? r.tps ?? r.tokensPerSec);
+    ivFnvMixNum(pair, r.costUSD);
+  }
+
+  function ivMixSpeedArray(pair, list) {
+    const arr = Array.isArray(list) ? list : [];
+    const len = arr.length;
+    ivFnvMixNum(pair, len);
+    if (!len) return;
+    if (len <= 64) {
+      for (let i = 0; i < len; i++) ivMixOneSpeedItem(pair, arr[i]);
+      return;
+    }
+    for (let i = 0; i < 12; i++) ivMixOneSpeedItem(pair, arr[i]);
+    const tailStart = Math.max(12, len - 20);
+    const span = tailStart - 12;
+    if (span > 0) {
+      const step = Math.max(1, Math.floor(span / 24));
+      for (let idx = 12; idx < tailStart; idx += step) ivMixOneSpeedItem(pair, arr[idx]);
+    }
+    for (let i = tailStart; i < len; i++) ivMixOneSpeedItem(pair, arr[i]);
+  }
+
+  function ivMixOneSessionItem(pair, s) {
+    if (!s || typeof s !== 'object') {
+      ivFnvMixNum(pair, null);
+      return;
+    }
+    ivFnvMixStr(pair, s.sessionId || s.cascadeId || '');
+    ivFnvMixStr(pair, s.sidebarTitle || s.displayTitle || s.realTitle || s.title || s.firstUserMessage || '');
+    ivFnvMixStr(pair, s.workspaceTag || s.project || s.projectId || '');
+    ivFnvMixStr(pair, s.source || '');
+    ivFnvMixStr(pair, s.accountScopeKey || '');
+    ivFnvMixStr(pair, s.date || '');
+    ivFnvMixNum(pair, s.updatedAt);
+    ivFnvMixNum(pair, Boolean(s.archived || s.isArchived));
+    ivFnvMixNum(pair, s.totalTokens);
+    ivFnvMixNum(pair, s.inputTokens);
+    ivFnvMixNum(pair, s.cacheReadTokens);
+    ivFnvMixNum(pair, s.outputTokens);
+    ivFnvMixNum(pair, s.costUSD);
+    ivFnvMixNum(pair, s.callCount ?? s.turnCount ?? s.turns);
+    ivFnvMixNum(pair, s.toolCount);
+    ivFnvMixNum(pair, s.durationMs);
+    ivFnvMixNum(pair, s.ttftMs);
+    ivFnvMixNum(pair, s.streamingTps ?? s.tps);
+    ivFnvMixNum(pair, s.contextUsed ?? s.currentContextTokens ?? s.lastContextTokens);
+  }
+
+  function ivMixSessionsArray(pair, list) {
+    const arr = Array.isArray(list) ? list : [];
+    const len = arr.length;
+    ivFnvMixNum(pair, len);
+    if (!len) return;
+    if (len <= 64) {
+      for (let i = 0; i < len; i++) ivMixOneSessionItem(pair, arr[i]);
+      return;
+    }
+    for (let i = 0; i < 16; i++) ivMixOneSessionItem(pair, arr[i]);
+    const tailStart = Math.max(16, len - 16);
+    const span = tailStart - 16;
+    if (span > 0) {
+      const step = Math.max(1, Math.floor(span / 24));
+      for (let idx = 16; idx < tailStart; idx += step) ivMixOneSessionItem(pair, arr[idx]);
+    }
+    for (let i = tailStart; i < len; i++) ivMixOneSessionItem(pair, arr[i]);
+  }
+
+  function ivMixDailyMap(pair, dailyMap) {
+    if (!dailyMap || typeof dailyMap !== 'object') {
+      ivFnvMixNum(pair, 0);
+      return;
+    }
+    const keys = Object.keys(dailyMap);
+    const len = keys.length;
+    ivFnvMixNum(pair, len);
+    if (!len) return;
+    const mixDay = (k) => {
+      const d = dailyMap[k];
+      ivFnvMixStr(pair, k);
+      ivFnvMixNum(pair, d?.total ?? d?.tokens ?? 0);
+      ivFnvMixNum(pair, d?.input ?? 0);
+      ivFnvMixNum(pair, d?.cache ?? 0);
+      ivFnvMixNum(pair, d?.output ?? 0);
+      ivFnvMixNum(pair, d?.costUSD ?? 0);
+      ivFnvMixNum(pair, d?.sessions ?? 0);
+      ivFnvMixNum(pair, d?.calls ?? d?.steps ?? 0);
+    };
+    if (len <= 64) {
+      for (let i = 0; i < len; i++) mixDay(keys[i]);
+      return;
+    }
+    for (let i = 0; i < 12; i++) mixDay(keys[i]);
+    const tailStart = Math.max(12, len - 20);
+    const step = Math.max(1, Math.floor((tailStart - 12) / 24));
+    for (let idx = 12; idx < tailStart; idx += step) mixDay(keys[idx]);
+    for (let i = tailStart; i < len; i++) mixDay(keys[i]);
+  }
+
+  function ivMixRankedList(pair, list) {
+    const arr = Array.isArray(list) ? list : [];
+    ivFnvMixNum(pair, arr.length);
+    const lim = Math.min(arr.length, 32);
+    for (let i = 0; i < lim; i++) {
+      const it = arr[i];
+      ivFnvMixStr(pair, it?.name || '');
+      ivFnvMixNum(pair, it?.count ?? 0);
+      ivFnvMixNum(pair, it?.tokens ?? 0);
+    }
   }
 
   const SESSION_TOPBAR_OVERFLOW_STYLE_ID = 'ag-session-topbar-overflow-guard-style';
@@ -5457,18 +5792,17 @@
         : (Array.isArray(rawPayload.speedMissingCallBuckets) ? rawPayload.speedMissingCallBuckets : []));
     const rawSpeedCalls = Array.isArray(extRaw.samples) && extRaw.samples.length
       ? extRaw.samples
-      : (Array.isArray(closureTokenData.samples) && closureTokenData.samples.length
-        ? closureTokenData.samples
-        : (Array.isArray(rawPayload.samples) && rawPayload.samples.length
-          ? rawPayload.samples
-          : (Array.isArray(rawPayload.calls) ? rawPayload.calls : [])));
-    const readRecNum = (obj, topKey, archKey = topKey) => {
-      const v1 = obj?.[topKey];
-      if (v1 != null && Number.isFinite(Number(v1))) return Number(v1);
-      const v2 = obj?.speedArchive?.[archKey];
-      if (v2 != null && Number.isFinite(Number(v2))) return Number(v2);
-      return null;
-    };
+      : (Array.isArray(extRaw.sessionCalls) && extRaw.sessionCalls.length
+        ? extRaw.sessionCalls
+        : (Array.isArray(closureTokenData.samples) && closureTokenData.samples.length
+          ? closureTokenData.samples
+          : (Array.isArray(closureTokenData.sessionCalls) && closureTokenData.sessionCalls.length
+            ? closureTokenData.sessionCalls
+            : (Array.isArray(rawPayload.samples) && rawPayload.samples.length
+              ? rawPayload.samples
+              : (Array.isArray(rawPayload.sessionCalls) && rawPayload.sessionCalls.length
+                ? rawPayload.sessionCalls
+                : (Array.isArray(rawPayload.calls) ? rawPayload.calls : []))))));
     let activeTimeMs = 0;
     let durationCount = 0;
     let totalTtftMs = 0;
@@ -5480,45 +5814,50 @@
     const primarySpeedPool = speedRecords.length ? speedRecords : rawSpeedCalls;
     for (const sr of primarySpeedPool) {
       if (!sr) continue;
-      const dSec = readRecNum(sr, 'durationSec');
-      const dMs = Number(sr.durationMs ?? (dSec != null ? dSec * 1000 : 0));
-      if (dMs > 0) {
-        activeTimeMs += dMs;
-        durationCount += 1;
-        if (dMs > maxLatencyMs) maxLatencyMs = dMs;
+      const clean = sanitizeInsightsSpeedRecord(sr);
+      if (!clean.disqualified) {
+        if (clean.durationMs !== null) {
+          activeTimeMs += clean.durationMs;
+          durationCount += 1;
+          if (clean.durationMs > maxLatencyMs) maxLatencyMs = clean.durationMs;
+        }
+        if (clean.ttftMs !== null) {
+          totalTtftMs += clean.ttftMs;
+          ttftCount += 1;
+        }
+        if (clean.tps !== null) {
+          tpsSum += clean.tps;
+          tpsCount += 1;
+        }
       }
-      const tSec = readRecNum(sr, 'ttftSec');
-      const tMs = Number(sr.ttftMs ?? (tSec != null ? tSec * 1000 : 0));
-      if (tMs > 0) {
-        totalTtftMs += tMs;
-        ttftCount += 1;
-      }
-      const tps = Number(readRecNum(sr, 'streamingTps') ?? readRecNum(sr, 'tps') ?? sr.tokensPerSec ?? 0);
-      if (tps > 0) {
-        tpsSum += tps;
-        tpsCount += 1;
-      }
-      if (Number(sr.toolDurationMs || 0) > 0) toolExecMsTotal += Number(sr.toolDurationMs);
+      if (clean.toolDurationMs > 0) toolExecMsTotal += clean.toolDurationMs;
     }
     for (const ab of speedAggregateBuckets) {
       if (!ab || !(ab.count > 0)) continue;
+      const abOut = Number(ab.outputTokens);
+      if (ab.outputTokens !== undefined && (!Number.isFinite(abOut) || abOut <= 0)) continue;
       const abDurMs = Number(ab.durationSecSum || 0) * 1000;
       const abDurCnt = Number(ab.durationCount || 0);
-      if (abDurMs > 0 && abDurCnt > 0) {
+      const validAbDur = Number.isFinite(abDurMs) && abDurMs > 0 && Number.isFinite(abDurCnt) && abDurCnt > 0;
+      if (validAbDur) {
         activeTimeMs += abDurMs;
         durationCount += abDurCnt;
       }
       const abMaxMs = Number(ab.maxDurationSec || 0) * 1000;
-      if (abMaxMs > maxLatencyMs) maxLatencyMs = abMaxMs;
+      if (Number.isFinite(abMaxMs) && abMaxMs > 0 && abMaxMs > maxLatencyMs) maxLatencyMs = abMaxMs;
       const abTtftMs = Number(ab.ttftSecSum || 0) * 1000;
       const abTtftCnt = Number(ab.ttftCount || 0);
-      if (abTtftMs > 0 && abTtftCnt > 0) {
-        totalTtftMs += abTtftMs;
-        ttftCount += abTtftCnt;
+      if (Number.isFinite(abTtftMs) && abTtftMs > 0 && Number.isFinite(abTtftCnt) && abTtftCnt > 0) {
+        const avgAbDur = validAbDur ? (abDurMs / abDurCnt) : null;
+        const avgAbTtft = abTtftMs / abTtftCnt;
+        if (!(avgAbDur !== null && avgAbTtft > avgAbDur * IV_SLEEP_TTFT_RATIO + IV_SLEEP_TTFT_GRACE_MS)) {
+          totalTtftMs += abTtftMs;
+          ttftCount += abTtftCnt;
+        }
       }
       const abTpsSum = Number(ab.tpsSum || 0);
       const abTpsCnt = Number(ab.tpsCount || 0);
-      if (abTpsSum > 0 && abTpsCnt > 0) {
+      if (Number.isFinite(abTpsSum) && abTpsSum > 0 && Number.isFinite(abTpsCnt) && abTpsCnt > 0 && (abTpsSum / abTpsCnt) <= IV_MAX_PHYSICAL_TPS) {
         tpsSum += abTpsSum;
         tpsCount += abTpsCnt;
       }
@@ -5526,25 +5865,23 @@
     const hasPrimarySpeed = primarySpeedPool.length > 0 || speedAggregateBuckets.length > 0;
     for (const lg of recentLogs) {
       if (!lg) continue;
-      const dSec = readRecNum(lg, 'durationSec');
-      const dMs = Number(lg.durationMs ?? lg.elapsedMs ?? (dSec != null ? dSec * 1000 : 0));
-      if (dMs > 0 && !hasPrimarySpeed) {
-        activeTimeMs += dMs;
-        durationCount += 1;
-        if (dMs > maxLatencyMs) maxLatencyMs = dMs;
+      const cleanLg = sanitizeInsightsSpeedRecord(lg);
+      if (!hasPrimarySpeed && !cleanLg.disqualified) {
+        if (cleanLg.durationMs !== null) {
+          activeTimeMs += cleanLg.durationMs;
+          durationCount += 1;
+          if (cleanLg.durationMs > maxLatencyMs) maxLatencyMs = cleanLg.durationMs;
+        }
+        if (cleanLg.ttftMs !== null) {
+          totalTtftMs += cleanLg.ttftMs;
+          ttftCount += 1;
+        }
+        if (cleanLg.tps !== null) {
+          tpsSum += cleanLg.tps;
+          tpsCount += 1;
+        }
       }
-      const tSec = readRecNum(lg, 'ttftSec');
-      const tMs = Number(lg.ttftMs ?? (tSec != null ? tSec * 1000 : 0));
-      if (tMs > 0 && !hasPrimarySpeed) {
-        totalTtftMs += tMs;
-        ttftCount += 1;
-      }
-      const tps = Number(readRecNum(lg, 'tps') ?? readRecNum(lg, 'streamingTps') ?? 0);
-      if (tps > 0 && !hasPrimarySpeed) {
-        tpsSum += tps;
-        tpsCount += 1;
-      }
-      if (Number(lg.toolDurationMs || 0) > 0) toolExecMsTotal += Number(lg.toolDurationMs);
+      if (cleanLg.toolDurationMs > 0) toolExecMsTotal += cleanLg.toolDurationMs;
     }
     const avgLatencyMs = durationCount > 0 ? activeTimeMs / durationCount : 0;
     const avgTtftMs = ttftCount > 0 ? totalTtftMs / ttftCount : 0;
@@ -6814,6 +7151,15 @@
     let profileHeatmapSelectedDate = null;
     let profileHeatmapNavState = { pageOffset: 0, monthOffset: 0, yearOffset: 0 };
     let lastProfileRenderSig = '';
+    let lastProfileFastPollSig = '';
+    let lastFullPageFastPollSig = '';
+    let fullPagePollShortCircuitHits = 0;
+    let profilePollShortCircuitHits = 0;
+    const surfaceMeasuredPositiveSet = typeof WeakSet === 'function' ? new WeakSet() : null;
+    let surfaceVisibilityAttrObserver = null;
+    let surfaceBoxResizeObserver = null;
+    let observedPageSurfaceEl = null;
+    let observedProfileSurfaceEl = null;
     let profileHeatmapCtrl = null;
     let syncProfileQuota = null;
     let profileCacheRecordsCtrl = null;
@@ -6831,6 +7177,7 @@
       profileDataMemo = null;
       profileMountedHeatmapRange = null;
       profileBillingMountedScope = null;
+      lastProfileFastPollSig = '';
     };
     const resolveMagneticGlider = () => {
       if (typeof attachMagneticSegmentedGlider === 'function') return attachMagneticSegmentedGlider;
@@ -6943,6 +7290,113 @@
         return false;
       } catch {
         return false;
+      }
+    };
+
+    const hasNodeHiddenFlag = (node) => {
+      if (!node || typeof node !== 'object') return false;
+      if (node.hidden === true) return true;
+      if (typeof node.hasAttribute === 'function' && node.hasAttribute('hidden')) return true;
+      if (node.style && (node.style.display === 'none' || node.style.visibility === 'hidden')) return true;
+      if (typeof node.getAttribute === 'function') {
+        if (node.getAttribute('aria-hidden') === 'true' || node.getAttribute('data-collapsed') === 'true') return true;
+      }
+      return false;
+    };
+
+    const isSurfaceHiddenOrZeroRect = (surfaceEl) => {
+      if (!surfaceEl || disposed) return true;
+      if (isDocumentHidden()) return true;
+      if (surfaceEl.isConnected === false) return true;
+      if (hasNodeHiddenFlag(surfaceEl)) return true;
+      let cur = surfaceEl.parentElement || surfaceEl.parentNode || null;
+      while (cur && cur !== doc) {
+        if (hasNodeHiddenFlag(cur)) return true;
+        cur = cur.parentElement || cur.parentNode || null;
+      }
+      if (typeof win?.getComputedStyle === 'function') {
+        try {
+          const cs = win.getComputedStyle(surfaceEl);
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+        } catch { }
+      }
+      if (typeof surfaceEl.getBoundingClientRect === 'function') {
+        try {
+          const r = surfaceEl.getBoundingClientRect();
+          if (r) {
+            const w = Number(r.width);
+            const h = Number(r.height);
+            if (Number.isFinite(w) && Number.isFinite(h)) {
+              if (w > 0 || h > 0) {
+                surfaceMeasuredPositiveSet?.add(surfaceEl);
+                return false;
+              }
+              if (
+                surfaceMeasuredPositiveSet?.has(surfaceEl)
+                || (surfaceEl.style && (surfaceEl.style.width === '0px' || surfaceEl.style.height === '0px' || surfaceEl.style.width === '0' || surfaceEl.style.height === '0'))
+              ) {
+                return true;
+              }
+              const hostNode = doc?.body || doc?.documentElement || null;
+              if (hostNode && typeof hostNode.getBoundingClientRect === 'function') {
+                const hr = hostNode.getBoundingClientRect();
+                if (hr && (Number(hr.width) > 0 || Number(hr.height) > 0)) return true;
+              }
+              if (Number(hostNode?.clientWidth) > 0 || Number(hostNode?.clientHeight) > 0) return true;
+            }
+          }
+        } catch { }
+      }
+      return false;
+    };
+
+    const disconnectSurfaceVisibilityObservers = () => {
+      try { surfaceVisibilityAttrObserver?.disconnect?.(); } catch { }
+      surfaceVisibilityAttrObserver = null;
+      try { surfaceBoxResizeObserver?.disconnect?.(); } catch { }
+      surfaceBoxResizeObserver = null;
+      observedPageSurfaceEl = null;
+      observedProfileSurfaceEl = null;
+    };
+
+    const ensureSurfaceVisibilityObservers = () => {
+      if (disposed) return;
+      if (observedPageSurfaceEl === pageEl && observedProfileSurfaceEl === profileEl && (surfaceVisibilityAttrObserver || surfaceBoxResizeObserver)) {
+        return;
+      }
+      disconnectSurfaceVisibilityObservers();
+      observedPageSurfaceEl = pageEl || null;
+      observedProfileSurfaceEl = profileEl || null;
+      const targets = [pageEl, profileEl].filter(Boolean);
+      if (!targets.length) return;
+      const onSurfaceMayBecomeVisible = () => {
+        if (disposed || !pendingHiddenSync) return;
+        const canFlushFull = pendingHiddenTasks.fullPage && pageCtrl.getState().active && pageEl && !isSurfaceHiddenOrZeroRect(pageEl);
+        const canFlushProf = pendingHiddenTasks.profile && profileActive && profileEl && !isSurfaceHiddenOrZeroRect(profileEl);
+        if (canFlushFull || canFlushProf || (!isDocumentHidden() && (pendingHiddenTasks.mount || pendingHiddenTasks.theme || pendingHiddenTasks.layout))) {
+          scheduleHiddenResumeFlush();
+        }
+      };
+      const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (typeof MO === 'function') {
+        try {
+          surfaceVisibilityAttrObserver = new MO(onSurfaceMayBecomeVisible);
+          for (const t of targets) {
+            surfaceVisibilityAttrObserver.observe(t, {
+              attributes: true,
+              attributeFilter: ['hidden', 'style', 'class', 'aria-hidden', 'data-collapsed']
+            });
+          }
+        } catch { surfaceVisibilityAttrObserver = null; }
+      }
+      const RO = win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+      if (typeof RO === 'function') {
+        try {
+          surfaceBoxResizeObserver = new RO(onSurfaceMayBecomeVisible);
+          for (const t of targets) {
+            surfaceBoxResizeObserver.observe(t);
+          }
+        } catch { surfaceBoxResizeObserver = null; }
       }
     };
 
@@ -7618,10 +8072,64 @@
       hasHostSbMuted: false
     };
 
+    let cachedMeterRootEl = null;
+    function findHostNodeByIdSkippingOverlays(targetId) {
+      if (!doc || !targetId) return null;
+      if (targetId === 'ag-context-meter' && cachedMeterRootEl && cachedMeterRootEl.isConnected !== false && cachedMeterRootEl.id === targetId) {
+        return cachedMeterRootEl;
+      }
+      const root = doc.body || doc.documentElement;
+      if (!root || !Array.isArray(root.children)) {
+        const hit = doc.getElementById?.(targetId) || null;
+        if (targetId === 'ag-context-meter') cachedMeterRootEl = hit;
+        return hit;
+      }
+      const stack = [root];
+      while (stack.length) {
+        const cur = stack.pop();
+        if (!cur || cur === pageEl || cur === profileEl) continue;
+        const cid = cur.id || cur.getAttribute?.('id') || '';
+        if (cid === targetId) {
+          if (targetId === 'ag-context-meter') cachedMeterRootEl = cur;
+          return cur;
+        }
+        if (cid === INSIGHTS_FULLPAGE_ID || cid === PROFILE_HOME_PAGE_ID || cid === COMMUNITY_FULLPAGE_ID) continue;
+        const kids = cur.children;
+        if (kids && kids.length) {
+          for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i]);
+        }
+      }
+      return null;
+    }
+
+    function walkHostSkippingOverlays(startNode, visitor) {
+      const root = startNode || doc?.body || doc?.documentElement;
+      if (!root) return;
+      if (!Array.isArray(root.children) && typeof root.querySelectorAll === 'function') {
+        for (const el of Array.from(root.querySelectorAll('*') || [])) {
+          if (el === pageEl || el === profileEl || pageEl?.contains?.(el) || profileEl?.contains?.(el)) continue;
+          visitor(el);
+        }
+        return;
+      }
+      const stack = [root];
+      while (stack.length) {
+        const cur = stack.pop();
+        if (!cur || cur === pageEl || cur === profileEl) continue;
+        const cid = cur.id || cur.getAttribute?.('id') || '';
+        if (cid === INSIGHTS_FULLPAGE_ID || cid === PROFILE_HOME_PAGE_ID || cid === COMMUNITY_FULLPAGE_ID) continue;
+        if (cur !== root) visitor(cur);
+        const kids = cur.children;
+        if (kids && kids.length) {
+          for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i]);
+        }
+      }
+    }
+
     function readZeroReflowThemeSig() {
       const de = doc?.documentElement;
       const body = doc?.body;
-      const meter = doc?.getElementById?.('ag-context-meter');
+      const meter = findHostNodeByIdSkippingOverlays('ag-context-meter');
       return [
         meter?.getAttribute?.('data-panel-tone') || '',
         meter?.getAttribute?.('data-theme') || '',
@@ -7636,7 +8144,7 @@
     function resolvePageLightTheme() {
       try {
         const de = doc?.documentElement;
-        const meter = doc?.getElementById?.('ag-context-meter');
+        const meter = findHostNodeByIdSkippingOverlays('ag-context-meter');
         const panelTone = meter?.getAttribute?.('data-panel-tone');
         if (panelTone === 'light' || panelTone === 'dark') return panelTone === 'light';
         const panelBg = de?.style?.getPropertyValue?.('--ag-custom-panel-bg');
@@ -8712,6 +9220,7 @@
         mainHostEl.appendChild(pageEl);
       }
       bindHoverTip(pageEl);
+      ensureSurfaceVisibilityObservers();
       return pageEl;
     }
 
@@ -8739,6 +9248,7 @@
         mainHostEl.appendChild(profileEl);
       }
       bindHoverTip(profileEl);
+      ensureSurfaceVisibilityObservers();
       return profileEl;
     }
 
@@ -8780,6 +9290,8 @@
       statAggMemo.ledgerRef = null;
       sessionAggMemo.sig = '';
       sessionAggMemo.ledgerRef = null;
+      lastFullPageFastPollSig = '';
+      lastProfileFastPollSig = '';
     }
 
     function triggerLedgerRefresh(onDone) {
@@ -8897,36 +9409,41 @@
       const byId = new Map();
       const labels = [];
       const labelSet = new Set();
-      if (!doc || typeof doc.querySelectorAll !== 'function') return { byId, labels, labelSet };
+      if (!doc) return { byId, labels, labelSet };
+      const scopeRoot = (boundSidebarContainer && boundSidebarContainer.isConnected !== false)
+        ? boundSidebarContainer
+        : (doc.body || doc.documentElement);
       try {
-        for (const section of Array.from(doc.querySelectorAll('[data-sidebar-section-drop-id]') || [])) {
+        walkHostSkippingOverlays(scopeRoot, (section) => {
           const id = String(section.getAttribute?.('data-sidebar-section-drop-id') || '').trim();
-          if (!id || id === 'main-section-header') continue;
+          if (!id || id === 'main-section-header') return;
           const labelEl = section.querySelector?.('[data-project-label]');
           const visibleLabel = String(labelEl?.textContent || '').replace(/\s+/g, ' ').trim();
           const label = visibleLabel || String(labelEl?.getAttribute?.('data-project-label') || '').replace(/\s+/g, ' ').trim();
-          if (!label) continue;
+          if (!label) return;
           byId.set(id, label);
           if (!labelSet.has(label)) {
             labelSet.add(label);
             labels.push(label);
           }
-        }
+        });
       } catch { }
       return { byId, labels, labelSet };
     }
 
     function collectHostSidebarTitleMap() {
       const map = new Map();
-      if (!doc || typeof doc.querySelectorAll !== 'function') return map;
+      if (!doc) return map;
+      const scopeRoot = (boundSidebarContainer && boundSidebarContainer.isConnected !== false)
+        ? boundSidebarContainer
+        : (doc.body || doc.documentElement);
       try {
-        const nodes = doc.querySelectorAll('.left-nav-item[data-session-id], [data-testid="left-sidebar"] [data-session-id], [data-session-id]');
-        for (const n of Array.from(nodes || [])) {
-          if (!n || n.closest?.(`#${INSIGHTS_FULLPAGE_ID}, #${PROFILE_HOME_PAGE_ID}`)) continue;
+        walkHostSkippingOverlays(scopeRoot, (n) => {
           const sid = String(n.getAttribute?.('data-session-id') || '').trim();
+          if (!sid) return;
           const txt = String(n.getAttribute?.('data-session-title') || n.textContent || '').replace(/\s+/g, ' ').trim();
-          if (sid && txt) map.set(sid, txt);
-        }
+          if (txt) map.set(sid, txt);
+        });
       } catch { }
       return map;
     }
@@ -9089,8 +9606,11 @@
       ]) {
         try { g?.destroy?.(); } catch { }
       }
+      try { fullPageShellState.kpiCardMap?.clear?.(); } catch { }
+      try { fullPageShellState.sessionCardCache?.clear?.(); } catch { }
       fullPageShellState = null;
       lastFullPageRenderSig = '';
+      lastFullPageFastPollSig = '';
     }
 
     function ensureFullPageShell(copy) {
@@ -9452,6 +9972,9 @@
         sortBtns,
         sortSegGlider: null,
         bodySlot,
+        kpiGridEl: null,
+        kpiCardMap: new Map(),
+        sessionCardCache: new Map(),
         lastRange: null,
         lastSource: null,
         lastTopTab: null,
@@ -9462,28 +9985,78 @@
       return fullPageShellState;
     }
 
+    const MAX_SESSION_CARD_CACHE_ENTRIES = 64;
+
+    function computeFullPageFastFnvSig(params) {
+      const pair = [0x811c9dc5, 0x050c5d1f];
+      ivFnvMixStr(pair, params.lang);
+      ivFnvMixStr(pair, params.copyProbe || '');
+      ivFnvMixStr(pair, params.theme);
+      ivFnvMixStr(pair, params.activeTopTab);
+      ivFnvMixStr(pair, params.dateRange);
+      ivFnvMixStr(pair, params.customStart);
+      ivFnvMixStr(pair, params.customEnd);
+      ivFnvMixStr(pair, params.sourceFilter);
+      ivFnvMixStr(pair, params.accountScope);
+      ivFnvMixStr(pair, params.todayStr);
+      ivFnvMixStr(pair, params.heatmapMetric);
+      ivFnvMixStr(pair, params.searchQuery);
+      ivFnvMixStr(pair, params.selectedHeatmapDate);
+      ivFnvMixStr(pair, params.selectedProjectFilter);
+      ivFnvMixStr(pair, params.selectedSkillFilter);
+      ivFnvMixStr(pair, params.selectedToolFilter);
+      ivFnvMixStr(pair, params.selectedCommandFilter);
+      ivFnvMixStr(pair, params.archiveFilter);
+      ivFnvMixStr(pair, params.sessionSortBy);
+      ivFnvMixNum(pair, params.showUntitledSessions);
+      ivFnvMixNum(pair, params.sessionPage);
+      ivFnvMixNum(pair, params.profileEnabled);
+      ivFnvMixStr(pair, params.currentSessionId);
+      ivFnvMixStr(pair, params.heatThresholdSig);
+      ivFnvMixStr(pair, params.sidebarTitlesSig);
+      ivFnvMixStr(pair, params.hostProjectLabelsSig);
+      ivFnvMixStr(pair, params.revision);
+      ivFnvMixNum(pair, params.sumTotalTokens);
+      ivFnvMixNum(pair, params.sumApiCostUSD);
+      ivFnvMixNum(pair, params.sumTotalCalls);
+      ivFnvMixNum(pair, params.accountsLen);
+      ivFnvMixStr(pair, params.activeAccountKey);
+      ivMixDailyMap(pair, params.probeDaily);
+      ivMixSessionsArray(pair, params.probeSessions);
+      ivMixSpeedArray(pair, params.probeSpeedRecords);
+      ivMixSpeedArray(pair, params.probeSamples);
+      ivMixSpeedArray(pair, params.probeLogs);
+      ivMixRankedList(pair, params.topTools);
+      ivMixRankedList(pair, params.topSkills);
+      ivMixRankedList(pair, params.topCommands);
+      ivMixRankedList(pair, params.topProjects);
+      return ivFormatFnvHex(pair);
+    }
+
     function renderFullPage(renderOpts = {}) {
       if (!pageEl || !doc) return;
-      if (isDocumentHidden()) {
+      if (isSurfaceHiddenOrZeroRect(pageEl)) {
         pendingHiddenSync = true;
         pendingHiddenTasks.fullPage = true;
         return;
       }
       pendingFullPageRerender = false;
-      closeArchiveMenu({ skipPendingRerender: true });
-      hideHoverTip();
       const resetScroll = Boolean(renderOpts?.resetScroll || pendingFullPageResetScroll);
       pendingFullPageResetScroll = false;
-      const shouldPreserveScroll = !resetScroll && !pageEl.hidden;
-      const scrollSnap = shouldPreserveScroll ? captureSurfaceScrollSnapshot(pageEl) : null;
-      const restoreScroll = Math.max(0, Number(scrollSnap?.rootState?.scrollTop ?? pageEl.scrollTop) || 0);
-      pageScrollMemory = resetScroll ? 0 : restoreScroll;
+
       const st = pageCtrl.getState();
-      const copy = st.copy;
+      const copy = getInsightsCopy(lang);
+      const activeTopTabEarly = st.activeTab === 'compare' ? 'compare' : 'overview';
+      const isLightEarly = resolvePageLightTheme();
+      syncPageThemeAttribute(pageEl, isLightEarly);
+      const pageThemeNow = pageEl.getAttribute?.('data-ag-page-theme') || (isLightEarly ? 'light' : 'dark');
+
       const depsHasTokenData = Boolean(deps.tokenData && typeof deps.tokenData === 'object' && Object.keys(deps.tokenData).length);
       const effectiveLedgerDeps = fetchedTokenHistoryCache && !depsHasTokenData ? { ...deps, tokenData: fetchedTokenHistoryCache } : deps;
       const filterPayload = {
         ...st,
+        lang,
+        copy,
         source: sourceFilter,
         accountScope: insightsAccountScope,
         customStart: customDateStart,
@@ -9494,16 +10067,17 @@
       const probeTd = (effectiveLedgerDeps.tokenData && typeof effectiveLedgerDeps.tokenData === 'object' && Object.keys(effectiveLedgerDeps.tokenData).length
         ? effectiveLedgerDeps.tokenData
         : safeReadClosureTokenData()) || {};
-      const probeCsi = preloadedExtRaw.crossSessionInsights || probeTd.crossSessionInsights || preloadedExtRaw.rawPayload?.crossSessionInsights || {};
+      const probeRawPayload = probeTd.rawPayload || preloadedExtRaw.rawPayload || {};
+      const probeCsi = preloadedExtRaw.crossSessionInsights || probeTd.crossSessionInsights || probeRawPayload.crossSessionInsights || {};
       const probeSessions = (Array.isArray(preloadedExtRaw.sessions) && preloadedExtRaw.sessions.length)
         ? preloadedExtRaw.sessions
         : (Array.isArray(probeCsi.sessionArchives) ? probeCsi.sessionArchives : []);
-      const probeDaily = preloadedExtRaw.dailyMap || probeTd.dailyMap || preloadedExtRaw.rawPayload?.dailyMap || {};
+      const probeDaily = preloadedExtRaw.dailyMap || probeTd.dailyMap || probeRawPayload.dailyMap || {};
       const probeLogs = (Array.isArray(preloadedExtRaw.recentRequestLogs) && preloadedExtRaw.recentRequestLogs.length)
         ? preloadedExtRaw.recentRequestLogs
         : (Array.isArray(probeTd.recentRequestLogs) ? probeTd.recentRequestLogs : []);
-      const probeFirst = probeSessions.length > 0 ? probeSessions[0] : null;
-      const probeLast = probeSessions.length > 0 ? probeSessions[probeSessions.length - 1] : null;
+      const probeSpeedRecords = preloadedExtRaw.speedRecords || probeTd.speedRecords || probeRawPayload.speedRecords || [];
+      const probeSamples = preloadedExtRaw.samples || preloadedExtRaw.sessionCalls || probeTd.samples || probeTd.sessionCalls || probeRawPayload.samples || probeRawPayload.sessionCalls || [];
       const probeSum = preloadedExtRaw.summary || probeTd.summary || {};
       const probeAcct = effectiveLedgerDeps.accountState || safeReadClosureAccounts() || {};
       const sidebarTitleMap = collectHostSidebarTitleMap();
@@ -9511,6 +10085,86 @@
       const sidebarTitlesSig = sidebarTitleMap.size > 0
         ? Array.from(sidebarTitleMap.entries()).slice(0, 8).map(([k, v]) => `${k}:${v}`).join('\u0002') + `#${sidebarTitleMap.size}`
         : '0';
+      const hostProjectLabelsSig = hostProjectMap.labels.join('\u0001');
+      const todayStrEarly = String(st.todayStr || formatLocalYmdSafe(new Date()));
+      const currentSessionIdEarly = resolveCurrentSessionId();
+      const heatThresholdSig = latestHeatThresholdConfig
+        ? JSON.stringify(latestHeatThresholdConfig)
+        : (deps?.heatThresholdConfig ? JSON.stringify(deps.heatThresholdConfig) : '');
+
+      const fastPollSig = computeFullPageFastFnvSig({
+        lang,
+        copyProbe: `${copy.pageTitle || ''}|${copy.kpiSessions || ''}`,
+        theme: pageThemeNow,
+        activeTopTab: activeTopTabEarly,
+        dateRange: st.dateRange || 'all',
+        customStart: customDateStart,
+        customEnd: customDateEnd,
+        sourceFilter,
+        accountScope: insightsAccountScope,
+        todayStr: todayStrEarly,
+        heatmapMetric: st.heatmapMetric || 'tokens',
+        searchQuery: String(st.searchQuery || ''),
+        selectedHeatmapDate,
+        selectedProjectFilter,
+        selectedSkillFilter,
+        selectedToolFilter,
+        selectedCommandFilter,
+        archiveFilter,
+        sessionSortBy,
+        showUntitledSessions,
+        sessionPage,
+        profileEnabled,
+        currentSessionId: currentSessionIdEarly,
+        heatThresholdSig,
+        sidebarTitlesSig,
+        hostProjectLabelsSig,
+        revision: String(preloadedExtRaw.revision || probeRawPayload.revision || probeTd.revision || ''),
+        sumTotalTokens: probeSum.grandTotalTokens ?? probeSum.totalTokens ?? 0,
+        sumApiCostUSD: probeSum.apiCostUSD ?? 0,
+        sumTotalCalls: probeSum.totalCalls ?? probeSum.totalSteps ?? 0,
+        accountsLen: Array.isArray(probeAcct.accounts) ? probeAcct.accounts.length : 0,
+        activeAccountKey: String(probeAcct.activeAccount?.accountScopeKey || probeAcct.activeAccount?.email || ''),
+        probeDaily,
+        probeSessions,
+        probeSpeedRecords,
+        probeSamples,
+        probeLogs,
+        topTools: probeCsi.topTools || preloadedExtRaw.topTools || [],
+        topSkills: probeCsi.topSkills || preloadedExtRaw.topSkills || [],
+        topCommands: probeCsi.topCommands || preloadedExtRaw.topCommands || [],
+        topProjects: probeCsi.topProjects || preloadedExtRaw.topProjects || []
+      });
+
+      if (
+        !renderOpts?.force
+        && activeTopTabEarly === 'overview'
+        && fullPageShellState
+        && fullPageShellState.lang === lang
+        && fullPageShellState.lastTopTab === 'overview'
+        && fullPageShellState.bodySlot?.firstChild
+        && lastFullPageFastPollSig === fastPollSig
+      ) {
+        fullPagePollShortCircuitHits += 1;
+        fullPageLedgerMemo.hits += 1;
+        if (statAggMemo.statTotals) statAggMemo.hits += 1;
+        if (sessionAggMemo.groupProjectCounts) sessionAggMemo.hits += 1;
+        if (resetScroll) {
+          try { if (pageEl.scrollTop !== 0) pageEl.scrollTop = 0; } catch { }
+        }
+        return;
+      }
+
+      if (archiveMenuEl) {
+        closeArchiveMenu({ skipPendingRerender: true });
+      }
+      if (hoverTipTarget && (!hoverTipTarget.isConnected || !pageEl.contains?.(hoverTipTarget))) {
+        hideHoverTip();
+      }
+      const shouldPreserveScroll = !resetScroll && !renderOpts?.wasHidden && !pageEl.hidden;
+      const scrollSnap = shouldPreserveScroll ? captureSurfaceScrollSnapshot(pageEl) : null;
+      const restoreScroll = Math.max(0, Number(scrollSnap?.rootState?.scrollTop ?? pageEl.scrollTop) || 0);
+      pageScrollMemory = resetScroll ? 0 : restoreScroll;
       const ledgerMemoSig = [
         lang,
         st.dateRange,
@@ -9518,24 +10172,8 @@
         customDateEnd,
         sourceFilter,
         insightsAccountScope,
-        String(st.todayStr || formatLocalYmdSafe(new Date())),
-        String(preloadedExtRaw.revision || preloadedExtRaw.rawPayload?.revision || probeTd.revision || probeTd.rawPayload?.revision || ''),
-        String(probeSum.grandTotalTokens ?? probeSum.totalTokens ?? ''),
-        String(probeSum.apiCostUSD ?? ''),
-        Object.keys(probeDaily).length,
-        probeLogs.length,
-        (preloadedExtRaw.speedRecords || probeTd.speedRecords || []).length,
-        probeSessions.length,
-        probeFirst ? `${probeFirst.sessionId || probeFirst.cascadeId || ''}:${probeFirst.updatedAt || ''}:${probeFirst.totalTokens || 0}:${Boolean(probeFirst.archived)}:${probeFirst.title || ''}` : '',
-        probeLast ? `${probeLast.sessionId || probeLast.cascadeId || ''}:${probeLast.updatedAt || ''}:${probeLast.totalTokens || 0}:${Boolean(probeLast.archived)}:${probeLast.title || ''}` : '',
-        (probeCsi.topTools || preloadedExtRaw.topTools || []).length,
-        (probeCsi.topSkills || preloadedExtRaw.topSkills || []).length,
-        (probeCsi.topCommands || preloadedExtRaw.topCommands || []).length,
-        (probeCsi.topProjects || preloadedExtRaw.topProjects || []).length,
-        Array.isArray(probeAcct.accounts) ? probeAcct.accounts.length : 0,
-        String(probeAcct.activeAccount?.accountScopeKey || probeAcct.activeAccount?.email || ''),
-        sidebarTitlesSig,
-        hostProjectMap.labels.join('\u0001')
+        todayStrEarly,
+        fastPollSig
       ].join('||');
 
       let ledger;
@@ -9737,6 +10375,7 @@
 
       if (activeTopTab === 'compare') {
         lastFullPageRenderSig = '';
+        lastFullPageFastPollSig = '';
         const compareMod = resolveModelSpeedCompareMod();
         const isLightTheme = pageEl.getAttribute?.('data-ag-page-theme') === 'light' || resolvePageLightTheme();
         const compareFilters = {
@@ -9834,31 +10473,15 @@
       }
       destroyModelSpeedCompare();
 
-      const currentSessionIdEarly = resolveCurrentSessionId();
-      const heatThresholdSig = latestHeatThresholdConfig
-        ? JSON.stringify(latestHeatThresholdConfig)
-        : (deps?.heatThresholdConfig ? JSON.stringify(deps.heatThresholdConfig) : '');
       const fullPageContentSig = [
-        ledgerMemoSig,
+        fastPollSig,
         activeTopTab,
-        st.heatmapMetric || 'tokens',
-        String(st.searchQuery || ''),
-        selectedHeatmapDate,
-        selectedProjectFilter,
-        selectedSkillFilter,
-        selectedToolFilter,
-        selectedCommandFilter,
-        archiveFilter,
-        sessionSortBy,
-        showUntitledSessions ? '1' : '0',
-        String(sessionPage),
-        profileEnabled ? '1' : '0',
-        currentSessionIdEarly,
-        String(pageEl.getAttribute?.('data-ag-page-theme') || ''),
-        heatThresholdSig
+        String(pageEl.getAttribute?.('data-ag-page-theme') || '')
       ].join('§§');
 
       if (!renderOpts?.force && !topTabChanged && lastFullPageRenderSig === fullPageContentSig && bodySlot.firstChild) {
+        lastFullPageFastPollSig = fastPollSig;
+        fullPagePollShortCircuitHits += 1;
         if (statAggMemo.ledgerRef === ledger && statAggMemo.statTotals) statAggMemo.hits += 1;
         if (sessionAggMemo.ledgerRef === ledger && sessionAggMemo.groupProjectCounts) sessionAggMemo.hits += 1;
         if (resetScroll) {
@@ -9867,6 +10490,7 @@
         return;
       }
       lastFullPageRenderSig = fullPageContentSig;
+      lastFullPageFastPollSig = fastPollSig;
 
       const knownProjects = hostProjectMap.labels.length
         ? [...hostProjectMap.labels, copy.ungroupedProject]
@@ -9874,23 +10498,42 @@
       if (selectedProjectFilter !== 'all' && !knownProjects.includes(selectedProjectFilter)) selectedProjectFilter = 'all';
       const queryLower = String(st.searchQuery || '').trim().toLowerCase();
 
+      const finPosOrZero = (v) => {
+        const n = Number(v);
+        return Number.isFinite(n) && n > 0 ? n : 0;
+      };
       const sumSessionTotals = (sessions) => sessions.reduce((acc, s) => {
-        acc.tokens += Number(s.totalTokens || 0);
-        acc.input += Number(s.inputTokens || 0);
-        acc.cache += Number(s.cacheReadTokens || 0);
-        acc.output += Number(s.outputTokens || 0);
-        acc.cost += Number(s.costUSD || 0);
-        acc.tools += Number(s.toolCount || 0);
-        acc.turns += Number(s.turnCount ?? s.turns ?? s.callCount ?? 0);
-        acc.duration += Number(s.durationMs || 0);
-        acc.toolMs += Number(s.toolDurationMs || 0);
+        acc.tokens += finPosOrZero(s.totalTokens);
+        acc.input += finPosOrZero(s.inputTokens);
+        acc.cache += finPosOrZero(s.cacheReadTokens);
+        const hasOutField = s.outputTokens !== undefined;
+        const outVal = finPosOrZero(s.outputTokens);
+        acc.output += outVal;
+        acc.cost += finPosOrZero(s.costUSD);
+        acc.tools += finPosOrZero(s.toolCount);
+        acc.turns += finPosOrZero(s.turnCount ?? s.turns ?? s.callCount);
+        const durVal = finPosOrZero(s.durationMs);
+        acc.duration += durVal;
+        acc.toolMs += finPosOrZero(s.toolDurationMs);
+        const canMeasureSpeed = !hasOutField || outVal > 0;
         const rate = Number(s.streamingTps ?? s.tps ?? 0);
-        if (rate > 0) { acc.rates += rate; acc.samples++; }
-        acc.ttft += Number(s.ttftMs || 0);
-        if (Number(s.ttftMs || 0) > 0) acc.ttftSessions += 1;
-        acc.calls += Number(s.callCount || 0);
-        if (Number(s.costUSD || 0) > 0) acc.priced += 1;
-        if (Number(s.cacheReadTokens || 0) > 0 || Number(s.inputTokens || 0) > 0) acc.cacheMeasured += 1;
+        if (canMeasureSpeed && Number.isFinite(rate) && rate > 0 && rate <= IV_MAX_PHYSICAL_TPS) {
+          acc.rates += rate;
+          acc.samples += 1;
+        }
+        const ttftVal = Number(s.ttftMs);
+        if (
+          canMeasureSpeed
+          && Number.isFinite(ttftVal)
+          && ttftVal > 0
+          && (!(durVal > 0) || ttftVal <= durVal * IV_SLEEP_TTFT_RATIO + IV_SLEEP_TTFT_GRACE_MS)
+        ) {
+          acc.ttft += ttftVal;
+          acc.ttftSessions += 1;
+        }
+        acc.calls += finPosOrZero(s.callCount);
+        if (finPosOrZero(s.costUSD) > 0) acc.priced += 1;
+        if (finPosOrZero(s.cacheReadTokens) > 0 || finPosOrZero(s.inputTokens) > 0) acc.cacheMeasured += 1;
         if (s.archived || s.isArchived) acc.archived += 1;
         return acc;
       }, { tokens: 0, input: 0, cache: 0, output: 0, cost: 0, tools: 0, turns: 0, duration: 0, toolMs: 0, rates: 0, samples: 0, ttft: 0, ttftSessions: 0, calls: 0, priced: 0, cacheMeasured: 0, archived: 0 });
@@ -10039,35 +10682,47 @@
       row1.className = 'ag-ci-first ag-ci-row1-overview';
       row1.setAttribute('data-om-ci-row', '1');
 
-      const kpiGrid = doc.createElement('div');
-      kpiGrid.className = 'ag-ci-kpi-grid-2x3 ag-ci-kpis';
-      const scopedTps = statsActive ? statTotals.rates / Math.max(1,statTotals.samples) : Number(summary.avgTps || 0);
-      const avgTtftMs = statsActive ? statTotals.ttft / Math.max(1,statTotals.ttftSessions) : Number(summary.avgTtftMs || 0);
+      if (!shellState.kpiGridEl) {
+        shellState.kpiGridEl = doc.createElement('div');
+        shellState.kpiGridEl.className = 'ag-ci-kpi-grid-2x3 ag-ci-kpis';
+      }
+      const kpiGrid = shellState.kpiGridEl;
+      const rawScopedTps = statsActive ? (statTotals.samples > 0 ? statTotals.rates / statTotals.samples : 0) : Number(summary.avgTps || 0);
+      const scopedTps = Number.isFinite(rawScopedTps) && rawScopedTps > 0 && rawScopedTps <= IV_MAX_PHYSICAL_TPS ? rawScopedTps : 0;
+      const rawAvgTtftMs = statsActive ? (statTotals.ttftSessions > 0 ? statTotals.ttft / statTotals.ttftSessions : 0) : Number(summary.avgTtftMs || 0);
+      const avgTtftMs = Number.isFinite(rawAvgTtftMs) && rawAvgTtftMs > 0 ? rawAvgTtftMs : 0;
       const kpis = [
         ['sessions', copy.kpiSessions + ' / ' + copy.kpiModelCallsSub, String(kpiSessions) + " / " + formatCompactCount(statsActive ? statTotals.calls : summary.totalCalls || 0), `${copy.kpiArchivedSub} ${kpiArchived}`],
         ['tokens', copy.kpiTokens, formatCompactCount(kpiTokens), `${kpiTurns} ${copy.kpiTurnsSub}`],
         ['cost', copy.kpiApiCost, kpiCostLabel, `${kpiPriced} ${copy.kpiPricedSub}`],
-        ['cache', copy.kpiCacheHit, kpiCachePct !== null && kpiCachePct !== undefined ? `${kpiCachePct}%` : '--', `${kpiCacheMeasured} ${copy.kpiComputedSub}`],
+        ['cache', copy.kpiCacheHit, kpiCachePct !== null && kpiCachePct !== undefined && Number.isFinite(kpiCachePct) ? `${kpiCachePct}%` : '--', `${kpiCacheMeasured} ${copy.kpiComputedSub}`],
         ['speed', copy.distAvgTps, scopedTps > 0 ? scopedTps.toFixed(1) + ' tok/s' : '—', copy.kpiToolCalls + ' ' + formatCompactCount(kpiTools)],
         ['ttft', copy.distAvgTtft, avgTtftMs > 0 ? formatDurationCompact(avgTtftMs) : '—', copy.kpiActiveTime + ' ' + kpiActiveLabel]
       ];
       for (const [kKey, lbl, val, subTxt] of kpis) {
-        const card = doc.createElement('div');
-        card.className = 'ag-ci-kpi-card';
-        card.setAttribute('data-kpi-key', kKey);
-        const lEl = doc.createElement('span');
-        lEl.className = 'ag-ci-kpi-label';
-        lEl.textContent = lbl;
-        const vEl = doc.createElement('span');
-        vEl.className = 'ag-ci-kpi-val';
-        vEl.textContent = val;
-        const sEl = doc.createElement('span');
-        sEl.className = 'ag-ci-kpi-sub';
-        sEl.textContent = subTxt;
-        card.appendChild(lEl);
-        card.appendChild(vEl);
-        card.appendChild(sEl);
-        kpiGrid.appendChild(card);
+        let entry = shellState.kpiCardMap.get(kKey);
+        if (!entry) {
+          const card = doc.createElement('div');
+          card.className = 'ag-ci-kpi-card';
+          card.setAttribute('data-kpi-key', kKey);
+          const lEl = doc.createElement('span');
+          lEl.className = 'ag-ci-kpi-label';
+          const vEl = doc.createElement('span');
+          vEl.className = 'ag-ci-kpi-val';
+          const sEl = doc.createElement('span');
+          sEl.className = 'ag-ci-kpi-sub';
+          card.appendChild(lEl);
+          card.appendChild(vEl);
+          card.appendChild(sEl);
+          entry = { card, lEl, vEl, sEl };
+          shellState.kpiCardMap.set(kKey, entry);
+          kpiGrid.appendChild(card);
+        } else if (entry.card.parentElement !== kpiGrid) {
+          kpiGrid.appendChild(entry.card);
+        }
+        if (entry.lEl.textContent !== lbl) entry.lEl.textContent = lbl;
+        if (entry.vEl.textContent !== val) entry.vEl.textContent = val;
+        if (entry.sEl.textContent !== subTxt) entry.sEl.textContent = subTxt;
       }
       row1.appendChild(kpiGrid);
 
@@ -10739,12 +11394,63 @@
         empty.textContent = copy.emptySessions;
         gridWrap.appendChild(empty);
       } else {
-        for (const s of pageSlice) {
-          const cardBtn = doc.createElement('button');
-          cardBtn.type = 'button';
-          cardBtn.className = 'ag-ci-session-card ag-ci-session-row';
-          if (currentSessionId && String(s.sessionId || '').toLowerCase() === currentSessionId) cardBtn.setAttribute('data-current', 'true');
-          cardBtn.setAttribute('data-om-session-card', 'true');
+        const sessCache = shellState.sessionCardCache;
+        for (let sIdx = 0; sIdx < pageSlice.length; sIdx++) {
+          const s = pageSlice[sIdx];
+          const sidKey = String(s.sessionId || `anon-${sIdx}`);
+          const isCurSess = Boolean(currentSessionId && String(s.sessionId || '').toLowerCase() === currentSessionId);
+          const isArchSess = Boolean(s.archived || s.isArchived);
+          const relTimeTxt = formatRelativeTimeCompact(s.updatedAt, s.date, copy);
+          const turnsNum = finPosOrZero(s.turnCount ?? s.turns ?? s.callCount);
+          const stepsNum = finPosOrZero(s.stepCount ?? s.steps ?? s.callCount);
+          const cardSigPair = [0x811c9dc5, 0x050c5d1f];
+          ivFnvMixStr(cardSigPair, lang);
+          ivFnvMixStr(cardSigPair, copy.kpiTokens || '');
+          ivFnvMixStr(cardSigPair, sidKey);
+          ivFnvMixStr(cardSigPair, s.resolvedTitle || '');
+          ivFnvMixStr(cardSigPair, relTimeTxt);
+          ivFnvMixStr(cardSigPair, String(s.date || ''));
+          ivFnvMixNum(cardSigPair, isArchSess);
+          ivFnvMixNum(cardSigPair, isCurSess);
+          ivFnvMixStr(cardSigPair, s.resolvedProject || '');
+          ivFnvMixNum(cardSigPair, s.inputTokens);
+          ivFnvMixNum(cardSigPair, s.cacheReadTokens);
+          ivFnvMixNum(cardSigPair, s.outputTokens);
+          ivFnvMixNum(cardSigPair, s.totalTokens);
+          ivFnvMixNum(cardSigPair, s.ctxUsed);
+          ivFnvMixNum(cardSigPair, s.ctxBudget);
+          ivFnvMixNum(cardSigPair, turnsNum);
+          ivFnvMixNum(cardSigPair, stepsNum);
+          ivFnvMixNum(cardSigPair, s.costUSD);
+          ivFnvMixStr(cardSigPair, s.lastSnippet || '');
+          const sessCardSig = ivFormatFnvHex(cardSigPair);
+
+          let cachedCard = sessCache.get(sidKey);
+          if (cachedCard && cachedCard.sig === sessCardSig && cachedCard.el) {
+            cachedCard.el.__agSessionPayload = s;
+            sessCache.delete(sidKey);
+            sessCache.set(sidKey, cachedCard);
+            gridWrap.appendChild(cachedCard.el);
+            continue;
+          }
+
+          let cardBtn = cachedCard?.el || null;
+          if (!cardBtn) {
+            cardBtn = doc.createElement('button');
+            cardBtn.type = 'button';
+            cardBtn.className = 'ag-ci-session-card ag-ci-session-row';
+            cardBtn.setAttribute('data-om-session-card', 'true');
+            cardBtn.addEventListener('click', () => {
+              const targetSession = cardBtn.__agSessionPayload || s;
+              pageCtrl.closePage({ viaNativeNav: true });
+              deps.onOpenSession?.(targetSession);
+            });
+          } else {
+            while (cardBtn.firstChild) cardBtn.removeChild(cardBtn.firstChild);
+          }
+          cardBtn.__agSessionPayload = s;
+          if (isCurSess) cardBtn.setAttribute('data-current', 'true');
+          else cardBtn.removeAttribute?.('data-current');
           cardBtn.setAttribute('data-session-id', s.sessionId);
 
           const top = doc.createElement('div');
@@ -10758,7 +11464,7 @@
           times.className = 'ag-ci-sc-times';
           const timeEl = doc.createElement('span');
           timeEl.className = 'ag-ci-sc-time';
-          timeEl.textContent = formatRelativeTimeCompact(s.updatedAt, s.date, copy);
+          timeEl.textContent = relTimeTxt;
           times.appendChild(timeEl);
           if (s.date) {
             const createdEl = doc.createElement('span');
@@ -10767,12 +11473,12 @@
             times.appendChild(createdEl);
           }
           top.appendChild(tEl);
-          if (s.archived || s.isArchived) {
+          if (isArchSess) {
             const arch = doc.createElement('span');
             arch.className = 'ag-ci-sc-archived';
             arch.textContent = copy.archiveOnly;
             top.appendChild(arch);
-          } else if (currentSessionId && String(s.sessionId || '').toLowerCase() === currentSessionId) {
+          } else if (isCurSess) {
             const cur = doc.createElement('span');
             cur.className = 'ag-ci-sc-current';
             cur.textContent = copy.currentSessionTag;
@@ -10795,20 +11501,20 @@
           const body = doc.createElement('div');
           body.className = 'ag-ci-sc-body';
           const mixSegments = [
-            { label: copy.distInput, value: Number(s.inputTokens || 0), color: '#10b981' },
-            { label: copy.distCache, value: Number(s.cacheReadTokens || 0), color: '#06b6d4' },
-            { label: copy.distOutput, value: Number(s.outputTokens || 0), color: '#3b82f6' }
+            { label: copy.distInput, value: finPosOrZero(s.inputTokens), color: '#10b981' },
+            { label: copy.distCache, value: finPosOrZero(s.cacheReadTokens), color: '#06b6d4' },
+            { label: copy.distOutput, value: finPosOrZero(s.outputTokens), color: '#3b82f6' }
           ].filter((x) => x.value > 0);
-          const ctxPct = Number(s.ctxBudget || 0) > 0 ? Math.min(100, Math.round((Number(s.ctxUsed || 0) / Number(s.ctxBudget)) * 100)) : null;
-          body.appendChild(createSpectrum(mixSegments, ctxPct !== null ? ctxPct+'%' : formatCompactCount(Number(s.totalTokens || 0)), { mini:true }));
+          const ctxBudgetVal = finPosOrZero(s.ctxBudget);
+          const ctxUsedVal = finPosOrZero(s.ctxUsed);
+          const ctxPct = ctxBudgetVal > 0 ? Math.min(100, Math.round((ctxUsedVal / ctxBudgetVal) * 100)) : null;
+          body.appendChild(createSpectrum(mixSegments, ctxPct !== null ? ctxPct + '%' : formatCompactCount(finPosOrZero(s.totalTokens)), { mini: true }));
           const metrics = doc.createElement('div');
           metrics.className = 'ag-ci-sc-metrics';
-          const turnsNum = Number(s.turnCount ?? s.turns ?? s.callCount ?? 0);
-          const stepsNum = Number(s.stepCount ?? s.steps ?? s.callCount ?? 0);
           const rows = [
             [copy.kpiTurnsSub, `${turnsNum}${stepsNum > turnsNum ? ` / ${stepsNum}` : ''}`],
-            [copy.kpiTokens, formatCompactCount(Number(s.totalTokens || 0))],
-            [copy.kpiApiCost, formatUsdShort(Number(s.costUSD || 0))]
+            [copy.kpiTokens, formatCompactCount(finPosOrZero(s.totalTokens))],
+            [copy.kpiApiCost, formatUsdShort(finPosOrZero(s.costUSD))]
           ];
           for (const [label, value] of rows) {
             const row = doc.createElement('div');
@@ -10840,10 +11546,13 @@
             cardBtn.appendChild(snip);
           }
 
-          cardBtn.addEventListener('click', () => {
-            pageCtrl.closePage({ viaNativeNav: true });
-            deps.onOpenSession?.(s);
-          });
+          sessCache.delete(sidKey);
+          sessCache.set(sidKey, { el: cardBtn, sig: sessCardSig });
+          while (sessCache.size > MAX_SESSION_CARD_CACHE_ENTRIES) {
+            const oldestKey = sessCache.keys().next().value;
+            if (oldestKey === undefined) break;
+            sessCache.delete(oldestKey);
+          }
           gridWrap.appendChild(cardBtn);
         }
       }
@@ -12151,15 +12860,89 @@
 
     function renderProfileHome(renderOpts = {}) {
       if (!profileEl || !doc || !profileEnabled) return;
-      if (isDocumentHidden()) {
+      if (isSurfaceHiddenOrZeroRect(profileEl)) {
         pendingHiddenSync = true;
         pendingHiddenTasks.profile = true;
         return;
       }
       pendingProfileRerender = false;
+      const isLightProfileNow = resolvePageLightTheme();
+      syncPageThemeAttribute(profileEl, isLightProfileNow);
+      const profileThemeNow = profileEl.getAttribute?.('data-ag-page-theme') || (isLightProfileNow ? 'light' : 'dark');
+      const ledgerDepsEarly = fetchedTokenHistoryCache && !deps.tokenData
+        ? { ...deps, tokenData: fetchedTokenHistoryCache }
+        : deps;
+      const filterStateEarly = {
+        dateRange: 'all',
+        source: profileSourceFilter,
+        accountScope: profileAccountScope
+      };
+      const extRawEarly = typeof ledgerDepsEarly.getInsightsData === 'function'
+        ? (ledgerDepsEarly.getInsightsData(filterStateEarly) || {})
+        : null;
+      const depsTdEarly = (ledgerDepsEarly.tokenData && typeof ledgerDepsEarly.tokenData === 'object' && Object.keys(ledgerDepsEarly.tokenData).length)
+        ? ledgerDepsEarly.tokenData
+        : null;
+      const closureTdEarly = depsTdEarly || safeReadClosureTokenData() || {};
+      const rawPayEarly = closureTdEarly.rawPayload || extRawEarly?.rawPayload || closureTdEarly;
+      const dailyEarly = extRawEarly?.dailyMap || closureTdEarly.dailyMap || rawPayEarly?.dailyMap || null;
+      const logsEarly = rawPayEarly?.recentRequestLogs || closureTdEarly.recentRequestLogs || extRawEarly?.recentRequestLogs || [];
+      const acctEarly = ledgerDepsEarly.accountState || safeReadClosureAccounts() || {};
+      const liveEarly = ledgerDepsEarly.liveState || safeReadClosureState() || {};
+      let planEarly = null;
+      if (profileSubtab === 'plan') {
+        try { planEarly = typeof deps.getPlanStatus === 'function' ? deps.getPlanStatus() : null; } catch { planEarly = null; }
+      }
+      const copyProbeProf = getInsightsCopy(lang);
+      const profPair = [0x811c9dc5, 0x050c5d1f];
+      ivFnvMixStr(profPair, lang);
+      ivFnvMixStr(profPair, copyProbeProf?.profileTitle || '');
+      ivFnvMixStr(profPair, profileThemeNow);
+      ivFnvMixStr(profPair, profileSubtab);
+      ivFnvMixStr(profPair, profileSourceFilter);
+      ivFnvMixStr(profPair, profileAccountScope);
+      ivFnvMixStr(profPair, profileHeatmapRange);
+      ivFnvMixStr(profPair, profileHeatmapMode);
+      ivFnvMixStr(profPair, profileHeatmapSelectedDate || '');
+      ivFnvMixNum(profPair, profilePlanExpanded);
+      ivFnvMixStr(profPair, String(rawPayEarly?.revision || closureTdEarly?.revision || ''));
+      ivFnvMixNum(profPair, rawPayEarly?.summary?.grandTotalTokens ?? closureTdEarly?.summary?.grandTotalTokens ?? closureTdEarly?.summary?.totalTokens ?? extRawEarly?.summary?.totalTokens ?? 0);
+      ivFnvMixNum(profPair, rawPayEarly?.summary?.totalConversations ?? closureTdEarly?.summary?.totalConversations ?? 0);
+      ivFnvMixNum(profPair, liveEarly?.latest?.totalTokens ?? 0);
+      ivFnvMixStr(profPair, String(acctEarly?.activeAccount?.accountScopeKey || acctEarly?.activeAccount?.email || ''));
+      ivFnvMixNum(profPair, Array.isArray(acctEarly?.accounts) ? acctEarly.accounts.length : 0);
+      ivFnvMixNum(profPair, deps.getQuotaLedgerRevision?.() ?? 0);
+      if (planEarly) {
+        ivFnvMixStr(profPair, planEarly.tierKey || '');
+        ivFnvMixStr(profPair, planEarly.priceMode || '');
+        ivFnvMixNum(profPair, planEarly.actualPricePaid);
+        ivFnvMixStr(profPair, planEarly.region || planEarly.subscriptionRegion || '');
+        ivFnvMixStr(profPair, planEarly.currency || '');
+        ivFnvMixStr(profPair, planEarly.billingCycle || '');
+      }
+      ivMixDailyMap(profPair, dailyEarly);
+      ivMixSpeedArray(profPair, logsEarly);
+      const fastProfileSig = ivFormatFnvHex(profPair);
+
+      if (
+        !renderOpts?.force
+        && profileShellState
+        && profileShellState.lang === lang
+        && profileShellState.activeSubtab === profileSubtab
+        && profileShellState.panes?.[profileSubtab]?.firstChild
+        && lastProfileFastPollSig === fastProfileSig
+      ) {
+        profilePollShortCircuitHits += 1;
+        if (renderOpts?.resetScroll) {
+          try { if (profileEl.scrollTop !== 0) profileEl.scrollTop = 0; } catch { }
+        }
+        return;
+      }
+      lastProfileFastPollSig = fastProfileSig;
+
       const prevSubtabBefore = profileShellState ? profileShellState.activeSubtab : null;
       const isSubtabSwitch = Boolean(prevSubtabBefore && prevSubtabBefore !== profileSubtab);
-      const shouldPreserveProfileScroll = !renderOpts?.resetScroll && !profileEl.hidden && !isSubtabSwitch;
+      const shouldPreserveProfileScroll = !renderOpts?.resetScroll && !renderOpts?.wasHidden && !profileEl.hidden && !isSubtabSwitch;
       const profileScrollSnap = shouldPreserveProfileScroll ? captureSurfaceScrollSnapshot(profileEl) : null;
 
       const canReuseCopy = Boolean(profileShellState && profileShellState.lang === lang && profileShellState.copy);
@@ -13010,8 +13793,9 @@
         showUntitledSessions = false;
         try { pg.scrollTop = 0; } catch { }
       }
-      renderFullPage({ resetScroll: wasHidden });
       pg.hidden = false;
+      ensureOverlayHostPosition(pg);
+      renderFullPage({ resetScroll: wasHidden, wasHidden });
       syncFullpageActiveAttr();
       deps.onRouteChange?.({ route: 'detailed-context', active: true });
       triggerLedgerRefresh(() => {
@@ -13027,6 +13811,8 @@
       pendingFullPageRerender = false;
       pendingProfileRerender = false;
       lastFullPageRenderSig = '';
+      lastFullPageFastPollSig = '';
+      try { fullPageShellState?.sessionCardCache?.clear?.(); } catch { }
       destroyModelSpeedCompare();
       closeArchiveMenu({ skipPendingRerender: true });
       hideHoverTip();
@@ -13097,8 +13883,9 @@
       if (wasHidden && !section) {
         try { pg.scrollTop = 0; } catch { }
       }
-      renderProfileHome({ resetScroll: Boolean(wasHidden && !section) });
       pg.hidden = false;
+      ensureOverlayHostPosition(pg);
+      renderProfileHome({ resetScroll: Boolean(wasHidden && !section), wasHidden });
       if (section === 'trend' || section === 'cache' || section === 'plan-price') {
         const selector = section === 'trend'
           ? '[data-ag-ph-heatmap]'
@@ -13611,14 +14398,31 @@
     function flushHiddenSync() {
       hiddenResumeRafId = 0;
       if (disposed || isDocumentHidden() || !pendingHiddenSync) return;
-      const tasks = { ...pendingHiddenTasks };
-      pendingHiddenSync = false;
-      pendingHiddenTasks = { mount: false, layout: false, theme: false, fullPage: false, profile: false };
+      const pageReady = !pendingHiddenTasks.fullPage || !pageCtrl.getState().active || !pageEl || !isSurfaceHiddenOrZeroRect(pageEl);
+      const profileReady = !pendingHiddenTasks.profile || !profileActive || !profileEl || !isSurfaceHiddenOrZeroRect(profileEl);
+      const tasks = {
+        mount: pendingHiddenTasks.mount,
+        layout: pendingHiddenTasks.layout,
+        theme: pendingHiddenTasks.theme,
+        fullPage: Boolean(pendingHiddenTasks.fullPage && pageReady),
+        profile: Boolean(pendingHiddenTasks.profile && profileReady)
+      };
+      pendingHiddenTasks = {
+        mount: false,
+        layout: false,
+        theme: false,
+        fullPage: Boolean(pendingHiddenTasks.fullPage && !pageReady),
+        profile: Boolean(pendingHiddenTasks.profile && !profileReady)
+      };
+      pendingHiddenSync = Boolean(pendingHiddenTasks.fullPage || pendingHiddenTasks.profile);
+      if (!tasks.mount && !tasks.layout && !tasks.theme && !tasks.fullPage && !tasks.profile) return;
       if (tasks.theme) {
         lastPageThemeObsSig = '';
         lastSyncMountThemeSig = '';
         lastResolvedThemeCache.ts = 0;
         lastBtnSafetyCache.ts = 0;
+        lastFullPageFastPollSig = '';
+        lastProfileFastPollSig = '';
       }
       const pageWasActive = pageCtrl.getState().active;
       if (tasks.mount || tasks.theme) {
@@ -13632,6 +14436,8 @@
           syncPageThemeAttribute(pg, light);
           try { ensureOverlayHostPosition(pg); } catch { }
         }
+        if (pageWasActive && pageEl && !isSurfaceHiddenOrZeroRect(pageEl)) renderFullPage();
+        if (profileActive && profileEnabled && profileEl && !isSurfaceHiddenOrZeroRect(profileEl)) renderProfileHome();
       }
       if (tasks.fullPage && pageWasActive && !(tasks.mount || tasks.theme)) {
         if (hasOpenFloatingSelect()) pendingFullPageRerender = true;
@@ -13822,7 +14628,9 @@
       const langChanged = resolvedNextLang !== lang;
       if (nextLang) {
         lang = resolvedNextLang;
-        pageCtrl.setFilters({ lang });
+        if (langChanged || pageCtrl.getState().lang !== resolvedNextLang) {
+          pageCtrl.setFilters({ lang });
+        }
       }
       if (isDocumentHidden()) {
         pendingHiddenSync = true;
@@ -13856,6 +14664,50 @@
         } else if (profileActive && !hasOpenFloatingSelect()) syncProfileQuota?.();
         return false;
       }
+      const themeSigNow = `${doc.body?.className || ''}|${doc.documentElement?.className || ''}|${doc.documentElement?.getAttribute?.('data-theme') || ''}`;
+      const hasStaleInlineThemeVar = Boolean(
+        sidebarBtnEl?.style?.getPropertyValue?.('--ag-si-active-color')
+        || sidebarBtnEl?.style?.getPropertyValue?.('--ag-si-active-bg')
+      );
+      const sidebarCheckRoot = (boundSidebarContainer && boundSidebarContainer.isConnected)
+        ? boundSidebarContainer
+        : (lastAnchor?.parent?.isConnected ? lastAnchor.parent : null);
+      let mountedBtnCountInScope = 0;
+      if (sidebarCheckRoot) {
+        walkHostSkippingOverlays(sidebarCheckRoot, (n) => {
+          if (
+            n.id === SIDEBAR_INSIGHTS_BTN_ID
+            || n.getAttribute?.('id') === SIDEBAR_INSIGHTS_BTN_ID
+            || n.getAttribute?.('data-ag-sidebar-insights') === 'true'
+          ) {
+            mountedBtnCountInScope += 1;
+          }
+        });
+      }
+      const fastStableMount = Boolean(
+        !langChanged
+        && themeSigNow === lastSyncMountThemeSig
+        && !hasStaleInlineThemeVar
+        && sidebarBtnEl
+        && sidebarBtnEl.isConnected
+        && lastAnchor?.parent?.isConnected
+        && lastAnchor.parent.contains?.(sidebarBtnEl)
+        && (!boundSidebarContainer || (boundSidebarContainer.isConnected && boundSidebarContainer.contains?.(sidebarBtnEl)))
+        && mountedBtnCountInScope === 1
+      );
+      if (fastStableMount) {
+        ensureSidebarHostObserver();
+        ensureSidebarBootOrDetachObserver();
+        if (pageCtrl.getState().active) {
+          if (hasOpenFloatingSelect()) pendingFullPageRerender = true;
+          else renderFullPage();
+        }
+        if (profileActive) {
+          if (hasOpenFloatingSelect()) pendingProfileRerender = true;
+          else renderProfileHome();
+        }
+        return true;
+      }
       const existingGlobalBtns = collectAllSidebarInsightsButtons();
       if (existingGlobalBtns.length > 1) {
         const preferredKeepBtn = (sidebarBtnEl && sidebarBtnEl.isConnected)
@@ -13865,30 +14717,6 @@
           ? sidebarRowEl
           : (preferredKeepBtn?.closest?.('[data-ag-sidebar-insights-row="true"]') || null);
         dedupeSidebarInsightsNodes(preferredKeepBtn, preferredKeepRow);
-      }
-      const themeSigNow = `${doc.body?.className || ''}|${doc.documentElement?.className || ''}|${doc.documentElement?.getAttribute?.('data-theme') || ''}`;
-      const hasStaleInlineThemeVar = Boolean(
-        sidebarBtnEl?.style?.getPropertyValue?.('--ag-si-active-color')
-        || sidebarBtnEl?.style?.getPropertyValue?.('--ag-si-active-bg')
-      );
-      if (
-        !langChanged
-        && themeSigNow === lastSyncMountThemeSig
-        && !hasStaleInlineThemeVar
-        && existingGlobalBtns.length === 1
-        && sidebarBtnEl
-        && existingGlobalBtns[0] === sidebarBtnEl
-        && sidebarBtnEl.isConnected
-        && boundSidebarContainer
-        && boundSidebarContainer.isConnected
-        && lastAnchor?.parent?.isConnected
-        && lastAnchor?.anchorKind === 'after-customizations'
-        && !pageCtrl.getState().active
-        && !profileActive
-      ) {
-        ensureSidebarHostObserver();
-        ensureSidebarBootOrDetachObserver();
-        return true;
       }
       const prevAnchorKind = lastAnchor?.anchorKind || '';
       lastSyncMountThemeSig = themeSigNow;
@@ -14168,6 +14996,7 @@
       }
       try { sidebarResizeObserver?.disconnect?.(); } catch { }
       try { pageThemeObserver?.disconnect?.(); } catch { }
+      disconnectSurfaceVisibilityObservers();
       pageThemeObserver = null;
       sidebarResizeObserver = null;
       observedSidebarEl = null;
@@ -14186,6 +15015,7 @@
       topbarTabOrderGuard = null;
       sidebarBtnEl = null;
       sidebarRowEl = null;
+      cachedMeterRootEl = null;
       pageEl = null;
       profileEl = null;
       mainHostEl = null;
@@ -14237,6 +15067,8 @@
         ledgerMemoHits: fullPageLedgerMemo.hits,
         statAggMemoHits: statAggMemo.hits,
         sessionAggMemoHits: sessionAggMemo.hits,
+        fullPageShortCircuitHits: fullPagePollShortCircuitHits,
+        profileShortCircuitHits: profilePollShortCircuitHits,
         disposed
       }),
       getButtonEl: () => sidebarBtnEl,
