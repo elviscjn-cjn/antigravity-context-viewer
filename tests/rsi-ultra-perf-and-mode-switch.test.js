@@ -59,6 +59,7 @@ test('RSI Ultra: main.js skips legacy #ctx-bento-grid double render in real brow
     'context-meter:session-search-query',
     'context-meter:session-tags-action',
     'context-meter:session-bookmarks-action',
+    'context-meter:sidebar-decorations-action',
     'context-meter:code-snippet-open-editor'
   ]) {
     assert.ok(installerSrc.includes(ch), `modular-installer.js missing preload bridge for ${ch}`);

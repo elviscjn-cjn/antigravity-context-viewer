@@ -2521,6 +2521,412 @@
   ]);
   const ALLOWED_DECOR_STYLE_PROPS = new Set(['color', 'fill', 'stroke', 'opacity', 'width', 'height']);
   const UNSAFE_CSS_VALUE_RE = /url\s*\(|expression\s*\(|javascript:|data:|@import|behavior\s*:/i;
+  const SAFE_DECOR_TRANSFORM_RE = /^(?:(?:translate|scale|rotate|skewX|skewY|matrix)\s*\(\s*[-+]?(?:\d+\.?\d*|\.\d+)(?:[\s,]+[-+]?(?:\d+\.?\d*|\.\d+)){0,5}\s*\)\s*)+$/;
+  const SENSITIVE_DECOR_TEXT_RE = /(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{12,}|Bearer\s+[A-Za-z0-9._~+/=-]{8,}|AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9_-]{16,}|https?:\/\/[^\s]+|(?:www\.)?github\.com\/[^/\s?#]+\/[^/\s?#]+|\b[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#\d+\b|file:\/\/|[A-Za-z]:[\\/][^\s]+|\/(?:Users|home|root|var|tmp|etc)\/[^\s]+)/i;
+  const SIDEBAR_DECORATIONS_CHANGED_EVENT = 'ag:sidebar-decorations-changed';
+  const GITHUB_PR_URL_RE = /(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s?#]+)\/([^/\s?#]+)\/pull\/(\d+)/i;
+  const GITHUB_PR_SHORTHAND_RE = /^([a-z0-9_.-]+)\/([a-z0-9_.-]+)(?:#|\/pull\/)(\d+)$/i;
+  const PR_REVIEW_STATE_PRIORITY = Object.freeze({ open: 4, draft: 3, merged: 2, closed: 1 });
+  const SYNTHESIZED_PR_SPEC_CACHE = new Map();
+  const SYNTHESIZED_PR_SIG_SET = new Set();
+
+  function computeStableFingerprintHex(rawInput, prefix = '') {
+    const s = String(rawInput == null ? '' : rawInput);
+    if (!s) return '';
+    let h1 = 0x811c9dc5;
+    let h2 = 0x01000193;
+    for (let i = 0; i < s.length; i += 1) {
+      const ch = s.charCodeAt(i);
+      h1 ^= ch;
+      h1 = Math.imul(h1, 0x01000193) >>> 0;
+      h2 ^= (ch ^ (i & 0xff));
+      h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+    }
+    const hex = `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+    return prefix ? `${prefix}${hex}` : hex;
+  }
+
+  function normalizePrRefLookupKeys(item) {
+    const keys = new Set();
+    let fingerprintKey = '';
+    const addStringRef = (rawStr) => {
+      const cleaned = String(rawStr || '').trim().toLowerCase();
+      if (!cleaned) return '';
+      keys.add(cleaned);
+      const trimmedSlash = cleaned.replace(/[?#].*$/, '').replace(/\/+$/, '');
+      if (trimmedSlash && trimmedSlash !== cleaned) keys.add(trimmedSlash);
+      const urlMatch = cleaned.match(GITHUB_PR_URL_RE);
+      if (urlMatch) {
+        const canonical = `https://github.com/${urlMatch[1].toLowerCase()}/${urlMatch[2].toLowerCase()}/pull/${urlMatch[3]}`;
+        keys.add(canonical);
+        keys.add(`${urlMatch[1].toLowerCase()}/${urlMatch[2].toLowerCase()}#${urlMatch[3]}`);
+      } else {
+        const shortMatch = cleaned.match(GITHUB_PR_SHORTHAND_RE);
+        if (shortMatch) {
+          const canonical = `https://github.com/${shortMatch[1].toLowerCase()}/${shortMatch[2].toLowerCase()}/pull/${shortMatch[3]}`;
+          keys.add(canonical);
+          keys.add(`${shortMatch[1].toLowerCase()}/${shortMatch[2].toLowerCase()}#${shortMatch[3]}`);
+        }
+      }
+      return cleaned;
+    };
+
+    if (typeof item === 'string') {
+      fingerprintKey = addStringRef(item);
+    } else if (item && typeof item === 'object' && !Array.isArray(item)) {
+      const direct = item.url
+        || item.html_url
+        || item.htmlUrl
+        || item.prUrl
+        || item.pr_url
+        || item.pullRequestUrl
+        || item.pull_request_url
+        || item.reviewUrl
+        || item.review_url
+        || item.uri
+        || item.codeReviewId
+        || item.code_review_id
+        || item.id
+        || item.githubPr?.url
+        || item.github_pr?.url
+        || item.pullRequest?.url
+        || item.pullRequest?.html_url
+        || item.pull_request?.url
+        || item.pull_request?.html_url
+        || '';
+      if (direct) {
+        fingerprintKey = addStringRef(direct);
+      }
+      let owner = String(
+        item.owner
+        || item.repoOwner
+        || item.repo_owner
+        || item.githubPr?.owner
+        || item.github_pr?.owner
+        || item.pullRequest?.owner
+        || item.pull_request?.owner
+        || item.repository?.owner?.login
+        || (typeof item.repository?.owner === 'string' ? item.repository.owner : '')
+        || ''
+      ).trim().toLowerCase();
+      let repo = String(
+        item.repo
+        || item.repoName
+        || item.repo_name
+        || item.githubPr?.repo
+        || item.github_pr?.repo
+        || item.pullRequest?.repo
+        || item.pull_request?.repo
+        || item.repository?.name
+        || ''
+      ).trim().toLowerCase();
+      if ((!owner || !repo) && typeof item.base?.repo?.full_name === 'string') {
+        const parts = item.base.repo.full_name.trim().toLowerCase().split('/');
+        if (parts.length === 2 && parts[0] && parts[1]) {
+          if (!owner) owner = parts[0];
+          if (!repo) repo = parts[1];
+        }
+      }
+      const num = item.number
+        ?? item.prNumber
+        ?? item.pr_number
+        ?? item.pullNumber
+        ?? item.pull_number
+        ?? item.githubPr?.number
+        ?? item.github_pr?.number
+        ?? item.pullRequest?.number
+        ?? item.pull_request?.number
+        ?? '';
+      const cleanNum = String(num).trim().toLowerCase();
+      if (owner && repo && cleanNum !== '') {
+        const canonical = `https://github.com/${owner}/${repo}/pull/${cleanNum}`;
+        keys.add(canonical);
+        keys.add(`${owner}/${repo}#${cleanNum}`);
+        if (!fingerprintKey) fingerprintKey = canonical;
+      }
+    }
+    if (!fingerprintKey && keys.size === 0) return null;
+    return { fingerprintKey: fingerprintKey || Array.from(keys)[0], lookupKeys: Array.from(keys) };
+  }
+
+  function hasPrUnavailableMessage(rec) {
+    if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return false;
+    const prObj = (rec.pullRequest && typeof rec.pullRequest === 'object')
+      ? rec.pullRequest
+      : (rec.pull_request && typeof rec.pull_request === 'object' ? rec.pull_request : null);
+    const msg = rec.unavailableMessage
+      ?? rec.unavailable_message
+      ?? prObj?.unavailableMessage
+      ?? prObj?.unavailable_message
+      ?? '';
+    return typeof msg === 'string' && msg.trim().length > 0;
+  }
+
+  function normalizePrReviewState(rawVal, rec = null) {
+    const obj = rec && typeof rec === 'object' && !Array.isArray(rec) ? rec : null;
+    const prObj = (obj?.pullRequest && typeof obj.pullRequest === 'object')
+      ? obj.pullRequest
+      : (obj?.pull_request && typeof obj.pull_request === 'object' ? obj.pull_request : null);
+    const rawCandidate = rawVal
+      ?? obj?.reviewState
+      ?? obj?.review_state
+      ?? obj?.prState
+      ?? obj?.pr_state
+      ?? obj?.pullRequestState
+      ?? obj?.pull_request_state
+      ?? prObj?.reviewState
+      ?? prObj?.review_state
+      ?? prObj?.prState
+      ?? prObj?.pr_state
+      ?? obj?.state
+      ?? prObj?.state
+      ?? null;
+    const isDraftFlag = Boolean(
+      obj?.isDraft === true
+      || obj?.is_draft === true
+      || obj?.draft === true
+      || prObj?.isDraft === true
+      || prObj?.is_draft === true
+      || prObj?.draft === true
+    );
+    const isMergedFlag = Boolean(
+      obj?.merged === true
+      || obj?.isMerged === true
+      || obj?.is_merged === true
+      || prObj?.merged === true
+      || prObj?.isMerged === true
+      || prObj?.is_merged === true
+      || obj?.mergedAt
+      || obj?.merged_at
+      || prObj?.mergedAt
+      || prObj?.merged_at
+    );
+
+    if (typeof rawCandidate === 'string' && rawCandidate.trim()) {
+      const norm = rawCandidate.trim().toLowerCase().replace(/[\s-]+/g, '_');
+      if (norm === 'merged' || norm.endsWith('_merged')) return 'merged';
+      if (norm === 'draft' || norm.endsWith('_draft')) return 'draft';
+      if (norm === 'closed' || norm.endsWith('_closed')) return isMergedFlag ? 'merged' : 'closed';
+      if (norm === 'open' || norm.endsWith('_open')) return isDraftFlag ? 'draft' : 'open';
+    }
+    if (obj && hasPrUnavailableMessage(obj)) {
+      return '';
+    }
+    if (isMergedFlag) return 'merged';
+    if (isDraftFlag) return 'draft';
+    return '';
+  }
+
+  function buildGhQueriesSig(ghSnap) {
+    if (!ghSnap || typeof ghSnap !== 'object') return '';
+    const pendingTag = ghSnap.prQueryPending ? 'p1' : 'p0';
+    const map = ghSnap.prStatusByKey;
+    if (!map || map.size === 0) return `${pendingTag}|0`;
+    const sortedKeys = Array.from(map.keys()).sort();
+    const parts = [];
+    for (let i = 0; i < sortedKeys.length; i += 1) {
+      const sk = sortedKeys[i];
+      const rec = map.get(sk);
+      const valTag = rec?.unavailable ? 'u' : (rec?.reviewState || '');
+      parts.push(`${sk}=${valTag}:${Number(rec?.ts || 0)}`);
+    }
+    return `${pendingTag}|${sortedKeys.length}|${computeStableFingerprintHex(parts.join('\n'), 'g1_')}`;
+  }
+
+  function extractFulfilledGithubPrStatuses(ghQueries) {
+    let prQueryPending = false;
+    const prStatusByKey = new Map();
+    if (!ghQueries || typeof ghQueries !== 'object') {
+      return { prQueryPending, prStatusByKey };
+    }
+    const recordEntry = (refList, nextRec, ts) => {
+      for (let i = 0; i < refList.length; i += 1) {
+        const info = normalizePrRefLookupKeys(refList[i]);
+        if (!info) continue;
+        for (let j = 0; j < info.lookupKeys.length; j += 1) {
+          const k = info.lookupKeys[j];
+          const prev = prStatusByKey.get(k);
+          if (!prev || ts >= prev.ts) {
+            prStatusByKey.set(k, nextRec);
+          }
+        }
+      }
+    };
+    const recordStatus = (refList, reviewState, ts) => {
+      if (!reviewState || !Object.prototype.hasOwnProperty.call(PR_REVIEW_STATE_PRIORITY, reviewState)) return;
+      recordEntry(refList, { reviewState, unavailable: false, ts }, ts);
+    };
+    const recordUnavailable = (refList, ts) => {
+      recordEntry(refList, { reviewState: '', unavailable: true, ts }, ts);
+    };
+
+    const extractArgRefList = (origArgs) => {
+      if (!origArgs) return [];
+      if (Array.isArray(origArgs)) return origArgs;
+      if (typeof origArgs === 'string') return [origArgs];
+      if (typeof origArgs === 'object') {
+        const arr = origArgs.prUrls
+          || origArgs.pr_urls
+          || origArgs.codeReviewIds
+          || origArgs.code_review_ids
+          || origArgs.pullRequests
+          || origArgs.pull_requests
+          || origArgs.prs
+          || origArgs.urls
+          || origArgs.ids
+          || null;
+        if (Array.isArray(arr)) return arr;
+        const single = normalizePrRefLookupKeys(origArgs);
+        if (single) return [origArgs];
+      }
+      return [];
+    };
+
+    const collectDataNode = (node, fallbackRef, argRefList, ts, depth) => {
+      if (node == null || depth > 5) return;
+      if (Array.isArray(node)) {
+        const canPairArgs = Array.isArray(argRefList) && argRefList.length === node.length && argRefList.length > 0;
+        for (let i = 0; i < node.length && i < 400; i += 1) {
+          const item = node[i];
+          const itemFallback = canPairArgs ? argRefList[i] : null;
+          if (typeof item === 'string') {
+            const stStr = normalizePrReviewState(item, null);
+            if (stStr && itemFallback) recordStatus([itemFallback], stStr, ts);
+          } else {
+            collectDataNode(item, itemFallback, null, ts, depth + 1);
+          }
+        }
+        return;
+      }
+      if (typeof node !== 'object') return;
+      const directState = normalizePrReviewState(null, node);
+      const isUnavailable = !directState && hasPrUnavailableMessage(node);
+      if (directState || isUnavailable) {
+        const refs = [];
+        if (normalizePrRefLookupKeys(node)) refs.push(node);
+        if (node.pullRequest && normalizePrRefLookupKeys(node.pullRequest)) refs.push(node.pullRequest);
+        if (node.pull_request && normalizePrRefLookupKeys(node.pull_request)) refs.push(node.pull_request);
+        if (refs.length === 0 && fallbackRef) refs.push(fallbackRef);
+        if (refs.length > 0) {
+          if (directState) recordStatus(refs, directState, ts);
+          else recordUnavailable(refs, ts);
+        }
+      }
+      const containerKeys = [
+        'statuses', 'prStatuses', 'pullRequestStatuses', 'reviewStatuses',
+        'prs', 'pullRequests', 'pull_requests', 'codeReviews', 'reviews',
+        'results', 'result', 'items', 'entries', 'byUrl', 'byId', 'prStatusByUrl', 'data',
+        'pullRequest', 'pull_request'
+      ];
+      let visitedContainer = false;
+      for (let i = 0; i < containerKeys.length; i += 1) {
+        const ck = containerKeys[i];
+        if (!Object.prototype.hasOwnProperty.call(node, ck)) continue;
+        const child = node[ck];
+        if (child && typeof child === 'object') {
+          visitedContainer = true;
+          collectDataNode(child, Array.isArray(child) ? null : fallbackRef, argRefList, ts, depth + 1);
+        }
+      }
+      if (!directState && !isUnavailable && !visitedContainer) {
+        const entries = Object.entries(node);
+        for (let i = 0; i < entries.length && i < 400; i += 1) {
+          const [rawK, rawV] = entries[i];
+          if (FORBIDDEN_SESSION_ID_KEYS.has(rawK.toLowerCase())) continue;
+          if (typeof rawV === 'string') {
+            const stStr = normalizePrReviewState(rawV, null);
+            if (stStr) recordStatus([rawK], stStr, ts);
+          } else if (rawV && typeof rawV === 'object') {
+            collectDataNode(rawV, Array.isArray(rawV) ? null : rawK, Array.isArray(rawV) ? argRefList : null, ts, depth + 1);
+          }
+        }
+      }
+    };
+
+    const rawQueryList = Object.values(ghQueries);
+    const fulfilledQueries = [];
+    for (let i = 0; i < rawQueryList.length; i += 1) {
+      const q = rawQueryList[i];
+      if (!q || typeof q !== 'object') continue;
+      if (q.status === 'pending') {
+        prQueryPending = true;
+        continue;
+      }
+      if (q.status !== 'fulfilled' || q.data == null) continue;
+      const ts = Number(q.fulfilledTimeStamp || q.startedTimeStamp || 0) || 0;
+      fulfilledQueries.push({ q, ts, seq: i });
+    }
+    if (fulfilledQueries.length > 1000) {
+      fulfilledQueries.sort((a, b) => (b.ts - a.ts) || (b.seq - a.seq));
+      fulfilledQueries.length = 1000;
+    }
+    fulfilledQueries.sort((a, b) => (a.ts - b.ts) || (a.seq - b.seq));
+    for (let i = 0; i < fulfilledQueries.length; i += 1) {
+      const { q, ts } = fulfilledQueries[i];
+      const argRefs = extractArgRefList(q.originalArgs);
+      const singleFallback = argRefs.length === 1 ? argRefs[0] : null;
+      collectDataNode(q.data, singleFallback, argRefs, ts, 0);
+    }
+    return { prQueryPending, prStatusByKey };
+  }
+
+  function resolveHostAuthIdentityFromState(st) {
+    if (!st || typeof st !== 'object') {
+      return { hostUserToken: '', hostAuthExplicitEmpty: false };
+    }
+    const hasAuth = Object.prototype.hasOwnProperty.call(st, 'auth');
+    const hasUser = Object.prototype.hasOwnProperty.call(st, 'user');
+    const hasAccount = Object.prototype.hasOwnProperty.call(st, 'account');
+    const hasProfile = Object.prototype.hasOwnProperty.call(st, 'profile');
+    if (!hasAuth && !hasUser && !hasAccount && !hasProfile) {
+      return { hostUserToken: '', hostAuthExplicitEmpty: false };
+    }
+    const authSlice = hasAuth ? st.auth : null;
+    if (authSlice && typeof authSlice === 'object') {
+      if (
+        authSlice.isAuthenticated === false
+        || authSlice.authenticated === false
+        || authSlice.signedIn === false
+        || authSlice.loggedIn === false
+        || authSlice.loggedOut === true
+      ) {
+        return { hostUserToken: '', hostAuthExplicitEmpty: true };
+      }
+      if (
+        authSlice.loading === true
+        || authSlice.isLoading === true
+        || authSlice.status === 'loading'
+        || authSlice.status === 'pending'
+      ) {
+        return { hostUserToken: '', hostAuthExplicitEmpty: false };
+      }
+    }
+    const rawUser = String(
+      st.auth?.user?.email
+      || st.auth?.user?.id
+      || st.user?.email
+      || st.user?.id
+      || st.account?.email
+      || st.account?.id
+      || st.profile?.email
+      || st.profile?.id
+      || ''
+    ).trim().toLowerCase();
+    if (rawUser) {
+      return {
+        hostUserToken: computeStableFingerprintHex(rawUser, 'hu_'),
+        hostAuthExplicitEmpty: false
+      };
+    }
+    const anyDefinedSlice = (hasAuth && st.auth !== undefined)
+      || (hasUser && st.user !== undefined)
+      || (hasAccount && st.account !== undefined)
+      || (hasProfile && st.profile !== undefined);
+    return {
+      hostUserToken: '',
+      hostAuthExplicitEmpty: anyDefinedSlice
+    };
+  }
 
   function sanitizeDecorInlineStyle(rawStyle) {
     const s = String(rawStyle || '').trim();
@@ -2567,11 +2973,23 @@
           }
           if (allowed.has(rawName) || allowed.has(lowerName)) {
             const canonicalName = lowerName === 'viewbox' ? 'viewBox' : rawName;
-            const val = String(item.value ?? '');
+            let val = String(item.value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
+            if (!val || val.length > 512) continue;
             if (isSvg && UNSAFE_CHECKED_SVG_ATTRS.has(lowerName) && UNSAFE_CSS_VALUE_RE.test(val)) {
               continue;
             }
-            if (val.length <= 512) attrs[canonicalName] = val;
+            if (canonicalName === 'title' || canonicalName === 'aria-label') {
+              if (SENSITIVE_DECOR_TEXT_RE.test(val)) continue;
+              val = val.slice(0, 160);
+            } else if (canonicalName === 'transform') {
+              if (!SAFE_DECOR_TRANSFORM_RE.test(val)) continue;
+            } else if (canonicalName === 'class') {
+              if (/[<>'"`{};]/.test(val) || UNSAFE_CSS_VALUE_RE.test(val)) continue;
+              val = val.slice(0, 256);
+            } else if (UNSAFE_CSS_VALUE_RE.test(val) || /[<>]/.test(val)) {
+              continue;
+            }
+            attrs[canonicalName] = val;
           }
         }
       } else if ((el._attrs && typeof el._attrs.entries === 'function') || (el.attrs && typeof el.attrs.entries === 'function')) {
@@ -2588,11 +3006,23 @@
           }
           if (allowed.has(rawName) || allowed.has(lowerName)) {
             const canonicalName = lowerName === 'viewbox' ? 'viewBox' : rawName;
-            const val = String(rawVal ?? '');
+            let val = String(rawVal ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
+            if (!val || val.length > 512) continue;
             if (isSvg && UNSAFE_CHECKED_SVG_ATTRS.has(lowerName) && UNSAFE_CSS_VALUE_RE.test(val)) {
               continue;
             }
-            if (val.length <= 512) attrs[canonicalName] = val;
+            if (canonicalName === 'title' || canonicalName === 'aria-label') {
+              if (SENSITIVE_DECOR_TEXT_RE.test(val)) continue;
+              val = val.slice(0, 160);
+            } else if (canonicalName === 'transform') {
+              if (!SAFE_DECOR_TRANSFORM_RE.test(val)) continue;
+            } else if (canonicalName === 'class') {
+              if (/[<>'"`{};]/.test(val) || UNSAFE_CSS_VALUE_RE.test(val)) continue;
+              val = val.slice(0, 256);
+            } else if (UNSAFE_CSS_VALUE_RE.test(val) || /[<>]/.test(val)) {
+              continue;
+            }
+            attrs[canonicalName] = val;
           }
         }
       }
@@ -2600,8 +3030,9 @@
         const rawCls = typeof el.className === 'string'
           ? el.className
           : (typeof el.className?.baseVal === 'string' ? el.className.baseVal : '');
-        if (rawCls.trim()) {
-          attrs.class = rawCls.trim().slice(0, 256);
+        const cleanCls = rawCls.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+        if (cleanCls && !/[<>'"`{};]/.test(cleanCls) && !UNSAFE_CSS_VALUE_RE.test(cleanCls)) {
+          attrs.class = cleanCls.slice(0, 256);
         }
       }
       if (!attrs.style && el.style && typeof el.style === 'object') {
@@ -2614,15 +3045,20 @@
         }
         if (styleParts.length > 0) attrs.style = styleParts.join('; ');
       }
-      return attrs;
+      const sortedAttrs = {};
+      const attrKeys = Object.keys(attrs).sort();
+      for (let i = 0; i < attrKeys.length; i += 1) {
+        sortedAttrs[attrKeys[i]] = attrs[attrKeys[i]];
+      }
+      return sortedAttrs;
     };
 
     const walk = (node, depth, insideSvg) => {
       if (!node || depth > MAX_DEPTH || nodeCount >= MAX_NODES) return null;
       if (node.nodeType === 3) {
         if (insideSvg) return null;
-        const txt = String(node.textContent || '').replace(/\s+/g, ' ').trim();
-        if (!txt || txt.length > 10) return null;
+        const txt = String(node.textContent || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+        if (!txt || txt.length > 10 || SENSITIVE_DECOR_TEXT_RE.test(txt)) return null;
         nodeCount += 1;
         return { kind: 'text', text: txt };
       }
@@ -2663,6 +3099,196 @@
     return { spec, sig };
   }
 
+  function sanitizeHydratedDecorationSpec(rawSpec) {
+    if (!rawSpec || typeof rawSpec !== 'object' || Array.isArray(rawSpec) || !Array.isArray(rawSpec.children) || rawSpec.children.length === 0) {
+      return null;
+    }
+    let nodeCount = 0;
+    const MAX_NODES = 36;
+    const MAX_DEPTH = 6;
+    const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+    const cleanAttrs = (rawAttrs, isSvg) => {
+      const attrs = {};
+      if (!rawAttrs || typeof rawAttrs !== 'object' || Array.isArray(rawAttrs)) return attrs;
+      const allowed = isSvg ? ALLOWED_DECOR_SVG_ATTRS : ALLOWED_DECOR_HTML_ATTRS;
+      const keys = Object.keys(rawAttrs).sort();
+      for (let i = 0; i < keys.length; i += 1) {
+        const rawName = keys[i];
+        const lowerName = rawName.toLowerCase();
+        if (FORBIDDEN_KEYS.has(lowerName) || FORBIDDEN_SESSION_ID_KEYS.has(lowerName)) continue;
+        if (lowerName.startsWith('on') || lowerName === 'id' || lowerName === 'href' || lowerName === 'xlink:href' || lowerName === 'src' || lowerName === 'srcdoc') {
+          continue;
+        }
+        if (lowerName === 'style') {
+          const safeStyle = sanitizeDecorInlineStyle(rawAttrs[rawName]);
+          if (safeStyle) attrs.style = safeStyle;
+          continue;
+        }
+        if (!allowed.has(rawName) && !allowed.has(lowerName)) continue;
+        const canonicalName = lowerName === 'viewbox' ? 'viewBox' : rawName;
+        let val = String(rawAttrs[rawName] ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
+        if (!val || val.length > 512) continue;
+        if (isSvg && UNSAFE_CHECKED_SVG_ATTRS.has(lowerName) && UNSAFE_CSS_VALUE_RE.test(val)) {
+          continue;
+        }
+        if (canonicalName === 'title' || canonicalName === 'aria-label') {
+          if (SENSITIVE_DECOR_TEXT_RE.test(val)) continue;
+          val = val.slice(0, 160);
+        } else if (canonicalName === 'transform') {
+          if (!SAFE_DECOR_TRANSFORM_RE.test(val)) continue;
+        } else if (canonicalName === 'class') {
+          if (/[<>'"`{};]/.test(val) || UNSAFE_CSS_VALUE_RE.test(val)) continue;
+          val = val.slice(0, 256);
+        } else if (UNSAFE_CSS_VALUE_RE.test(val) || /[<>]/.test(val)) {
+          continue;
+        }
+        attrs[canonicalName] = val;
+      }
+      return attrs;
+    };
+
+    const walk = (node, depth, insideSvg) => {
+      if (!node || typeof node !== 'object' || Array.isArray(node) || depth > MAX_DEPTH || nodeCount >= MAX_NODES) {
+        return null;
+      }
+      const kind = String(node.kind || '').trim().toLowerCase();
+      if (kind === 'text') {
+        if (insideSvg) return null;
+        const txt = String(node.text || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+        if (!txt || txt.length > 12 || SENSITIVE_DECOR_TEXT_RE.test(txt)) return null;
+        nodeCount += 1;
+        return { kind: 'text', text: txt };
+      }
+      const tagUpper = String(node.tag || '').trim().toUpperCase();
+      const isSvgTag = kind === 'svg' && ALLOWED_DECOR_SVG_TAGS.has(tagUpper);
+      const isHtmlTag = kind === 'html' && !insideSvg && ALLOWED_DECOR_HTML_TAGS.has(tagUpper);
+      if (!isSvgTag && !isHtmlTag) return null;
+      if (insideSvg && !isSvgTag) return null;
+      nodeCount += 1;
+      const attrs = cleanAttrs(node.attrs, isSvgTag);
+      const children = [];
+      const rawChildren = Array.isArray(node.children) ? node.children : [];
+      for (let i = 0; i < rawChildren.length && nodeCount < MAX_NODES; i += 1) {
+        const ch = walk(rawChildren[i], depth + 1, insideSvg || tagUpper === 'SVG');
+        if (ch) children.push(ch);
+      }
+      return { kind: isSvgTag ? 'svg' : 'html', tag: tagUpper.toLowerCase(), attrs, children };
+    };
+
+    const topChildren = [];
+    for (let i = 0; i < rawSpec.children.length && nodeCount < MAX_NODES; i += 1) {
+      const ch = walk(rawSpec.children[i], 0, false);
+      if (ch) topChildren.push(ch);
+    }
+    if (topChildren.length === 0) return null;
+    const hasGraphic = (list) => list.some((it) => (
+      it && (it.kind === 'svg' || it.kind === 'text' || (Array.isArray(it.children) && hasGraphic(it.children)))
+    ));
+    if (!hasGraphic(topChildren)) return null;
+    const rootAttrs = cleanAttrs(rawSpec.attrs, false);
+    const spec = { attrs: rootAttrs, children: topChildren };
+    let sig = '';
+    try { sig = JSON.stringify(spec); } catch { sig = `${topChildren.length}`; }
+    if (sig.length > 6144) return null;
+    return { spec, sig };
+  }
+
+  function buildSynthesizedPrDecorationSpec(reviewState) {
+    const normState = normalizePrReviewState(reviewState, null);
+    if (!normState) return null;
+    if (SYNTHESIZED_PR_SPEC_CACHE.has(normState)) {
+      return SYNTHESIZED_PR_SPEC_CACHE.get(normState);
+    }
+    const defs = {
+      open: {
+        stroke: '#22c55e',
+        ariaLabel: 'Pull Request (open)',
+        shapes: [
+          { kind: 'svg', tag: 'circle', attrs: { cx: '18', cy: '18', r: '3' }, children: [] },
+          { kind: 'svg', tag: 'circle', attrs: { cx: '6', cy: '6', r: '3' }, children: [] },
+          { kind: 'svg', tag: 'path', attrs: { d: 'M13 6h3a2 2 0 0 1 2 2v7' }, children: [] },
+          { kind: 'svg', tag: 'line', attrs: { x1: '6', y1: '9', x2: '6', y2: '21' }, children: [] }
+        ]
+      },
+      draft: {
+        stroke: '#9ca3af',
+        ariaLabel: 'Pull Request (draft)',
+        shapes: [
+          { kind: 'svg', tag: 'circle', attrs: { cx: '18', cy: '18', r: '3' }, children: [] },
+          { kind: 'svg', tag: 'circle', attrs: { cx: '6', cy: '6', r: '3' }, children: [] },
+          { kind: 'svg', tag: 'path', attrs: { d: 'M18 6V5' }, children: [] },
+          { kind: 'svg', tag: 'path', attrs: { d: 'M18 11v-1' }, children: [] },
+          { kind: 'svg', tag: 'line', attrs: { x1: '6', y1: '9', x2: '6', y2: '21' }, children: [] }
+        ]
+      },
+      merged: {
+        stroke: '#a855f7',
+        ariaLabel: 'Pull Request (merged)',
+        shapes: [
+          { kind: 'svg', tag: 'circle', attrs: { cx: '18', cy: '18', r: '3' }, children: [] },
+          { kind: 'svg', tag: 'circle', attrs: { cx: '6', cy: '6', r: '3' }, children: [] },
+          { kind: 'svg', tag: 'path', attrs: { d: 'M6 21V9a9 9 0 0 0 9 9' }, children: [] }
+        ]
+      },
+      closed: {
+        stroke: '#ef4444',
+        ariaLabel: 'Pull Request (closed)',
+        shapes: [
+          { kind: 'svg', tag: 'circle', attrs: { cx: '6', cy: '6', r: '3' }, children: [] },
+          { kind: 'svg', tag: 'circle', attrs: { cx: '18', cy: '18', r: '3' }, children: [] },
+          { kind: 'svg', tag: 'path', attrs: { d: 'M18 11.5V15' }, children: [] },
+          { kind: 'svg', tag: 'path', attrs: { d: 'M21 3l-6 6' }, children: [] },
+          { kind: 'svg', tag: 'path', attrs: { d: 'M21 9l-6-6' }, children: [] },
+          { kind: 'svg', tag: 'line', attrs: { x1: '6', y1: '9', x2: '6', y2: '21' }, children: [] }
+        ]
+      }
+    };
+    const def = defs[normState];
+    if (!def) return null;
+    const rawSpec = {
+      attrs: {
+        'aria-label': def.ariaLabel,
+        'data-state': normState,
+        'data-status': normState
+      },
+      children: [
+        {
+          kind: 'svg',
+          tag: 'svg',
+          attrs: {
+            viewBox: '0 0 24 24',
+            width: '14',
+            height: '14',
+            fill: 'none',
+            stroke: def.stroke,
+            'stroke-width': '2',
+            'stroke-linecap': 'round',
+            'stroke-linejoin': 'round',
+            'aria-hidden': 'true'
+          },
+          children: def.shapes
+        }
+      ]
+    };
+    const sanitized = sanitizeHydratedDecorationSpec(rawSpec);
+    if (!sanitized) return null;
+    SYNTHESIZED_PR_SPEC_CACHE.set(normState, sanitized);
+    SYNTHESIZED_PR_SIG_SET.add(sanitized.sig);
+    return sanitized;
+  }
+
+  function isSynthesizedPrSpecSig(sig) {
+    if (!sig) return false;
+    if (SYNTHESIZED_PR_SIG_SET.size < 4) {
+      buildSynthesizedPrDecorationSpec('open');
+      buildSynthesizedPrDecorationSpec('draft');
+      buildSynthesizedPrDecorationSpec('merged');
+      buildSynthesizedPrDecorationSpec('closed');
+    }
+    return SYNTHESIZED_PR_SIG_SET.has(sig);
+  }
+
   function buildDecorationDomFromSpec(doc, entry) {
     if (!doc || !entry || !entry.spec || !Array.isArray(entry.spec.children) || entry.spec.children.length === 0) {
       return null;
@@ -2674,6 +3300,8 @@
     wrap.setAttribute('data-ag-decor-mirror', 'true');
     if (entry.spec.attrs?.title) wrap.setAttribute('title', entry.spec.attrs.title);
     if (entry.spec.attrs?.['aria-label']) wrap.setAttribute('aria-label', entry.spec.attrs['aria-label']);
+    if (entry.spec.attrs?.['data-state']) wrap.setAttribute('data-state', entry.spec.attrs['data-state']);
+    if (entry.spec.attrs?.['data-status']) wrap.setAttribute('data-status', entry.spec.attrs['data-status']);
 
     const createNode = (spec) => {
       if (!spec) return null;
@@ -4464,6 +5092,29 @@
     let nativeDecorationsEnabled = true;
     const decorationCacheById = new Map();
     const MAX_DECORATION_CACHE = 400;
+    const decorationsBackend = typeof options.decorationsBackend === 'function' ? options.decorationsBackend : null;
+    const decorPersistDebounceMs = Number.isFinite(Number(options.decorPersistDebounceMs))
+      ? Math.max(0, Number(options.decorPersistDebounceMs))
+      : 600;
+    const hydratedDecorGraceMs = Number.isFinite(Number(options.hydratedDecorGraceMs))
+      ? Math.max(0, Number(options.hydratedDecorGraceMs))
+      : 6000;
+    let currentAccountScopeKey = typeof options.accountScopeKey === 'string' ? options.accountScopeKey.trim() : '';
+    let lastEffectiveDecorScopeSig = '';
+    let lastKnownHostUserScopeToken = '';
+    let activeDecorBackendScopeKey = '';
+    let decorHydrationEpoch = 0;
+    let decorMutationEpoch = 0;
+    let decorPersistRetryCount = 0;
+    let decorHydratedOnce = false;
+    let decorClearedAt = 0;
+    let clearedGhQueriesSig = '';
+    let hostAuthExplicitlyLoggedOut = false;
+    const persistedDecorSigById = new Map();
+    const pendingDecorUpserts = new Map();
+    const pendingDecorRemovals = new Set();
+    let decorPersistTimer = null;
+    let hydratedReconcileTimer = null;
     const decorSubmenuObservers = new Map();
     let decorSwitchSnapshot = null;
     let decorInteractTimer = null;
@@ -4786,7 +5437,13 @@
         const trackedSig = computeTrackedSummariesSig(summaries);
         const includeDigest = opts.includeDigest !== false;
         const inPlaceDigest = includeDigest ? computeSummariesInPlaceDigest(summaries) : null;
-        return { ts, summaries, ws, wss, activeWs, activeWsKey, routePath, activeCid, trackedSig, inPlaceDigest };
+        const ghQueries = st.githubApi?.queries || null;
+        const ghQueriesSig = (ghQueries && typeof ghQueries === 'object')
+          ? buildGhQueriesSig(extractFulfilledGithubPrStatuses(ghQueries))
+          : '';
+        const authInfo = resolveHostAuthIdentityFromState(st);
+        const authSig = `${authInfo.hostUserToken}|${authInfo.hostAuthExplicitEmpty ? 1 : 0}`;
+        return { ts, summaries, ws, wss, activeWs, activeWsKey, routePath, activeCid, trackedSig, inPlaceDigest, ghQueries, ghQueriesSig, authSig };
       } catch {
         return null;
       }
@@ -4870,6 +5527,9 @@
             && nextSnap.routePath === lastReduxSnap.routePath
             && nextSnap.activeCid === lastReduxSnap.activeCid
             && nextSnap.trackedSig === lastReduxSnap.trackedSig
+            && nextSnap.ghQueries === lastReduxSnap.ghQueries
+            && nextSnap.ghQueriesSig === lastReduxSnap.ghQueriesSig
+            && nextSnap.authSig === lastReduxSnap.authSig
             && (!shouldProbeInPlace || nextSnap.inPlaceDigest === lastReduxSnap.inPlaceDigest)
           ) {
             return;
@@ -7287,7 +7947,462 @@
       return 0;
     }
 
-    function syncNativeDecorationsFromDom(hostCtx) {
+    function buildReduxSummaryLookup(hostCtx) {
+      const map = new Map();
+      let prQueryPending = false;
+      let prStatusByKey = new Map();
+      let ghQueriesSig = '';
+      let hostUserToken = '';
+      let hostAuthExplicitEmpty = false;
+      try {
+        const st = hostCtx?.reduxStore?.getState?.();
+        if (st && typeof st === 'object') {
+          const summaries = st.trajectorySummaries?.summaries;
+          if (summaries && typeof summaries === 'object') {
+            for (const [rawId, rec] of Object.entries(summaries)) {
+              const norm = normalizeSessionIdKey(rawId);
+              if (norm && rec && typeof rec === 'object') map.set(norm, rec);
+            }
+          }
+          const ghInfo = extractFulfilledGithubPrStatuses(st.githubApi?.queries);
+          prQueryPending = ghInfo.prQueryPending;
+          prStatusByKey = ghInfo.prStatusByKey;
+          ghQueriesSig = (st.githubApi?.queries && typeof st.githubApi.queries === 'object')
+            ? buildGhQueriesSig(ghInfo)
+            : '';
+          const authInfo = resolveHostAuthIdentityFromState(st);
+          hostUserToken = authInfo.hostUserToken;
+          hostAuthExplicitEmpty = authInfo.hostAuthExplicitEmpty;
+        }
+      } catch { }
+      return { byNorm: map, prQueryPending, prStatusByKey, ghQueriesSig, hostUserToken, hostAuthExplicitEmpty };
+    }
+
+    function extractSessionPrStateFromSummary(summaryRec) {
+      if (!summaryRec || typeof summaryRec !== 'object') {
+        return { known: false, empty: false, fingerprint: '', lookupKeys: [] };
+      }
+      const rawIds = Array.isArray(summaryRec.codeReviewIds)
+        ? summaryRec.codeReviewIds
+        : (Array.isArray(summaryRec.code_review_ids)
+          ? summaryRec.code_review_ids
+          : (Array.isArray(summaryRec.annotations?.codeReviewIds) ? summaryRec.annotations.codeReviewIds : null));
+      if (!rawIds) {
+        return { known: false, empty: false, fingerprint: '', lookupKeys: [] };
+      }
+      const normSet = new Set();
+      const lookupSet = new Set();
+      for (let i = 0; i < rawIds.length; i += 1) {
+        const refInfo = normalizePrRefLookupKeys(rawIds[i]);
+        if (!refInfo) continue;
+        if (refInfo.fingerprintKey) normSet.add(refInfo.fingerprintKey);
+        for (let j = 0; j < refInfo.lookupKeys.length; j += 1) {
+          lookupSet.add(refInfo.lookupKeys[j]);
+        }
+      }
+      if (normSet.size === 0) {
+        return { known: true, empty: true, fingerprint: '', lookupKeys: [] };
+      }
+      const sorted = Array.from(normSet).sort();
+      return {
+        known: true,
+        empty: false,
+        fingerprint: computeStableFingerprintHex(sorted.join('\n'), 'p1_'),
+        lookupKeys: Array.from(lookupSet)
+      };
+    }
+
+    function resolveFulfilledPrReviewStateForSession(prState, prStatusByKey) {
+      if (!prState || !prState.known || prState.empty || !prStatusByKey || prStatusByKey.size === 0) {
+        return { reviewState: '', ts: 0 };
+      }
+      let bestState = '';
+      let bestPriority = 0;
+      let bestTs = 0;
+      const keys = Array.isArray(prState.lookupKeys) ? prState.lookupKeys : [];
+      for (let i = 0; i < keys.length; i += 1) {
+        const hit = prStatusByKey.get(keys[i]);
+        if (!hit || hit.unavailable || !hit.reviewState) continue;
+        const prio = PR_REVIEW_STATE_PRIORITY[hit.reviewState] || 0;
+        const hitTs = Number(hit.ts || 0);
+        if (prio > bestPriority || (prio === bestPriority && hitTs > bestTs)) {
+          bestPriority = prio;
+          bestState = hit.reviewState;
+          bestTs = hitTs;
+        }
+      }
+      return { reviewState: bestState, ts: bestTs };
+    }
+
+    function computeWorkspaceHashForSession(normId, hostCtx, summaryRec, fallbackWsUri = '') {
+      const meta = hostCtx?.metaById?.get?.(normId) || null;
+      const wsList = extractWorkspaceUrisListSafe([
+        summaryRec?.workspaces,
+        summaryRec?.workspaceUris,
+        summaryRec?.workspace_uris,
+        summaryRec?.workspaceUri,
+        summaryRec?.workspacePath,
+        fallbackWsUri,
+        meta?.workspaceUri,
+        meta?.workspaceUris
+      ]);
+      const wsKey = wsList[0] ? normalizeWorkspaceKey(wsList[0]) : '';
+      return wsKey ? computeStableFingerprintHex(wsKey, 'w1_') : '';
+    }
+
+    function resolveCurrentAccountScopeKeyValue() {
+      if (currentAccountScopeKey) return currentAccountScopeKey;
+      if (typeof options.getAccountScopeKey === 'function') {
+        try {
+          const val = String(options.getAccountScopeKey() || '').trim();
+          if (val && val.toLowerCase() !== 'anonymous') return val;
+        } catch { }
+      }
+      return '';
+    }
+
+    function clearDecorationPersistTimers() {
+      if (decorPersistTimer !== null) {
+        try { clearTimeoutFn(decorPersistTimer); } catch { }
+        decorPersistTimer = null;
+      }
+      if (hydratedReconcileTimer !== null) {
+        try { clearTimeoutFn(hydratedReconcileTimer); } catch { }
+        hydratedReconcileTimer = null;
+      }
+    }
+
+    function scheduleHydratedReconcileTimer(delayMs) {
+      if (disposed || !started || hydratedReconcileTimer !== null) return;
+      const waitMs = Math.max(50, Math.min(hydratedDecorGraceMs + 100, Number(delayMs) || (hydratedDecorGraceMs + 50)));
+      hydratedReconcileTimer = setTimeoutFn(() => {
+        hydratedReconcileTimer = null;
+        if (disposed || !started || !enabled) return;
+        scheduleSync();
+      }, waitMs);
+      if (hydratedReconcileTimer && typeof hydratedReconcileTimer.unref === 'function') {
+        try { hydratedReconcileTimer.unref(); } catch { }
+      }
+    }
+
+    async function flushDecorationsPersistNow() {
+      if (decorPersistTimer !== null) {
+        try { clearTimeoutFn(decorPersistTimer); } catch { }
+        decorPersistTimer = null;
+      }
+      if (!decorationsBackend || disposed) return { ok: true, skipped: true };
+      if (pendingDecorUpserts.size === 0 && pendingDecorRemovals.size === 0) {
+        return { ok: true, skipped: true };
+      }
+      const mutationEpochAtSend = decorMutationEpoch;
+      const upserts = Array.from(pendingDecorUpserts.values());
+      const removals = Array.from(pendingDecorRemovals.values());
+      pendingDecorUpserts.clear();
+      pendingDecorRemovals.clear();
+      const acctKey = resolveCurrentAccountScopeKeyValue();
+      const hostTok = lastKnownHostUserScopeToken;
+      const requeuePendingOnTransientFailure = () => {
+        if (disposed || mutationEpochAtSend !== decorMutationEpoch || decorPersistRetryCount >= 2) return;
+        decorPersistRetryCount += 1;
+        for (let i = 0; i < upserts.length; i += 1) {
+          const u = upserts[i];
+          if (u && u.cascadeId && !pendingDecorUpserts.has(u.cascadeId) && !pendingDecorRemovals.has(u.cascadeId)) {
+            pendingDecorUpserts.set(u.cascadeId, u);
+          }
+        }
+        for (let i = 0; i < removals.length; i += 1) {
+          const cid = removals[i];
+          if (cid && !pendingDecorUpserts.has(cid)) {
+            pendingDecorRemovals.add(cid);
+          }
+        }
+        if (started && (pendingDecorUpserts.size > 0 || pendingDecorRemovals.size > 0)) {
+          scheduleDecorationPersist();
+        }
+      };
+      try {
+        const res = await Promise.resolve(decorationsBackend({
+          action: 'upsertBatch',
+          ...(acctKey ? { accountScopeKey: acctKey } : {}),
+          ...(hostTok ? { hostScopeToken: hostTok } : {}),
+          entries: upserts,
+          removeSessionIds: removals
+        }));
+        if (disposed || mutationEpochAtSend !== decorMutationEpoch) return res || { ok: false, staleEpoch: true };
+        if (res && res.ok !== false && !res.skippedSwitchInProgress) {
+          decorPersistRetryCount = 0;
+          if (res.scopeKey) activeDecorBackendScopeKey = String(res.scopeKey);
+          const skippedSet = new Set(Array.isArray(res.skippedStaleIds) ? res.skippedStaleIds : []);
+          const allUpsertsSkippedStale = skippedSet.size === 0
+            && Number(res.skippedStaleCount) > 0
+            && Number(res.upsertedCount || 0) === 0
+            && res.written !== true;
+          for (let i = 0; i < upserts.length; i += 1) {
+            const u = upserts[i];
+            if (skippedSet.has(u.cascadeId) || allUpsertsSkippedStale) continue;
+            const liveEntry = decorationCacheById.get(u.cascadeId);
+            if (liveEntry && !liveEntry.hydrated) {
+              persistedDecorSigById.set(u.cascadeId, `${liveEntry.sig}|${u.workspaceHash || ''}|${u.prFingerprint || ''}|${u.reviewState || ''}`);
+            }
+          }
+          for (let i = 0; i < removals.length; i += 1) {
+            persistedDecorSigById.delete(removals[i]);
+          }
+        } else if (!res || (res.ok === false && res.code !== 'ACCOUNT_SCOPE_MISMATCH' && res.error !== 'ACCOUNT_SCOPE_MISMATCH')) {
+          requeuePendingOnTransientFailure();
+        }
+        return res || { ok: false };
+      } catch (err) {
+        requeuePendingOnTransientFailure();
+        return { ok: false, error: err?.message || 'persist_failed' };
+      }
+    }
+
+    function scheduleDecorationPersist() {
+      if (!decorationsBackend || disposed || !started) return;
+      if (pendingDecorUpserts.size === 0 && pendingDecorRemovals.size === 0) return;
+      if (decorPersistTimer !== null) return;
+      if (decorPersistDebounceMs <= 0) {
+        void flushDecorationsPersistNow();
+        return;
+      }
+      decorPersistTimer = setTimeoutFn(() => {
+        decorPersistTimer = null;
+        void flushDecorationsPersistNow();
+      }, decorPersistDebounceMs);
+      if (decorPersistTimer && typeof decorPersistTimer.unref === 'function') {
+        try { decorPersistTimer.unref(); } catch { }
+      }
+    }
+
+    async function hydrateDecorationsFromBackend(opts = {}) {
+      if (!decorationsBackend || disposed) return { ok: false, skipped: true };
+      const acctKey = resolveCurrentAccountScopeKeyValue();
+      const hostTok = lastKnownHostUserScopeToken;
+      if (!acctKey && !hostTok && hostAuthExplicitlyLoggedOut) {
+        return { ok: true, hydratedCount: 0, skippedUnauthenticated: true };
+      }
+      const reqEpoch = ++decorHydrationEpoch;
+      try {
+        const res = await Promise.resolve(decorationsBackend({
+          action: 'load',
+          ...(acctKey ? { accountScopeKey: acctKey } : {}),
+          ...(hostTok ? { hostScopeToken: hostTok } : {})
+        }));
+        if (disposed || reqEpoch !== decorHydrationEpoch) {
+          return { ok: false, staleEpoch: true };
+        }
+        if (!res || res.ok === false || res.switchInProgress === true) {
+          return res || { ok: false };
+        }
+        decorHydratedOnce = true;
+        const nextScopeKey = typeof res.scopeKey === 'string' ? res.scopeKey : '';
+        const scopeKeyChanged = Boolean(nextScopeKey && activeDecorBackendScopeKey && nextScopeKey !== activeDecorBackendScopeKey);
+        if (nextScopeKey) {
+          activeDecorBackendScopeKey = nextScopeKey;
+        }
+        let cacheMutated = false;
+        let needsLivePersistForNewScope = false;
+        if (opts && opts.replaceHydratedOnScopeChange === true && scopeKeyChanged) {
+          for (const [k, v] of Array.from(decorationCacheById.entries())) {
+            if (v && v.hydrated === true) {
+              decorationCacheById.delete(k);
+              cacheMutated = true;
+            }
+          }
+          persistedDecorSigById.clear();
+          needsLivePersistForNewScope = true;
+        }
+        const serverClearedAt = Number(res.clearedAt) || 0;
+        if (serverClearedAt > decorClearedAt) decorClearedAt = serverClearedAt;
+        const entries = (res.entries && typeof res.entries === 'object' && !Array.isArray(res.entries)) ? res.entries : {};
+        let hydratedCount = 0;
+        for (const [rawCid, item] of Object.entries(entries)) {
+          if (!item || typeof item !== 'object') continue;
+          const norm = normalizeSessionIdKey(item.cascadeId || rawCid);
+          if (!norm || locallyRemovedIds.has(norm)) continue;
+          const obsAt = Number(item.observedAt || item.updatedAt || 0);
+          if (decorClearedAt > 0 && obsAt > 0 && obsAt <= decorClearedAt) continue;
+          const sanitized = sanitizeHydratedDecorationSpec(item.spec);
+          if (!sanitized) continue;
+          const wsHash = typeof item.workspaceHash === 'string' ? item.workspaceHash.trim().toLowerCase() : '';
+          const prFp = typeof item.prFingerprint === 'string' ? item.prFingerprint.trim().toLowerCase() : '';
+          const reviewSt = normalizePrReviewState(item.reviewState || sanitized.spec.attrs?.['data-state'] || '', null);
+          persistedDecorSigById.set(norm, `${sanitized.sig}|${wsHash}|${prFp}|${reviewSt}`);
+          const existing = decorationCacheById.get(norm);
+          if (existing && existing.hydrated !== true) {
+            continue;
+          }
+          if (decorationCacheById.size >= MAX_DECORATION_CACHE && !decorationCacheById.has(norm)) {
+            const oldestKey = decorationCacheById.keys().next().value;
+            if (oldestKey !== undefined) decorationCacheById.delete(oldestKey);
+          }
+          decorationCacheById.set(norm, {
+            spec: sanitized.spec,
+            sig: sanitized.sig,
+            hydrated: true,
+            synthesized: isSynthesizedPrSpecSig(sanitized.sig),
+            reviewState: reviewSt,
+            observedAt: obsAt,
+            workspaceHash: wsHash,
+            prFingerprint: prFp,
+            firstMissingNativeAt: 0
+          });
+          hydratedCount += 1;
+          cacheMutated = true;
+        }
+        if (needsLivePersistForNewScope && decorationsBackend) {
+          let queuedLive = false;
+          for (const [cid, entry] of decorationCacheById.entries()) {
+            if (!entry || entry.hydrated === true || locallyRemovedIds.has(cid)) continue;
+            if (decorClearedAt > 0 && Number(entry.observedAt || 0) <= decorClearedAt) continue;
+            const fullSig = `${entry.sig}|${entry.workspaceHash || ''}|${entry.prFingerprint || ''}|${entry.reviewState || ''}`;
+            if (persistedDecorSigById.get(cid) === fullSig) continue;
+            pendingDecorRemovals.delete(cid);
+            pendingDecorUpserts.set(cid, {
+              cascadeId: cid,
+              spec: entry.spec,
+              ...(entry.workspaceHash ? { workspaceHash: entry.workspaceHash } : {}),
+              ...(entry.prFingerprint ? { prFingerprint: entry.prFingerprint } : {}),
+              ...(entry.reviewState ? { reviewState: entry.reviewState } : {}),
+              observedAt: Number(entry.observedAt) || Date.now()
+            });
+            queuedLive = true;
+          }
+          if (queuedLive) scheduleDecorationPersist();
+        }
+        if (cacheMutated && started && !disposed && enabled) {
+          lastRenderSig = '';
+          scheduleSync();
+        }
+        return { ok: true, hydratedCount, scopeKey: activeDecorBackendScopeKey };
+      } catch (err) {
+        return { ok: false, error: err?.message || 'hydrate_failed' };
+      }
+    }
+
+    function applyDecorationScopeChange(nextAccountKey, nextHostTok, opts = {}) {
+      const cleanAcct = String(nextAccountKey || '').trim();
+      const cleanHost = String(nextHostTok || '').trim();
+      const nextSig = `${cleanAcct}|${cleanHost}`;
+      if (nextSig === lastEffectiveDecorScopeSig && opts.force !== true) return false;
+      const prevParts = lastEffectiveDecorScopeSig.split('|');
+      const prevAcct = prevParts[0] || '';
+      const prevHost = prevParts[1] || '';
+      const isTrueAccountSwitch = Boolean(
+        (prevAcct && cleanAcct && prevAcct !== cleanAcct)
+        || (prevAcct && !cleanAcct)
+        || (prevHost && cleanHost && prevHost !== cleanHost)
+        || (!cleanAcct && prevHost && !cleanHost)
+      );
+      lastEffectiveDecorScopeSig = nextSig;
+      currentAccountScopeKey = cleanAcct;
+      if (cleanHost) lastKnownHostUserScopeToken = cleanHost;
+      else if (opts.clearHostToken === true) lastKnownHostUserScopeToken = '';
+
+      if (isTrueAccountSwitch) {
+        decorHydrationEpoch += 1;
+        decorMutationEpoch += 1;
+        decorPersistRetryCount = 0;
+        clearDecorationPersistTimers();
+        pendingDecorUpserts.clear();
+        pendingDecorRemovals.clear();
+        persistedDecorSigById.clear();
+        decorationCacheById.clear();
+        activeDecorBackendScopeKey = '';
+        if (started && !disposed) {
+          lastRenderSig = '';
+          if (decorationsBackend && (cleanAcct || cleanHost)) {
+            void hydrateDecorationsFromBackend({ reason: 'account-switch' });
+          }
+          if (opts.skipSync !== true) scheduleSync();
+        }
+        return true;
+      }
+
+      if (started && !disposed && decorationsBackend) {
+        void hydrateDecorationsFromBackend({ reason: 'scope-ready', replaceHydratedOnScopeChange: true });
+      }
+      return true;
+    }
+
+    function onExternalDecorationsChanged(ev) {
+      if (disposed || !started) return;
+      const detail = ev?.detail && typeof ev.detail === 'object' ? ev.detail : {};
+      decorHydrationEpoch += 1;
+      decorMutationEpoch += 1;
+      decorPersistRetryCount = 0;
+      clearDecorationPersistTimers();
+      pendingDecorUpserts.clear();
+      pendingDecorRemovals.clear();
+      if (detail.restored === true) {
+        decorClearedAt = 0;
+        clearedGhQueriesSig = '';
+        persistedDecorSigById.clear();
+        if (decorationsBackend) void hydrateDecorationsFromBackend({ reason: 'storage-restore' });
+        lastRenderSig = '';
+        scheduleSync();
+        return;
+      }
+      if (detail.clearedAll === true || detail.mode === 'all') {
+        const ts = Number(detail.clearedAt) || Date.now();
+        if (ts > decorClearedAt) decorClearedAt = ts;
+        try {
+          const stNow = boundReduxStore?.getState?.()
+            || (typeof AGSidebarStatus !== 'undefined' && typeof AGSidebarStatus.extractHostSidebarContext === 'function'
+              ? AGSidebarStatus.extractHostSidebarContext(doc)?.reduxStore?.getState?.()
+              : null);
+          clearedGhQueriesSig = (stNow?.githubApi?.queries && typeof stNow.githubApi.queries === 'object')
+            ? buildGhQueriesSig(extractFulfilledGithubPrStatuses(stNow.githubApi.queries))
+            : (lastReduxSnap?.ghQueriesSig || '');
+        } catch {
+          clearedGhQueriesSig = lastReduxSnap?.ghQueriesSig || '';
+        }
+        decorationCacheById.clear();
+        persistedDecorSigById.clear();
+        lastRenderSig = '';
+        scheduleSync();
+        return;
+      }
+      if (Array.isArray(detail.removedSessionIds) && detail.removedSessionIds.length > 0) {
+        let changed = false;
+        for (let i = 0; i < detail.removedSessionIds.length; i += 1) {
+          const norm = normalizeSessionIdKey(detail.removedSessionIds[i]);
+          if (!norm) continue;
+          if (decorationCacheById.delete(norm)) changed = true;
+          persistedDecorSigById.delete(norm);
+        }
+        if (changed) {
+          lastRenderSig = '';
+          scheduleSync();
+        }
+      }
+    }
+
+    function resolveSafeDecorationForItem(it, hostCtx, summaryLookup) {
+      if (!nativeDecorationsEnabled || !it || !it.normId) return null;
+      const entry = decorationCacheById.get(it.normId) || null;
+      if (!entry) return null;
+      if (entry.hydrated === true) {
+        const summaryRec = summaryLookup?.byNorm?.get?.(it.normId) || null;
+        if (entry.workspaceHash) {
+          const liveWsHash = computeWorkspaceHashForSession(it.normId, hostCtx, summaryRec, it.workspaceUri || it.workspaceUris?.[0] || '');
+          if (liveWsHash && liveWsHash !== entry.workspaceHash) {
+            return null;
+          }
+        }
+        const prState = extractSessionPrStateFromSummary(summaryRec);
+        if (prState.known && prState.empty) {
+          return null;
+        }
+        if (prState.known && !prState.empty && entry.prFingerprint && entry.prFingerprint !== prState.fingerprint) {
+          return null;
+        }
+      }
+      return entry;
+    }
+
+    function syncNativeDecorationsFromDom(hostCtx, summaryLookupArg = null) {
       if (!doc || typeof doc.querySelectorAll !== 'function') return;
       try {
         const st = hostCtx?.reduxStore?.getState?.();
@@ -7301,6 +8416,33 @@
           }
         }
       } catch { }
+      const summaryLookup = summaryLookupArg || buildReduxSummaryLookup(hostCtx);
+      const acctNow = resolveCurrentAccountScopeKeyValue();
+      const explicitHostLogout = Boolean(summaryLookup.hostAuthExplicitEmpty);
+      const isExplicitUnauthenticated = Boolean(explicitHostLogout && !acctNow);
+      hostAuthExplicitlyLoggedOut = isExplicitUnauthenticated;
+      const hostTokNow = summaryLookup.hostUserToken
+        ? summaryLookup.hostUserToken
+        : (explicitHostLogout ? '' : lastKnownHostUserScopeToken);
+      if (acctNow || hostTokNow || (explicitHostLogout && lastKnownHostUserScopeToken)) {
+        applyDecorationScopeChange(acctNow, hostTokNow, { skipSync: true, clearHostToken: explicitHostLogout });
+      }
+      if (isExplicitUnauthenticated) {
+        if (decorationCacheById.size > 0 || pendingDecorUpserts.size > 0 || pendingDecorRemovals.size > 0) {
+          decorHydrationEpoch += 1;
+          decorMutationEpoch += 1;
+          decorPersistRetryCount = 0;
+          clearDecorationPersistTimers();
+          pendingDecorUpserts.clear();
+          pendingDecorRemovals.clear();
+          persistedDecorSigById.clear();
+          decorationCacheById.clear();
+          activeDecorBackendScopeKey = '';
+        }
+        return;
+      }
+
+      const nowMs = Date.now();
       const nativeRows = Array.from(doc.querySelectorAll(NATIVE_ROW_SELECTOR) || []);
       const seenNativeIds = new Set();
       const seenWithDecor = new Set();
@@ -7318,30 +8460,181 @@
         if (stackEl) {
           const sanitized = sanitizeDecorationStack(stackEl);
           if (sanitized) {
+            const summaryRec = summaryLookup.byNorm.get(norm) || null;
+            const wsHash = computeWorkspaceHashForSession(norm, hostCtx, summaryRec);
+            const prState = extractSessionPrStateFromSummary(summaryRec);
+            const livePrHit = resolveFulfilledPrReviewStateForSession(prState, summaryLookup.prStatusByKey);
+            const liveReviewState = livePrHit.reviewState
+              || normalizePrReviewState(sanitized.spec.attrs?.['data-state'] || sanitized.spec.attrs?.['data-status'] || '', null);
             if (decorationCacheById.size >= MAX_DECORATION_CACHE && !decorationCacheById.has(norm)) {
               const oldestKey = decorationCacheById.keys().next().value;
               if (oldestKey !== undefined) decorationCacheById.delete(oldestKey);
             }
-            decorationCacheById.set(norm, sanitized);
+            decorationCacheById.set(norm, {
+              spec: sanitized.spec,
+              sig: sanitized.sig,
+              hydrated: false,
+              synthesized: false,
+              reviewState: liveReviewState,
+              observedAt: nowMs,
+              workspaceHash: wsHash,
+              prFingerprint: prState.fingerprint,
+              firstMissingNativeAt: 0
+            });
             seenWithDecor.add(norm);
+            const fullPersistSig = `${sanitized.sig}|${wsHash}|${prState.fingerprint}|${liveReviewState}`;
+            if (decorationsBackend && persistedDecorSigById.get(norm) !== fullPersistSig) {
+              pendingDecorRemovals.delete(norm);
+              pendingDecorUpserts.set(norm, {
+                cascadeId: norm,
+                spec: sanitized.spec,
+                ...(wsHash ? { workspaceHash: wsHash } : {}),
+                ...(prState.fingerprint ? { prFingerprint: prState.fingerprint } : {}),
+                ...(liveReviewState ? { reviewState: liveReviewState } : {}),
+                observedAt: nowMs
+              });
+              scheduleDecorationPersist();
+            }
           }
         }
       }
+      let triggeredGlobalHide = false;
       if (nativeDecorationsEnabled !== false) {
-        let lostDecorCount = 0;
-        for (const norm of seenNativeIds) {
-          if (!seenWithDecor.has(norm) && decorationCacheById.has(norm)) {
-            decorationCacheById.delete(norm);
-            lostDecorCount += 1;
+        for (const [cachedId, cachedEntry] of decorationCacheById.entries()) {
+          if (cachedEntry && cachedEntry.firstMissingNativeAt && !seenNativeIds.has(cachedId)) {
+            cachedEntry.firstMissingNativeAt = 0;
           }
         }
-        if (lostDecorCount >= 2 && seenWithDecor.size === 0) {
+        let lostLiveDecorCount = 0;
+        const removedLiveIds = [];
+        for (const norm of seenNativeIds) {
+          if (seenWithDecor.has(norm) || !decorationCacheById.has(norm)) continue;
+          const existing = decorationCacheById.get(norm);
+          const summaryRec = summaryLookup.byNorm.get(norm) || null;
+          const prState = extractSessionPrStateFromSummary(summaryRec);
+          if (existing && existing.hydrated === true) {
+            if (prState.known && prState.empty) {
+              decorationCacheById.delete(norm);
+              if (decorationsBackend) {
+                pendingDecorUpserts.delete(norm);
+                pendingDecorRemovals.add(norm);
+                scheduleDecorationPersist();
+              }
+              continue;
+            }
+            if (summaryLookup.prQueryPending) {
+              existing.firstMissingNativeAt = 0;
+              scheduleHydratedReconcileTimer(hydratedDecorGraceMs);
+              continue;
+            }
+            if (!existing.firstMissingNativeAt) {
+              existing.firstMissingNativeAt = nowMs;
+              if (hydratedDecorGraceMs > 0) {
+                scheduleHydratedReconcileTimer(hydratedDecorGraceMs);
+                continue;
+              }
+            }
+            if (hydratedDecorGraceMs > 0 && (nowMs - existing.firstMissingNativeAt) < hydratedDecorGraceMs) {
+              scheduleHydratedReconcileTimer(hydratedDecorGraceMs - (nowMs - existing.firstMissingNativeAt));
+              continue;
+            }
+            decorationCacheById.delete(norm);
+            if (decorationsBackend) {
+              pendingDecorUpserts.delete(norm);
+              pendingDecorRemovals.add(norm);
+              scheduleDecorationPersist();
+            }
+            continue;
+          }
+          if (
+            existing
+            && existing.prFingerprint
+            && summaryLookup.prQueryPending
+            && !(prState.known && prState.empty)
+          ) {
+            scheduleHydratedReconcileTimer(hydratedDecorGraceMs);
+            continue;
+          }
+          decorationCacheById.delete(norm);
+          lostLiveDecorCount += 1;
+          removedLiveIds.push(norm);
+        }
+        if (lostLiveDecorCount >= 2 && seenWithDecor.size === 0) {
+          triggeredGlobalHide = true;
           decorationCacheById.clear();
+        } else if (removedLiveIds.length > 0 && decorationsBackend) {
+          for (let i = 0; i < removedLiveIds.length; i += 1) {
+            pendingDecorUpserts.delete(removedLiveIds[i]);
+            pendingDecorRemovals.add(removedLiveIds[i]);
+          }
+          scheduleDecorationPersist();
+        }
+        if (
+          !triggeredGlobalHide
+          && !isExplicitUnauthenticated
+          && summaryLookup.prStatusByKey
+          && summaryLookup.prStatusByKey.size > 0
+        ) {
+          for (const [norm, summaryRec] of summaryLookup.byNorm.entries()) {
+            if (!norm || seenNativeIds.has(norm) || locallyRemovedIds.has(norm)) continue;
+            const prState = extractSessionPrStateFromSummary(summaryRec);
+            if (!prState.known || prState.empty) continue;
+            const prHit = resolveFulfilledPrReviewStateForSession(prState, summaryLookup.prStatusByKey);
+            const reviewState = prHit.reviewState;
+            if (!reviewState) continue;
+            if (decorClearedAt > 0) {
+              if (prHit.ts > 0 && prHit.ts <= decorClearedAt) continue;
+              if (prHit.ts <= 0 && clearedGhQueriesSig && summaryLookup.ghQueriesSig === clearedGhQueriesSig) continue;
+            }
+            const synth = buildSynthesizedPrDecorationSpec(reviewState);
+            if (!synth) continue;
+            const wsHash = computeWorkspaceHashForSession(norm, hostCtx, summaryRec);
+            const existing = decorationCacheById.get(norm) || null;
+            if (existing) {
+              const prMatches = !existing.prFingerprint || existing.prFingerprint === prState.fingerprint;
+              const wsMatches = !existing.workspaceHash || !wsHash || existing.workspaceHash === wsHash;
+              const stateUnchanged = !existing.reviewState || existing.reviewState === reviewState;
+              if (existing.synthesized !== true && prMatches && wsMatches && stateUnchanged) {
+                continue;
+              }
+              if (existing.synthesized === true && existing.sig === synth.sig && prMatches && wsMatches) {
+                continue;
+              }
+            }
+            if (decorationCacheById.size >= MAX_DECORATION_CACHE && !decorationCacheById.has(norm)) {
+              const oldestKey = decorationCacheById.keys().next().value;
+              if (oldestKey !== undefined) decorationCacheById.delete(oldestKey);
+            }
+            decorationCacheById.set(norm, {
+              spec: synth.spec,
+              sig: synth.sig,
+              hydrated: false,
+              synthesized: true,
+              reviewState,
+              observedAt: nowMs,
+              workspaceHash: wsHash,
+              prFingerprint: prState.fingerprint,
+              firstMissingNativeAt: 0
+            });
+            const fullPersistSig = `${synth.sig}|${wsHash}|${prState.fingerprint}|${reviewState}`;
+            if (decorationsBackend && persistedDecorSigById.get(norm) !== fullPersistSig) {
+              pendingDecorRemovals.delete(norm);
+              pendingDecorUpserts.set(norm, {
+                cascadeId: norm,
+                spec: synth.spec,
+                ...(wsHash ? { workspaceHash: wsHash } : {}),
+                ...(prState.fingerprint ? { prFingerprint: prState.fingerprint } : {}),
+                reviewState,
+                observedAt: nowMs
+              });
+              scheduleDecorationPersist();
+            }
+          }
         }
       }
     }
 
-    function getPinnedStickyOffsetPx(scrollHost, scrollRect) {
+    function getPinnedStickyOffsetPx(scrollHost, scrollRect, opts = null) {
       if (activeMountMode !== 'pinned-spacer' || !scrollHost || !scrollRect) return 0;
       const pinnedHdr = scrollHost.querySelector?.(PINNED_HEADER_SELECTOR) || null;
       if (!pinnedHdr || pinnedHdr.isConnected === false || typeof pinnedHdr.getBoundingClientRect !== 'function') {
@@ -7349,8 +8642,30 @@
       }
       try {
         const pr = pinnedHdr.getBoundingClientRect();
-        if (pr && Number(pr.height) > 0 && Number(pr.top) <= Number(scrollRect.top) + 6) {
-          return Math.min(44, Math.max(0, Math.round(Number(pr.bottom) - Number(scrollRect.top))));
+        const stickyWrap = typeof pinnedHdr.closest === 'function' ? pinnedHdr.closest('[data-index]') : null;
+        const wr = (stickyWrap && stickyWrap !== pinnedHdr && typeof stickyWrap.getBoundingClientRect === 'function')
+          ? stickyWrap.getBoundingClientRect()
+          : null;
+        const prH = Number(pr?.height) || 0;
+        const wrH = Number(wr?.height) || 0;
+        const hdrH = Math.max(prH, wrH);
+        if (hdrH <= 0) return 0;
+        const topVals = [pr?.top, wr?.top].map((v) => Number(v)).filter((v) => Number.isFinite(v));
+        const bottomVals = [pr?.bottom, wr?.bottom].map((v) => Number(v)).filter((v) => Number.isFinite(v));
+        const hdrTop = topVals.length > 0 ? Math.min(...topVals) : Number(scrollRect.top);
+        const hdrBottom = bottomVals.length > 0 ? Math.max(...bottomVals) : (Number(scrollRect.top) + hdrH);
+        const scrollTopPx = Number(scrollHost.scrollTop || 0);
+        if (opts && opts.forScrollTarget === true) {
+          const stickyOverlap = hdrTop <= Number(scrollRect.top) + 16
+            ? Math.round(hdrBottom - Number(scrollRect.top))
+            : Math.round(hdrH);
+          return Math.min(52, Math.max(Math.round(hdrH), stickyOverlap));
+        }
+        if (hdrTop <= Number(scrollRect.top) + 16) {
+          return Math.min(52, Math.max(Math.round(hdrH), Math.round(hdrBottom - Number(scrollRect.top))));
+        }
+        if (scrollTopPx > 0 && hdrBottom > Number(scrollRect.top)) {
+          return Math.min(52, Math.max(0, Math.round(hdrBottom - Number(scrollRect.top))));
         }
       } catch { }
       return 0;
@@ -7681,7 +8996,7 @@
         try {
           const scrollRect = activeScrollHost.getBoundingClientRect();
           const secRect = sectionEl.getBoundingClientRect();
-          const pinnedOff = getPinnedStickyOffsetPx(activeScrollHost, scrollRect);
+          const pinnedOff = getPinnedStickyOffsetPx(activeScrollHost, scrollRect, { forScrollTarget: true });
           targetTop = Math.max(0, Math.round(Number(activeScrollHost.scrollTop || 0) + (secRect.top - scrollRect.top) - pinnedOff - 4));
         } catch {
           targetTop = Math.max(0, Math.round(lastKnownSectionScrollTop - 36));
@@ -8071,7 +9386,8 @@
         bindReduxStore(hostCtx.reduxStore);
       }
 
-      syncNativeDecorationsFromDom(hostCtx);
+      const summaryLookup = buildReduxSummaryLookup(hostCtx);
+      syncNativeDecorationsFromDom(hostCtx, summaryLookup);
 
       const activePinnedCount = countActivePinnedSessions(hostCtx);
       let anchor = findRecentSectionAnchor(doc, win);
@@ -8299,7 +9615,8 @@
         const rel = formatRelativeTimeCompact(resolveRecentDisplayTimeMs(it, sortBy), nowMs, copy);
         const grpSig = showProjectSubLabel ? (it.groupLabel || '') : '';
         const unreadFlag = docOpt.unread.get(it.normId) ? 1 : 0;
-        const decorSig = nativeDecorationsEnabled ? (decorationCacheById.get(it.normId)?.sig || '') : '';
+        const safeDecor = resolveSafeDecorationForItem(it, hostCtx, summaryLookup);
+        const decorSig = safeDecor?.sig || '';
         return `${it.normId}:${it.title}:${grpSig}:${it.status || '_'}:${it.pinned ? 1 : 0}:${unreadFlag}:${rel}:${decorSig}`;
       }).join('|');
       const renderSig = [
@@ -8543,7 +9860,7 @@
           }
 
           const existingDecor = statusWrap.querySelector?.('.ag-sbr-decor-mirror') || null;
-          const decorEntry = nativeDecorationsEnabled ? (decorationCacheById.get(it.normId) || null) : null;
+          const decorEntry = resolveSafeDecorationForItem(it, hostCtx, summaryLookup);
           const nextDecorSig = decorEntry?.sig || '';
           const prevDecorSig = existingDecor ? String(existingDecor.getAttribute?.('data-ag-decor-sig') || '') : '';
           if (decorEntry) {
@@ -9157,6 +10474,11 @@
           if (norm) {
             locallyRemovedIds.add(norm);
             pruned.push(norm);
+            if (act === 'delete') {
+              decorationCacheById.delete(norm);
+              pendingDecorUpserts.delete(norm);
+              persistedDecorSigById.delete(norm);
+            }
           }
         }
         pruneFrozenOrderIds(pruned);
@@ -9172,6 +10494,9 @@
           if (norm) locallyRemovedIds.delete(norm);
         }
         breakOrderFreeze();
+        if (decorationsBackend) {
+          void hydrateDecorationsFromBackend({ reason: 'batch-undo' });
+        }
       }
       lastRenderSig = '';
       syncAll();
@@ -9473,12 +10798,33 @@
       try { win?.addEventListener?.('ag-session-status-changed', onStatusChanged); } catch { }
       try { win?.addEventListener?.('ag-sidebar-filter-rendered', onFilterRendered); } catch { }
       try { win?.addEventListener?.('ag-sidebar-batch-mutated', onBatchMutated); } catch { }
+      try { win?.addEventListener?.(SIDEBAR_DECORATIONS_CHANGED_EVENT, onExternalDecorationsChanged); } catch { }
       try { win?.addEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
       try { win?.addEventListener?.('storage', onStorageEvent); } catch { }
       try { win?.addEventListener?.('popstate', onRouteOrFocus); } catch { }
       try { win?.addEventListener?.('blur', onWindowBlur); } catch { }
       try { win?.addEventListener?.('focus', onWindowFocus); } catch { }
       try { win?.addEventListener?.('resize', onWinResize); } catch { }
+      if (decorationsBackend) {
+        const initAcct = resolveCurrentAccountScopeKeyValue();
+        try {
+          const initCtx = (typeof AGSidebarStatus !== 'undefined' && typeof AGSidebarStatus.extractHostSidebarContext === 'function')
+            ? AGSidebarStatus.extractHostSidebarContext(doc)
+            : null;
+          const initAuth = resolveHostAuthIdentityFromState(initCtx?.reduxStore?.getState?.());
+          if (initAuth.hostUserToken) {
+            lastKnownHostUserScopeToken = initAuth.hostUserToken;
+            hostAuthExplicitlyLoggedOut = false;
+          } else if (initAuth.hostAuthExplicitEmpty && !initAcct) {
+            lastKnownHostUserScopeToken = '';
+            hostAuthExplicitlyLoggedOut = true;
+          }
+        } catch { }
+        lastEffectiveDecorScopeSig = `${initAcct}|${lastKnownHostUserScopeToken}`;
+        if (!hostAuthExplicitlyLoggedOut || initAcct) {
+          void hydrateDecorationsFromBackend({ reason: 'start' });
+        }
+      }
       if (isPageHiddenNow()) {
         pendingHiddenSync = true;
         suspendObserverForHidden();
@@ -9592,10 +10938,15 @@
       const pruned = [];
       for (const sid of list) {
         const norm = normalizeSessionIdKey(sid);
-        if (norm && !locallyRemovedIds.has(norm)) {
-          locallyRemovedIds.add(norm);
-          pruned.push(norm);
-          touched = true;
+        if (norm) {
+          decorationCacheById.delete(norm);
+          pendingDecorUpserts.delete(norm);
+          persistedDecorSigById.delete(norm);
+          if (!locallyRemovedIds.has(norm)) {
+            locallyRemovedIds.add(norm);
+            pruned.push(norm);
+            touched = true;
+          }
         }
       }
       if (pruned.length > 0) pruneFrozenOrderIds(pruned);
@@ -9603,6 +10954,12 @@
         lastRenderSig = '';
         syncAll();
       }
+    }
+
+    function setAccountScopeKey(nextAccountScopeKey) {
+      const clean = String(nextAccountScopeKey || '').trim();
+      const normalized = clean.toLowerCase() === 'anonymous' ? '' : clean;
+      return applyDecorationScopeChange(normalized, lastKnownHostUserScopeToken, { clearHostToken: false });
     }
 
     function restoreRemovedSessions(sessionIds) {
@@ -9618,6 +10975,9 @@
       }
       if (touched && started && !disposed) {
         breakOrderFreeze();
+        if (decorationsBackend) {
+          void hydrateDecorationsFromBackend({ reason: 'restore-removed' });
+        }
         lastRenderSig = '';
         syncAll();
       }
@@ -9637,6 +10997,15 @@
       }
       renderedItemsById.clear();
       chatStreamDetector.clear();
+      decorHydrationEpoch += 1;
+      decorMutationEpoch += 1;
+      decorPersistRetryCount = 0;
+      clearedGhQueriesSig = '';
+      hostAuthExplicitlyLoggedOut = false;
+      clearDecorationPersistTimers();
+      pendingDecorUpserts.clear();
+      pendingDecorRemovals.clear();
+      persistedDecorSigById.clear();
       decorationCacheById.clear();
       disconnectAllDecorSubmenuObservers();
       pendingHiddenSync = false;
@@ -9684,6 +11053,7 @@
       try { win?.removeEventListener?.('ag-session-status-changed', onStatusChanged); } catch { }
       try { win?.removeEventListener?.('ag-sidebar-filter-rendered', onFilterRendered); } catch { }
       try { win?.removeEventListener?.('ag-sidebar-batch-mutated', onBatchMutated); } catch { }
+      try { win?.removeEventListener?.(SIDEBAR_DECORATIONS_CHANGED_EVENT, onExternalDecorationsChanged); } catch { }
       try { win?.removeEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
       try { win?.removeEventListener?.('storage', onStorageEvent); } catch { }
       try { win?.removeEventListener?.('popstate', onRouteOrFocus); } catch { }
@@ -9711,6 +11081,9 @@
       setConfig,
       setLang,
       setTheme,
+      setAccountScopeKey,
+      hydrateDecorationsNow: () => hydrateDecorationsFromBackend({ reason: 'manual' }),
+      flushDecorationsPersistNow,
       markSessionArchivedOrDeleted,
       restoreRemovedSessions,
       getControllerOptions: () => options,
@@ -9754,6 +11127,9 @@
         scrollAwayOffset,
         stickyBarActive,
         nativeDecorationsEnabled,
+        persistedDecorHydrated: decorHydratedOnce,
+        decorationCacheSize: decorationCacheById.size,
+        activeDecorScopeKey: activeDecorBackendScopeKey,
         statusIconEnabled,
         statusReserveSpace,
         renderedIds: lastRenderedIds.slice(),
@@ -9800,7 +11176,13 @@
     detectNativeSidebarCustomizerMenu,
     detectNativeAutoPinEnabled,
     detectNativeDecorationsEnabled,
+    computeStableFingerprintHex,
+    normalizePrReviewState,
+    extractFulfilledGithubPrStatuses,
+    buildSynthesizedPrDecorationSpec,
+    resolveHostAuthIdentityFromState,
     sanitizeDecorationStack,
+    sanitizeHydratedDecorationSpec,
     buildDecorationDomFromSpec,
     findPinnedSectionSpacer,
     isNativeCustomizeButtonVisible,

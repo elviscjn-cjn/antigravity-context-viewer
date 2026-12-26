@@ -64,6 +64,7 @@ const COMMON_FILES = [
   'meter-metrics-spec.js',
   'meter-session-batch.js',
   'meter-session-bookmarks.js',
+  'meter-sidebar-decorations.js',
   'meter-session-storage-stats.js',
   'meter-session-search-index.js',
   'meter-session-export.js',
