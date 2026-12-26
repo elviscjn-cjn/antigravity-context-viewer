@@ -1093,9 +1093,13 @@
       const rad = parseFloat(String(cs.borderTopLeftRadius || cs.borderRadius || '0'));
       const bg = String(cs.backgroundColor || '').trim();
       const bw = parseFloat(String(cs.borderTopWidth || '0'));
+      const shadow = String(cs.boxShadow || '').trim();
+      const backdrop = String(cs.backdropFilter || cs.webkitBackdropFilter || '').trim();
       const hasBg = Boolean(bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)');
       const hasBorder = Number.isFinite(bw) && bw > 0;
-      return (Number.isFinite(rad) && rad >= 4 && (hasBg || hasBorder));
+      const hasShadow = Boolean(shadow && shadow !== 'none');
+      const hasBackdrop = Boolean(backdrop && backdrop !== 'none');
+      return (Number.isFinite(rad) && rad >= 4 && (hasBg || hasBorder || hasShadow || hasBackdrop));
     } catch {
       return false;
     }
@@ -1117,6 +1121,24 @@
   function resolveComposerVisualShell(rawHost, win, styleCache = null) {
     if (!rawHost) return null;
     const cache = styleCache || new WeakMap();
+    const isVisibleComposerCard = (node) => Boolean(
+      node
+      && node.nodeType === 1
+      && !isExcludedContainer(node)
+      && findEditorInShell(node)
+      && (hasOuterRoundedSurface(node, win, cache) || hasVisibleBoxSurface(node, win, cache))
+    );
+    if (rawHost.classList?.contains?.('surface-composer-card') && isVisibleComposerCard(rawHost)) {
+      return rawHost;
+    }
+    const outerCard = rawHost.closest?.('.surface-composer-card');
+    if (outerCard && outerCard !== rawHost && isVisibleComposerCard(outerCard)) {
+      return outerCard;
+    }
+    const innerCard = rawHost.querySelector?.('.surface-composer-card');
+    if (innerCard && innerCard !== rawHost && isVisibleComposerCard(innerCard)) {
+      return innerCard;
+    }
     if (rawHost.classList?.contains?.('surface-composer') && hasOuterRoundedSurface(rawHost, win, cache)) {
       return rawHost;
     }
@@ -3802,9 +3824,30 @@
       wake('theme_change');
     }
 
+    const enforceWindowSingleton = options.singleton === true
+      || (options.singleton !== false && options.watchDocumentMutations !== false);
+    let apiRef = null;
+
     function start() {
       if (disposed || started || !doc || !win) return;
+      if (enforceWindowSingleton) {
+        try {
+          const prevCtrl = win.__agComposerGlowActiveCtrl;
+          if (prevCtrl && prevCtrl !== apiRef && typeof prevCtrl.dispose === 'function') {
+            prevCtrl.dispose();
+          }
+          const orphans = doc.querySelectorAll?.('[data-ag-composer-glow]');
+          if (orphans && typeof orphans.forEach === 'function') {
+            orphans.forEach((node) => node?.remove?.());
+          } else if (orphans && orphans.length) {
+            for (let i = 0; i < orphans.length; i += 1) orphans[i]?.remove?.();
+          }
+        } catch { }
+      }
       started = true;
+      if (enforceWindowSingleton) {
+        try { win.__agComposerGlowActiveCtrl = apiRef; } catch { }
+      }
       liteModeSuspended = Boolean(doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true');
       if (isEffectivelyEnabled()) ensureGlobalGlowStyles(doc);
 
@@ -4034,6 +4077,11 @@
       if (disposed) return;
       disposed = true;
       started = false;
+      try {
+        if (win && win.__agComposerGlowActiveCtrl === apiRef) {
+          win.__agComposerGlowActiveCtrl = null;
+        }
+      } catch { }
       clearIdleSleepTimer();
       clearBlurCheckTimer();
       clearThinkingIdleTimer();
@@ -4120,7 +4168,7 @@
       metrics.startedAtMs = Date.now();
     }
 
-    return {
+    apiRef = {
       start,
       dispose,
       syncTargets,
@@ -4159,6 +4207,7 @@
       getInstanceCount: () => instances.size,
       getInstancesForTest: () => Array.from(instances.values())
     };
+    return apiRef;
   }
 
   function createComposerGlowPreview(stageEl, shellEl, options = {}) {
