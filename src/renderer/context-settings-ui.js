@@ -16235,7 +16235,6 @@ svg[hidden] {
     return `
 <section id="ag-ac-root" class="ag-ns-page is-accounts-wide" aria-label="账号与额度" data-i18n-aria="accountsPage.navLabel">
   ` + acSocialResetTopHtml + `
-  <!-- 页首：当前账号与 Google 会员等级紧凑身份卡（搜索、筛选、翻页时常驻可见） -->
   <div id="ag-ac-hero-card" class="ag-ac-hero-card ag-ac-hero">
     <div class="ag-ac-hero-left">
       <span id="ag-ac-hero-avatar-ring" class="ag-ac-avatar-ring" data-paid-ring="false">
@@ -16257,7 +16256,6 @@ svg[hidden] {
     <div id="ag-ac-hero-plan-pill" class="ag-ac-plan-pill">—</div>
   </div>
 
-  <!-- 页头与真实操作按钮区 -->
   <header class="ag-ns-header" style="margin-bottom:14px">
     <div class="ag-ns-title-wrap">
       <h1 class="ag-ns-title">
@@ -16285,7 +16283,6 @@ svg[hidden] {
     <button type="button" id="ag-ac-btn-restart-client" class="ag-ns-btn is-primary ag-ns-btn-compact" data-ag-ac-action="restartHost" data-i18n="ns.btn.restartClientNow">立即重启客户端</button>
   </div>
 
-  <!-- 搜索、真实套餐筛选胶囊、高余量优先、隐藏邮箱与列表/卡片视图切换 -->
   <div class="ag-ac-toolbar">
     <div class="ag-ac-search-wrap">
       <svg class="ag-ac-search-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4 13.8 13.8"/></svg>
@@ -16308,7 +16305,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 账号主表格/卡片容器（三区高密度排版） -->
   <div class="ag-ns-group">
     <div class="ag-ns-card">
       <div id="ag-ac-list-header" class="ag-ac-list-header">
@@ -16328,7 +16324,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 额度查询与直接调用风控设置卡片 -->
   <div id="ag-ac-sec-quota-policy" class="ag-ns-group" data-section-id="settings-quota-policy-card">
     <div class="ag-ns-card">
       <div id="ag-ac-row-perTurnQuotaStatsEnabled" class="ag-ns-row is-switch-row" data-switch-row="perTurnQuotaStatsEnabled">
@@ -16357,7 +16352,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 页尾独立折叠区 1：历史阈值提醒规则 -->
   <details id="ag-ns-sec-accounts" class="ag-ac-details-section" data-section-id="settings-accounts-card">
     <summary class="ag-ac-details-summary">
       <span data-i18n="accountsPage.secRules">阈值提醒与历史规则</span>
@@ -16543,7 +16537,6 @@ svg[hidden] {
     </div>
   </details>
 
-  <!-- 页尾独立折叠区 2：本机消耗与共享账号额度对照 -->
   <details id="ag-ac-sec-compare" class="ag-ac-details-section">
     <summary class="ag-ac-details-summary">
       <span data-i18n="accountsPage.secCompare">本机消耗与共享账号额度对照</span>
@@ -16554,7 +16547,6 @@ svg[hidden] {
     </div>
   </details>
 
-  <!-- 开启直接请求 Google 接口的二次风险确认框 -->
   <div id="ag-ac-direct-query-confirm" class="ag-ac-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ag-ac-dq-confirm-title" hidden>
     <div class="ag-ac-modal-card">
       <h3 id="ag-ac-dq-confirm-title" class="ag-ac-modal-title">
@@ -16569,7 +16561,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 关闭直接请求时点击「添加账号」的引导提示框 -->
   <div id="ag-ac-add-blocked-modal" class="ag-ac-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ag-ac-add-blocked-title" hidden>
     <div class="ag-ac-modal-card">
       <h3 id="ag-ac-add-blocked-title" class="ag-ac-modal-title">

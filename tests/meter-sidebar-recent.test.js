@@ -1010,7 +1010,6 @@ test('5. Real Chromium E2E: 256px narrow sidebar no-wrap, light/dark themes, Iss
         });
         const secCs = getComputedStyle(sec);
 
-        // Simulate native customizer menu with single inner wrapper + strict Radix capture DismissableLayer
         const popperWrap = document.createElement('div');
         popperWrap.setAttribute('data-radix-popper-content-wrapper', '');
         const menu = document.createElement('div');
@@ -1020,7 +1019,6 @@ test('5. Real Chromium E2E: 256px narrow sidebar no-wrap, light/dark themes, Iss
         menu.innerHTML = '<div class="p-1"><div role="menuitem">分组方式 工作区</div><div role="menuitem" id="m-arch">仅已归档 <button role="switch" aria-checked="true"></button></div><div role="separator" id="m-sep"></div><div id="m-adv">高级</div><div role="menuitem" id="m-ap">自动置顶 <button role="switch" aria-checked="false"></button></div></div>';
         popperWrap.appendChild(menu);
         document.body.appendChild(popperWrap);
-        // Simulate strict capture-phase DismissableLayer closing native menu on outside pointerdown
         const dismissHandler = (ev) => {
           if (popperWrap.isConnected && !menu.contains(ev.target)) {
             popperWrap.remove();
@@ -1040,7 +1038,6 @@ test('5. Real Chromium E2E: 256px narrow sidebar no-wrap, light/dark themes, Iss
         const subRect = sub.getBoundingClientRect();
         const autoPinHintFalsePositive = Boolean(sub.querySelector('[data-testid="ag-sbr-autopin-hint"]'));
 
-        // Simulate scrollbar press on submenu container itself (target === submenuEl) vs interactive button press
         const scrollbarPtrEv = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
         sub.dispatchEvent(scrollbarPtrEv);
         const scrollbarMouseEv = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
@@ -1049,7 +1046,6 @@ test('5. Real Chromium E2E: 256px narrow sidebar no-wrap, light/dark themes, Iss
         const scrollbarMouseDefaultPrevented = scrollbarMouseEv.defaultPrevented;
         const subSurvivedScrollbarPress = Boolean(document.querySelector('[data-testid="ag-sidebar-recent-submenu"]'));
 
-        // Simulate real pointer sequence (pointerdown -> mousedown -> click) on submenu button inside capture DismissableLayer
         const btnLimit8 = sub.querySelector('[data-testid="ag-sbr-sub-limit-8"]');
         const btnPtrEv = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
         btnLimit8.dispatchEvent(btnPtrEv);
@@ -1063,25 +1059,21 @@ test('5. Real Chromium E2E: 256px narrow sidebar no-wrap, light/dark themes, Iss
         const limitAfterDismissRace = recentCtrl.getState().limit;
         const subSurvivedDismissRace = Boolean(document.querySelector('[data-testid="ag-sidebar-recent-submenu"]'));
 
-        // Switch theme to light
         recentCtrl.setTheme('light');
         const lightThemeAttr = sec.getAttribute('data-theme');
         const subLightThemeAttr = sub.getAttribute('data-theme');
 
-        // Clicking outside closes detached submenu cleanly
         document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
         await new Promise(r => setTimeout(r, 20));
         const subClosedOnOutsideClick = document.querySelector('[data-testid="ag-sidebar-recent-submenu"]') === null;
         document.removeEventListener('pointerdown', dismissHandler, true);
 
-        // Enter batch mode & verify narrow-bar fit on live DOM rows
         batchCtrl.enterSelectionMode();
         await new Promise(r => setTimeout(r, 30));
         const liveRows = Array.from(sec.querySelectorAll('[data-ag-recent-row="true"]'));
         const batchOverflow = liveRows.length === 0 || liveRows.some(r => r.scrollWidth > r.clientWidth + 1);
         batchCtrl.exitSelectionMode();
 
-        // Right-click live Recent row e1 -> context menu opens & "Native more actions" delegates to native e1 kebab button
         let nativeKebabClicks = 0;
         document.querySelector('[data-testid="conversation-row-sidebar"][data-cascade-id="e1"] button[data-testid="conversation-kebab"]')
           .addEventListener('click', () => { nativeKebabClicks += 1; });
@@ -1098,8 +1090,6 @@ test('5. Real Chromium E2E: 256px narrow sidebar no-wrap, light/dark themes, Iss
         if (moreBtn) moreBtn.click();
         ctxHub.dispose();
 
-        // Verify cross-project sub-label layout in 256px narrow sidebar (All projects vs Current project)
-        // including real Quick-Pin button hover geometry (zero overlap) and short-viewport submenu scrollTop preservation
         const crossQuickPinCtrl = window.AGSidebarQuickPin.createSidebarQuickPinController({
           document, window, lang: 'zh-CN'
         });
@@ -1162,7 +1152,6 @@ test('5. Real Chromium E2E: 256px narrow sidebar no-wrap, light/dark themes, Iss
         });
         batchCtrl.exitSelectionMode();
 
-        // Short-viewport submenu scrollTop preservation check on real Chromium scrollable submenu
         crossSec.querySelector('[data-testid="ag-sidebar-recent-config-trigger"]').click();
         await new Promise(r => setTimeout(r, 20));
         const scrollSub = document.querySelector('[data-testid="ag-sidebar-recent-submenu"]');
@@ -1184,7 +1173,6 @@ test('5. Real Chromium E2E: 256px narrow sidebar no-wrap, light/dark themes, Iss
           overflowX: r.scrollWidth > r.clientWidth + 1
         }));
 
-        // Clean dispose
         batchCtrl.dispose();
         crossCtrl.dispose();
         crossQuickPinCtrl.dispose();
@@ -2503,7 +2491,6 @@ test('11. Recent Sessions 2.0 Unit: 2.43.1 zh-CN menu fingerprints, strict lastM
   const storage = createMemoryStorage();
   const base = 1770000000000;
 
-  // 1) Antigravity 2.43.1 zh-CN customizer labels: 分组方式, 筛选条件, 仅限已归档, 装饰项, 自动固定, 全部标记为已读
   const mkItem = (txt, role = 'menuitem') => {
     const d = doc.createElement('div');
     if (role) d.setAttribute('role', role);
@@ -2551,7 +2538,6 @@ test('11. Recent Sessions 2.0 Unit: 2.43.1 zh-CN menu fingerprints, strict lastM
   assert.equal(AGSidebarRecent.detectNativeDecorationsEnabled(menu243), true, 'Must detect 装饰项 switch ON');
   assert.equal(AGSidebarRecent.findNativeMenuInsertionPoint(menu243).beforeNode, mSep, 'Must insert before 自动固定 separator');
 
-  // 2) Dual-channel spacer-section-pinned detection (Fiber & DOM structural fallback) + strict lastModifiedTime priority + 1A pin micro-icon + PR decoration mirror + storage badge sync
   const hostWrap = doc.createElement('div');
   const sidebarList = doc.createElement('div');
   sidebarList.setAttribute('data-testid', 'conversation-list-sidebar');
@@ -2576,7 +2562,6 @@ test('11. Recent Sessions 2.0 Unit: 2.43.1 zh-CN menu fingerprints, strict lastM
   const p1Title = doc.createElement('span');
   p1Title.setAttribute('data-testid', 'conversation-title');
   p1Title.textContent = 'Pinned PR Session';
-  // Add native status-icon-stack with valid SVG + adversarial XSS payloads
   const iconStack = doc.createElement('div');
   iconStack.setAttribute('data-testid', 'status-icon-stack');
   iconStack.setAttribute('title', 'PR #563 Open');
@@ -2623,14 +2608,12 @@ test('11. Recent Sessions 2.0 Unit: 2.43.1 zh-CN menu fingerprints, strict lastM
   hostWrap.appendChild(sidebarList);
   doc.body.appendChild(hostWrap);
 
-  // Verify Fiber channel detects spacer-section-pinned
   const spacerFiber = AGSidebarRecent.findPinnedSectionSpacer(doc, sidebarList);
   assert.ok(spacerFiber);
   assert.equal(spacerFiber.spacerEl, spacerWrap);
   assert.equal(spacerFiber.spacerIndex, '2');
   assert.equal(spacerFiber.method, 'fiber');
 
-  // Verify DOM structural fallback also detects spacer when Fiber is absent
   const savedFiber = spacerWrap.__reactFiber$mock;
   delete spacerWrap.__reactFiber$mock;
   const spacerDom = AGSidebarRecent.findPinnedSectionSpacer(doc, sidebarList);
@@ -2640,7 +2623,6 @@ test('11. Recent Sessions 2.0 Unit: 2.43.1 zh-CN menu fingerprints, strict lastM
   assert.equal(spacerDom.method, 'dom');
   spacerWrap.__reactFiber$mock = savedFiber;
 
-  // Wire Redux store: s2 has NEWER lastModifiedTime than p1, even though collector.updatedAt for p1 is artificially huge
   sidebarList.__reactFiber$mock = {
     memoizedProps: {
       value: {
@@ -2709,7 +2691,6 @@ test('11. Recent Sessions 2.0 Unit: 2.43.1 zh-CN menu fingerprints, strict lastM
     scope: 'all',
     lang: 'zh-CN',
     getCollectorSessionMeta: () => new Map([
-      // Artificially newer collector.updatedAt on p1 MUST NOT beat s2's host Redux lastModifiedTime!
       ['p1', { updatedAt: base + 9999999, projectName: 'antigravity-context-viewer' }],
       ['s2', { updatedAt: base + 1000, projectName: 'antigravity-context-viewer' }]
     ])
@@ -2720,21 +2701,18 @@ test('11. Recent Sessions 2.0 Unit: 2.43.1 zh-CN menu fingerprints, strict lastM
   assert.equal(recentCtrl.getSectionEl().parentElement, spacerWrap, 'Section must be mounted inside spacer-section-pinned');
   assert.equal(recentCtrl.getSectionEl().querySelector('[data-testid="ag-sidebar-recent-config-trigger"]'), null, 'Primary mount must never render duplicate trigger');
 
-  // Strict lastModifiedTime priority check: s2 (base+50000) MUST rank before p1 (base+10000) despite p1 collector.updatedAt = base+9999999
   assert.deepEqual(recentCtrl.getState().renderedIds, ['s2', 'p1', 's3'], 'Host Redux lastModifiedTime must strictly override collector.updatedAt');
 
   const rows = Array.from(recentCtrl.getSectionEl().querySelectorAll('[data-ag-recent-row="true"]'));
   const s2Row = rows[0];
   const p1Row = rows[1];
 
-  // Standalone 3-button hover group (built-in pin + archive + kebab)
   const p1Actions = p1Row.querySelector('.ag-sbr-actions');
   assert.equal(p1Actions.children.length, 3, 'Standalone Recent row must provide complete 3-button hover group');
   assert.equal(p1Actions.children[0].getAttribute('data-testid'), 'conversation-pin-button');
   assert.equal(p1Actions.children[1].getAttribute('data-testid'), 'ag-sbr-archive-btn');
   assert.equal(p1Actions.children[2].getAttribute('data-testid'), 'ag-sbr-kebab-btn');
 
-  // 1A pin micro-icon: present on pinned row p1 with clear tooltip explaining Pinned section deduplication, absent on unpinned row s2
   assert.equal(s2Row.querySelector('[data-testid="ag-sbr-pin-micro"]'), null, 'Unpinned row must not show 1A pin micro-icon');
   const p1PinMicro = p1Row.querySelector('[data-testid="ag-sbr-pin-micro"]');
   assert.ok(p1PinMicro, 'Pinned row must show 1A muted pin micro-icon');
@@ -2751,7 +2729,6 @@ test('11. Recent Sessions 2.0 Unit: 2.43.1 zh-CN menu fingerprints, strict lastM
   );
   recentCtrl.setLang('zh-CN');
 
-  // Whitelisted PR decoration mirror XSS sanitization check
   const p1Decor = p1Row.querySelector('[data-testid="ag-sbr-decor-mirror"]');
   assert.ok(p1Decor, 'Pinned row must mirror native status-icon-stack');
   assert.ok(p1Decor.querySelector('svg'), 'Whitelisted SVG must be preserved');
@@ -2763,7 +2740,6 @@ test('11. Recent Sessions 2.0 Unit: 2.43.1 zh-CN menu fingerprints, strict lastM
   assert.ok(svgStyle.includes('color: #22c55e'), 'Safe color style must be retained');
   assert.equal(svgStyle.includes('javascript:'), false, 'Unsafe url(javascript:) style must be stripped');
 
-  // Storage badge sync via ag-sidebar-recent-rendered & exact 4-slot order inside .ag-sbr-row-status
   const p1Status = p1Row.querySelector('[data-testid="ag-sbr-row-status"]');
   assert.ok(p1Status, 'Row must contain .ag-sbr-row-status');
   const statusChildren = p1Status.children;
@@ -2779,14 +2755,12 @@ test('11. Recent Sessions 2.0 Unit: 2.43.1 zh-CN menu fingerprints, strict lastM
   assert.equal(s2Badge.textContent, '62M');
   assert.equal(s2Badge.getAttribute('data-storage-warn'), 'amber');
 
-  // Cache retention across native row virtual unmount: remove nativeP1 from DOM and refresh
   pinnedRowWrap.remove();
   recentCtrl.refresh();
   const p1RowAfterUnmount = recentCtrl.getSectionEl().querySelector('[data-ag-recent-row="true"][data-cascade-id="p1"]');
   assert.ok(p1RowAfterUnmount.querySelector('[data-testid="ag-sbr-decor-mirror"]'), 'Decoration mirror must persist from cascadeId cache after native row virtual unmount');
   assert.ok(p1RowAfterUnmount.querySelector('span[data-ag-session-storage-badge="true"]'), 'Storage badge must re-mount automatically on ag-sidebar-recent-rendered');
 
-  // Native 装饰项 toggle OFF hides mirrored decorations immediately
   mDecorSw.setAttribute('aria-checked', 'false');
   recentCtrl.scanNativeCustomizerMenus();
   assert.equal(recentCtrl.getState().nativeDecorationsEnabled, false);
@@ -2794,7 +2768,6 @@ test('11. Recent Sessions 2.0 Unit: 2.43.1 zh-CN menu fingerprints, strict lastM
   const p1RowDecorOff = recentCtrl.getSectionEl().querySelector('[data-ag-recent-row="true"][data-cascade-id="p1"]');
   assert.equal(p1RowDecorOff.querySelector('[data-testid="ag-sbr-decor-mirror"]'), null, 'Toggling native 装饰项 OFF must hide decoration mirrors');
 
-  // Re-enabling 装饰项 restores cached decoration mirror
   mDecorSw.setAttribute('aria-checked', 'true');
   recentCtrl.scanNativeCustomizerMenus();
   recentCtrl.refresh();
@@ -2814,7 +2787,6 @@ test('13. Recent Sessions 2.0 Hardening Unit: Radix Tooltip button-wrapped PR de
   const storage = createMemoryStorage();
   const base = 1770000000000;
 
-  // A) Radix Tooltip <button> / <a> / <i> wrappers around <svg> inside status-icon-stack must be safely flattened to <span> (zero nested <button>, zero onclick/href)
   const stack = doc.createElement('div');
   stack.setAttribute('data-testid', 'status-icon-stack');
   const tipBtn = doc.createElement('button');
@@ -2855,8 +2827,6 @@ test('13. Recent Sessions 2.0 Hardening Unit: Radix Tooltip button-wrapped PR de
   assert.ok(flatSpans.some((s) => s.getAttribute('title') === 'PR #700 Merged'), 'Safe tooltip title must be preserved on flattened span');
   assert.equal(flatSpans.some((s) => s.getAttribute('onclick') || s.getAttribute('href')), false, 'Unsafe onclick/href must be stripped');
 
-  // B) Same cascadeId mounted twice in native DOM (one with decoration, one without) must NOT erase decoration cache
-  // AND Batch Header Bar + Status Filter Bar + 2B Sticky Bar ordering + clearHostOverlayLayoutMarks protection
   const hostWrap = doc.createElement('div');
   const sidebarList = doc.createElement('div');
   sidebarList.setAttribute('data-testid', 'conversation-list-sidebar');
@@ -2895,7 +2865,6 @@ test('13. Recent Sessions 2.0 Hardening Unit: Radix Tooltip button-wrapped PR de
   mainHdr.setAttribute('data-testid', 'main-section-header');
   mainHdrWrap.appendChild(mainHdr);
 
-  // Second native row with the SAME cascadeId='dup1' but WITHOUT status-icon-stack
   const rowWrap2 = doc.createElement('div');
   rowWrap2.setAttribute('data-index', '4');
   const nativeDup2 = doc.createElement('div');
@@ -2942,11 +2911,9 @@ test('13. Recent Sessions 2.0 Hardening Unit: Radix Tooltip button-wrapped PR de
   });
   recentCtrl.start();
 
-  // Verify duplicate native row without decoration did NOT wipe dup1's decoration mirror
   const dupRecentRow = recentCtrl.getSectionEl().querySelector('[data-ag-recent-row="true"][data-cascade-id="dup1"]');
   assert.ok(dupRecentRow?.querySelector('[data-testid="ag-sbr-decor-mirror"] svg'), 'Second native row without status-icon-stack must not erase first row decoration cache');
 
-  // Mount Status Filter & Batch Manager AFTER Recent Sessions (with 2B sticky slot already mounted)
   const statusCtrl = AGSidebarStatus.createSidebarStatusController({
     document: doc, window: win, storage, iconEnabled: true, filterBarEnabled: true
   });
@@ -2956,7 +2923,6 @@ test('13. Recent Sessions 2.0 Hardening Unit: Radix Tooltip button-wrapped PR de
   });
   batchCtrl.start();
 
-  // Verify exact top-to-bottom child order in hostWrap: [batchHeaderBar] -> [statusFilterBar] -> [2B stickySlot] -> [conversation-list-sidebar]
   const kids = Array.from(hostWrap.children);
   const idxBatch = kids.findIndex((el) => el.classList?.contains?.('ag-sbm-header-bar') || el.getAttribute?.('data-testid') === 'ag-sbm-header-bar');
   const idxFilter = kids.findIndex((el) => el.getAttribute?.('data-testid') === 'ag-sidebar-status-filter-bar');
@@ -2965,8 +2931,7 @@ test('13. Recent Sessions 2.0 Hardening Unit: Radix Tooltip button-wrapped PR de
   assert.ok(idxBatch >= 0 && idxFilter >= 0 && idxSticky >= 0 && idxList >= 0, 'All 4 host children must exist');
   assert.ok(idxBatch < idxFilter && idxFilter < idxSticky && idxSticky < idxList, `Expected batch(${idxBatch}) < filter(${idxFilter}) < sticky2B(${idxSticky}) < list(${idxList})`);
 
-  // Verify toggling status filter ON then OFF does NOT wipe hostWrap/sidebarList flex attributes needed by 2B sticky bar even while sectionEl is detached
-  recentCtrl.getSectionEl().remove(); // simulate offscreen overscan unmount
+  recentCtrl.getSectionEl().remove();
   statusCtrl.toggleStatusSelection('in_progress', false);
   statusCtrl.clearFilter();
   assert.equal(hostWrap.getAttribute('data-ag-sb-host-wrap'), 'true', 'clearHostOverlayLayoutMarks must preserve data-ag-sb-host-wrap while 2B sticky bar is mounted');
@@ -3263,13 +3228,11 @@ test('14. Real Chromium E2E Hardening: shifted spacer data-index (K->K+1) across
         renderVirtualWindow();
         await waitFrame();
 
-        // 1) Non-12px spacer (16px) accurate lock height
         const sec = recentCtrl.getSectionEl();
         const secH = Math.round(sec.getBoundingClientRect().height);
         const lockedH = recentCtrl.getState().lastMeasuredSpacerHeight;
         const initialSpacerIdx = recentCtrl.getState().lockedSpacerIndex;
 
-        // 2) Deep scroll beyond overscan=10 -> pin p3 (pinnedCount 2 -> 3, spacer data-index shifts 3 -> 4) -> scroll back up!
         convList.scrollTop = 1800;
         convList.dispatchEvent(new Event('scroll'));
         await waitFrame();
@@ -3282,13 +3245,11 @@ test('14. Real Chromium E2E Hardening: shifted spacer data-index (K->K+1) across
         await waitFrame();
         const shiftedLockedIdxWhileOffscreen = recentCtrl.getState().lockedSpacerIndex;
 
-        // Scroll back up so spacer-section-pinned remounts at NEW data-index="4"
         convList.scrollTop = 100;
         convList.dispatchEvent(new Event('scroll'));
         await waitFrame();
         await waitMs(60);
 
-        // 3) 0-pinned deep scroll beyond overscan=10 (main-section-header UNMOUNTED) -> must NOT collapse fallback-flow into external-fallback!
         pinnedCount = 0;
         for (const [k, n] of Array.from(mountedNodes.entries())) { itemRO.unobserve(n); n.remove(); mountedNodes.delete(k); }
         sizeCache.clear();
@@ -3303,7 +3264,6 @@ test('14. Real Chromium E2E Hardening: shifted spacer data-index (K->K+1) across
         await waitFrame();
         await waitMs(40);
 
-        // Open on-demand ☰ submenu, then click preset "3" inside submenu -> native ☰ becomes visible & trigger hides, but submenu MUST stay open (re-anchored to header)
         const onDemandBtn = document.querySelector('[data-testid="ag-sidebar-recent-config-trigger"]');
         const hadOnDemandBtnBefore = Boolean(onDemandBtn);
         if (onDemandBtn) onDemandBtn.click();
@@ -3316,7 +3276,6 @@ test('14. Real Chromium E2E Hardening: shifted spacer data-index (K->K+1) across
         const submenuStayedOpenAfterShrink = Boolean(document.querySelector('[data-testid="ag-sidebar-recent-submenu"]'));
         const onDemandHiddenAfterShrink = document.querySelector('[data-testid="ag-sidebar-recent-config-trigger"]') === null;
 
-        // Now deep scroll in 0-pinned fallback-scroll-away so main-section-header unmounts beyond overscan=10, then refresh!
         convList.scrollTop = 1800;
         convList.dispatchEvent(new Event('scroll'));
         await waitFrame();
@@ -3558,7 +3517,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
         const virtualInner = document.getElementById('virtual-inner');
         const now = Date.now();
 
-        // Build TanStack-Virtual-equivalent engine with real ResizeObserver measureElement & overscan=10 unmount/remount
         const OVERSCAN = 10;
         const spacerRemountMeasuredHeights = [];
         let spacerRemountCount = 0;
@@ -3648,7 +3606,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
         }
 
         function measureElement(el, item) {
-          // Simulates TanStack Virtual Ha.measureElement called synchronously on mount ref
           const h = Math.round(el.getBoundingClientRect().height);
           if (item.key === 'spacer-section-pinned' && spacerRemountCount > 0) {
             spacerRemountMeasuredHeights.push(h);
@@ -3685,7 +3642,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
 
           const wantedKeys = new Set();
           for (let i = minIdx; i <= maxIdx; i++) wantedKeys.add(items[i].key);
-          // Sticky top section header stays rendered at top in Antigravity (header-pinned when pinned items exist, header-projects in 0-pinned mode)
           if (hasPinnedMode) wantedKeys.add('header-pinned');
           else wantedKeys.add('header-projects');
 
@@ -3717,7 +3673,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
         convList.addEventListener('scroll', () => renderVirtualWindow());
         renderVirtualWindow();
 
-        // Populate Redux summaries
         const summaries = {
           p1: { summary: 'Pinned Active Session PR #563', lastModifiedTime: now - 2 * 60000, annotations: { pinned: true }, workspaces: [{ workspaceFolderAbsoluteUri: 'file:///d%3A/ws/antigravity-context-viewer' }] },
           p2: { summary: 'Pinned Secondary Task', lastModifiedTime: now - 4 * 60000, annotations: { pinned: true }, workspaces: [{ workspaceFolderAbsoluteUri: 'file:///d%3A/ws/antigravity-context-viewer' }] }
@@ -3735,7 +3690,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
           return: null
         };
 
-        // Start Storage UI controller + Recent Sessions controller
         const storageCtrl = window.__AGSessionStorageUi.createSessionStorageUiController({
           document, window, showTopbarPill: false, showSidebarBadges: true,
           initialSnapshot: {
@@ -3760,7 +3714,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
         renderVirtualWindow();
         await waitFrame();
 
-        // A. Native typography, density & Primary Mount ordering (已固定 → 最近会话 → 项目)
         const sec = recentCtrl.getSectionEl();
         const hdr = sec.querySelector('[data-testid="ag-sidebar-recent-header"]');
         const toggleBtn = sec.querySelector('[data-testid="ag-sidebar-recent-toggle"]');
@@ -3810,7 +3763,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
           spacerInitialHeight: Math.round(sec.parentElement.getBoundingClientRect().height)
         };
 
-        // Check single-line row height (scope=current_project -> 32px)
         recentCtrl.setConfig({ scope: 'current_project' });
         await waitFrame();
         const singleRow = sec.querySelector('[data-ag-recent-row="true"]');
@@ -3822,7 +3774,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
         await waitFrame();
         const initialLockedSpacerH = Math.round(sec.parentElement.getBoundingClientRect().height);
 
-        // B. Cross-overscan=10 deep scroll -> unmount spacer-section-pinned -> verify 2B sticky bar -> remount zero-jump
         const stickyBar = document.querySelector('[data-testid="ag-sidebar-recent-sticky-bar"]');
         const stickyInactiveHeight = Math.round(stickyBar.getBoundingClientRect().height);
 
@@ -3847,7 +3798,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
           nativeCustomizeStillClickable: Boolean(hitPinnedBtnDeep && (hitPinnedBtnDeep === pinnedBtnDeep || pinnedBtnDeep.contains(hitPinnedBtnDeep)))
         };
 
-        // Scroll back up so spacer-section-pinned remounts (triggers measureElement synchronously!)
         convList.scrollTop = 120;
         convList.dispatchEvent(new Event('scroll'));
         await waitFrame();
@@ -3861,7 +3811,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
           neverMeasured12px: spacerRemountMeasuredHeights.length > 0 && spacerRemountMeasuredHeights.every(h => Math.abs(h - initialLockedSpacerH) <= 4 && h > 100)
         };
 
-        // Test 2B sticky bar ↑ back-to-recent button from deep scroll
         convList.scrollTop = 1600;
         convList.dispatchEvent(new Event('scroll'));
         await waitFrame();
@@ -3872,7 +3821,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
         const scrollTopAfterBackBtn = convList.scrollTop;
         const stickyAfterBackBtn = stickyBar.getAttribute('data-active');
 
-        // Test collapse chevron always visible (-90deg) and intentional spacer shrink
         recentCtrl.setConfig({ collapsed: true });
         await waitFrame();
         await waitMs(60);
@@ -3888,7 +3836,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
         recentCtrl.setConfig({ collapsed: false });
         await waitFrame();
 
-        // C. Issue #500 dynamic background compliance
         document.documentElement.classList.add('ag-dynbg-active', 'ag-dynbg-full-immersive');
         await waitFrame();
         const dynBgSecCs = getComputedStyle(sec);
@@ -3906,7 +3853,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
         };
         document.documentElement.classList.remove('ag-dynbg-active', 'ag-dynbg-full-immersive');
 
-        // D. 0-pinned Fallback Mount: outer Unified Scroll-Away Flow (scrollMargin=0 zero blank holes) + on-demand ☰ trigger + auto-hide on pin
         hasPinnedMode = false;
         for (const [k, n] of Array.from(mountedNodes.entries())) { itemRO.unobserve(n); n.remove(); mountedNodes.delete(k); }
         sizeCache.clear();
@@ -3925,7 +3871,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
         const fbOutsideConvList = Boolean(fbScrollSlot && sec.parentElement === fbScrollSlot && sec.closest('[data-testid="conversation-list-sidebar"]') === null);
         const fbShortTriggerWhenNativeVisible = document.querySelector('[data-testid="ag-sidebar-recent-config-trigger"]');
 
-        // Increase limit=15 so outer scrollSlot consumes available height and pushes Projects + native ☰ offscreen -> on-demand native-style ☰ trigger appears!
         recentCtrl.setConfig({ limit: 15 });
         await waitFrame();
         await waitMs(40);
@@ -3933,7 +3878,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
         const fbTallUsesSliders = Boolean(fbTallTrigger && fbTallTrigger.querySelectorAll('line').length >= 3);
         const hostWrap = document.getElementById('list-host');
 
-        // Wheel-scroll partway through Recent Sessions -> sidebarList emerges at scrollTop=0 with Projects header & row-u1 immediately visible (ZERO blank holes!)
         const secNaturalH = Math.round(sec.getBoundingClientRect().height);
         for (let step = 0; step < 5; step += 1) {
           hostWrap.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }));
@@ -3950,7 +3894,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
           && document.querySelector('[data-testid="conversation-row-sidebar"][data-cascade-id="u1"]')
         );
 
-        // Wheel-scroll remaining distance to push Recent completely away -> 2B sticky activates & convList gets ~94%+ height
         for (let step = 0; step < 6; step += 1) {
           hostWrap.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }));
         }
@@ -3962,7 +3905,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
         const fbWheelSlotHeight = Math.round(fbScrollSlot.getBoundingClientRect().height);
         const fbWheelConvShare = convList.getBoundingClientRect().height / Math.max(1, hostWrap.getBoundingClientRect().height);
 
-        // Scroll deeper into Projects (native scrollbar / programmatic scrollTop) -> check ZERO blank hole & 2B never overlaps sticky Projects header
         convList.scrollTop = 900;
         convList.dispatchEvent(new Event('scroll'));
         await waitFrame();
@@ -3981,7 +3923,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
         const fbDeepMidHit = document.elementFromPoint(fbDeepConvRect.left + 80, fbDeepConvRect.top + Math.round(fbDeepConvRect.height / 2));
         const fbDeepZeroBlankHole = Boolean(fbDeepMidHit && fbDeepMidHit.closest('[data-testid="conversation-row-sidebar"]'));
 
-        // Click 2B back-to-recent -> resets convList.scrollTop = 0 AND scrollAwayOffset = 0!
         stickyBar.querySelector('[data-testid="ag-sbr-sticky-back-btn"]').click();
         await waitFrame();
         await waitMs(80);
@@ -3989,7 +3930,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
         const fbBackOffset = recentCtrl.getState().scrollAwayOffset;
         const fbBackStickyInactive = stickyBar.getAttribute('data-active') === 'false';
 
-        // Pin an item again -> switches back to pinned-spacer & auto-hides on-demand trigger immediately & removes outer scrollSlot
         hasPinnedMode = true;
         for (const [k, n] of Array.from(mountedNodes.entries())) { itemRO.unobserve(n); n.remove(); mountedNodes.delete(k); }
         sizeCache.clear();
@@ -4047,7 +3987,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
     assert.equal(res.exceptionDetails, undefined, String(res.exceptionDetails?.exception?.description || ''));
     const v = res.result.value;
 
-    // Assertions: Part A (Typography, Density, Primary Mount Ordering, Enrichments)
     assert.equal(v.partA.mountMode, 'pinned-spacer');
     assert.equal(v.partA.mountedInsideSpacer, true);
     assert.equal(v.partA.noDuplicateCfgTrigger, true);
@@ -4071,7 +4010,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
     assert.equal(v.partA.p1DecorSvgSize, '14pxx14px', 'Mirrored decoration SVG must match native 14px x 14px TKc size');
     assert.equal(v.partA.p1StorageText, '4.9M');
 
-    // Assertions: Part B (Overscan=10 Zero-Jump Remount + 2B Sticky Bar Non-Occlusion)
     assert.equal(v.stickyInactiveHeight, 0, '2B sticky bar must take 0px when inactive');
     assert.equal(v.deepState.spacerUnmountedBeyondOverscan, true);
     assert.equal(v.deepState.mountModeHeldPinnedSpacer, true, 'Must hold pinned-spacer mode while scrolled past overscan=10');
@@ -4089,7 +4027,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
     assert.equal(v.collapsedState.chevronRotated, true, 'Collapsed chevron must rotate -90deg');
     assert.equal(v.collapsedState.spacerShrunkOnCollapse, true, 'Intentional collapse must release min-height lock and shrink spacer');
 
-    // Assertions: Part C (Issue #500)
     assert.equal(v.issue500.secBackdrop, 'none');
     assert.equal(v.issue500.stickyBackdrop, 'none');
     assert.equal(v.issue500.rowBackdrop, 'none');
@@ -4098,7 +4035,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
     assert.equal(v.issue500.badgeWillChange, 'auto');
     assert.equal(v.issue500.badgeTransform, 'none');
 
-    // Assertions: Part D (0-Pinned Outer Scroll-Away Flow + Zero Blank Holes + On-Demand ☰ + Auto-Hide on Pin)
     assert.equal(v.fallback.fbShortMode, 'fallback-scroll-away');
     assert.equal(v.fallback.fbOutsideConvList, true, '0-pinned section must mount in outer scroll-away slot outside conversation-list-sidebar');
     assert.equal(v.fallback.zeroDuplicateWhileNativeVisible, true, '0-pinned fallback must show zero duplicate trigger while native ☰ is visible');
@@ -4136,7 +4072,6 @@ test('12. Real Chromium E2E: Recent Sessions 2.0 native typography, TanStack-Vir
 });
 
 test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section-id selectors, pinned-folders-only deep-scroll hold, customize-display-* submenu switches & zombie-decor batch purge, sidebar-status strict host lastActiveMs & 32-locale pinnedBadgeTitle sync', async () => {
-  // === Part 15A (Issue C): data-testid="section-header" + data-section-id="pinned" / "main-section-header" with localized data-title ===
   {
     const { doc, win } = createMiniDom();
     const hostWrap = doc.createElement('div');
@@ -4149,7 +4084,7 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     const pinnedHdr = doc.createElement('div');
     pinnedHdr.setAttribute('data-testid', 'section-header');
     pinnedHdr.setAttribute('data-section-id', 'pinned');
-    pinnedHdr.setAttribute('data-title', '已固定'); // Localized (NOT "Pinned")
+    pinnedHdr.setAttribute('data-title', '已固定');
     pinnedHdr.textContent = '已固定';
     pinnedHdrWrap.appendChild(pinnedHdr);
 
@@ -4171,7 +4106,7 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     const mainHdr = doc.createElement('div');
     mainHdr.setAttribute('data-testid', 'section-header');
     mainHdr.setAttribute('data-section-id', 'main-section-header');
-    mainHdr.setAttribute('data-title', '项目'); // Localized (NOT "Projects")
+    mainHdr.setAttribute('data-title', '项目');
     mainHdr.textContent = '项目';
     mainHdrWrap.appendChild(mainHdr);
 
@@ -4183,7 +4118,6 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     hostWrap.appendChild(sidebarList);
     doc.body.appendChild(hostWrap);
 
-    // No Fiber key on spacerWrap: DOM structural fallback must match data-section-id="pinned" & data-section-id="main-section-header"
     const found = AGSidebarRecent.findPinnedSectionSpacer(doc, sidebarList);
     assert.ok(found, 'DOM fallback must locate spacer between data-section-id="pinned" and data-section-id="main-section-header"');
     assert.equal(found.spacerEl, spacerWrap);
@@ -4191,7 +4125,6 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     assert.equal(found.method, 'dom');
   }
 
-  // === Part 15B (Issue B): Pinned folders with 0 pinned conversations must hold pinned-spacer during deep scroll & skip naive spacerIndex shift ===
   {
     const { doc, win } = createMiniDom();
     const storage = createMemoryStorage();
@@ -4246,7 +4179,6 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     hostWrap.appendChild(sidebarList);
     doc.body.appendChild(hostWrap);
 
-    // 0 individually pinned conversations!
     const summaries = {
       c1: { summary: 'Folder Task 1', lastModifiedTime: base + 30000, annotations: { pinned: false } },
       c2: { summary: 'Folder Task 2', lastModifiedTime: base + 20000, annotations: { pinned: false } }
@@ -4259,7 +4191,6 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     };
     sidebarList.__reactFiber$mock = { memoizedProps: { value: { store: reduxStore } }, return: null };
 
-    // Give spacer a realistic measured height so CSS lock activates
     spacerWrap.offsetHeight = 160;
     const ctrl = AGSidebarRecent.createSidebarRecentController({
       document: doc, window: win, storage, enabled: true, limit: 5, lang: 'zh-CN'
@@ -4272,10 +4203,10 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     assert.equal(ctrl.getState().mountMode, 'pinned-spacer');
     assert.equal(ctrl.getState().pinnedSectionHasFolders, true, 'Must detect pinned workspace folders inside section-pinned');
     const lockStyleEl = doc.getElementById(AGSidebarRecent.SPACER_LOCK_STYLE_ID);
-    assert.ok(lockStyleEl?.textContent.includes('[data-section-id="pinned"]'), 'Spacer CSS lock guard must exclude data-section-id="pinned"');
-    assert.ok(lockStyleEl?.textContent.includes('[data-section-id="main-section-header"]'), 'Spacer CSS lock guard must exclude data-section-id="main-section-header"');
+    assert.equal(lockStyleEl?.textContent.includes(':has('), false, 'Spacer CSS lock must never use :has() selector in host Light DOM');
+    assert.ok(lockStyleEl?.textContent.includes(':empty'), 'Spacer CSS lock must guard empty spacer host');
+    assert.ok(lockStyleEl?.textContent.includes('> :only-child:empty'), 'Spacer CSS lock must guard empty single-child spacer placeholder');
 
-    // Deep scroll past overscan=10: pinned header, folders & spacer all unmount while activePinnedCount === 0!
     sidebarList.scrollTop = 1800;
     pinnedHdrWrap.remove();
     folder1.remove();
@@ -4287,14 +4218,12 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     assert.equal(ctrl.getState().mountMode, 'pinned-spacer', 'Deep scroll with pinned folders & 0 pinned conversations must HOLD pinned-spacer mode');
     assert.equal(ctrl.getState().stickyBarActive, true, '2B sticky bar must remain active during deep scroll with pinned folders');
 
-    // Pinning 1 conversation while offscreen with pinnedSectionHasFolders === true must NOT naively shift lockedSpacerIndex
     const lockedBeforePin = ctrl.getState().lockedSpacerIndex;
     summaries.c1.annotations.pinned = true;
     reduxStore.emit();
     ctrl.refresh();
     assert.equal(ctrl.getState().lockedSpacerIndex, lockedBeforePin, 'Must NOT apply naive spacerIndex shift heuristic when pinnedSectionHasFolders is true');
 
-    // Returning to scrollTop <= 20 with pinned section genuinely gone must exit pinned-spacer cleanly to fallback-scroll-away
     summaries.c1.annotations.pinned = false;
     sidebarList.scrollTop = 0;
     const uRowWrap = doc.createElement('div');
@@ -4306,7 +4235,6 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
 
     ctrl.dispose();
 
-    // Pinned-folders-only when pinned-section-header is ALREADY unmounted beyond overscan (>10 expanded child rows without data-pinned attr)
     const { doc: docF, win: winF } = createMiniDom();
     const storageF = createMemoryStorage();
     const wrapF = docF.createElement('div');
@@ -4320,7 +4248,6 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
       const row = docF.createElement('div');
       row.setAttribute('data-testid', 'conversation-row-sidebar');
       row.setAttribute('data-cascade-id', `fc-${idx}`);
-      // Intentionally omit data-pinned attribute (real 2.43.1 native folder child row)
       rw.appendChild(row);
       vInnerF.appendChild(rw);
     }
@@ -4367,7 +4294,6 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     ctrlF.dispose();
   }
 
-  // === Part 15C (Issue D): [data-testid^="customize-display-"] submenu switches + >=2 lost status-icon-stack zombie cache purge ===
   {
     const { doc, win } = createMiniDom();
     const storage = createMemoryStorage();
@@ -4434,15 +4360,12 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     });
     ctrl.start();
 
-    // All 3 rows mirrored initially
     assert.equal(ctrl.getSectionEl().querySelectorAll('[data-testid="ag-sbr-decor-mirror"]').length, 3);
 
-    // Unmount r3 (now offscreen, relying on cache)
     r3.wrap.remove();
     ctrl.refresh();
     assert.ok(ctrl.getSectionEl().querySelector('[data-ag-recent-row="true"][data-cascade-id="d3"] [data-testid="ag-sbr-decor-mirror"]'), 'Offscreen d3 retains cached mirror');
 
-    // Simulate Antigravity 2.43.1 main customizer menu (only submenu trigger customize-advanced-decorations, NO inline switch)
     const mainMenu = doc.createElement('div');
     mainMenu.setAttribute('role', 'menu');
     mainMenu.setAttribute('data-radix-menu-content', '');
@@ -4458,7 +4381,6 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     doc.body.appendChild(mainMenu);
     assert.equal(AGSidebarRecent.detectNativeDecorationsEnabled(mainMenu), null, 'Main menu submenu trigger without switches must return null');
 
-    // Open dedicated Radix submenu popup with [data-testid^="customize-display-"] switches
     const decorPopup = doc.createElement('div');
     decorPopup.setAttribute('role', 'menu');
     decorPopup.setAttribute('data-radix-menu-content', '');
@@ -4480,7 +4402,6 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     ctrl.scanNativeCustomizerMenus();
     assert.equal(ctrl.getState().nativeDecorationsEnabled, true);
 
-    // Uncheck ALL customize-display-* switches -> click handler / scan flips nativeDecorationsEnabled=false and hides ALL mirrors including offscreen d3!
     swPr.setAttribute('aria-checked', 'false');
     assert.equal(AGSidebarRecent.detectNativeDecorationsEnabled(decorPopup), false, 'All unchecked customize-display-* switches must return false');
     decorPopup.dispatchEvent({ type: 'click', target: swPr });
@@ -4488,7 +4409,6 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     assert.equal(ctrl.getState().nativeDecorationsEnabled, false);
     assert.equal(ctrl.getSectionEl().querySelectorAll('[data-testid="ag-sbr-decor-mirror"]').length, 0, 'Unchecking all customize-display-* switches must immediately hide all mirrors including offscreen d3');
 
-    // Re-check one switch -> mirrors return
     swDiff.setAttribute('aria-checked', 'true');
     decorPopup.dispatchEvent({ type: 'click', target: swDiff });
     await new Promise((r) => setTimeout(r, 60));
@@ -4496,7 +4416,6 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     assert.equal(ctrl.getSectionEl().querySelectorAll('[data-testid="ag-sbr-decor-mirror"]').length, 3);
     decorPopup.remove();
 
-    // Real Radix DropdownMenu default behavior: clicking a customize-display-* item synchronously closes & unmounts the submenu popup!
     const radixClosePopup = doc.createElement('div');
     radixClosePopup.setAttribute('role', 'menu');
     radixClosePopup.setAttribute('data-radix-menu-content', '');
@@ -4509,7 +4428,6 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     radixSwWrap.appendChild(radixSwInner);
     radixClosePopup.appendChild(radixSwWrap);
     doc.body.appendChild(radixClosePopup);
-    // Nested customize-display-* inside role=menuitemcheckbox must also be detected
     assert.equal(AGSidebarRecent.detectNativeDecorationsEnabled(radixClosePopup), true, 'Must detect nested customize-display-* inside ancestor menuitemcheckbox');
     ctrl.scanNativeCustomizerMenus();
     radixSwWrap.addEventListener('click', () => {
@@ -4521,7 +4439,6 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     assert.equal(ctrl.getState().nativeDecorationsEnabled, false, 'Synchronous Radix submenu close/unmount on click must still toggle nativeDecorationsEnabled=false');
     assert.equal(ctrl.getSectionEl().querySelectorAll('[data-testid="ag-sbr-decor-mirror"]').length, 0, 'Sync-closed Radix toggle OFF must hide all mirrors including offscreen d3');
 
-    // Re-open Radix submenu & toggle back ON with synchronous close -> restores mirrors
     const radixReopenPopup = doc.createElement('div');
     radixReopenPopup.setAttribute('role', 'menu');
     radixReopenPopup.setAttribute('data-radix-menu-content', '');
@@ -4542,14 +4459,12 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     assert.equal(ctrl.getSectionEl().querySelectorAll('[data-testid="ag-sbr-decor-mirror"]').length, 3);
     mainMenu.remove();
 
-    // Test zombie-decoration purge: when only 1 mounted row loses status-icon-stack while another still has it, offscreen d3 survives
     r1.stack.remove();
     ctrl.refresh();
     assert.equal(ctrl.getSectionEl().querySelector('[data-ag-recent-row="true"][data-cascade-id="d1"] [data-testid="ag-sbr-decor-mirror"]'), null);
     assert.ok(ctrl.getSectionEl().querySelector('[data-ag-recent-row="true"][data-cascade-id="d2"] [data-testid="ag-sbr-decor-mirror"]'));
     assert.ok(ctrl.getSectionEl().querySelector('[data-ag-recent-row="true"][data-cascade-id="d3"] [data-testid="ag-sbr-decor-mirror"]'), 'Single lost row while seenWithDecor > 0 must NOT purge offscreen cache');
 
-    // Restore r1 stack, then remove BOTH r1 & r2 stacks in the SAME pass (lostDecorCount >= 2 && seenWithDecor.size === 0) -> must purge stale offscreen d3 cache!
     r1.row.appendChild(r1.stack);
     ctrl.refresh();
     assert.equal(ctrl.getSectionEl().querySelectorAll('[data-testid="ag-sbr-decor-mirror"]').length, 3);
@@ -4558,17 +4473,14 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     ctrl.refresh();
     assert.equal(ctrl.getSectionEl().querySelectorAll('[data-testid="ag-sbr-decor-mirror"]').length, 0, 'When >= 2 previously-decorated mounted rows lose status-icon-stack simultaneously with seenWithDecor.size === 0, offscreen stale decorations must be purged');
 
-    // Verify CSS rule sets .ag-sbr-decor-mirror svg to 14px x 14px
     const cssText = AGSidebarRecent.buildSidebarRecentCss();
     assert.match(cssText, /\.ag-sbr-decor-mirror\s+svg\s*\{[^}]*width:\s*14px;[^}]*height:\s*14px;/, '.ag-sbr-decor-mirror svg must be 14px x 14px to match native TKc');
 
     ctrl.dispose();
   }
 
-  // === Part 15D (Issue E): sidebar-status.js strict host lastActiveMs precedence (overlay + non-overlay) & 32-locale pinnedBadgeTitle ===
   {
     const base = 1773000000000;
-    // 1) Overlay filter panel strict host lastActiveMs precedence
     const { doc, win } = createMiniDom();
     const storage = createMemoryStorage();
     const hostWrap = doc.createElement('div');
@@ -4612,7 +4524,6 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
       return: null
     };
 
-    // Give 'c' an artificially huge status updatedAt AND collector updatedAt!
     storage.setItem(AGStatusPill.STATUS_STORAGE_KEY, JSON.stringify({
       a: { status: 'in_progress', updatedAt: base + 1000, source: 'manual' },
       b: { status: 'in_progress', updatedAt: base + 2000, source: 'manual' },
@@ -4645,7 +4556,6 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     );
     statusCtrl.dispose();
 
-    // 2) Non-overlay filter selection strict host lastActiveMs precedence (hasHostSource=false, hostMeta.lastActiveMs populated from native DOM relative times)
     const { doc: doc2, win: win2 } = createMiniDom();
     const storage2 = createMemoryStorage();
     const list2 = doc2.createElement('div');
@@ -4670,7 +4580,6 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     list2.appendChild(nrB);
     list2.appendChild(nrC);
     doc2.body.appendChild(list2);
-    // Minimal Redux store with empty summaries -> hasHostSource=false (non-overlay path), while hostMeta.lastActiveMs is populated from native DOM rows
     list2.__reactFiber$mock = {
       memoizedProps: { value: { store: { getState: () => ({ trajectorySummaries: { summaries: {} } }) } } },
       return: null
@@ -4705,7 +4614,6 @@ test('15. Real-host 2.43.1 Unit (Issues B, C, D, E): section-header data-section
     assert.equal(nrC.getAttribute('data-ag-sb-filtered-out'), 'true', 'Non-overlay truncation must filter out host-oldest row c despite huge collector/entry updatedAt');
     statusCtrl2.dispose();
 
-    // 3) All 32 locales (3 built-in + 29 JSON) have descriptive pinnedBadgeTitle
     assert.equal(AGSidebarRecent.SIDEBAR_RECENT_I18N['zh-CN'].pinnedBadgeTitle, '已固定在「已固定」分区（不会重复列于下方项目分组）');
     assert.equal(AGSidebarRecent.SIDEBAR_RECENT_I18N['zh-TW'].pinnedBadgeTitle, '已釘選於「已釘選」分區（不會重複列於下方專案分組）');
     assert.equal(AGSidebarRecent.SIDEBAR_RECENT_I18N.en.pinnedBadgeTitle, 'Pinned in the Pinned section (not duplicated under Projects)');
@@ -4943,7 +4851,6 @@ test('16. Real Chromium E2E (Issues A, B, C, D): faithful scrollMargin=0 0-pinne
           }
           return wrap;
         }
-        // FAITHFUL TanStack Virtual Ha with scrollMargin = 0 (NEVER subtracts any prepended height!)
         function renderVirtualWindow() {
           const { offsets, total } = computeOffsets();
           virtualInner.style.height = total + 'px';
@@ -4985,7 +4892,6 @@ test('16. Real Chromium E2E (Issues A, B, C, D): faithful scrollMargin=0 0-pinne
         convList.addEventListener('scroll', () => renderVirtualWindow());
         renderVirtualWindow();
 
-        // 0 pinned conversations in Redux summaries (only folders are pinned!)
         const summaries = {};
         for (let i = 1; i <= 25; i++) {
           summaries['u' + i] = {
@@ -5009,7 +4915,6 @@ test('16. Real Chromium E2E (Issues A, B, C, D): faithful scrollMargin=0 0-pinne
         renderVirtualWindow();
         await waitFrame();
 
-        // 1) Pinned-folders-only (0 pinned conversations): deep scroll past overscan=10 must hold pinned-spacer + 2B sticky
         const folderInitMode = recentCtrl.getState().mountMode;
         const folderDetected = recentCtrl.getState().pinnedSectionHasFolders;
         const folderLockedH = recentCtrl.getState().lastMeasuredSpacerHeight;
@@ -5024,14 +4929,12 @@ test('16. Real Chromium E2E (Issues A, B, C, D): faithful scrollMargin=0 0-pinne
         const folderDeepMode = recentCtrl.getState().mountMode;
         const folderDeepSticky = document.querySelector('[data-testid="ag-sidebar-recent-sticky-bar"]')?.getAttribute('data-active') === 'true';
 
-        // Scroll back up -> zero-jump remount
         convList.scrollTop = 60;
         convList.dispatchEvent(new Event('scroll'));
         await waitFrame();
         await waitMs(60);
         const folderRemountZeroJump = remountHeights.length > 0 && remountHeights.every(h => Math.abs(h - folderLockedH) <= 4 && h > 100);
 
-        // Check 14px SVG parity & real customize-display-* submenu click toggle (including offscreen row u2!)
         const svgEl = recentCtrl.getSectionEl().querySelector('[data-ag-recent-row="true"][data-cascade-id="u1"] [data-testid="ag-sbr-decor-mirror"] svg');
         const svgRect = svgEl ? svgEl.getBoundingClientRect() : null;
         const decorSvg14px = Boolean(svgRect && Math.round(svgRect.width) === 14 && Math.round(svgRect.height) === 14);
@@ -5064,7 +4967,6 @@ test('16. Real Chromium E2E (Issues A, B, C, D): faithful scrollMargin=0 0-pinne
         const mirrorsAfterToggleOn = recentCtrl.getSectionEl().querySelectorAll('[data-testid="ag-sbr-decor-mirror"]').length;
         decorPopup.remove();
 
-        // Real Radix synchronous close-on-click E2E: clicking customize-display-github-pr immediately sets data-state="closed" & removes popup
         const radixSyncPopup = document.createElement('div');
         radixSyncPopup.className = 'decor-popup';
         radixSyncPopup.setAttribute('role', 'menu');
@@ -5088,7 +4990,6 @@ test('16. Real Chromium E2E (Issues A, B, C, D): faithful scrollMargin=0 0-pinne
         await waitFrame();
         const mirrorsAfterRadixSyncCloseOff = recentCtrl.getSectionEl().querySelectorAll('[data-testid="ag-sbr-decor-mirror"]').length;
 
-        // Re-enable decorations via sync-closing submenu before continuing
         const radixSyncPopupOn = document.createElement('div');
         radixSyncPopupOn.className = 'decor-popup';
         radixSyncPopupOn.setAttribute('role', 'menu');
@@ -5111,7 +5012,6 @@ test('16. Real Chromium E2E (Issues A, B, C, D): faithful scrollMargin=0 0-pinne
         await waitFrame();
         const mirrorsAfterRadixSyncCloseOn = recentCtrl.getSectionEl().querySelectorAll('[data-testid="ag-sbr-decor-mirror"]').length;
 
-        // 2) Switch to 0-pinned mode (limit=15, naturalH > viewport) & run FULL-SCROLL ZERO BLANK HOLE AUDIT with scrollMargin=0
         mode = 'zero-pinned';
         for (const [k, n] of Array.from(mountedNodes.entries())) { itemRO.unobserve(n); n.remove(); mountedNodes.delete(k); }
         sizeCache.clear();
@@ -5131,8 +5031,6 @@ test('16. Real Chromium E2E (Issues A, B, C, D): faithful scrollMargin=0 0-pinne
         const secEl = recentCtrl.getSectionEl();
         const secNaturalH = Math.round(secEl.getBoundingClientRect().height);
 
-        // Walk full scroll range from 0 -> 2160px in 120px wheel steps (faithfully applying browser native scroll when !defaultPrevented on convList);
-        // at EVERY step, sample multiple points inside visible convList and verify ZERO blank holes!
         const dispatchRealisticWheel = (targetEl, dy) => {
           const ev = new WheelEvent('wheel', { deltaY: dy, bubbles: true, cancelable: true });
           targetEl.dispatchEvent(ev);
@@ -5178,7 +5076,6 @@ test('16. Real Chromium E2E (Issues A, B, C, D): faithful scrollMargin=0 0-pinne
         const deepStickyActive = stickyBar.getAttribute('data-active') === 'true';
         const deepSlotH = Math.round(scrollSlot.getBoundingClientRect().height);
 
-        // Wheel all the way back UP across convList.scrollTop=0 -> smoothly pulls Recent back in & collapses 2B
         for (let step = 0; step < 22; step += 1) {
           dispatchRealisticWheel(convList, -120);
         }
@@ -5188,7 +5085,6 @@ test('16. Real Chromium E2E (Issues A, B, C, D): faithful scrollMargin=0 0-pinne
         const wheelBackOffset = recentCtrl.getState().scrollAwayOffset;
         const wheelBackStickyInactive = stickyBar.getAttribute('data-active') === 'false';
 
-        // Native scrollbar drag (convList.scrollTop > 0) -> auto-collapses scrollAwayOffset to naturalH & activates 2B
         convList.scrollTop = 640;
         convList.dispatchEvent(new Event('scroll'));
         await waitFrame();
@@ -5197,7 +5093,6 @@ test('16. Real Chromium E2E (Issues A, B, C, D): faithful scrollMargin=0 0-pinne
         const dragSlotHeight = Math.round(scrollSlot.getBoundingClientRect().height);
         const dragStickyActive = stickyBar.getAttribute('data-active') === 'true';
 
-        // Click 2B back-to-recent -> resets both scrollTop=0 & scrollAwayOffset=0, AND fills full wrapH without a stale 32px gap!
         stickyBar.querySelector('[data-testid="ag-sbr-sticky-back-btn"]').click();
         await waitFrame();
         await waitMs(200);
@@ -5207,9 +5102,6 @@ test('16. Real Chromium E2E (Issues A, B, C, D): faithful scrollMargin=0 0-pinne
         const backBtnSlotH = Math.round(scrollSlot.getBoundingClientRect().height);
         const backBtnNoStale32Gap = Math.abs(backBtnSlotH - Math.min(secNaturalH, wrapFullH)) <= 2;
 
-        // Keyboard accessibility (focusin): when limit=15 fills scrollSlot (convList compressed to 0px),
-        // focusing a row inside convList must auto-scroll Recent away so the focused Projects row becomes visible;
-        // focusing back into Recent row 0 must bring scrollAwayOffset back to 0!
         const firstProjRow = convList.querySelector('[data-testid="conversation-row-sidebar"]');
         if (firstProjRow) {
           firstProjRow.setAttribute('tabindex', '0');
@@ -5223,7 +5115,6 @@ test('16. Real Chromium E2E (Issues A, B, C, D): faithful scrollMargin=0 0-pinne
         await waitFrame();
         const focusRecentOffset = recentCtrl.getState().scrollAwayOffset;
 
-        // Status filter yield round-trip while mid-scroll in fallback-scroll-away
         dispatchRealisticWheel(convList, 200);
         await waitFrame();
         const preFilterOffset = recentCtrl.getState().scrollAwayOffset;
@@ -5236,7 +5127,6 @@ test('16. Real Chromium E2E (Issues A, B, C, D): faithful scrollMargin=0 0-pinne
         const postFilterOffset = recentCtrl.getState().scrollAwayOffset;
         const postFilterHostWrapIntact = hostWrap.getAttribute('data-ag-sb-host-wrap') === 'true';
 
-        // Issue #500 check on outer scrollSlot & section under dynamic background
         document.documentElement.classList.add('ag-dynbg-active', 'ag-dynbg-full-immersive');
         await waitFrame();
         const slotCs = getComputedStyle(scrollSlot);
@@ -5296,7 +5186,6 @@ test('16. Real Chromium E2E (Issues A, B, C, D): faithful scrollMargin=0 0-pinne
     assert.equal(res.exceptionDetails, undefined, String(res.exceptionDetails?.exception?.description || ''));
     const v = res.result.value;
 
-    // Issue B assertions
     assert.equal(v.folderInitMode, 'pinned-spacer');
     assert.equal(v.folderDetected, true, 'Must detect pinned folders when 0 conversations are pinned');
     assert.equal(v.pinnedHeaderUnmountedDeep, true, 'Pinned header must unmount beyond overscan=10 during deep scroll');
@@ -5304,14 +5193,12 @@ test('16. Real Chromium E2E (Issues A, B, C, D): faithful scrollMargin=0 0-pinne
     assert.equal(v.folderDeepSticky, true, '2B sticky bar must stay active during pinned-folders-only deep scroll');
     assert.equal(v.folderRemountZeroJump, true, 'Scrolling back up must zero-jump remount spacer with full locked height');
 
-    // Issue D assertions
     assert.equal(v.decorSvg14px, true, 'Decoration mirror SVG must render at exact 14px x 14px');
     assert.equal(v.mirrorsAfterToggleOff, 0, 'Clicking customize-display-github-pr OFF must immediately hide all decoration mirrors');
     assert.ok(v.mirrorsAfterToggleOn >= 2, 'Clicking customize-display-github-pr back ON must restore decoration mirrors');
     assert.equal(v.mirrorsAfterRadixSyncCloseOff, 0, 'Real Radix synchronous submenu close-on-click OFF must still hide all decoration mirrors immediately');
     assert.ok(v.mirrorsAfterRadixSyncCloseOn >= 2, 'Real Radix synchronous submenu close-on-click ON must restore decoration mirrors');
 
-    // Issue A & C assertions (full-scroll zero blank holes)
     assert.equal(v.zeroPinMode, 'fallback-scroll-away');
     assert.ok(v.secNaturalH > 600, `limit=15 section should exceed 600px (got ${v.secNaturalH})`);
     assert.deepEqual(v.blankHoleSamples, [], `Expected ZERO blank holes across full scroll range at limit=15 with scrollMargin=0, found: ${JSON.stringify(v.blankHoleSamples)}`);
@@ -5356,7 +5243,6 @@ test('16. Real Chromium E2E (Issues A, B, C, D): faithful scrollMargin=0 0-pinne
 });
 
 test('17. Anti-jump sort modes (last_user_prompt default, status_priority tie-break), M1 one-time migration & SQLite last_user_input_time fallback', () => {
-  // Part A: 4 sort modes & tie-break exclusion of lastActiveMs
   const base = 1765000000000;
   const items = [
     { id: 'a1', title: 'Alpha', lastUserPromptMs: base + 30000, lastActiveMs: base + 10000, createdAtMs: base + 1000 },
@@ -5370,20 +5256,16 @@ test('17. Anti-jump sort modes (last_user_prompt default, status_priority tie-br
     a3: { status: 'in_progress', updatedAt: base + 99999 }
   };
 
-  // Default sortBy must be last_user_prompt; lastActiveMs surge must NOT reorder!
   const byPrompt = AGSidebarRecent.selectRecentSessions(items, stMap, { limit: 4 });
   assert.equal(byPrompt.sortBy, 'last_user_prompt');
   assert.deepEqual(byPrompt.items.map((x) => x.id), ['a1', 'a2', 'a3', 'a4']);
 
-  // status_priority: concurrent in_progress sessions tie-break by lastUserPromptMs -> createdAtMs (NOT lastActiveMs)
   const byStatus = AGSidebarRecent.selectRecentSessions(items, stMap, { limit: 4, sortBy: 'status_priority' });
   assert.deepEqual(byStatus.items.map((x) => x.id), ['a1', 'a2', 'a3', 'a4']);
 
-  // last_active: explicitly follows lastActiveMs (background steps)
   const byActive = AGSidebarRecent.selectRecentSessions(items, stMap, { limit: 4, sortBy: 'last_active' });
   assert.deepEqual(byActive.items.map((x) => x.id), ['a4', 'a3', 'a2', 'a1']);
 
-  // created_at: tie-break by lastUserPromptMs when createdAtMs equal
   const tiedCreated = [
     { id: 'c1', createdAtMs: base + 5000, lastUserPromptMs: base + 10000, lastActiveMs: base + 99999 },
     { id: 'c2', createdAtMs: base + 5000, lastUserPromptMs: base + 50000, lastActiveMs: base + 1000 }
@@ -5391,29 +5273,34 @@ test('17. Anti-jump sort modes (last_user_prompt default, status_priority tie-br
   const byCreated = AGSidebarRecent.selectRecentSessions(tiedCreated, {}, { limit: 4, sortBy: 'created_at' });
   assert.deepEqual(byCreated.items.map((x) => x.id), ['c2', 'c1']);
 
-  // Part B: M1 one-time migration in collector settings
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-recent-m1-mig-'));
   try {
     const settingsPath = path.join(tmpDir, 'custom_plan_v1.json');
-    // 1. Legacy user with persisted "last_active" and no migration flag -> auto-upgraded once to "last_user_prompt"
-    fs.writeFileSync(settingsPath, JSON.stringify({
+    const legacyRawBefore = JSON.stringify({
       version: 1,
       uiPreferences: { sidebarRecentEnabled: true, sidebarRecentSortBy: 'last_active' }
-    }, null, 2), 'utf8');
+    }, null, 2);
+    fs.writeFileSync(settingsPath, legacyRawBefore, 'utf8');
     const upgraded = collector.getPluginSettings({ stateDir: tmpDir });
     assert.equal(upgraded.sidebarRecentSortBy, 'last_user_prompt', 'Legacy default last_active must migrate once to last_user_prompt');
     assert.equal(upgraded.sidebarRecentSortByV2Migrated, true);
+    assert.equal(upgraded.sidebarRecentSortByV2MigrationPending, true);
+    assert.equal(fs.readFileSync(settingsPath, 'utf8'), legacyRawBefore, 'Pure read getPluginSettings must not synchronously write disk');
+    collector.savePluginSettings({
+      sidebarRecentSortBy: upgraded.sidebarRecentSortBy,
+      sidebarRecentSortByV2Migrated: true
+    }, { stateDir: tmpDir });
     const persistedAfterMig = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
     assert.equal(persistedAfterMig.uiPreferences.sidebarRecentSortBy, 'last_user_prompt');
     assert.equal(persistedAfterMig.uiPreferences.sidebarRecentSortByV2Migrated, true);
+    const afterPersistRead = collector.getPluginSettings({ stateDir: tmpDir });
+    assert.equal(afterPersistRead.sidebarRecentSortByV2MigrationPending, false);
 
-    // 2. If user manually switches back to "last_active" later, it MUST be permanently respected!
     collector.savePluginSettings({ sidebarRecentSortBy: 'last_active' }, { stateDir: tmpDir });
     const afterManualBack = collector.getPluginSettings({ stateDir: tmpDir });
     assert.equal(afterManualBack.sidebarRecentSortBy, 'last_active', 'Manual switch back to last_active must be respected permanently');
     assert.equal(afterManualBack.sidebarRecentSortByV2Migrated, true);
 
-    // 3. Legacy user with "created_at" or "status_priority" -> preserved verbatim without override
     const tmpDir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-recent-m1-preserve-'));
     try {
       fs.writeFileSync(path.join(tmpDir2, 'custom_plan_v1.json'), JSON.stringify({
@@ -5426,7 +5313,6 @@ test('17. Anti-jump sort modes (last_user_prompt default, status_priority tie-br
       fs.rmSync(tmpDir2, { recursive: true, force: true });
     }
 
-    // Part C: SQLite conversation_summaries.db last_user_input_time parsing + Go zero-time guard + legacy schema fallback
     const { DatabaseSync } = require('node:sqlite');
     const dbNewPath = path.join(tmpDir, 'conversation_summaries.db');
     const dbNew = new DatabaseSync(dbNewPath);
@@ -5459,7 +5345,6 @@ test('17. Anti-jump sort modes (last_user_prompt default, status_priority tie-br
     assert.ok(rowReal.lastModifiedMs > rowReal.lastUserPromptMs);
     assert.equal(rowZero.lastUserPromptMs, 0, 'Go zero-time 0001-01-01 must parse to 0, never negative/truthy');
 
-    // Legacy table without last_user_input_time column must still load cleanly
     const dbLegacyPath = path.join(tmpDir, 'legacy_summaries.db');
     const dbLegacy = new DatabaseSync(dbLegacyPath);
     dbLegacy.exec(`
@@ -5559,14 +5444,12 @@ test('18. Smart Order-Frozen, Data-Live anti-jump freeze + in-place DOM row patc
   assert.equal(initialRows[0].getAttribute('data-selected'), 'true', 'Initial active route s-1 must be selected');
   assert.equal(initialRows[2].getAttribute('data-selected'), 'false', 'Inactive row s-3 must not be selected initially');
 
-  // Inject a storage badge onto row 3 (simulating session-storage-ui.js) to prove in-place patching preserves it
   const row3Before = initialRows[2];
   const storageBadge = doc.createElement('span');
   storageBadge.setAttribute('data-ag-session-storage-badge', 'true');
   storageBadge.textContent = '1.2 MB';
   row3Before.querySelector('[data-testid="ag-sbr-row-status"]').appendChild(storageBadge);
 
-  // 1. Hover section -> background update makes s-3 newest in last_active -> order MUST stay frozen, dirty dot appears, metadata updates in-place!
   secEl.dispatchEvent({ type: 'mouseenter' });
   summaries['s-3'].lastModifiedTime = base + 550000;
   summaries['s-3'].summary = 'Third (Live Updated)';
@@ -5583,7 +5466,6 @@ test('18. Smart Order-Frozen, Data-Live anti-jump freeze + in-place DOM row patc
   const dirtyDot = secEl.querySelector('[data-testid="ag-sidebar-recent-order-dirty"]');
   assert.equal(dirtyDot.hidden, false, 'Dirty indicator dot must be visible when order changed while frozen');
 
-  // 2. Click row 3 while hovering -> immediately selects row 3 in-place (matching patchRowElementInPlace), arms click cooldown, does NOT jump!
   row3Before.dispatchEvent({ type: 'click', target: row3Before, stopPropagation() {} });
   assert.deepEqual(navigatedIds, ['s-3']);
   assert.deepEqual(preRouteRowAttrsOnClick, [
@@ -5595,7 +5477,6 @@ test('18. Smart Order-Frozen, Data-Live anti-jump freeze + in-place DOM row patc
   assert.equal(row3Before.getAttribute('data-selected'), 'true');
   assert.equal(ctrl.getState().clickCooldownActive, true);
   assert.deepEqual(ctrl.getState().renderedIds, ['s-1', 's-2', 's-3']);
-  // Sync after route pushState and verify patchRowElementInPlace produces identical selection attributes/classes
   ctrl.syncAll();
   const postRouteRowAttrs = Array.from(secEl.querySelectorAll('[data-ag-recent-row="true"]')).map((r) => ({
     id: r.getAttribute('data-cascade-id'),
@@ -5605,7 +5486,6 @@ test('18. Smart Order-Frozen, Data-Live anti-jump freeze + in-place DOM row patc
   }));
   assert.deepEqual(postRouteRowAttrs, preRouteRowAttrsOnClick, 'patchRowElementInPlace after route sync must match triggerActivate selection state identically');
 
-  // 2b. Failed/rejected navigation (onNavigateSession returns false and no fallback router/history) -> rolls back data-selected synchronously
   navBehavior = 'reject';
   const savedPushState = win.history.pushState;
   win.history.pushState = () => { throw new Error('blocked'); };
@@ -5614,7 +5494,6 @@ test('18. Smart Order-Frozen, Data-Live anti-jump freeze + in-place DOM row patc
   assert.equal(row3Before.getAttribute('data-selected'), 'true', 'Active route s-3 must remain highlighted after failed navigation');
   win.history.pushState = savedPushState;
 
-  // 2c. Async navigation that gets canceled (returns true without changing route) -> holds briefly without flicker during syncAll, then rolls back cleanly
   navBehavior = 'cancel_async';
   initialRows[0].dispatchEvent({ type: 'click', target: initialRows[0], stopPropagation() {} });
   assert.equal(initialRows[0].getAttribute('data-selected'), 'true', 'Optimistic highlight must appear immediately on async navigation click');
@@ -5626,7 +5505,6 @@ test('18. Smart Order-Frozen, Data-Live anti-jump freeze + in-place DOM row patc
   assert.equal(row3Before.getAttribute('data-selected'), 'true', 'Real active route s-3 highlight must be restored after canceled async navigation');
   navBehavior = 'sync';
 
-  // 3. Mouse leaves -> during 60ms leave grace + 120ms click cooldown, STILL frozen!
   secEl.dispatchEvent({ type: 'mouseleave' });
   assert.deepEqual(ctrl.getState().renderedIds, ['s-1', 's-2', 's-3']);
   await new Promise((r) => setTimeout(r, 190));
@@ -5634,7 +5512,6 @@ test('18. Smart Order-Frozen, Data-Live anti-jump freeze + in-place DOM row patc
   assert.equal(ctrl.getState().pendingOrderDirty, false);
   assert.equal(secEl.querySelector('[data-testid="ag-sidebar-recent-order-dirty"]').hidden, true);
 
-  // 4. Archive row while frozen (focusin lock) -> removes ghost row immediately while keeping remaining rows stable
   secEl.dispatchEvent({ type: 'focusin' });
   summaries['s-2'].lastModifiedTime = base + 590000;
   AGSidebarStatus.invalidateHostSidebarContextCache(doc);
@@ -5643,12 +5520,10 @@ test('18. Smart Order-Frozen, Data-Live anti-jump freeze + in-place DOM row patc
   ctrl.markSessionArchivedOrDeleted('s-1');
   assert.deepEqual(ctrl.getState().renderedIds, ['s-3', 's-2', 's-4'], 'Archiving while frozen must remove ghost s-1 immediately while keeping s-3 before s-2 and backfilling s-4 at bottom');
 
-  // 5. Explicit sortBy switch breaks freeze immediately even while focused!
   ctrl.setConfig({ sortBy: 'last_user_prompt' });
   assert.deepEqual(ctrl.getState().renderedIds, ['s-2', 's-3', 's-4'], 'Explicit sortBy switch must immediately break freeze and apply last_user_prompt order');
   assert.equal(ctrl.getState().pendingOrderDirty, false);
 
-  // 6. In last_user_prompt mode, Redux lastUserInputTime mutation updates digest and moves ONLY the newly prompted session to top
   secEl.dispatchEvent({ type: 'focusout', relatedTarget: null });
   await new Promise((r) => setTimeout(r, 90));
   summaries['s-4'].lastUserInputTime = base + 595000;
@@ -5824,7 +5699,6 @@ test('19. Real Chromium E2E: anti-jump click row 3 stays stable, in-place DOM pa
         const orderInit = getOrder();
         const row3El = sec.querySelector('[data-ag-recent-row="true"][data-cascade-id="row-3"]');
 
-        // Hover + click row 3 while host bumps row-3 lastModifiedTime (simulating click-induced background update)
         sec.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
         row3El.focus();
         row3El.click();
@@ -5839,7 +5713,6 @@ test('19. Real Chromium E2E: anti-jump click row 3 stays stable, in-place DOM pa
         const focusKept = document.activeElement === row3El;
         const row3TitleLive = row3El.querySelector('[data-testid="conversation-title"]').textContent;
 
-        // Open submenu via contextmenu on header and verify all 4 sort options render with zh-CN labels
         const headerEl = sec.querySelector('[data-testid="ag-sidebar-recent-header"]');
         headerEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
         await waitMs(40);
@@ -5850,12 +5723,10 @@ test('19. Real Chromium E2E: anti-jump click row 3 stays stable, in-place DOM pa
           text: b.textContent
         }));
 
-        // Switch to last_active via submenu button -> breaks freeze immediately and promotes row-3
         subEl.querySelector('[data-testid="ag-sbr-sub-sort-last_active"]').click();
         await waitMs(40);
         const orderAfterSwitchToLastActive = getOrder();
 
-        // Close submenu, hover section, trigger background update making row-2 newest -> stays frozen + shows dirty dot
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         await waitMs(30);
         sec.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
@@ -5865,8 +5736,6 @@ test('19. Real Chromium E2E: anti-jump click row 3 stays stable, in-place DOM pa
         const orderFrozenInLastActive = getOrder();
         const dirtyDotVisible = !sec.querySelector('[data-testid="ag-sidebar-recent-order-dirty"]').hidden;
 
-        // Leave section while keyboard focus is still on restored header button -> stays frozen (keyboard focus lock!),
-        // then blur focus outside section + wait past leaveGrace & blurGrace -> order flushes cleanly and dot hides
         sec.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
         await waitMs(180);
         const orderStillFrozenWhileFocused = getOrder();
@@ -5877,7 +5746,6 @@ test('19. Real Chromium E2E: anti-jump click row 3 stays stable, in-place DOM pa
         const orderAfterFlush = getOrder();
         const dirtyDotHiddenAfterFlush = sec.querySelector('[data-testid="ag-sidebar-recent-order-dirty"]').hidden;
 
-        // Test row kebab menu lock release (data-menu-open removed -> flushes immediately without needing hover/click!)
         const row2El = sec.querySelector('[data-ag-recent-row="true"][data-cascade-id="row-2"]');
         row2El.setAttribute('data-menu-open', 'true');
         await waitMs(20);
@@ -5891,7 +5759,6 @@ test('19. Real Chromium E2E: anti-jump click row 3 stays stable, in-place DOM pa
         const orderAfterRowMenuClose = getOrder();
         const dirtyDotHiddenAfterRowMenuClose = sec.querySelector('[data-testid="ag-sidebar-recent-order-dirty"]').hidden;
 
-        // Test batch selection mode lock release (data-ag-batch-mode removed -> flushes immediately!)
         sec.setAttribute('data-ag-batch-mode', 'true');
         await waitMs(20);
         summaries['row-3'].lastModifiedTime = Date.now() + 15000;
@@ -5904,7 +5771,6 @@ test('19. Real Chromium E2E: anti-jump click row 3 stays stable, in-place DOM pa
         const orderAfterBatchModeExit = getOrder();
         const dirtyDotHiddenAfterBatchModeExit = sec.querySelector('[data-testid="ag-sidebar-recent-order-dirty"]').hidden;
 
-        // Test pinned-spacer height lock updates when collapsing/expanding under canPatchInPlace (same IDs!)
         const spacerHost = document.createElement('div');
         spacerHost.setAttribute('data-index', '3');
         spacerHost.__reactFiber$mock = { key: 'spacer-section-pinned', memoizedProps: { item: { key: 'spacer-section-pinned', type: 'spacer' } }, return: null };

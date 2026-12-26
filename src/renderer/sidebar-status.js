@@ -590,10 +590,25 @@
     return fallbackHistoryPush();
   }
 
+  const FORBIDDEN_SESSION_ID_KEYS = new Set(['__proto__', 'constructor', 'prototype', 'tostring', 'valueof']);
+
   function normalizeSessionIdKey(rawId) {
     const sid = String(rawId || '').trim();
     if (!sid || sid.length > 160) return '';
+    if (/[\u0000-\u001f\u007f]/.test(sid)) return '';
+    if (FORBIDDEN_SESSION_ID_KEYS.has(sid.toLowerCase())) return '';
     return UUID_KEY_RE.test(sid) ? sid.toLowerCase() : sid;
+  }
+
+  function resolveEffectiveLastPromptMs(item) {
+    if (!item || typeof item !== 'object') return 0;
+    const promptMs = Number(item.lastUserPromptMs || 0);
+    if (Number.isFinite(promptMs) && promptMs > 0) return promptMs;
+    const createdMs = Number(item.createdAtMs || 0);
+    if (Number.isFinite(createdMs) && createdMs > 0) return createdMs;
+    const activeMs = Number(item.lastActiveMs || 0);
+    if (Number.isFinite(activeMs) && activeMs > 0) return activeMs;
+    return 0;
   }
 
   function unwrapRouteSearchParam(raw) {
@@ -1372,8 +1387,6 @@
     return `
       ${tokenCss}
       ${animCss}
-      /* 左侧会话标题正左侧 14px 常驻动态状态图标（独立 GPU 合成层隔离，避免与思考极光毛玻璃层冲突频闪） */
-      /* 同时保护右侧原生 .agy-row-status（相对时间）与 .agy-row-shortcut-badge（Ctrl+1~5）不被左侧标题压缩 */
       ${ROW_SELECTOR} .agy-row-status,
       ${ROW_SELECTOR} .agy-row-shortcut-badge,
       ${ROW_SELECTOR} [data-testid="sidebar-row-shortcut-badge"] {
@@ -1402,7 +1415,6 @@
         transform: translateZ(0);
         shape-rendering: geometricPrecision;
       }
-      /* 全窗口动态背景激活期取消虚拟滚动行内部冗余 GPU 层提升，避免与外层透明侧栏滚动叠加产生残影 */
       html.ag-dynbg-active.ag-dynbg-full-immersive .ag-sb-status-icon,
       html.ag-dynbg-active.ag-dynbg-full-immersive .ag-sb-status-icon .ag-status-pill-svg {
         transform: none;
@@ -1417,12 +1429,10 @@
         flex-shrink: 0;
         pointer-events: none;
       }
-      /* 传统非虚拟分组 DOM 的筛选隐藏规则 */
       ${ROW_SELECTOR}[data-ag-sb-filtered-out="true"],
       [data-ag-sb-group-empty="true"] {
         display: none !important;
       }
-      /* 宿主虚拟列表容器隔离布局：筛选条置顶固定，原虚拟滚动列表保持原有尺寸结构不被压缩或重测 */
       [data-ag-sb-host-wrap="true"] {
         display: flex !important;
         flex-direction: column !important;
@@ -1446,7 +1456,6 @@
       [data-ag-sb-covered-child="true"] {
         display: none !important;
       }
-      /* 独立筛选结果面板（不修改宿主虚拟列表，避免虚拟项尺寸坍塌或吸顶索引越界崩溃） */
       .ag-sb-filter-results {
         flex: 1 1 0%;
         min-height: 0;
@@ -1548,7 +1557,6 @@
       .ag-sb-filter-results[data-theme="light"] .ag-sb-result-group {
         color: var(--muted-foreground, rgba(82, 82, 91, 0.78));
       }
-      /* 侧栏状态筛选胶囊条（位于「已置顶」上方，紧凑原生风，横向平滑滚动不折行） */
       .ag-sb-filter-wrap {
         padding: 4px 8px 6px;
         display: flex;
@@ -1651,7 +1659,6 @@
         box-shadow: 0 0 0 1px var(--ag-status-pill-accent, #60a5fa);
         font-weight: 450;
       }
-      /* 思考极光毛玻璃期间：纯 CSS 稳定透明毛玻璃并保留各状态原色微光，避免动态属性增删引起的乒乓频闪 */
       html.ag-dynbg-active.ag-dynbg-thinking .ag-sb-filter-chip {
         background-color: color-mix(in srgb, var(--ag-status-pill-bg, rgba(255, 255, 255, 0.08)) 48%, rgba(255, 255, 255, 0.06)) !important;
         border-color: color-mix(in srgb, var(--ag-status-pill-border, rgba(255, 255, 255, 0.14)) 68%, rgba(255, 255, 255, 0.16)) !important;
@@ -1800,6 +1807,21 @@
       html.ag-theme-switching .ag-sb-filter-wrap *,
       html.ag-theme-switching .ag-sb-filter-results,
       html.ag-theme-switching .ag-sb-filter-results * {
+        transition: none !important;
+      }
+      html[data-ag-lite-mode="true"] .ag-sb-status-icon,
+      html[data-ag-lite-mode="true"] .ag-sb-status-icon *,
+      html[data-ag-lite-mode="true"] .ag-sb-filter-chip,
+      html[data-ag-lite-mode="true"] .ag-sb-filter-recent-chip,
+      html[data-ag-lite-mode="true"] .ag-sb-filter-clear,
+      html[data-ag-lite-mode="true"] .ag-sb-result-row,
+      body[data-ag-lite-mode="true"] .ag-sb-status-icon,
+      body[data-ag-lite-mode="true"] .ag-sb-status-icon *,
+      body[data-ag-lite-mode="true"] .ag-sb-filter-chip,
+      body[data-ag-lite-mode="true"] .ag-sb-filter-recent-chip,
+      body[data-ag-lite-mode="true"] .ag-sb-filter-clear,
+      body[data-ag-lite-mode="true"] .ag-sb-result-row {
+        animation: none !important;
         transition: none !important;
       }
       @media (prefers-reduced-motion: reduce) {
@@ -2293,14 +2315,14 @@
           if (recentSortBy === 'status_priority') {
             const pDiff = statusPriorityRank(b.status) - statusPriorityRank(a.status);
             if (pDiff !== 0) return pDiff;
-            const uDiff = Number(b.lastUserPromptMs || 0) - Number(a.lastUserPromptMs || 0);
+            const uDiff = resolveEffectiveLastPromptMs(b) - resolveEffectiveLastPromptMs(a);
             if (uDiff !== 0) return uDiff;
             const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
             if (cDiff !== 0) return cDiff;
           } else if (recentSortBy === 'created_at') {
             const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
             if (cDiff !== 0) return cDiff;
-            const uDiff = Number(b.lastUserPromptMs || 0) - Number(a.lastUserPromptMs || 0);
+            const uDiff = resolveEffectiveLastPromptMs(b) - resolveEffectiveLastPromptMs(a);
             if (uDiff !== 0) return uDiff;
           } else if (recentSortBy === 'last_active') {
             const tDiff = Number(b.lastActiveMs || 0) - Number(a.lastActiveMs || 0);
@@ -2308,7 +2330,7 @@
             const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
             if (cDiff !== 0) return cDiff;
           } else {
-            const uDiff = Number(b.lastUserPromptMs || 0) - Number(a.lastUserPromptMs || 0);
+            const uDiff = resolveEffectiveLastPromptMs(b) - resolveEffectiveLastPromptMs(a);
             if (uDiff !== 0) return uDiff;
             const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
             if (cDiff !== 0) return cDiff;
@@ -2533,7 +2555,16 @@
       }
     }
 
+    function isLiteModeNow() {
+      try {
+        if (doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true') return true;
+        if (doc?.body?.getAttribute?.('data-ag-lite-mode') === 'true') return true;
+      } catch { }
+      return false;
+    }
+
     function isReducedMotionNow() {
+      if (isLiteModeNow()) return true;
       try { return Boolean(win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches); } catch { return false; }
     }
 
@@ -2729,14 +2760,14 @@
         if (recentSortBy === 'status_priority') {
           const pDiff = statusPriorityRank(b.status) - statusPriorityRank(a.status);
           if (pDiff !== 0) return pDiff;
-          const uDiff = Number(b.lastUserPromptMs || 0) - Number(a.lastUserPromptMs || 0);
+          const uDiff = resolveEffectiveLastPromptMs(b) - resolveEffectiveLastPromptMs(a);
           if (uDiff !== 0) return uDiff;
           const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
           if (cDiff !== 0) return cDiff;
         } else if (recentSortBy === 'created_at') {
           const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
           if (cDiff !== 0) return cDiff;
-          const uDiff = Number(b.lastUserPromptMs || 0) - Number(a.lastUserPromptMs || 0);
+          const uDiff = resolveEffectiveLastPromptMs(b) - resolveEffectiveLastPromptMs(a);
           if (uDiff !== 0) return uDiff;
         } else if (recentSortBy === 'last_active') {
           const tDiff = Number(b.lastActiveMs || 0) - Number(a.lastActiveMs || 0);
@@ -2744,7 +2775,7 @@
           const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
           if (cDiff !== 0) return cDiff;
         } else {
-          const uDiff = Number(b.lastUserPromptMs || 0) - Number(a.lastUserPromptMs || 0);
+          const uDiff = resolveEffectiveLastPromptMs(b) - resolveEffectiveLastPromptMs(a);
           if (uDiff !== 0) return uDiff;
           const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
           if (cDiff !== 0) return cDiff;
@@ -3928,6 +3959,21 @@
       healStuckShortcutBadgesIfNeeded(false, ev, 'keyup');
     }
 
+    function onLiteModeChange() {
+      if (disposed || !started) return;
+      const motionAllowed = !isReducedMotionNow();
+      try {
+        if (doc && typeof doc.querySelectorAll === 'function') {
+          for (const badge of Array.from(doc.querySelectorAll(`[${ICON_ATTR}="icon"]`) || [])) {
+            if (badge?.closest?.('[data-testid="ag-sidebar-recent-section"]')) continue;
+            setAttrIfChanged(badge, 'data-animated', motionAllowed ? 'true' : 'false');
+          }
+        }
+      } catch { }
+      lastResultsRenderSig = '';
+      if (!isPageHiddenNow()) syncAll();
+    }
+
     function start() {
       if (started || !doc) return;
       disposed = false;
@@ -3937,11 +3983,13 @@
       attachSidebarObserver();
       try { doc.addEventListener?.('visibilitychange', onVisibilityChange); } catch { }
       try { doc.addEventListener?.('click', onDocArchiveActionClick, true); } catch { }
+      try { doc.addEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
       try { win?.addEventListener?.('focus', onWindowFocus); } catch { }
       try { win?.addEventListener?.('blur', onWindowBlurShortcutGuard); } catch { }
       try { win?.addEventListener?.('keyup', onModifierKeyUpShortcutGuard); } catch { }
       try { win?.addEventListener?.('storage', onStorageEvent); } catch { }
       try { win?.addEventListener?.('ag-session-status-changed', onCustomStatusChanged); } catch { }
+      try { win?.addEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
       if (isPageHiddenNow()) {
         pendingHiddenSync = true;
         perfStats.hiddenDeferCount += 1;
@@ -4119,11 +4167,13 @@
       lastNonOverlayFilterBroadcastSig = '';
       try { doc?.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
       try { doc?.removeEventListener?.('click', onDocArchiveActionClick, true); } catch { }
+      try { doc?.removeEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
       try { win?.removeEventListener?.('focus', onWindowFocus); } catch { }
       try { win?.removeEventListener?.('blur', onWindowBlurShortcutGuard); } catch { }
       try { win?.removeEventListener?.('keyup', onModifierKeyUpShortcutGuard); } catch { }
       try { win?.removeEventListener?.('storage', onStorageEvent); } catch { }
       try { win?.removeEventListener?.('ag-session-status-changed', onCustomStatusChanged); } catch { }
+      try { win?.removeEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
       removeAllInjectedNodes();
       removeStyles(doc);
     }
@@ -4162,6 +4212,7 @@
     STYLE_ID,
     FILTER_STORAGE_KEY,
     normalizeSessionIdKey,
+    resolveEffectiveLastPromptMs,
     resolveSidebarStatusTone,
     resolveSidebarAttentionTone,
     buildSidebarStatusSnapshotSig,

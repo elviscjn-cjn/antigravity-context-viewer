@@ -49375,12 +49375,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_limit', String(sidebarRecentLimit)); } catch { }
         }
         const savedSbRecentSort = settingsRes.sidebarRecentSortBy ?? settingsRes.uiPreferences?.sidebarRecentSortBy;
+        const needsSbRecentSortV2Persist = settingsRes.sidebarRecentSortByV2MigrationPending === true;
         if (savedSbRecentSort !== undefined) {
           sidebarRecentSortBy = normalizeSidebarRecentSortByLocal(savedSbRecentSort);
           try {
             if (typeof localStorage !== 'undefined') {
               localStorage.setItem('ag_sidebar_recent_sort_by', sidebarRecentSortBy);
-              if (settingsRes.sidebarRecentSortByV2Migrated === true || settingsRes.uiPreferences?.sidebarRecentSortByV2Migrated === true) {
+              if (
+                settingsRes.sidebarRecentSortByV2Migrated === true
+                || settingsRes.uiPreferences?.sidebarRecentSortByV2Migrated === true
+                || needsSbRecentSortV2Persist
+              ) {
                 localStorage.setItem('ag_sidebar_recent_sort_by_v2_migrated', '1');
               }
             }
@@ -49402,6 +49407,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_recent_collapsed', sidebarRecentCollapsed ? 'true' : 'false'); } catch { }
         }
         const diskMigrationPatch = {};
+        if (needsSbRecentSortV2Persist) {
+          diskMigrationPatch.sidebarRecentSortBy = sidebarRecentSortBy;
+          diskMigrationPatch.sidebarRecentSortByV2Migrated = true;
+        }
         if (!autoSessionStatusUserMutated) {
           if (settingsRes.autoSessionStatusEnabledExplicit === true || typeof settingsRes.uiPreferences?.autoSessionStatusEnabled === 'boolean') {
             const diskAutoStatus = settingsRes.autoSessionStatusEnabled ?? settingsRes.uiPreferences?.autoSessionStatusEnabled;

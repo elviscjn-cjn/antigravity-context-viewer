@@ -13,6 +13,10 @@ test('Issue #265: Light DOM injected stylesheets must contain zero :has() select
     'src/renderer/aux-quick-switch.js',
     'src/renderer/code-block-collapse.js',
     'src/renderer/sidebar-quick-pin.js',
+    'src/renderer/sidebar-recent.js',
+    'src/renderer/sidebar-status.js',
+    'src/renderer/session-storage-ui.js',
+    'src/renderer/session-batch-manager.js',
     'src/renderer/dynamic-bg.js',
     'src/renderer/host-settings.js',
     'src/renderer/main.js'
