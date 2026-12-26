@@ -9,6 +9,36 @@
     const ZOOM = 0.22;
     const STOPS = { dark: 0, auto: 0.5, light: 1 };
     const ORDER = ['dark', 'auto', 'light'];
+    const LITE_MODE_ATTR = 'data-ag-lite-mode';
+    const LITE_MODE_EVENT_NAMES = Object.freeze(['ag:lite-mode-changed', 'ag-lite-mode-change']);
+
+    function readDomLiteModeFlag(docObj) {
+      if (!docObj) return null;
+      try {
+        const rootVal = typeof docObj.documentElement?.getAttribute === 'function'
+          ? docObj.documentElement.getAttribute(LITE_MODE_ATTR)
+          : null;
+        const bodyVal = typeof docObj.body?.getAttribute === 'function'
+          ? docObj.body.getAttribute(LITE_MODE_ATTR)
+          : null;
+        if (rootVal === 'true' || bodyVal === 'true') return true;
+        if (rootVal === 'false' || bodyVal === 'false') return false;
+      } catch { }
+      return null;
+    }
+
+    function extractLiteModeEventFlag(ev) {
+      if (!ev || typeof ev !== 'object') return null;
+      const detail = ev.detail;
+      if (typeof detail === 'boolean') return detail;
+      if (detail && typeof detail === 'object') {
+        const keys = ['enabled', 'active', 'liteMode', 'lite', 'litePerformanceMode'];
+        for (let i = 0; i < keys.length; i += 1) {
+          if (typeof detail[keys[i]] === 'boolean') return detail[keys[i]];
+        }
+      }
+      return null;
+    }
     const DAY_GLOW = { c1: [255, 183, 3], c2: [255, 132, 0], core: [255, 245, 214] };
     const NIGHT_GLOW = { c1: [165, 180, 252], c2: [99, 102, 241], core: [255, 255, 255] };
     const FALLBACK_HOST_DARK = {
@@ -678,7 +708,7 @@
       }
     }
 
-    function renderParticles(ctx, p, now, dotRgb) {
+    function renderParticles(ctx, p, now, dotRgb, renderOpts = null) {
       const size = CANVAS_CSS;
       ctx.clearRect(0, 0, size, size);
       const seg = p <= 0.5 ? 0 : 1;
@@ -686,7 +716,8 @@
       const scatter = Math.sin(t * Math.PI);
       const easeT = easeInOutCubic(t);
       const dot = Array.isArray(dotRgb) ? dotRgb : lerpRGB([255, 255, 255], [24, 24, 30], clamp((p - 0.5) * 2, 0, 1));
-      const nightGlowAlpha = Math.max(0, 1 - p * 1.45);
+      const liteModeOn = Boolean(renderOpts && renderOpts.liteMode);
+      const nightGlowAlpha = liteModeOn ? 0 : Math.max(0, 1 - p * 1.45);
       const glowKey = nightGlowAlpha > 0.02 ? Math.round(nightGlowAlpha * 20) : 0;
       const cvs = ctx.canvas;
       if (cvs && cvs.__agGlowKey !== glowKey) {
@@ -961,6 +992,121 @@
       :host([data-reduced-motion="true"]) .stop-hint:active:not([data-active="true"]),
       :host([data-reduced-motion="true"]) .stop-hint[data-pressed="true"]:not([data-active="true"]),
       :host([data-reduced-motion="true"]) .stop-hint[data-active="true"] { transform: none !important; }
+      :host([data-ag-lite-mode="true"]) .wrap .track,
+      :host([data-dynbg-thinking="true"][data-ag-lite-mode="true"]) .wrap .track,
+      :host-context(html[data-ag-lite-mode="true"]) .wrap .track,
+      :host-context(html.ag-dynbg-active[data-ag-lite-mode="true"]) .wrap .track,
+      :host-context(body[data-ag-lite-mode="true"]) .wrap .track {
+        background: #1b1d24 !important;
+        border-color: rgba(255, 255, 255, 0.22) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        box-shadow: none !important;
+      }
+      :host([data-effective="light"][data-ag-lite-mode="true"]) .wrap .track,
+      :host([data-effective="light"][data-dynbg-thinking="true"][data-ag-lite-mode="true"]) .wrap .track,
+      :host-context(html[data-ag-lite-mode="true"].ag-dynbg-light) .wrap .track,
+      :host-context(html.ag-dynbg-active.ag-dynbg-light[data-ag-lite-mode="true"]) .wrap .track,
+      :host-context(html[data-ag-lite-mode="true"]):host([data-effective="light"]) .wrap .track,
+      :host-context(body[data-ag-lite-mode="true"]):host([data-effective="light"]) .wrap .track {
+        background: #e4e7ee !important;
+        border-color: rgba(15, 23, 42, 0.22) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        box-shadow: none !important;
+      }
+      :host([data-ag-lite-mode="true"]) .wrap .body,
+      :host([data-dynbg-thinking="true"][data-ag-lite-mode="true"]) .wrap .body,
+      :host-context(html[data-ag-lite-mode="true"]) .wrap .body,
+      :host-context(html.ag-dynbg-active[data-ag-lite-mode="true"]) .wrap .body,
+      :host-context(body[data-ag-lite-mode="true"]) .wrap .body {
+        background: #2b2f3c !important;
+        border: 1px solid rgba(255, 255, 255, 0.24) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        box-shadow: none !important;
+      }
+      :host([data-effective="light"][data-ag-lite-mode="true"]) .wrap .body,
+      :host([data-effective="light"][data-dynbg-thinking="true"][data-ag-lite-mode="true"]) .wrap .body,
+      :host-context(html[data-ag-lite-mode="true"].ag-dynbg-light) .wrap .body,
+      :host-context(html.ag-dynbg-active.ag-dynbg-light[data-ag-lite-mode="true"]) .wrap .body,
+      :host-context(html[data-ag-lite-mode="true"]):host([data-effective="light"]) .wrap .body,
+      :host-context(body[data-ag-lite-mode="true"]):host([data-effective="light"]) .wrap .body {
+        background: #ffffff !important;
+        border: 1px solid rgba(15, 23, 42, 0.22) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        box-shadow: none !important;
+      }
+      :host([data-ag-lite-mode="true"]) .track:focus-visible,
+      :host([data-ag-lite-mode="true"]) .track:has(:focus-visible),
+      :host-context(html[data-ag-lite-mode="true"]) .track:focus-visible,
+      :host-context(html[data-ag-lite-mode="true"]) .track:has(:focus-visible),
+      :host-context(body[data-ag-lite-mode="true"]) .track:focus-visible,
+      :host-context(body[data-ag-lite-mode="true"]) .track:has(:focus-visible) {
+        box-shadow: 0 0 0 8px var(--accent-hex, #3274f6) !important;
+      }
+      :host([data-ag-lite-mode="true"]) .bloom,
+      :host([data-ag-lite-mode="true"]) .halo,
+      :host([data-ag-lite-mode="true"]) .crisp,
+      :host([data-ag-lite-mode="true"]) .reflect,
+      :host-context(html[data-ag-lite-mode="true"]) .bloom,
+      :host-context(html[data-ag-lite-mode="true"]) .halo,
+      :host-context(html[data-ag-lite-mode="true"]) .crisp,
+      :host-context(html[data-ag-lite-mode="true"]) .reflect,
+      :host-context(body[data-ag-lite-mode="true"]) .bloom,
+      :host-context(body[data-ag-lite-mode="true"]) .halo,
+      :host-context(body[data-ag-lite-mode="true"]) .crisp,
+      :host-context(body[data-ag-lite-mode="true"]) .reflect {
+        display: none !important;
+        animation: none !important;
+        will-change: auto !important;
+      }
+      :host([data-ag-lite-mode="true"]) *,
+      :host([data-ag-lite-mode="true"]) *::before,
+      :host([data-ag-lite-mode="true"]) *::after,
+      :host-context(html[data-ag-lite-mode="true"]) *,
+      :host-context(html[data-ag-lite-mode="true"]) *::before,
+      :host-context(html[data-ag-lite-mode="true"]) *::after,
+      :host-context(body[data-ag-lite-mode="true"]) *,
+      :host-context(body[data-ag-lite-mode="true"]) *::before,
+      :host-context(body[data-ag-lite-mode="true"]) *::after {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        animation: none !important;
+        animation-play-state: paused !important;
+        transition: none !important;
+        transition-duration: 0s !important;
+        will-change: auto !important;
+      }
+      :host([data-ag-lite-mode="true"]) canvas,
+      :host-context(html[data-ag-lite-mode="true"]) canvas,
+      :host-context(body[data-ag-lite-mode="true"]) canvas {
+        filter: none !important;
+      }
+      :host([data-ag-lite-mode="true"]) .wrap.is-dragging .body,
+      :host([data-ag-lite-mode="true"]) .wrap:not(.is-dragging) .track:active .body,
+      :host([data-ag-lite-mode="true"]) .track:hover .stop-hint:not([data-active="true"]),
+      :host([data-ag-lite-mode="true"]) .stop-hint:hover:not([data-active="true"]),
+      :host([data-ag-lite-mode="true"]) .stop-hint:active:not([data-active="true"]),
+      :host([data-ag-lite-mode="true"]) .stop-hint[data-pressed="true"]:not([data-active="true"]),
+      :host([data-ag-lite-mode="true"]) .stop-hint[data-active="true"],
+      :host-context(html[data-ag-lite-mode="true"]) .wrap.is-dragging .body,
+      :host-context(html[data-ag-lite-mode="true"]) .wrap:not(.is-dragging) .track:active .body,
+      :host-context(html[data-ag-lite-mode="true"]) .track:hover .stop-hint:not([data-active="true"]),
+      :host-context(html[data-ag-lite-mode="true"]) .stop-hint:hover:not([data-active="true"]),
+      :host-context(html[data-ag-lite-mode="true"]) .stop-hint:active:not([data-active="true"]),
+      :host-context(html[data-ag-lite-mode="true"]) .stop-hint[data-pressed="true"]:not([data-active="true"]),
+      :host-context(html[data-ag-lite-mode="true"]) .stop-hint[data-active="true"],
+      :host-context(body[data-ag-lite-mode="true"]) .wrap.is-dragging .body,
+      :host-context(body[data-ag-lite-mode="true"]) .wrap:not(.is-dragging) .track:active .body,
+      :host-context(body[data-ag-lite-mode="true"]) .track:hover .stop-hint:not([data-active="true"]),
+      :host-context(body[data-ag-lite-mode="true"]) .stop-hint:hover:not([data-active="true"]),
+      :host-context(body[data-ag-lite-mode="true"]) .stop-hint:active:not([data-active="true"]),
+      :host-context(body[data-ag-lite-mode="true"]) .stop-hint[data-pressed="true"]:not([data-active="true"]),
+      :host-context(body[data-ag-lite-mode="true"]) .stop-hint[data-active="true"] {
+        transform: none !important;
+      }
       canvas { position: relative; z-index: 4; width: ${CANVAS_CSS}px; height: ${CANVAS_CSS}px; display: block; }
     `;
 
@@ -1041,9 +1187,10 @@
       const s = { progress: 0.5, mode: 'auto', animating: false, syncing: false, from: 0.5, to: 0.5, startAt: 0, dragging: false, hasDragged: false, dragX: 0, dragP: 0,
         glowAngle: 132, glowVelocity: 0.22, rafId: 0, pending: null, suspended: false, suspendedAt: 0, applied: false, lastFrameTs: 0, lastCanvasTs: 0, lastAngleWrite: 0,
         stops: null, paletteTimer: 0, paletteRafId: 0, glideTimer: 0, bootTimer: 0, blurHiddenTimer: 0, lastTokenSig: '', schemeSyncTimers: [], hostObserver: null, ancestorObserver: null, selfTransitionObserver: null, mediaCleanup: null,
-        domCleanupFns: [], disposed: false, activePointerId: null, pressedStopKey: null, pointerHandledAt: -1e9,
+        domCleanupFns: [], disposed: false, activePointerId: null, activePointerType: '', pressedStopKey: null, pointerHandledAt: -1e9,
         paletteBucket: -1, thumbAnim: null, animElapsedAtSuspend: 0, lastEffective: null,
-        pendingSyncMode: null, pendingSyncEffective: null, pendingSchemeRefresh: false };
+        pendingSyncMode: null, pendingSyncEffective: null, pendingSchemeRefresh: false,
+        liteMode: false, liteModeEventState: null };
       const isWinHiddenNow = () => {
         try {
           if (doc.hidden || doc.visibilityState === 'hidden') return true;
@@ -1052,13 +1199,69 @@
         return false;
       };
       const isHiddenOrSuspended = () => Boolean(s.suspended || isWinHiddenNow());
+      const isLiteModeActive = () => {
+        const domFlag = readDomLiteModeFlag(doc);
+        if (domFlag !== null) return domFlag;
+        return s.liteModeEventState === true;
+      };
       let canvasPaintSeq = 0;
       const renderParticlesIfVisible = (p, ts, dotRgb) => {
         if (!ctx || isHiddenOrSuspended()) return false;
         setupCanvas();
-        renderParticles(ctx, p, ts, dotRgb);
+        renderParticles(ctx, p, ts, dotRgb, { liteMode: isLiteModeActive() });
         canvasPaintSeq += 1;
         return true;
+      };
+      const syncLiteModeAttr = (ev = null) => {
+        if (s.disposed) return false;
+        if (ev) {
+          const domFlag = readDomLiteModeFlag(doc);
+          const evFlag = extractLiteModeEventFlag(ev);
+          if (domFlag !== null) {
+            s.liteModeEventState = null;
+          } else if (evFlag !== null) {
+            s.liteModeEventState = evFlag;
+          } else {
+            s.liteModeEventState = null;
+          }
+        }
+        const prev = s.liteMode;
+        const active = isLiteModeActive();
+        s.liteMode = active;
+        if (active) {
+          if (hostEl.getAttribute?.(LITE_MODE_ATTR) !== 'true') {
+            hostEl.setAttribute?.(LITE_MODE_ATTR, 'true');
+          }
+          clearCssGlideState();
+          if (canvas) {
+            canvas.__agGlowKey = 0;
+            if (canvas.style && canvas.style.filter !== 'none') canvas.style.filter = 'none';
+          }
+          if (s.animating) {
+            stopThumbAnimation(s.to);
+            if (s.rafId) { try { win.cancelAnimationFrame?.(s.rafId); } catch { } s.rafId = 0; }
+            s.animating = false;
+            s.progress = s.to;
+            setSwitchingState(false);
+            if (s.stops) {
+              const pal = applySwitchAtProgress(s.progress, { force: true });
+              renderParticlesIfVisible(s.progress, now(), pal.dot);
+            }
+            flushPendingSync();
+          }
+        } else {
+          if (hostEl.hasAttribute?.(LITE_MODE_ATTR)) {
+            hostEl.removeAttribute?.(LITE_MODE_ATTR);
+          }
+          if (prev && canvas) {
+            canvas.__agGlowKey = -1;
+            if (s.stops && !isHiddenOrSuspended()) {
+              const pal = paletteAt(s.stops, s.progress);
+              renderParticlesIfVisible(s.progress, now(), pal.dot);
+            }
+          }
+        }
+        return active;
       };
       const syncThinkingActiveAttr = () => {
         if (s.disposed) return false;
@@ -1342,7 +1545,7 @@
         }
         reflectStatic(mode, nextEff);
         clearCssGlideState();
-        if (!syncReducedMotionAttr() && !isHiddenOrSuspended()) {
+        if (!syncReducedMotionAttr() && !isLiteModeActive() && !isHiddenOrSuspended()) {
           anchor.setAttribute?.('data-css-glide', 'true');
           if (typeof win.setTimeout === 'function') {
             s.glideTimer = win.setTimeout(() => {
@@ -1450,6 +1653,7 @@
         s.suspended = false;
         hostEl.removeAttribute('data-suspended');
         syncThinkingActiveAttr();
+        syncLiteModeAttr();
         const pausedMs = Math.max(0, now() - s.suspendedAt);
         if (s.animating) {
           s.startAt += pausedMs;
@@ -1511,7 +1715,7 @@
           s.lastTokenSig = precomputed.tokenSig;
           s.lastEffective = precomputed.eff;
         } catch { }
-        if (isReduced) {
+        if (isReduced || isLiteModeActive()) {
           stopThumbAnimation(STOPS[mode]);
           if (s.rafId) { try { win.cancelAnimationFrame?.(s.rafId); } catch { } s.rafId = 0; }
           setSwitchingState(false);
@@ -1592,6 +1796,7 @@
         s.dragX = e.clientX;
         s.dragP = s.progress;
         s.activePointerId = e.pointerId ?? null;
+        s.activePointerType = e.pointerType || '';
         setPressedStop(resolveHitStopKey(e));
         wrap.classList.add('is-dragging');
         try { track.setPointerCapture(e.pointerId); } catch { }
@@ -1599,7 +1804,8 @@
       };
       const onTrackPointerMove = (e) => {
         if (s.disposed || !s.dragging) return;
-        if (e.isTrusted !== false && e.pointerType === 'mouse' && typeof e.buttons === 'number' && e.buttons === 0) {
+        const ptrType = e.pointerType || s.activePointerType || '';
+        if (e.isTrusted !== false && ptrType !== 'touch' && typeof e.buttons === 'number' && e.buttons === 0) {
           cancelDrag(e);
           return;
         }
@@ -1620,7 +1826,7 @@
         const mode = s.mode;
         reflectStatic(mode, s.lastEffective);
         syncReducedMotionAttr();
-        if (reducedMotion()) {
+        if (reducedMotion() || isLiteModeActive()) {
           stopThumbAnimation(STOPS[mode]);
           if (s.rafId) { try { win.cancelAnimationFrame?.(s.rafId); } catch { } s.rafId = 0; }
           setSwitchingState(false);
@@ -1660,6 +1866,7 @@
         if (s.disposed || !s.dragging) return;
         s.dragging = false;
         s.activePointerId = null;
+        s.activePointerType = '';
         s.pointerHandledAt = now();
         wrap.classList.remove('is-dragging');
         try { if (track.hasPointerCapture(e.pointerId)) track.releasePointerCapture(e.pointerId); } catch { }
@@ -1684,6 +1891,7 @@
         s.dragging = false;
         s.hasDragged = false;
         s.activePointerId = null;
+        s.activePointerType = '';
         wrap.classList.remove('is-dragging');
         try { if (pid != null && track.hasPointerCapture?.(pid)) track.releasePointerCapture(pid); } catch { }
         try { opts.onDragCancel?.(); } catch { }
@@ -1697,6 +1905,7 @@
           s.dragging = false;
           s.hasDragged = false;
           s.activePointerId = null;
+          s.activePointerType = '';
           wrap.classList.remove('is-dragging');
           try { opts.onDragCancel?.(); } catch { }
           snapBackCurrentMode();
@@ -1760,6 +1969,7 @@
       reflectStatic(initial);
       syncReducedMotionAttr();
       syncThinkingActiveAttr();
+      syncLiteModeAttr();
       s.progress = STOPS[initial] ?? 0.5;
       try { s.stops = computeCurrentStops().stops; } catch { }
       const bootPal = applySwitchAtProgress(s.progress, { force: true });
@@ -1770,7 +1980,8 @@
       }
 
       const THEME_OBSERVE_ATTRS = ['class', 'style', 'data-theme', 'data-agy-theme', 'data-color-scheme', 'data-mode'];
-      const DOC_ROOT_OBSERVE_ATTRS = [...THEME_OBSERVE_ATTRS, 'data-ag-thinking-active'];
+      const BODY_OBSERVE_ATTRS = [...THEME_OBSERVE_ATTRS, LITE_MODE_ATTR];
+      const DOC_ROOT_OBSERVE_ATTRS = [...THEME_OBSERVE_ATTRS, 'data-ag-thinking-active', LITE_MODE_ATTR];
       const stripInternalHostClasses = (cls) => String(cls || '')
         .split(/\s+/)
         .filter(c => c && !c.startsWith('ag-dynbg-') && c !== 'ag-page-hidden' && c !== 'agp-b-dragging' && c !== 'ag-mp-native-probing')
@@ -1829,6 +2040,7 @@
           s.hostObserver = new win.MutationObserver((records) => {
             if (s.disposed) return;
             syncThinkingActiveAttr();
+            syncLiteModeAttr();
             if (isWinHiddenNow()) return;
             if (Array.isArray(records) && records.length > 0) {
               const nextSig = readHostObsSig();
@@ -1837,7 +2049,7 @@
             }
             scheduleObserverPaletteRefresh();
           });
-          if (doc.body) s.hostObserver.observe(doc.body, { attributes: true, attributeFilter: THEME_OBSERVE_ATTRS });
+          if (doc.body) s.hostObserver.observe(doc.body, { attributes: true, attributeFilter: BODY_OBSERVE_ATTRS });
           if (doc.documentElement) s.hostObserver.observe(doc.documentElement, { attributes: true, attributeFilter: DOC_ROOT_OBSERVE_ATTRS });
         }
         const mediaCleanups = [];
@@ -1883,7 +2095,7 @@
             if (s.disposed || isHiddenOrSuspended()) return;
             if (setupCanvas() && ctx) {
               const pal = paletteAt(s.stops, s.progress);
-              renderParticles(ctx, s.progress, now(), pal.dot);
+              renderParticles(ctx, s.progress, now(), pal.dot, { liteMode: isLiteModeActive() });
             }
           };
           const onDprMediaChange = () => {
@@ -1936,6 +2148,7 @@
               shrinkCanvasBuffer();
             } else if (!s.suspended) {
               syncThinkingActiveAttr();
+              syncLiteModeAttr();
               const canvasRestored = setupCanvas();
               const paintSeqBeforeWake = canvasPaintSeq;
               if (s.pendingSchemeRefresh) {
@@ -1959,7 +2172,7 @@
           if (isHiddenOrSuspended()) return;
           if (setupCanvas() && ctx) {
             const pal = paletteAt(s.stops, s.progress);
-            renderParticles(ctx, s.progress, now(), pal.dot);
+            renderParticles(ctx, s.progress, now(), pal.dot, { liteMode: isLiteModeActive() });
           }
         };
         const onBlurCheckHidden = () => {
@@ -1977,11 +2190,18 @@
             }, 80);
           } catch { }
         };
+        const onLiteModeEvent = (ev) => {
+          syncLiteModeAttr(ev);
+        };
         syncDocHidden();
         addDomListener(doc, 'visibilitychange', syncDocHidden);
         addDomListener(win, 'resize', onResizeSync);
         addDomListener(win, 'focus', syncDocHidden);
         addDomListener(win, 'blur', onBlurCheckHidden);
+        for (let i = 0; i < LITE_MODE_EVENT_NAMES.length; i += 1) {
+          addDomListener(win, LITE_MODE_EVENT_NAMES[i], onLiteModeEvent);
+          addDomListener(doc, LITE_MODE_EVENT_NAMES[i], onLiteModeEvent);
+        }
         s.mediaCleanup = () => {
           for (const fn of mediaCleanups) {
             try { fn(); } catch { }
@@ -2027,6 +2247,10 @@
         hostEl.removeAttribute?.('data-syncing');
         hostEl.removeAttribute?.('data-sync-target');
         hostEl.removeAttribute?.('data-thinking-active');
+        hostEl.removeAttribute?.(LITE_MODE_ATTR);
+        s.liteMode = false;
+        s.liteModeEventState = null;
+        s.activePointerType = '';
         track.removeAttribute?.('aria-busy');
         shrinkCanvasBuffer();
         s.animating = false;
@@ -2115,7 +2339,7 @@
         isBusy: () => s.animating || s.dragging,
         isSyncing: () => Boolean(s.syncing),
         isSuspended: () => Boolean(s.suspended),
-        getState: () => ({ mode: s.mode, effective: s.lastEffective || effectiveOf(s.mode), progress: Number(s.progress.toFixed(4)), animating: Boolean(s.animating), syncing: Boolean(s.syncing), dragging: Boolean(s.dragging), suspended: Boolean(s.suspended), thumbAnimating: Boolean(s.thumbAnim), pendingSyncMode: s.pendingSyncMode, pendingSchemeRefresh: Boolean(s.pendingSchemeRefresh), disposed: Boolean(s.disposed) }),
+        getState: () => ({ mode: s.mode, effective: s.lastEffective || effectiveOf(s.mode), progress: Number(s.progress.toFixed(4)), animating: Boolean(s.animating), syncing: Boolean(s.syncing), dragging: Boolean(s.dragging), suspended: Boolean(s.suspended), thumbAnimating: Boolean(s.thumbAnim), pendingSyncMode: s.pendingSyncMode, pendingSchemeRefresh: Boolean(s.pendingSchemeRefresh), liteMode: Boolean(s.liteMode), disposed: Boolean(s.disposed) }),
         dispose: disposeSwitch,
         destroy: disposeSwitch
       };
@@ -2134,6 +2358,7 @@
       buildWashHoleMask,
       resolveWashBackgroundForTarget,
       WASH_HOLE_FEATHER_PX,
+      LITE_MODE_ATTR,
       TRACK_W,
       TRACK_H,
       THUMB_W,

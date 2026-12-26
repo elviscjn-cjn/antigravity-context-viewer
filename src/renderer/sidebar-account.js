@@ -149,6 +149,8 @@ function createSidebarAccountController(deps = {}) {
   const ORIG_DISPLAY_ATTR = 'data-ag-orig-settings-display';
   const THINKING_ACTIVE_ATTR = 'data-ag-thinking-active';
   const HOST_THINKING_ATTR = 'data-thinking-active';
+  const LITE_MODE_ATTR = 'data-ag-lite-mode';
+  const LITE_MODE_EVENT_NAMES = Object.freeze(['ag:lite-mode-changed', 'ag-lite-mode-change']);
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   let disposed = false;
@@ -180,6 +182,10 @@ function createSidebarAccountController(deps = {}) {
   let thinkingActive = false;
   let thinkingAttrObserver = null;
   let thinkingObserverActive = false;
+  let liteModeActive = false;
+  let liteModeEventState = null;
+  let liteModeHandler = null;
+  let liteModeAttrObserver = null;
   const switchAutoCloseTimers = new Set();
   let menuOpen = false;
   let menuOpener = null;
@@ -390,6 +396,45 @@ function createSidebarAccountController(deps = {}) {
       }
     } catch { }
     return false;
+  }
+
+  function readDocLiteModeFlag() {
+    try {
+      const doc = hostEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+      if (!doc) return null;
+      const rootVal = typeof doc.documentElement?.getAttribute === 'function'
+        ? doc.documentElement.getAttribute(LITE_MODE_ATTR)
+        : null;
+      const bodyVal = typeof doc.body?.getAttribute === 'function'
+        ? doc.body.getAttribute(LITE_MODE_ATTR)
+        : null;
+      if (rootVal === 'true' || bodyVal === 'true') return true;
+      if (rootVal === 'false' || bodyVal === 'false') return false;
+    } catch { }
+    return null;
+  }
+
+  function extractLiteModeEventFlag(ev) {
+    if (!ev || typeof ev !== 'object') return null;
+    const detail = ev.detail;
+    if (typeof detail === 'boolean') return detail;
+    if (detail && typeof detail === 'object') {
+      const keys = ['enabled', 'active', 'liteMode', 'lite', 'litePerformanceMode'];
+      for (let i = 0; i < keys.length; i += 1) {
+        if (typeof detail[keys[i]] === 'boolean') return detail[keys[i]];
+      }
+    }
+    return null;
+  }
+
+  function isLiteModeActive() {
+    const domFlag = readDocLiteModeFlag();
+    if (domFlag !== null) return domFlag;
+    return liteModeEventState === true;
+  }
+
+  function shouldSkipMotion() {
+    return prefersReducedMotion() || isLiteModeActive();
   }
 
   function resolvePlanMaterialPrefs(st) {
@@ -3300,6 +3345,111 @@ ${sharedTierBadgeCss}
     will-change: auto !important;
   }
 }
+:host([data-ag-lite-mode="true"]),
+:host-context(html[data-ag-lite-mode="true"]),
+:host-context(body[data-ag-lite-mode="true"]) {
+  --sa-pop-glass: #1b1c22;
+  --sa-pop-ring: rgba(255, 255, 255, 0.22);
+  --sa-pop-inner-ring: transparent;
+  --sa-pop-shadow: none;
+  --sa-quota-card-bg: #1b1c22;
+  --sa-quota-card-border: rgba(255, 255, 255, 0.22);
+  --sa-quota-tip-bg: #20222a;
+  --sa-lw-bg: #1b1c22;
+  --sa-lw-fade: #1b1c22;
+  --sa-lw-pill-bg: #252833;
+  --sa-lw-input-bg: #252833;
+  --sa-text: #f4f4f7;
+  --sa-text-sec: #c8cbd4;
+  --sa-text-muted: #9a9fab;
+  --sa-border: rgba(255, 255, 255, 0.16);
+}
+:host([data-ag-lite-mode="true"][data-theme="light"]),
+:host([data-ag-lite-mode="true"][data-panel-tone="light"]),
+:host([data-theme="light"]):host-context(html[data-ag-lite-mode="true"]),
+:host([data-panel-tone="light"]):host-context(html[data-ag-lite-mode="true"]),
+:host([data-theme="light"]):host-context(body[data-ag-lite-mode="true"]),
+:host([data-panel-tone="light"]):host-context(body[data-ag-lite-mode="true"]) {
+  --sa-pop-glass: #ffffff;
+  --sa-pop-ring: rgba(15, 23, 42, 0.22);
+  --sa-pop-inner-ring: transparent;
+  --sa-pop-shadow: none;
+  --sa-quota-card-bg: #ffffff;
+  --sa-quota-card-border: rgba(15, 23, 42, 0.22);
+  --sa-quota-tip-bg: #ffffff;
+  --sa-lw-bg: #ffffff;
+  --sa-lw-fade: #ffffff;
+  --sa-lw-pill-bg: #f1f5f9;
+  --sa-lw-input-bg: #f1f5f9;
+  --sa-text: #111827;
+  --sa-text-sec: #374151;
+  --sa-text-muted: #4b5563;
+  --sa-border: rgba(15, 23, 42, 0.16);
+}
+:host([data-ag-lite-mode="true"]) .sa-popover,
+:host([data-ag-lite-mode="true"]) .sa-quota-card,
+:host([data-ag-lite-mode="true"]) .sa-quota-tip,
+:host-context(html[data-ag-lite-mode="true"]) .sa-popover,
+:host-context(html[data-ag-lite-mode="true"]) .sa-quota-card,
+:host-context(html[data-ag-lite-mode="true"]) .sa-quota-tip,
+:host-context(body[data-ag-lite-mode="true"]) .sa-popover,
+:host-context(body[data-ag-lite-mode="true"]) .sa-quota-card,
+:host-context(body[data-ag-lite-mode="true"]) .sa-quota-tip {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: 0 0 0 1px var(--sa-pop-ring) !important;
+}
+:host([data-ag-lite-mode="true"]) *,
+:host([data-ag-lite-mode="true"]) *::before,
+:host([data-ag-lite-mode="true"]) *::after,
+:host-context(html[data-ag-lite-mode="true"]) *,
+:host-context(html[data-ag-lite-mode="true"]) *::before,
+:host-context(html[data-ag-lite-mode="true"]) *::after,
+:host-context(body[data-ag-lite-mode="true"]) *,
+:host-context(body[data-ag-lite-mode="true"]) *::before,
+:host-context(body[data-ag-lite-mode="true"]) *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation: none !important;
+  animation-play-state: paused !important;
+  transition: none !important;
+  transition-duration: 0s !important;
+  will-change: auto !important;
+}
+:host([data-ag-lite-mode="true"]) .sa-xmas-hat,
+:host([data-ag-lite-mode="true"]) .sa-lw-item,
+:host-context(html[data-ag-lite-mode="true"]) .sa-xmas-hat,
+:host-context(html[data-ag-lite-mode="true"]) .sa-lw-item,
+:host-context(body[data-ag-lite-mode="true"]) .sa-xmas-hat,
+:host-context(body[data-ag-lite-mode="true"]) .sa-lw-item {
+  filter: none !important;
+}
+:host([data-ag-lite-mode="true"]) .sa-plan.ag-plan-tier-badge,
+:host-context(html[data-ag-lite-mode="true"]) .sa-plan.ag-plan-tier-badge,
+:host-context(body[data-ag-lite-mode="true"]) .sa-plan.ag-plan-tier-badge,
+:host([data-ag-lite-mode="true"]) .sa-avatar.is-profile-link:hover,
+:host-context(html[data-ag-lite-mode="true"]) .sa-avatar.is-profile-link:hover,
+:host-context(body[data-ag-lite-mode="true"]) .sa-avatar.is-profile-link:hover {
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+:host([data-ag-lite-mode="true"]) .sa-avatar-btn:active,
+:host([data-ag-lite-mode="true"]) .sa-trigger:active,
+:host([data-ag-lite-mode="true"]) .sa-opt:active,
+:host([data-ag-lite-mode="true"]) .sa-action:active,
+:host([data-ag-lite-mode="true"]) .sa-quota-ring-btn:active,
+:host-context(html[data-ag-lite-mode="true"]) .sa-avatar-btn:active,
+:host-context(html[data-ag-lite-mode="true"]) .sa-trigger:active,
+:host-context(html[data-ag-lite-mode="true"]) .sa-opt:active,
+:host-context(html[data-ag-lite-mode="true"]) .sa-action:active,
+:host-context(html[data-ag-lite-mode="true"]) .sa-quota-ring-btn:active,
+:host-context(body[data-ag-lite-mode="true"]) .sa-avatar-btn:active,
+:host-context(body[data-ag-lite-mode="true"]) .sa-trigger:active,
+:host-context(body[data-ag-lite-mode="true"]) .sa-opt:active,
+:host-context(body[data-ag-lite-mode="true"]) .sa-action:active,
+:host-context(body[data-ag-lite-mode="true"]) .sa-quota-ring-btn:active {
+  transform: none !important;
+}
 `.trim();
   }
 
@@ -3508,10 +3658,10 @@ ${sharedTierBadgeCss}
         pill.style.opacity = '0';
         return;
       }
-      const reduced = prefersReducedMotion();
+      const reduced = shouldSkipMotion();
       pill.style.transition = (!reduced && animate && pillReady)
         ? 'transform var(--sa-motion-pill) var(--sa-ease-spring), width var(--sa-motion-pill) var(--sa-ease-spring), height var(--sa-motion-pill) var(--sa-ease-spring), opacity 140ms ease'
-        : 'opacity 120ms ease';
+        : (reduced ? 'none' : 'opacity 120ms ease');
       pill.style.transform = `translate3d(${box.x}px, ${box.y}px, 0)`;
       pill.style.width = `${box.w}px`;
       pill.style.height = `${box.h}px`;
@@ -3522,7 +3672,7 @@ ${sharedTierBadgeCss}
   }
 
   function playSwitchDockAnimation() {
-    if (!shadowRoot || prefersReducedMotion()) return;
+    if (!shadowRoot || shouldSkipMotion()) return;
     const nameEl = shadowRoot.getElementById('ag-sa-name');
     const trig = shadowRoot.getElementById('ag-sa-trigger');
     if (nameEl) {
@@ -3538,7 +3688,7 @@ ${sharedTierBadgeCss}
   }
 
   function applyStaggerRevealToMenuItems() {
-    if (!shadowRoot || prefersReducedMotion()) return;
+    if (!shadowRoot || shouldSkipMotion()) return;
     const items = popQueryAll('#ag-sa-list .sa-opt-row, #ag-sa-footer .sa-action');
     for (let i = 0; i < items.length; i++) {
       const node = items[i];
@@ -3693,6 +3843,37 @@ ${sharedTierBadgeCss}
       } else {
         removeAttrIfPresent(node, HOST_THINKING_ATTR);
       }
+    }
+    return active;
+  }
+
+  function syncLiteModeActive(ev = null) {
+    if (disposed) return false;
+    if (ev) {
+      const domFlag = readDocLiteModeFlag();
+      const evFlag = extractLiteModeEventFlag(ev);
+      if (domFlag !== null) {
+        liteModeEventState = null;
+      } else if (evFlag !== null) {
+        liteModeEventState = evFlag;
+      } else {
+        liteModeEventState = null;
+      }
+    }
+    const active = isLiteModeActive();
+    liteModeActive = active;
+    const targets = [hostEl, popoverHostEl, quotaPortalHostEl];
+    for (let i = 0; i < targets.length; i += 1) {
+      const node = targets[i];
+      if (!node) continue;
+      if (active) {
+        setAttrIfChanged(node, LITE_MODE_ATTR, 'true');
+      } else {
+        removeAttrIfPresent(node, LITE_MODE_ATTR);
+      }
+    }
+    if (languageWheelCtrl && typeof languageWheelCtrl.syncLiteMode === 'function') {
+      try { languageWheelCtrl.syncLiteMode(); } catch { }
     }
     return active;
   }
@@ -3864,7 +4045,7 @@ ${sharedTierBadgeCss}
       }
     };
 
-    if (immediate || prefersReducedMotion() || isDocHidden() || !pop || pop.hidden) {
+    if (immediate || shouldSkipMotion() || isDocHidden() || !pop || pop.hidden) {
       finishHide();
     } else {
       isClosing = true;
@@ -4009,6 +4190,7 @@ ${sharedTierBadgeCss}
       }
     }
     syncThinkingActive();
+    syncLiteModeActive();
   }
 
   function detectQuotaArcFromEvent(ev, ringBtn) {
@@ -4428,7 +4610,7 @@ ${sharedTierBadgeCss}
       }
       syncThinkingObserverState();
     };
-    if (immediate || prefersReducedMotion() || isDocHidden() || !card || card.hidden) {
+    if (immediate || shouldSkipMotion() || isDocHidden() || !card || card.hidden) {
       finishQuotaHide();
     } else {
       card.classList.remove('is-open');
@@ -4671,7 +4853,7 @@ ${sharedTierBadgeCss}
     }
     refreshVisualPhase = 'spinning';
     refreshLastSucceeded = true;
-    const reduced = prefersReducedMotion();
+    const reduced = shouldSkipMotion();
     const btn = getPopEl('ag-sa-act-refresh');
     if (btn) {
       btn.classList.remove('is-refresh-done', 'is-spin-alt');
@@ -4987,7 +5169,7 @@ ${sharedTierBadgeCss}
     if (actRefresh) {
       const nextDisabled = busy || refreshingActive || !activeAcc;
       if (actRefresh.disabled !== nextDisabled) actRefresh.disabled = nextDisabled;
-      const shouldKeepSpinCls = !prefersReducedMotion() && (refreshingActive || refreshVisualPhase === 'spinning');
+      const shouldKeepSpinCls = !shouldSkipMotion() && (refreshingActive || refreshVisualPhase === 'spinning');
       if (actRefresh.classList.contains('is-spinning') !== shouldKeepSpinCls) {
         actRefresh.classList.toggle('is-spinning', shouldKeepSpinCls);
       }
@@ -5222,7 +5404,7 @@ ${sharedTierBadgeCss}
               if (wantState === 'spinner') {
                 chk.appendChild(createSpinnerSvg(doc));
               } else if (wantState === 'tick') {
-                chk.appendChild(createTickSVG(doc, shouldAnimateCheck && !prefersReducedMotion()));
+                chk.appendChild(createTickSVG(doc, shouldAnimateCheck && !shouldSkipMotion()));
               }
             }
           }
@@ -5419,7 +5601,7 @@ ${sharedTierBadgeCss}
 
   function closeLanguageWheelView(opts = {}) {
     const restoreFocus = Boolean(opts.restoreFocus);
-    const immediate = Boolean(opts.immediate) || prefersReducedMotion();
+    const immediate = Boolean(opts.immediate) || shouldSkipMotion();
     if (languageCloseTimer) {
       clearTimeout(languageCloseTimer);
       languageCloseTimer = null;
@@ -5631,7 +5813,7 @@ ${sharedTierBadgeCss}
         const rotX = clamp(-dist * 10, -34, 34);
         const nextTransform = `translate3d(0, calc(-50% + ${y.toFixed(1)}px), 0) rotateX(${rotX.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
         const nextOpacity = op.toFixed(3);
-        const nextFilter = blurTier > 0 ? `blur(${blurTier}px)` : 'none';
+        const nextFilter = (!isLiteModeActive() && blurTier > 0) ? `blur(${blurTier}px)` : 'none';
         if (st.transform !== nextTransform) { st.transform = nextTransform; n.style.transform = nextTransform; }
         if (st.opacity !== nextOpacity) { st.opacity = nextOpacity; n.style.opacity = nextOpacity; }
         if (st.filter !== nextFilter) { st.filter = nextFilter; n.style.filter = nextFilter; }
@@ -6092,6 +6274,9 @@ ${sharedTierBadgeCss}
     return {
       isDragging: () => dragging,
       getFocusedCode: () => getCurrentItem()?.code || null,
+      syncLiteMode: () => {
+        if (!destroyed) renderFrame();
+      },
       destroy: () => {
         destroyed = true;
         dragging = false;
@@ -6160,7 +6345,7 @@ ${sharedTierBadgeCss}
         onSelectLanguage(code);
       }
     });
-    if (prefersReducedMotion()) {
+    if (shouldSkipMotion()) {
       langView.classList.add('is-visible');
     } else {
       void langView.offsetWidth;
@@ -6398,7 +6583,7 @@ ${sharedTierBadgeCss}
         setFeedback(err?.message || t('accounts.actionFail'), 'error');
       } finally {
         refreshingActive = false;
-        if (refreshVisualPhase === 'spinning' && prefersReducedMotion()) {
+        if (refreshVisualPhase === 'spinning' && shouldSkipMotion()) {
           settleRefreshVisualToDoneOrIdle();
         }
         render(true);
@@ -6571,6 +6756,7 @@ ${sharedTierBadgeCss}
     hostEl = node;
     shadowRoot = sr;
     syncThinkingActive();
+    syncLiteModeActive();
     bindShadowEvents();
     return true;
   }
@@ -6813,6 +6999,7 @@ ${sharedTierBadgeCss}
           return;
         }
         syncThinkingActive();
+        syncLiteModeActive();
         syncThinkingObserverState();
         const needSync = pendingVisibilitySync || !mountedOk || !isMountAnchorHealthy();
         const needCompact = pendingCompactSync;
@@ -6864,6 +7051,46 @@ ${sharedTierBadgeCss}
         window.addEventListener('ag-plan-material-change', planMaterialChangeHandler);
       }
     }
+    if (!liteModeHandler) {
+      liteModeHandler = (ev) => {
+        syncLiteModeActive(ev);
+      };
+      for (let i = 0; i < LITE_MODE_EVENT_NAMES.length; i += 1) {
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+          window.addEventListener(LITE_MODE_EVENT_NAMES[i], liteModeHandler);
+        }
+        if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+          document.addEventListener(LITE_MODE_EVENT_NAMES[i], liteModeHandler);
+        }
+      }
+    }
+    if (!liteModeAttrObserver && typeof document !== 'undefined') {
+      const LiteMoCtor = document.defaultView?.MutationObserver
+        || (typeof window !== 'undefined' ? window.MutationObserver : null)
+        || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (typeof LiteMoCtor === 'function' && (document.documentElement || document.body)) {
+        try {
+          liteModeAttrObserver = new LiteMoCtor(() => {
+            if (!disposed) syncLiteModeActive();
+          });
+          if (document.documentElement) {
+            liteModeAttrObserver.observe(document.documentElement, {
+              attributes: true,
+              attributeFilter: [LITE_MODE_ATTR]
+            });
+          }
+          if (document.body && document.body !== document.documentElement) {
+            liteModeAttrObserver.observe(document.body, {
+              attributes: true,
+              attributeFilter: [LITE_MODE_ATTR]
+            });
+          }
+        } catch {
+          liteModeAttrObserver = null;
+        }
+      }
+    }
+    syncLiteModeActive();
     if (opts.watchDom !== false && typeof MutationObserver === 'function' && typeof document !== 'undefined' && !observer) {
       const target = document.body || document.documentElement;
       if (target) {
@@ -7054,6 +7281,13 @@ ${sharedTierBadgeCss}
     thinkingAttrObserver = null;
     thinkingObserverActive = false;
     thinkingActive = false;
+    try { liteModeAttrObserver?.disconnect?.(); } catch { }
+    liteModeAttrObserver = null;
+    liteModeActive = false;
+    liteModeEventState = null;
+    try { hostEl?.removeAttribute?.(LITE_MODE_ATTR); } catch { }
+    try { popoverHostEl?.removeAttribute?.(LITE_MODE_ATTR); } catch { }
+    try { quotaPortalHostEl?.removeAttribute?.(LITE_MODE_ATTR); } catch { }
     clearRefreshVisualTimers();
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
     if (closeAnimTimer) { clearTimeout(closeAnimTimer); closeAnimTimer = null; }
@@ -7121,6 +7355,17 @@ ${sharedTierBadgeCss}
       try { window.removeEventListener('ag-plan-material-change', planMaterialChangeHandler); } catch { }
       planMaterialChangeHandler = null;
     }
+    if (liteModeHandler) {
+      for (let i = 0; i < LITE_MODE_EVENT_NAMES.length; i += 1) {
+        if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+          try { window.removeEventListener(LITE_MODE_EVENT_NAMES[i], liteModeHandler); } catch { }
+        }
+        if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+          try { document.removeEventListener(LITE_MODE_EVENT_NAMES[i], liteModeHandler); } catch { }
+        }
+      }
+      liteModeHandler = null;
+    }
     restoreNativeSettingsButton(lastFocusBeforeDispose);
     try { hostEl?.remove?.(); } catch { }
     try { popoverHostEl?.remove?.(); } catch { }
@@ -7145,6 +7390,7 @@ ${sharedTierBadgeCss}
     scheduleSync,
     syncTheme,
     syncThinkingActive,
+    syncLiteModeActive,
     render: (force = true) => render(force),
     openMenu,
     closeMenu,
@@ -7187,6 +7433,8 @@ ${sharedTierBadgeCss}
       resizeObserverActive: Boolean(resizeObserver),
       thinkingActive,
       thinkingObserverActive,
+      liteModeActive,
+      hasLiteModeListener: Boolean(liteModeHandler),
       hasVisibilityListener: Boolean(visibilityChangeHandler),
       hasSyncTimer: Boolean(syncTimer),
       pendingTimerCount: (syncTimer ? 1 : 0)

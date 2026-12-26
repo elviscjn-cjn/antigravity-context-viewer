@@ -1155,7 +1155,7 @@ test('R6-12B: PlanBlurWheel 与 LanguageBlurWheel 在 pointerdown 即刻捕获�
   }
 });
 
-test('R6-12C: LanguageBlurWheel 21 项无障碍净化、双滚轮 dialog Tab 循环焦点环与窄视口防溢出样式', () => {
+test('R6-12C: LanguageBlurWheel 32 项无障碍净化、双滚轮 dialog Tab 循环焦点环与窄视口防溢出样式', () => {
   const env = createInteractiveDomEnv();
   const mountLang = env.doc.createElement('div');
   env.doc.body.appendChild(mountLang);
@@ -1166,7 +1166,7 @@ test('R6-12C: LanguageBlurWheel 21 项无障碍净化、双滚轮 dialog Tab 循
   });
 
   const options = langWheel.vpEl.querySelectorAll('[role="option"]');
-  assert.equal(options.length, 21);
+  assert.equal(options.length, 32);
   const seenIds = new Set();
   for (const opt of options) {
     assert.equal(opt.tabIndex, -1);

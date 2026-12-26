@@ -13,6 +13,36 @@
   const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
   const THINKING_ACTIVE_ATTR = 'data-ag-thinking-active';
   const HOST_THINKING_ACTIVE_ATTR = 'data-thinking-active';
+  const LITE_MODE_ATTR = 'data-ag-lite-mode';
+  const LITE_MODE_EVENT_NAMES = Object.freeze(['ag:lite-mode-changed', 'ag-lite-mode-change']);
+
+  function readDomLiteModeFlag(docObj) {
+    if (!docObj) return null;
+    try {
+      const rootVal = typeof docObj.documentElement?.getAttribute === 'function'
+        ? docObj.documentElement.getAttribute(LITE_MODE_ATTR)
+        : null;
+      const bodyVal = typeof docObj.body?.getAttribute === 'function'
+        ? docObj.body.getAttribute(LITE_MODE_ATTR)
+        : null;
+      if (rootVal === 'true' || bodyVal === 'true') return true;
+      if (rootVal === 'false' || bodyVal === 'false') return false;
+    } catch { }
+    return null;
+  }
+
+  function extractLiteModeEventFlag(ev) {
+    if (!ev || typeof ev !== 'object') return null;
+    const detail = ev.detail;
+    if (typeof detail === 'boolean') return detail;
+    if (detail && typeof detail === 'object') {
+      const keys = ['enabled', 'active', 'liteMode', 'lite', 'litePerformanceMode'];
+      for (let i = 0; i < keys.length; i += 1) {
+        if (typeof detail[keys[i]] === 'boolean') return detail[keys[i]];
+      }
+    }
+    return null;
+  }
 
   function isMorphPageHidden(ownerDoc, ownerWin) {
     try {
@@ -1404,6 +1434,152 @@
     }
     .ag-v2-mtb-root[data-reduced-motion="true"] { --ag-mtb-dur-open: 0ms; --ag-mtb-dur-close: 0ms; --ag-mtb-dur-pill: 0ms; --ag-mtb-dur-flip: 0ms; }
     .ag-v2-mtb-root[data-reduced-motion="true"] *, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-shell, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-group, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-pill, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-sub-btn, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-close-btn, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-quota-preview, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-svg--ring, .ag-v2-mtb-root[data-reduced-motion="true"] .ag-v2-mtb-retract-handle { transition-duration: 0ms !important; animation: none !important; }
+
+    html[data-ag-lite-mode="true"] .ag-v2-mtb-root,
+    body[data-ag-lite-mode="true"] .ag-v2-mtb-root,
+    :host([data-ag-lite-mode="true"]) .ag-v2-mtb-root,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-v2-mtb-root,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-v2-mtb-root,
+    .ag-v2-mtb-root[data-ag-lite-mode="true"] {
+      --ag-mtb-surface: #1b1d24;
+      --ag-mtb-border: rgba(255, 255, 255, 0.20);
+      --ag-mtb-border-subtle: rgba(255, 255, 255, 0.14);
+      --ag-mtb-tray-bg: #242733;
+      --ag-mtb-tray-border: rgba(255, 255, 255, 0.16);
+      --ag-mtb-pill-shadow: none;
+      --ag-mtb-dur-open: 0ms;
+      --ag-mtb-dur-close: 0ms;
+      --ag-mtb-dur-pill: 0ms;
+      --ag-mtb-dur-flip: 0ms;
+    }
+    html[data-ag-lite-mode="true"] .ag-v2-mtb-root .ag-v2-mtb-shell,
+    body[data-ag-lite-mode="true"] .ag-v2-mtb-root .ag-v2-mtb-shell,
+    :host([data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-shell,
+    :host([data-dynbg-thinking="true"][data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-shell,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-shell,
+    :host-context(html.ag-dynbg-active[data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-shell,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-shell,
+    .ag-v2-mtb-root[data-ag-lite-mode="true"] .ag-v2-mtb-shell,
+    html[data-ag-lite-mode="true"] .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    body[data-ag-lite-mode="true"] .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    :host([data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    :host([data-dynbg-thinking="true"][data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    :host-context(html.ag-dynbg-active[data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    .ag-v2-mtb-root[data-ag-lite-mode="true"] .ag-v2-mtb-retract-handle,
+    html[data-ag-lite-mode="true"] .ag-v2-mtb-root .ag-v2-mtb-quota-preview,
+    body[data-ag-lite-mode="true"] .ag-v2-mtb-root .ag-v2-mtb-quota-preview,
+    :host([data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-quota-preview,
+    :host([data-dynbg-thinking="true"][data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-quota-preview,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-quota-preview,
+    :host-context(html.ag-dynbg-active[data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-quota-preview,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-quota-preview,
+    .ag-v2-mtb-root[data-ag-lite-mode="true"] .ag-v2-mtb-quota-preview {
+      background: #1b1d24 !important;
+      border-color: rgba(255, 255, 255, 0.20) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      box-shadow: none !important;
+    }
+    html[data-ag-lite-mode="true"].ag-dynbg-light .ag-v2-mtb-root,
+    html[data-ag-lite-mode="true"] [data-theme="light"] .ag-v2-mtb-root,
+    body[data-ag-lite-mode="true"] [data-theme="light"] .ag-v2-mtb-root,
+    [data-theme="light"] .ag-v2-mtb-root[data-ag-lite-mode="true"],
+    :host-context(html[data-ag-lite-mode="true"].ag-dynbg-light) .ag-v2-mtb-root,
+    :host-context(html[data-ag-lite-mode="true"]):host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-v2-mtb-root,
+    :host-context(html[data-ag-lite-mode="true"]):host([data-panel-tone="light"]) .ag-v2-mtb-root,
+    :host-context(body[data-ag-lite-mode="true"]):host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-v2-mtb-root,
+    :host-context(body[data-ag-lite-mode="true"]):host([data-panel-tone="light"]) .ag-v2-mtb-root,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])[data-ag-lite-mode="true"]) .ag-v2-mtb-root,
+    :host([data-panel-tone="light"][data-ag-lite-mode="true"]) .ag-v2-mtb-root {
+      --ag-mtb-surface: #ffffff;
+      --ag-mtb-border: rgba(15, 23, 42, 0.20);
+      --ag-mtb-border-subtle: rgba(15, 23, 42, 0.14);
+      --ag-mtb-text-primary: #111827;
+      --ag-mtb-text-secondary: #374151;
+      --ag-mtb-text-muted: #4b5563;
+      --ag-mtb-tray-bg: #eef2f7;
+      --ag-mtb-tray-border: rgba(15, 23, 42, 0.16);
+      --ag-mtb-pill-shadow: none;
+    }
+    html[data-ag-lite-mode="true"].ag-dynbg-light .ag-v2-mtb-root .ag-v2-mtb-shell,
+    html[data-ag-lite-mode="true"] [data-theme="light"] .ag-v2-mtb-root .ag-v2-mtb-shell,
+    body[data-ag-lite-mode="true"] [data-theme="light"] .ag-v2-mtb-root .ag-v2-mtb-shell,
+    [data-theme="light"] .ag-v2-mtb-root[data-ag-lite-mode="true"] .ag-v2-mtb-shell,
+    :host-context(html[data-ag-lite-mode="true"].ag-dynbg-light) .ag-v2-mtb-root .ag-v2-mtb-shell,
+    :host-context(html.ag-dynbg-active.ag-dynbg-light[data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-shell,
+    :host-context(html[data-ag-lite-mode="true"]):host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-v2-mtb-root .ag-v2-mtb-shell,
+    :host-context(html[data-ag-lite-mode="true"]):host([data-panel-tone="light"]) .ag-v2-mtb-root .ag-v2-mtb-shell,
+    :host-context(body[data-ag-lite-mode="true"]):host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-v2-mtb-root .ag-v2-mtb-shell,
+    :host-context(body[data-ag-lite-mode="true"]):host([data-panel-tone="light"]) .ag-v2-mtb-root .ag-v2-mtb-shell,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])[data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-shell,
+    :host([data-panel-tone="light"][data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-shell,
+    html[data-ag-lite-mode="true"].ag-dynbg-light .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    html[data-ag-lite-mode="true"] [data-theme="light"] .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    body[data-ag-lite-mode="true"] [data-theme="light"] .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    [data-theme="light"] .ag-v2-mtb-root[data-ag-lite-mode="true"] .ag-v2-mtb-retract-handle,
+    :host-context(html[data-ag-lite-mode="true"].ag-dynbg-light) .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    :host-context(html.ag-dynbg-active.ag-dynbg-light[data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    :host-context(html[data-ag-lite-mode="true"]):host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    :host-context(html[data-ag-lite-mode="true"]):host([data-panel-tone="light"]) .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    :host-context(body[data-ag-lite-mode="true"]):host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    :host-context(body[data-ag-lite-mode="true"]):host([data-panel-tone="light"]) .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])[data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    :host([data-panel-tone="light"][data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-retract-handle,
+    html[data-ag-lite-mode="true"].ag-dynbg-light .ag-v2-mtb-root .ag-v2-mtb-quota-preview,
+    html[data-ag-lite-mode="true"] [data-theme="light"] .ag-v2-mtb-root .ag-v2-mtb-quota-preview,
+    body[data-ag-lite-mode="true"] [data-theme="light"] .ag-v2-mtb-root .ag-v2-mtb-quota-preview,
+    [data-theme="light"] .ag-v2-mtb-root[data-ag-lite-mode="true"] .ag-v2-mtb-quota-preview,
+    :host-context(html[data-ag-lite-mode="true"].ag-dynbg-light) .ag-v2-mtb-root .ag-v2-mtb-quota-preview,
+    :host-context(html.ag-dynbg-active.ag-dynbg-light[data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-quota-preview,
+    :host-context(html[data-ag-lite-mode="true"]):host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-v2-mtb-root .ag-v2-mtb-quota-preview,
+    :host-context(html[data-ag-lite-mode="true"]):host([data-panel-tone="light"]) .ag-v2-mtb-root .ag-v2-mtb-quota-preview,
+    :host-context(body[data-ag-lite-mode="true"]):host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-v2-mtb-root .ag-v2-mtb-quota-preview,
+    :host-context(body[data-ag-lite-mode="true"]):host([data-panel-tone="light"]) .ag-v2-mtb-root .ag-v2-mtb-quota-preview,
+    :host([data-theme="light"]:not([data-panel-tone="dark"])[data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-quota-preview,
+    :host([data-panel-tone="light"][data-ag-lite-mode="true"]) .ag-v2-mtb-root .ag-v2-mtb-quota-preview {
+      background: #ffffff !important;
+      border-color: rgba(15, 23, 42, 0.20) !important;
+      color: #111827 !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      box-shadow: none !important;
+    }
+    html[data-ag-lite-mode="true"] .ag-v2-mtb-root *,
+    html[data-ag-lite-mode="true"] .ag-v2-mtb-root *::before,
+    html[data-ag-lite-mode="true"] .ag-v2-mtb-root *::after,
+    body[data-ag-lite-mode="true"] .ag-v2-mtb-root *,
+    body[data-ag-lite-mode="true"] .ag-v2-mtb-root *::before,
+    body[data-ag-lite-mode="true"] .ag-v2-mtb-root *::after,
+    :host([data-ag-lite-mode="true"]) .ag-v2-mtb-root *,
+    :host([data-ag-lite-mode="true"]) .ag-v2-mtb-root *::before,
+    :host([data-ag-lite-mode="true"]) .ag-v2-mtb-root *::after,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-v2-mtb-root *,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-v2-mtb-root *::before,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-v2-mtb-root *::after,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-v2-mtb-root *,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-v2-mtb-root *::before,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-v2-mtb-root *::after,
+    .ag-v2-mtb-root[data-ag-lite-mode="true"] *,
+    .ag-v2-mtb-root[data-ag-lite-mode="true"] *::before,
+    .ag-v2-mtb-root[data-ag-lite-mode="true"] *::after {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      animation: none !important;
+      animation-play-state: paused !important;
+      transition: none !important;
+      transition-duration: 0s !important;
+      will-change: auto !important;
+    }
+    html[data-ag-lite-mode="true"] .ag-v2-mtb-pill,
+    body[data-ag-lite-mode="true"] .ag-v2-mtb-pill,
+    :host([data-ag-lite-mode="true"]) .ag-v2-mtb-pill,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-v2-mtb-pill,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-v2-mtb-pill,
+    .ag-v2-mtb-root[data-ag-lite-mode="true"] .ag-v2-mtb-pill {
+      box-shadow: none !important;
+    }
   `;
 
   function svgEl(doc, tag, attrs = {}, children = []) {
@@ -1939,6 +2115,8 @@
         tokMax: 145,
         geomSig: '',
         isPageHidden: false,
+        liteMode: false,
+        liteModeEventState: null,
         pendingRenderOnVisible: false,
         ownerWin: null,
         interactionEpoch: 0,
@@ -2256,7 +2434,7 @@
         }
 
         clearPendingCollapseTimer(st);
-        const rawDelay = st.reducedMotion ? 0 : Math.round((prevTool === toolId ? 85 : 165) * st.speedMult);
+        const rawDelay = (st.reducedMotion || st.liteMode) ? 0 : Math.round((prevTool === toolId ? 85 : 165) * st.speedMult);
         if (rawDelay <= 0) {
           setGroupOpenState(st, groupId, false, true);
         } else {
@@ -2600,12 +2778,43 @@
       };
       const outsideEventType = resolveOutsideCloseEventType(ownerWin);
       let syncedThinkingHost = null;
+      let syncedLiteHost = null;
       const resolveThinkingHost = () => {
         try {
           const rn = typeof st.root?.getRootNode === 'function' ? st.root.getRootNode() : null;
           if (rn && rn.host) return rn.host;
         } catch { }
         return null;
+      };
+      const isLiteModeNow = () => {
+        const domFlag = readDomLiteModeFlag(ownerDoc);
+        if (domFlag !== null) return domFlag;
+        return st.liteModeEventState === true;
+      };
+      const syncLiteMode = (ev = null) => {
+        try {
+          if (ev) {
+            const domFlag = readDomLiteModeFlag(ownerDoc);
+            const evFlag = extractLiteModeEventFlag(ev);
+            if (domFlag !== null) st.liteModeEventState = null;
+            else if (evFlag !== null) st.liteModeEventState = evFlag;
+            else st.liteModeEventState = null;
+          }
+          const active = isLiteModeNow();
+          st.liteMode = active;
+          const shadowHost = resolveThinkingHost();
+          if (syncedLiteHost && syncedLiteHost !== shadowHost) {
+            removeAttrIfPresent(syncedLiteHost, LITE_MODE_ATTR);
+          }
+          syncedLiteHost = shadowHost;
+          if (active) {
+            if (st.root) setAttrIfChanged(st.root, LITE_MODE_ATTR, 'true');
+            if (shadowHost) setAttrIfChanged(shadowHost, LITE_MODE_ATTR, 'true');
+          } else {
+            if (st.root) removeAttrIfPresent(st.root, LITE_MODE_ATTR);
+            if (shadowHost) removeAttrIfPresent(shadowHost, LITE_MODE_ATTR);
+          }
+        } catch { }
       };
       const syncThinkingActive = () => {
         try {
@@ -2626,25 +2835,42 @@
       };
       let thinkingObserver = null;
       const MutationObserverCtor = ownerWin?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
-      if (ownerDoc.documentElement && typeof MutationObserverCtor === 'function') {
+      if ((ownerDoc.documentElement || ownerDoc.body) && typeof MutationObserverCtor === 'function') {
         try {
           thinkingObserver = new MutationObserverCtor(() => {
             syncThinkingActive();
+            syncLiteMode();
           });
-          thinkingObserver.observe(ownerDoc.documentElement, {
-            attributes: true,
-            attributeFilter: [THINKING_ACTIVE_ATTR]
-          });
+          if (ownerDoc.documentElement) {
+            thinkingObserver.observe(ownerDoc.documentElement, {
+              attributes: true,
+              attributeFilter: [THINKING_ACTIVE_ATTR, LITE_MODE_ATTR]
+            });
+          }
+          if (ownerDoc.body && ownerDoc.body !== ownerDoc.documentElement) {
+            thinkingObserver.observe(ownerDoc.body, {
+              attributes: true,
+              attributeFilter: [LITE_MODE_ATTR]
+            });
+          }
         } catch {
           thinkingObserver = null;
         }
       }
+      const onLiteModeEvent = (ev) => {
+        syncLiteMode(ev);
+      };
       syncThinkingActive();
+      syncLiteMode();
       syncPageHidden();
       ownerDoc.addEventListener('visibilitychange', syncPageHidden);
       ownerWin?.addEventListener?.('resize', syncPageHidden);
       ownerWin?.addEventListener?.('focus', syncPageHidden);
       ownerWin?.addEventListener?.('blur', onBlurSyncHidden);
+      for (let i = 0; i < LITE_MODE_EVENT_NAMES.length; i += 1) {
+        ownerWin?.addEventListener?.(LITE_MODE_EVENT_NAMES[i], onLiteModeEvent);
+        ownerDoc.addEventListener(LITE_MODE_EVENT_NAMES[i], onLiteModeEvent);
+      }
       ownerDoc.addEventListener(outsideEventType, handleOutsidePointerDown, true);
       ownerDoc.addEventListener('keydown', handleKeyDown);
       st.cleanupFns.push(() => {
@@ -2653,14 +2879,27 @@
           thinkingObserver = null;
         }
         try {
-          if (st.root) removeAttrIfPresent(st.root, HOST_THINKING_ACTIVE_ATTR);
-          const shadowHost = syncedThinkingHost || resolveThinkingHost();
-          if (shadowHost) removeAttrIfPresent(shadowHost, HOST_THINKING_ACTIVE_ATTR);
+          if (st.root) {
+            removeAttrIfPresent(st.root, HOST_THINKING_ACTIVE_ATTR);
+            removeAttrIfPresent(st.root, LITE_MODE_ATTR);
+          }
+          const shadowHost = syncedThinkingHost || syncedLiteHost || resolveThinkingHost();
+          if (shadowHost) {
+            removeAttrIfPresent(shadowHost, HOST_THINKING_ACTIVE_ATTR);
+            removeAttrIfPresent(shadowHost, LITE_MODE_ATTR);
+          }
           syncedThinkingHost = null;
+          syncedLiteHost = null;
+          st.liteMode = false;
+          st.liteModeEventState = null;
         } catch { }
         if (blurSyncTimer) {
           try { clearTimeout(blurSyncTimer); } catch { }
           blurSyncTimer = null;
+        }
+        for (let i = 0; i < LITE_MODE_EVENT_NAMES.length; i += 1) {
+          ownerWin?.removeEventListener?.(LITE_MODE_EVENT_NAMES[i], onLiteModeEvent);
+          ownerDoc.removeEventListener(LITE_MODE_EVENT_NAMES[i], onLiteModeEvent);
         }
         ownerDoc.removeEventListener('visibilitychange', syncPageHidden);
         ownerWin?.removeEventListener?.('resize', syncPageHidden);
@@ -2727,6 +2966,7 @@
           ttftTurns: st.ttftTurns,
           needleAngle: st.needleAngle,
           isPageHidden: st.isPageHidden,
+          liteMode: Boolean(st.liteMode),
           pendingRenderOnVisible: Boolean(st.pendingRenderOnVisible),
           uiRenderCount: st.uiRenderCount,
           uiShortCircuitCount: st.uiShortCircuitCount,
@@ -3168,11 +3408,17 @@
       return false;
     }
 
+    function isControllerLiteMode() {
+      const domFlag = readDomLiteModeFlag(doc);
+      if (domFlag !== null) return domFlag;
+      return Boolean(rootEl && getOrCreateMorphState(rootEl).liteMode);
+    }
+
     function triggerQuotaRefreshPulse(pending = null) {
       if (!rootEl) return;
       const slot = byId(rootEl, 'ag-v2-mtb-slot-ring-primary');
       if (!slot) return;
-      if (isControllerDocHidden() || isControllerReducedMotion()) {
+      if (isControllerDocHidden() || isControllerReducedMotion() || isControllerLiteMode()) {
         slot.setAttribute('data-refreshing', 'false');
         return;
       }
@@ -3747,6 +3993,7 @@
           hiddenDeferCount,
           hasPendingHiddenSnapshot: Boolean(pendingHiddenSnapshot),
           pendingRenderOnVisible: Boolean(pendingRenderOnVisible || u.pendingRenderOnVisible),
+          liteMode: Boolean(u.liteMode),
           lastSignature: lastSnapshotSig
         };
       },
@@ -3767,6 +4014,7 @@
     VALID_STATUS_PIN_MODES,
     VALID_CLI_COLOR_MODES,
     MINIMIZED_SCREEN_COORD_THRESHOLD,
+    LITE_MODE_ATTR,
     isMorphPageHidden,
     MTB_I18N,
     MTB_PROD_CSS,

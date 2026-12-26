@@ -1385,7 +1385,7 @@ test('R29-10.1: theme-tri-switch converges pendingSyncMode after transition, def
   sw.dispose();
 });
 
-test('R29-10.2: sidebar-account short-circuits both hidden checks at -30000, clamps 2.43.1 right-pane .agy-sheet popovers to viewport, mutually closes quotaCardOpen, and preserves 21-flag 3D wheel & HK flag', () => {
+test('R29-10.2: sidebar-account short-circuits both hidden checks at -30000, clamps 2.43.1 right-pane .agy-sheet popovers to viewport, mutually closes quotaCardOpen, and preserves 32-flag 3D wheel & HK flag', () => {
   const env = createSidebarMockEnv();
   try {
     const leftSidebar = env.doc.createElement('aside');
@@ -1524,7 +1524,11 @@ test('R29-10.2: sidebar-account short-circuits both hidden checks at -30000, cla
     assert.equal(langView.classList.contains('sa-language-wheel-overlay'), true);
 
     const wheelItems = langView.querySelectorAll('.sa-lw-item');
-    assert.equal(wheelItems.length, 21);
+    assert.equal(wheelItems.length, 32);
+    for (const item of wheelItems) {
+      const fc = item.getAttribute('data-flag-code');
+      assert.ok(fc && fc !== 'AUTO');
+    }
     const hkFlag = langView.querySelector('[data-lang-code="zh-TW"]');
     assert.ok(hkFlag);
     assert.equal(hkFlag.getAttribute('data-flag-code'), 'HK');

@@ -454,7 +454,37 @@ const AGStatusPill = (function () {
 
   const STATUS_STORAGE_KEY = 'ag_session_status_map_v1';
   const THINKING_ACTIVE_ATTR = 'data-ag-thinking-active';
+  const LITE_MODE_ATTR = 'data-ag-lite-mode';
+  const LITE_MODE_EVENT_NAMES = Object.freeze(['ag:lite-mode-changed', 'ag-lite-mode-change']);
   const THINKING_IDLE_TIMEOUT_MS = 12000;
+
+  function readDomLiteModeFlag(docObj) {
+    if (!docObj) return null;
+    try {
+      const rootVal = typeof docObj.documentElement?.getAttribute === 'function'
+        ? docObj.documentElement.getAttribute(LITE_MODE_ATTR)
+        : null;
+      const bodyVal = typeof docObj.body?.getAttribute === 'function'
+        ? docObj.body.getAttribute(LITE_MODE_ATTR)
+        : null;
+      if (rootVal === 'true' || bodyVal === 'true') return true;
+      if (rootVal === 'false' || bodyVal === 'false') return false;
+    } catch { }
+    return null;
+  }
+
+  function extractLiteModeEventFlag(ev) {
+    if (!ev || typeof ev !== 'object') return null;
+    const detail = ev.detail;
+    if (typeof detail === 'boolean') return detail;
+    if (detail && typeof detail === 'object') {
+      const keys = ['enabled', 'active', 'liteMode', 'lite', 'litePerformanceMode'];
+      for (let i = 0; i < keys.length; i += 1) {
+        if (typeof detail[keys[i]] === 'boolean') return detail[keys[i]];
+      }
+    }
+    return null;
+  }
   const MINIMIZED_SCREEN_COORD_THRESHOLD = -30000;
   const CHAT_STREAM_NOISE_TESTIDS = new Set([
     'conversation-view',
@@ -799,6 +829,71 @@ const AGStatusPill = (function () {
       .ag-status-pill-btn:active, .ag-status-pill-caret-btn:active { transform: none !important; }
       .ag-status-pill-host *, .ag-status-pill-host *::before, .ag-status-pill-host *::after { animation: none !important; }
     }
+    html[data-ag-lite-mode="true"] .ag-status-pill-scope .ag-status-pill-shell,
+    body[data-ag-lite-mode="true"] .ag-status-pill-scope .ag-status-pill-shell,
+    :host([data-ag-lite-mode="true"]) .ag-status-pill-scope .ag-status-pill-shell,
+    :host([data-dynbg-thinking="true"][data-ag-lite-mode="true"]) .ag-status-pill-scope .ag-status-pill-shell,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-status-pill-scope .ag-status-pill-shell,
+    :host-context(html.ag-dynbg-active[data-ag-lite-mode="true"]) .ag-status-pill-scope .ag-status-pill-shell,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-status-pill-scope .ag-status-pill-shell,
+    .ag-status-pill-scope[data-ag-lite-mode="true"] .ag-status-pill-shell {
+      background-color: color-mix(in srgb, #181a20 84%, var(--ag-status-pill-text, #f59e0b) 16%) !important;
+      border-color: color-mix(in srgb, #181a20 64%, var(--ag-status-pill-text, #f59e0b) 36%) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      box-shadow: none !important;
+    }
+    html[data-ag-lite-mode="true"].ag-dynbg-light .ag-status-pill-scope .ag-status-pill-shell,
+    :host([data-ag-lite-mode="true"]) .ag-status-pill-scope[data-theme="light"] .ag-status-pill-shell,
+    :host([data-dynbg-thinking="true"][data-ag-lite-mode="true"]) .ag-status-pill-scope[data-theme="light"] .ag-status-pill-shell,
+    :host-context(html[data-ag-lite-mode="true"].ag-dynbg-light) .ag-status-pill-scope .ag-status-pill-shell,
+    :host-context(html.ag-dynbg-active.ag-dynbg-light[data-ag-lite-mode="true"]) .ag-status-pill-scope .ag-status-pill-shell,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-status-pill-scope[data-theme="light"] .ag-status-pill-shell,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-status-pill-scope[data-theme="light"] .ag-status-pill-shell,
+    .ag-status-pill-scope[data-theme="light"][data-ag-lite-mode="true"] .ag-status-pill-shell {
+      background-color: color-mix(in srgb, #ffffff 86%, var(--ag-status-pill-text, #b45309) 14%) !important;
+      border-color: color-mix(in srgb, #ffffff 68%, var(--ag-status-pill-text, #b45309) 32%) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      box-shadow: none !important;
+    }
+    :host([data-ag-lite-mode="true"]) .ag-status-pill-shell:has(:focus-visible),
+    :host-context(html[data-ag-lite-mode="true"]) .ag-status-pill-shell:has(:focus-visible),
+    :host-context(body[data-ag-lite-mode="true"]) .ag-status-pill-shell:has(:focus-visible),
+    .ag-status-pill-scope[data-ag-lite-mode="true"] .ag-status-pill-shell:has(:focus-visible) {
+      box-shadow: 0 0 0 2px var(--ag-status-pill-focus-ring) !important;
+    }
+    :host([data-ag-lite-mode="true"]) *,
+    :host([data-ag-lite-mode="true"]) *::before,
+    :host([data-ag-lite-mode="true"]) *::after,
+    :host-context(html[data-ag-lite-mode="true"]) *,
+    :host-context(html[data-ag-lite-mode="true"]) *::before,
+    :host-context(html[data-ag-lite-mode="true"]) *::after,
+    :host-context(body[data-ag-lite-mode="true"]) *,
+    :host-context(body[data-ag-lite-mode="true"]) *::before,
+    :host-context(body[data-ag-lite-mode="true"]) *::after,
+    .ag-status-pill-scope[data-ag-lite-mode="true"],
+    .ag-status-pill-scope[data-ag-lite-mode="true"] *,
+    .ag-status-pill-scope[data-ag-lite-mode="true"] *::before,
+    .ag-status-pill-scope[data-ag-lite-mode="true"] *::after {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      animation: none !important;
+      animation-play-state: paused !important;
+      transition: none !important;
+      transition-duration: 0s !important;
+      will-change: auto !important;
+    }
+    :host([data-ag-lite-mode="true"]) .ag-status-pill-btn:active,
+    :host([data-ag-lite-mode="true"]) .ag-status-pill-caret-btn:active,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-status-pill-btn:active,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-status-pill-caret-btn:active,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-status-pill-btn:active,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-status-pill-caret-btn:active,
+    .ag-status-pill-scope[data-ag-lite-mode="true"] .ag-status-pill-btn:active,
+    .ag-status-pill-scope[data-ag-lite-mode="true"] .ag-status-pill-caret-btn:active {
+      transform: none !important;
+    }
   `;
 
   const MENU_CSS = `
@@ -946,6 +1041,69 @@ const AGStatusPill = (function () {
       .ag-sp-item, .ag-sp-auto-btn, .ag-sp-clear-btn, .ag-sp-archive-btn { transition: none !important; }
       .ag-sp-item:active, .ag-sp-auto-btn:active, .ag-sp-clear-btn:active, .ag-sp-archive-btn:active { transform: none !important; }
     }
+    :host([data-ag-lite-mode="true"]) .ag-sp-menu,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-sp-menu,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-sp-menu,
+    .ag-sp-menu[data-ag-lite-mode="true"] {
+      background: #1b1d24 !important;
+      border-color: rgba(255, 255, 255, 0.22) !important;
+      color: #f4f4f7 !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      box-shadow: none !important;
+      animation: none !important;
+      transition: none !important;
+      transition-duration: 0s !important;
+      will-change: auto !important;
+    }
+    :host([data-ag-lite-mode="true"]) .ag-sp-menu[data-theme="light"],
+    :host-context(html[data-ag-lite-mode="true"]) .ag-sp-menu[data-theme="light"],
+    :host-context(body[data-ag-lite-mode="true"]) .ag-sp-menu[data-theme="light"],
+    .ag-sp-menu[data-theme="light"][data-ag-lite-mode="true"] {
+      background: #ffffff !important;
+      border-color: rgba(15, 23, 42, 0.22) !important;
+      color: #111827 !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      box-shadow: none !important;
+    }
+    :host([data-ag-lite-mode="true"]) .ag-sp-menu *,
+    :host([data-ag-lite-mode="true"]) .ag-sp-menu *::before,
+    :host([data-ag-lite-mode="true"]) .ag-sp-menu *::after,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-sp-menu *,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-sp-menu *::before,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-sp-menu *::after,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-sp-menu *,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-sp-menu *::before,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-sp-menu *::after,
+    .ag-sp-menu[data-ag-lite-mode="true"] *,
+    .ag-sp-menu[data-ag-lite-mode="true"] *::before,
+    .ag-sp-menu[data-ag-lite-mode="true"] *::after {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      animation: none !important;
+      transition: none !important;
+      transition-duration: 0s !important;
+      will-change: auto !important;
+    }
+    :host([data-ag-lite-mode="true"]) .ag-sp-item:active,
+    :host([data-ag-lite-mode="true"]) .ag-sp-auto-btn:active,
+    :host([data-ag-lite-mode="true"]) .ag-sp-clear-btn:active,
+    :host([data-ag-lite-mode="true"]) .ag-sp-archive-btn:active,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-sp-item:active,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-sp-auto-btn:active,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-sp-clear-btn:active,
+    :host-context(html[data-ag-lite-mode="true"]) .ag-sp-archive-btn:active,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-sp-item:active,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-sp-auto-btn:active,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-sp-clear-btn:active,
+    :host-context(body[data-ag-lite-mode="true"]) .ag-sp-archive-btn:active,
+    .ag-sp-menu[data-ag-lite-mode="true"] .ag-sp-item:active,
+    .ag-sp-menu[data-ag-lite-mode="true"] .ag-sp-auto-btn:active,
+    .ag-sp-menu[data-ag-lite-mode="true"] .ag-sp-clear-btn:active,
+    .ag-sp-menu[data-ag-lite-mode="true"] .ag-sp-archive-btn:active {
+      transform: none !important;
+    }
   `;
 
   function animatePillWidth(button, previousWidth, isAnimated, hooks = {}) {
@@ -1014,6 +1172,9 @@ const AGStatusPill = (function () {
     let blurCheckTimer = null;
     let thinkingIdleTimer = null;
     let thinkingActive = false;
+    let liteModeActive = false;
+    let liteModeEventState = null;
+    let liteModeObserver = null;
     const thinkingSourceKey = `status-pill-${++statusPillThinkingSourceSeq}`;
     let deferredHiddenPatch = null;
     let appliedCount = 0;
@@ -1136,6 +1297,54 @@ const AGStatusPill = (function () {
 
     function isReducedMotion() {
       try { return Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches); } catch { return false; }
+    }
+
+    function isLiteModeActive() {
+      const domFlag = readDomLiteModeFlag(doc);
+      if (domFlag !== null) return domFlag;
+      return liteModeEventState === true;
+    }
+
+    function syncLiteModeAttr(ev = null) {
+      if (disposed) return false;
+      if (ev) {
+        const domFlag = readDomLiteModeFlag(doc);
+        const evFlag = extractLiteModeEventFlag(ev);
+        if (domFlag !== null) {
+          liteModeEventState = null;
+        } else if (evFlag !== null) {
+          liteModeEventState = evFlag;
+        } else {
+          liteModeEventState = null;
+        }
+      }
+      const next = isLiteModeActive();
+      liteModeActive = next;
+      const targets = [hostEl, rootBox, menuHost, menuCard];
+      for (let i = 0; i < targets.length; i += 1) {
+        const el = targets[i];
+        if (!el) continue;
+        if (next) {
+          if (el.getAttribute?.(LITE_MODE_ATTR) !== 'true') el.setAttribute?.(LITE_MODE_ATTR, 'true');
+        } else if (el.hasAttribute?.(LITE_MODE_ATTR) || el.getAttribute?.(LITE_MODE_ATTR) !== null) {
+          el.removeAttribute?.(LITE_MODE_ATTR);
+        }
+      }
+      const motionAllowedNow = !isReducedMotion() && !next;
+      const animStr = motionAllowedNow ? 'true' : 'false';
+      if (rootBox.getAttribute?.('data-animated') !== animStr) {
+        rootBox.setAttribute?.('data-animated', animStr);
+      }
+      if (next) {
+        if (morphTimer) {
+          cancelTimeout(morphTimer);
+          morphTimer = null;
+        }
+        rootBox.classList?.remove?.('ag-status-pill-is-morphing');
+        clearActiveWidthTransition({ resetInline: true });
+        measuredShellWidthValid = false;
+      }
+      return next;
     }
 
     function scheduleTimeout(fn, delayMs) {
@@ -1303,7 +1512,7 @@ const AGStatusPill = (function () {
       const copy = getPillUiCopy(currentLangKey);
       const nextLabel = precomputedLabel || formatPillDisplayLabel(clean, currentLangKey, currentPercent, currentCustomLabel);
       const hiddenNow = isDocumentHidden();
-      const motionAllowed = typeof precomputedMotionAllowed === 'boolean' ? precomputedMotionAllowed : !isReducedMotion();
+      const motionAllowed = typeof precomputedMotionAllowed === 'boolean' ? precomputedMotionAllowed : (!isReducedMotion() && !isLiteModeActive());
       const animated = animate && motionAllowed && !hiddenNow;
       const effectiveTierColor = resolveStatusTierColor(clean, currentTheme, currentTierColor);
       const visualSig = precomputedSig || buildStatusPillSignature({
@@ -1719,6 +1928,7 @@ const AGStatusPill = (function () {
         patchMenuSelectionAndTheme();
       }
       resetMenuArchiveState({ force: true });
+      syncLiteModeAttr();
       menuCard.hidden = false;
       menuHost.hidden = false;
       if (!positionMenu()) {
@@ -1918,7 +2128,8 @@ const AGStatusPill = (function () {
         ? normalizeStatus(effPatch.status, { allowNone: true })
         : currentStatus;
       setThinkingActive(resolveThinkingActiveFromPatch(effPatch, nextSt));
-      const motionAllowed = !isReducedMotion();
+      syncLiteModeAttr();
+      const motionAllowed = !isReducedMotion() && !isLiteModeActive();
       const nextLabel = formatPillDisplayLabel(nextSt, nextLangKey, nextPercent, nextCustomLabel);
       const effectiveTierColor = resolveStatusTierColor(nextSt, nextTheme, nextTierColor);
       const nextSig = buildStatusPillSignature({
@@ -1985,6 +2196,7 @@ const AGStatusPill = (function () {
           return;
         }
         measuredShellWidthValid = false;
+        syncLiteModeAttr();
         if (deferredHiddenPatch && !disposed) {
           const patchToFlush = deferredHiddenPatch;
           deferredHiddenPatch = null;
@@ -2006,11 +2218,31 @@ const AGStatusPill = (function () {
         }, 80);
       } catch { }
     };
+    const onLiteModeEvent = (ev) => {
+      syncLiteModeAttr(ev);
+    };
+    syncLiteModeAttr();
     syncPillPageHidden();
     doc.addEventListener?.('visibilitychange', syncPillPageHidden);
     win.addEventListener?.('resize', syncPillPageHidden);
     win.addEventListener?.('focus', syncPillPageHidden);
     win.addEventListener?.('blur', onPillBlurCheck);
+    for (let i = 0; i < LITE_MODE_EVENT_NAMES.length; i += 1) {
+      win.addEventListener?.(LITE_MODE_EVENT_NAMES[i], onLiteModeEvent);
+      doc.addEventListener?.(LITE_MODE_EVENT_NAMES[i], onLiteModeEvent);
+    }
+    const LiteMoCtor = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+    if (typeof LiteMoCtor === 'function' && (doc.documentElement || doc.body)) {
+      try {
+        liteModeObserver = new LiteMoCtor(() => {
+          syncLiteModeAttr();
+        });
+        if (doc.documentElement) liteModeObserver.observe(doc.documentElement, { attributes: true, attributeFilter: [LITE_MODE_ATTR] });
+        if (doc.body && doc.body !== doc.documentElement) liteModeObserver.observe(doc.body, { attributes: true, attributeFilter: [LITE_MODE_ATTR] });
+      } catch {
+        liteModeObserver = null;
+      }
+    }
 
     function scheduleSync(patch = {}) {
       if (disposed) return;
@@ -2158,6 +2390,18 @@ const AGStatusPill = (function () {
       mountObsRafId = 0;
       try { mountObserver?.disconnect?.(); } catch { }
       mountObserver = null;
+      try { liteModeObserver?.disconnect?.(); } catch { }
+      liteModeObserver = null;
+      liteModeActive = false;
+      liteModeEventState = null;
+      try { hostEl.removeAttribute?.(LITE_MODE_ATTR); } catch { }
+      try { rootBox.removeAttribute?.(LITE_MODE_ATTR); } catch { }
+      try { menuHost?.removeAttribute?.(LITE_MODE_ATTR); } catch { }
+      try { menuCard?.removeAttribute?.(LITE_MODE_ATTR); } catch { }
+      for (let i = 0; i < LITE_MODE_EVENT_NAMES.length; i += 1) {
+        try { win.removeEventListener?.(LITE_MODE_EVENT_NAMES[i], onLiteModeEvent); } catch { }
+        try { doc.removeEventListener?.(LITE_MODE_EVENT_NAMES[i], onLiteModeEvent); } catch { }
+      }
       try { doc.removeEventListener?.('visibilitychange', syncPillPageHidden); } catch { }
       try { win.removeEventListener?.('resize', syncPillPageHidden); } catch { }
       try { win.removeEventListener?.('focus', syncPillPageHidden); } catch { }
@@ -2206,6 +2450,7 @@ const AGStatusPill = (function () {
         label: labelSpan.textContent,
         signature: lastVisualSig,
         thinkingActive,
+        liteMode: liteModeActive,
         pendingHiddenSync: Boolean(deferredHiddenPatch)
       }),
       getPerfStats: () => ({
@@ -2232,6 +2477,7 @@ const AGStatusPill = (function () {
     STATUS_TIER_COLORS,
     STATUS_STORAGE_KEY,
     THINKING_ACTIVE_ATTR,
+    LITE_MODE_ATTR,
     THINKING_IDLE_TIMEOUT_MS,
     MINIMIZED_SCREEN_COORD_THRESHOLD,
     UI_COPY,
