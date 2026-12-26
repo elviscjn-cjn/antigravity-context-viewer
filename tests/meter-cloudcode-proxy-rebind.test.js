@@ -901,3 +901,70 @@ test('12. loadCodeAssist 等待上游返回期间若并发抵达 fetchAvailableM
     await new Promise((r) => upstream.close(r));
   }
 });
+
+test('13. 外部模型启用 + autoRebind 时：首次绑定在 GetUserStatus 后补绑一次，post-loadCodeAssist 重绑不再触发 GetUserStatus', async () => {
+  const { server: upstream } = createFakeUpstream();
+  await new Promise((r) => upstream.listen(0, '127.0.0.1', r));
+  const upstreamUrl = `http://127.0.0.1:${upstream.address().port}`;
+
+  const rpcCalls = [];
+  const mockApi = {
+    origin: 'http://127.0.0.1:63301',
+    async rpc(method, payload) {
+      rpcCalls.push({ method, payload });
+      return { ok: true };
+    }
+  };
+
+  const proxy = createCloudCodeContextProxy({
+    upstreamUrl,
+    allowLoopbackUpstreamForTest: true,
+    proxyOptions: { _env: {} },
+    autoRebind: true,
+    postAuthRebindDelayMs: 35,
+    postAuthRebindCooldownMs: 30,
+    customModels: {
+      enabled: true,
+      providers: [{
+        id: 'example',
+        baseUrl: 'https://example.org/v1',
+        protocol: 'responses',
+        apiKey: 'demo-key',
+        models: [{ slot: 1610, id: 'demo-model' }]
+      }]
+    }
+  });
+
+  try {
+    const started = await proxy.applyConfig({
+      enabled: true,
+      overrides: {},
+      syncLs: true,
+      skipProbe: true,
+      rpcOptions: { api: mockApi }
+    });
+    assert.equal(started.ok, true);
+    const initMethods = rpcCalls.map((c) => c.method);
+    assert.deepEqual(
+      initMethods,
+      ['SetCloudCodeURL', 'GetMendelFlags', 'GetUserStatus', 'SetCloudCodeURL'],
+      '首次绑定外部模型刷新目录后，必须紧跟一次 SetCloudCodeURL 防止 GetUserStatus 内置 loadCodeAssist 立即失绑'
+    );
+
+    rpcCalls.length = 0;
+    await sleep(45);
+    const authRes = await sendProxyPost(started.port, '/v1internal:loadCodeAssist');
+    assert.equal(authRes.status, 200);
+
+    const deadline = Date.now() + 1500;
+    while (!proxy.getStatus().autoRebindCount && Date.now() < deadline) await sleep(10);
+
+    const rebindMethods = rpcCalls.map((c) => c.method);
+    assert.equal(proxy.getStatus().autoRebindCount, 1);
+    assert.ok(rebindMethods.includes('SetCloudCodeURL'), 'post-loadCodeAssist 必须触发 SetCloudCodeURL');
+    assert.ok(!rebindMethods.includes('GetUserStatus'), 'post-loadCodeAssist 重绑不得再调用 GetUserStatus 避免二次解绑循环');
+  } finally {
+    await proxy.stop({ restoreUpstream: false });
+    await new Promise((r) => upstream.close(r));
+  }
+});
