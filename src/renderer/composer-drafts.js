@@ -86,6 +86,8 @@
   };
 
   const LOCAL_CACHE_KEY = 'ag_composer_drafts_cache_v1';
+  const DRAFTS_CHANGED_EVENT = 'ag:composer-drafts-changed';
+  const DRAFTS_WILL_RECLAIM_EVENT = 'ag:composer-drafts-will-reclaim';
   const DEFAULT_DEBOUNCE_MS = 600;
   const DEFAULT_DRAFT_POLICY = Object.freeze({ autoSaveSeconds: 15, maxAgeDays: 7, maxEntries: 40, maxMiB: 256, includeAttachments: false });
   function normalizeDraftPolicy(raw = {}) {
@@ -1953,15 +1955,38 @@
     const pendingChipWaitCleanups = new Set();
     let scopeVisitSeq = 0;
     let consentEpoch = 0;
+    let externalWriteEpoch = 0;
+    const scopeWriteEpochs = new Map();
+
+    function getScopeWriteEpoch(key) {
+      const k = String(key || '').toLowerCase();
+      return k ? (scopeWriteEpochs.get(k) || 0) : 0;
+    }
+
+    function bumpScopeWriteEpoch(key) {
+      const k = String(key || '').toLowerCase();
+      if (!k) return 0;
+      const next = (scopeWriteEpochs.get(k) || 0) + 1;
+      scopeWriteEpochs.set(k, next);
+      if (scopeWriteEpochs.size > 128) {
+        const oldest = scopeWriteEpochs.keys().next().value;
+        if (oldest !== undefined) scopeWriteEpochs.delete(oldest);
+      }
+      return next;
+    }
 
     function enqueueWrite(key, action) {
       const previous = writes.get(key) || clearAllInFlight;
       const epoch = consentEpoch;
+      const extEpoch = externalWriteEpoch;
+      const scopeEpoch = getScopeWriteEpoch(key);
       const run = async () => {
-        if (!enabled || epoch !== consentEpoch) return { ok: false };
+        if (!enabled || epoch !== consentEpoch || extEpoch !== externalWriteEpoch || scopeEpoch !== getScopeWriteEpoch(key)) {
+          return { ok: true, skipped: true };
+        }
         let result;
         try { result = await action(); } catch { result = { ok: false }; }
-        if (enabled && !disposed && epoch === consentEpoch) {
+        if (enabled && !disposed && epoch === consentEpoch && extEpoch === externalWriteEpoch && scopeEpoch === getScopeWriteEpoch(key)) {
           if (result?.ok === false && !writeErrorVisible) {
             emitToast(getDraftsCopy(getLangNow()).writeFailedToast, 'err', { persistent: true, key: 'composer-draft-write' });
           } else if (result?.ok !== false && writeErrorVisible) {
@@ -4139,11 +4164,15 @@
       for (const timer of chipBindTimers) clearTimeout(timer);
       chipBindTimers.clear();
     }
-    function clearPendingChipWaits() {
+    function clearPendingChipWaits(targetScopeKeysLower = null) {
+      const hasFilter = targetScopeKeysLower instanceof Set && targetScopeKeysLower.size > 0;
       for (const cancel of Array.from(pendingChipWaitCleanups)) {
+        if (hasFilter && (!cancel.scopeKeyLower || !targetScopeKeysLower.has(cancel.scopeKeyLower))) {
+          continue;
+        }
         try { cancel(); } catch { }
       }
-      pendingChipWaitCleanups.clear();
+      if (!hasFilter) pendingChipWaitCleanups.clear();
     }
     function invalidateFileWrites(scopeKey) {
       fileWrites.delete(scopeKey);
@@ -4186,6 +4215,9 @@
           resolve(chips);
         };
         const cancel = () => finish([]);
+        if (typeof opts.scopeKey === 'string' && opts.scopeKey.trim()) {
+          cancel.scopeKeyLower = opts.scopeKey.trim().toLowerCase();
+        }
         pendingChipWaitCleanups.add(cancel);
 
         const inspect = () => {
@@ -4496,16 +4528,20 @@
       const beforeChips = new Set(queryAttachmentChips(area));
       const startEpoch = fileEpoch;
       const startConsentEpoch = consentEpoch;
+      const startExtEpoch = externalWriteEpoch;
+      const startScopeEpoch = getScopeWriteEpoch(key);
 
       const isWaitStillValid = () => (
         enabled && started && !disposed && !scopePending && policy.includeAttachments && !clearAllInFlight && !isProgrammaticSubmitNow()
         && startEpoch === fileEpoch && startConsentEpoch === consentEpoch
+        && startExtEpoch === externalWriteEpoch && startScopeEpoch === getScopeWriteEpoch(key)
         && editor.isConnected !== false && area.isConnected !== false
         && resolveCurrentScopeKey(editor) === key && activeScopeKey === key
       );
 
       void waitForComposerChips(area, beforeChips, {
         expectedCount: rawFiles.length,
+        scopeKey: key,
         isStillValid: isWaitStillValid
       }).then(addedChips => {
         if (!isWaitStillValid()) return;
@@ -4518,7 +4554,12 @@
         hideRecoveryBanner();
         const draft = clampDraftTextUtf8(text, MAX_DRAFT_BYTES);
         const ticket = fileWrites.get(key) || { pending: 0 };
-        const current = () => enabled && policy.includeAttachments && fileWrites.get(key) === ticket;
+        const current = () => (
+          enabled && !disposed && policy.includeAttachments && !clearAllInFlight
+          && startEpoch === fileEpoch && startConsentEpoch === consentEpoch
+          && startExtEpoch === externalWriteEpoch && startScopeEpoch === getScopeWriteEpoch(key)
+          && fileWrites.get(key) === ticket
+        );
         const rejected = [];
         const skipped = file => {
           rejected.push(file?.name?.slice(0, 48) || '…');
@@ -5722,8 +5763,214 @@
 
     let listening = false;
     let listeningForFiles = false;
+    let listeningExternalDraftsEvent = false;
+
+    function getLiveScopeKey(editorEl = undefined) {
+      if (disposed || !started) return '';
+      const ed = editorEl !== undefined
+        ? editorEl
+        : findMainComposerEditor(doc, { window: win });
+      const st = resolveScopeState(ed);
+      if (st.pending) return '';
+      return st.scopeKey || '';
+    }
+
+    function onExternalDraftsWillReclaim(ev) {
+      if (disposed || !started) return;
+      const detail = ev && typeof ev === 'object' ? (ev.detail || ev) : null;
+      if (!detail || typeof detail !== 'object' || detail.source === 'composer-drafts') return;
+      const waiters = Array.isArray(detail.waiters) ? detail.waiters : null;
+
+      if (detail.clearedAll === true || detail.mode === 'all') {
+        externalWriteEpoch += 1;
+        cancelDebounceTimer();
+        pendingDraftPayload = null;
+        resetFileCapture();
+        if (waiters) {
+          for (const p of writes.values()) {
+            if (p && typeof p.then === 'function') waiters.push(p.catch(() => {}));
+          }
+        }
+        return;
+      }
+
+      const rawKeys = Array.isArray(detail.scopeKeys) ? detail.scopeKeys : [];
+      if (rawKeys.length === 0) return;
+      const targetLower = new Set(
+        rawKeys.map((k) => normalizeStrictScopeKey(String(k || ''))).filter(Boolean).map((k) => k.toLowerCase())
+      );
+      if (targetLower.size === 0) return;
+
+      for (const lower of targetLower) {
+        bumpScopeWriteEpoch(lower);
+      }
+      clearPendingChipWaits(targetLower);
+      if (pendingDraftPayload && targetLower.has(String(pendingDraftPayload.scopeKey || '').toLowerCase())) {
+        pendingDraftPayload = null;
+        cancelDebounceTimer();
+      }
+      for (const existingKey of Array.from(fileWrites.keys())) {
+        if (targetLower.has(existingKey.toLowerCase())) {
+          invalidateFileWrites(existingKey);
+        }
+      }
+      if (waiters) {
+        for (const [wKey, p] of writes.entries()) {
+          if (targetLower.has(String(wKey || '').toLowerCase()) && p && typeof p.then === 'function') {
+            waiters.push(p.catch(() => {}));
+          }
+        }
+      }
+    }
+
+    function onExternalDraftsChanged(ev) {
+      if (disposed || !started) return;
+      const detail = ev && typeof ev === 'object' ? (ev.detail || ev) : null;
+      if (!detail || typeof detail !== 'object' || detail.source === 'composer-drafts') return;
+      if (detail.restored === true) {
+        const restoredKeys = Array.isArray(detail.scopeKeys)
+          ? detail.scopeKeys.map((k) => normalizeStrictScopeKey(String(k || ''))).filter(Boolean)
+          : [];
+        const restoredLower = new Set(restoredKeys.map((k) => k.toLowerCase()));
+        for (const sig of Array.from(dismissedSignatures)) {
+          const sep = sig.indexOf('|');
+          const sigKey = sep > 0 ? sig.slice(0, sep) : sig;
+          if (restoredLower.size === 0 || restoredLower.has(sigKey.toLowerCase())) {
+            dismissedSignatures.delete(sig);
+          }
+        }
+        if (enabled && !scopePending) {
+          const liveScope = getLiveScopeKey();
+          if (liveScope && (restoredLower.size === 0 || restoredLower.has(liveScope.toLowerCase()))) {
+            recoverySettledScope = '';
+            const targetEditor = activeEditor && activeEditor.isConnected !== false && resolveCurrentScopeKey(activeEditor) === liveScope
+              ? activeEditor
+              : findMainComposerEditor(doc, { window: win, targetScope: liveScope });
+            if (targetEditor) {
+              void checkRecoveryForScope(liveScope, targetEditor);
+            }
+          }
+        }
+        return;
+      }
+
+      if (detail.clearedAll === true || detail.mode === 'all') {
+        externalWriteEpoch += 1;
+        clearAllLocal({ settleCurrentScope: true });
+        return;
+      }
+
+      const rawKeys = Array.isArray(detail.scopeKeys) ? detail.scopeKeys : [];
+      if (rawKeys.length === 0) return;
+      const targetLower = new Set(
+        rawKeys.map((k) => normalizeStrictScopeKey(String(k || ''))).filter(Boolean).map((k) => k.toLowerCase())
+      );
+      if (targetLower.size === 0) return;
+
+      for (const lower of targetLower) {
+        bumpScopeWriteEpoch(lower);
+      }
+      clearPendingChipWaits(targetLower);
+
+      const cache = readLocalCache();
+      const matchedKeys = new Set(rawKeys.map((k) => normalizeStrictScopeKey(String(k || ''))).filter(Boolean));
+      for (const k of Object.keys(cache)) {
+        if (targetLower.has(k.toLowerCase())) matchedKeys.add(k);
+      }
+      if (activeScopeKey && targetLower.has(activeScopeKey.toLowerCase())) {
+        matchedKeys.add(activeScopeKey);
+      }
+      if (bannerScopeKey && targetLower.has(bannerScopeKey.toLowerCase())) {
+        matchedKeys.add(bannerScopeKey);
+      }
+      for (const key of matchedKeys) {
+        deleteDraftForScope(key, { syncRemote: false });
+        for (const sig of Array.from(dismissedSignatures)) {
+          if (sig.toLowerCase().startsWith(key.toLowerCase() + '|')) {
+            dismissedSignatures.delete(sig);
+          }
+        }
+      }
+      if (activeScopeKey && targetLower.has(activeScopeKey.toLowerCase())) {
+        recoverySettledScope = activeScopeKey;
+      }
+    }
+
+    function onCrossWindowStorage(ev) {
+      if (disposed || !started || !enabled || !ev) return;
+      if (ev.key !== null && ev.key !== LOCAL_CACHE_KEY) return;
+      if (ev.key === null || !ev.newValue) {
+        externalWriteEpoch += 1;
+        cancelDebounceTimer();
+        pendingDraftPayload = null;
+        resetFileCapture();
+        memory = createSafeCacheMap();
+        lastSaveAt = null;
+        remoteKnownScopes.clear();
+        restoredScopes.clear();
+        dismissedSignatures.clear();
+        if (activeDraftObservedScope) detachActiveDraftObserver();
+        if (bannerScopeKey) hideRecoveryBanner();
+        return;
+      }
+      let prevObj = null;
+      let nextObj = null;
+      try { prevObj = ev.oldValue ? JSON.parse(ev.oldValue) : null; } catch { prevObj = null; }
+      try { nextObj = JSON.parse(ev.newValue); } catch { nextObj = null; }
+      if (!prevObj || typeof prevObj !== 'object' || Array.isArray(prevObj)) return;
+      const nextLower = new Set(
+        nextObj && typeof nextObj === 'object' && !Array.isArray(nextObj)
+          ? Object.keys(nextObj).map((k) => k.toLowerCase())
+          : []
+      );
+      const removedLower = new Set();
+      for (const k of Object.keys(prevObj)) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+        if (!nextLower.has(k.toLowerCase())) removedLower.add(k.toLowerCase());
+      }
+      if (removedLower.size === 0) return;
+      for (const lower of removedLower) {
+        bumpScopeWriteEpoch(lower);
+      }
+      clearPendingChipWaits(removedLower);
+      if (pendingDraftPayload && removedLower.has(String(pendingDraftPayload.scopeKey || '').toLowerCase())) {
+        pendingDraftPayload = null;
+        cancelDebounceTimer();
+      }
+      for (const existingKey of Array.from(fileWrites.keys())) {
+        if (removedLower.has(existingKey.toLowerCase())) invalidateFileWrites(existingKey);
+      }
+      for (const existingKey of Array.from(knownScopeFiles.keys())) {
+        if (removedLower.has(existingKey.toLowerCase())) knownScopeFiles.delete(existingKey);
+      }
+      for (const existingKey of Array.from(remoteKnownScopes)) {
+        if (removedLower.has(existingKey.toLowerCase())) remoteKnownScopes.delete(existingKey);
+      }
+      for (const existingKey of Array.from(restoredScopes)) {
+        if (removedLower.has(existingKey.toLowerCase())) restoredScopes.delete(existingKey);
+      }
+      for (const existingKey of Object.keys(memory)) {
+        if (removedLower.has(existingKey.toLowerCase())) delete memory[existingKey];
+      }
+      if (activeDraftObservedScope && removedLower.has(activeDraftObservedScope.toLowerCase())) {
+        detachActiveDraftObserver();
+      }
+      if (bannerScopeKey && removedLower.has(bannerScopeKey.toLowerCase())) {
+        hideRecoveryBanner();
+      }
+    }
+
+    function syncExternalDraftsEventListener(shouldListen) {
+      if (shouldListen === listeningExternalDraftsEvent) return;
+      listeningExternalDraftsEvent = shouldListen;
+      const method = shouldListen ? 'addEventListener' : 'removeEventListener';
+      try { win?.[method]?.(DRAFTS_WILL_RECLAIM_EVENT, onExternalDraftsWillReclaim); } catch { }
+      try { win?.[method]?.(DRAFTS_CHANGED_EVENT, onExternalDraftsChanged); } catch { }
+      try { win?.[method]?.('storage', onCrossWindowStorage); } catch { }
+    }
     function syncListeners() {
       const active = started && enabled && !disposed;
+      syncExternalDraftsEventListener(active);
       const captureFiles = active && policy.includeAttachments;
       if (captureFiles !== listeningForFiles) {
         listeningForFiles = captureFiles;
@@ -5914,6 +6161,14 @@
             ? await options.clearDraftsRemote() : { ok: true, count: 0 };
         } catch { remote = { ok: false }; }
         const ok = localOk && remote?.ok === true;
+        if (ok && win && typeof win.dispatchEvent === 'function') {
+          try {
+            const detail = { source: 'composer-drafts', mode: 'all', clearedAll: true, restored: false, scopeKeys: [] };
+            if (typeof win.CustomEvent === 'function') win.dispatchEvent(new win.CustomEvent(DRAFTS_CHANGED_EVENT, { detail }));
+            else if (typeof CustomEvent === 'function') win.dispatchEvent(new CustomEvent(DRAFTS_CHANGED_EVENT, { detail }));
+            else win.dispatchEvent({ type: DRAFTS_CHANGED_EVENT, detail });
+          } catch { }
+        }
         if (!disposed) {
           const copy = getDraftsCopy(getLangNow());
           emitToast(ok ? copy.clearedAllToast : copy.clearFailedToast, ok ? 'ok' : 'err');
@@ -5952,6 +6207,7 @@
       recoverySettledScope = '';
       cancelDebounceTimer();
       cancelPendingSendTimer();
+      syncExternalDraftsEventListener(false);
       syncListeners();
       resetFileCapture();
       voiceGuard = null;
@@ -5988,6 +6244,7 @@
       start,
       dispose,
       getStatus,
+      getLiveScopeKey,
       setConfig,
       setLang,
       setTheme,

@@ -7,6 +7,7 @@
   const STYLE_ID = 'ag-command-palette-and-nav-styles';
   const SHORTCUTS_STORAGE_KEY = 'ag.commandPalette.shortcuts.v1';
   const BOOKMARKS_STORAGE_KEY = 'ag.sessionBookmarks.v1';
+  const BOOKMARKS_CHANGED_EVENT = 'ag:session-bookmarks-changed';
   const BOOKMARK_STAR_GUIDE_STORAGE_KEY = 'ag.bookmarkStarGuideSeen.v1';
   const NAV_CAPSULE_ENABLED_STORAGE_KEY = 'ag_question_nav_capsule_enabled';
   const NAV_CAPSULE_COLLAPSED_STORAGE_KEY = 'ag_question_nav_capsule_collapsed';
@@ -948,32 +949,61 @@
     return scored.map((entry) => toCommandView(entry.cmd, lang));
   }
 
+  const BOOKMARK_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const PSEUDO_SESSION_ID_SET = new Set(['default', '_new', 'new', 'home', 'null', 'undefined', '.', '..']);
+  const PANE_SLOT_ID_RE = /^(?:main[-_:]?pane|pane[-_:]?\d+|split[-_:]?pane[-_:]?\d*)$/i;
+  const MAX_BOOKMARK_PREVIEW_CHARS = 240;
+  const MAX_BOOKMARK_POSITION_INDEX = 10000000;
+
+  function normalizeBookmarkCascadeId(raw) {
+    const value = String(raw == null ? '' : raw).trim();
+    if (!value) return '';
+    const lower = value.toLowerCase();
+    if (PSEUDO_SESSION_ID_SET.has(lower) || PANE_SLOT_ID_RE.test(value)) return '';
+    if (value.includes('+') || value.includes('..') || /[/?#\\\s]/.test(value)) return '';
+    if (BOOKMARK_UUID_RE.test(value)) return lower;
+    return value.length <= 160 ? value : '';
+  }
+
+  function parseNonNegBookmarkPosition(raw) {
+    if (raw == null || raw === '') return null;
+    const num = Number(raw);
+    if (!Number.isFinite(num)) return null;
+    const trunc = Math.trunc(num);
+    if (trunc < 0 || trunc > MAX_BOOKMARK_POSITION_INDEX) return null;
+    return trunc;
+  }
+
   function makeBookmarkId(cascadeId, stepIndex, turnIndex) {
-    if (stepIndex != null && Number.isFinite(Number(stepIndex))) {
-      return `${cascadeId}:s${Math.trunc(Number(stepIndex))}`;
+    const cid = normalizeBookmarkCascadeId(cascadeId);
+    if (!cid) return '';
+    const normStep = parseNonNegBookmarkPosition(stepIndex);
+    if (normStep != null) {
+      return `${cid}:s${normStep}`;
     }
-    return `${cascadeId}:t${turnIndex != null && Number.isFinite(Number(turnIndex)) ? Math.trunc(Number(turnIndex)) : 0}`;
+    const normTurn = parseNonNegBookmarkPosition(turnIndex);
+    return `${cid}:t${normTurn != null ? normTurn : 0}`;
   }
 
   function normalizeBookmark(raw) {
     if (!raw || typeof raw !== 'object') return null;
-    const cascadeId = String(raw.cascadeId == null ? '' : raw.cascadeId).trim();
+    const cascadeId = normalizeBookmarkCascadeId(raw.cascadeId != null ? raw.cascadeId : raw.sessionId);
     if (!cascadeId) return null;
-    const stepIndex = raw.stepIndex != null && Number.isFinite(Number(raw.stepIndex))
-      ? Math.trunc(Number(raw.stepIndex))
-      : null;
-    const turnIndex = raw.turnIndex != null && Number.isFinite(Number(raw.turnIndex))
-      ? Math.trunc(Number(raw.turnIndex))
-      : null;
+    const stepIndex = parseNonNegBookmarkPosition(raw.stepIndex);
+    const turnIndex = parseNonNegBookmarkPosition(raw.turnIndex);
     if (stepIndex == null && turnIndex == null) return null;
     const role = raw.role === 'assistant' ? 'assistant' : 'user';
     const preview = String(raw.preview != null ? raw.preview : (raw.text != null ? raw.text : ''))
       .replace(/\s+/g, ' ')
       .trim()
-      .slice(0, 120);
-    const createdAt = raw.createdAt != null && Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : null;
+      .slice(0, MAX_BOOKMARK_PREVIEW_CHARS);
+    const createdAt = raw.createdAt != null && Number.isFinite(Number(raw.createdAt)) && Number(raw.createdAt) >= 0
+      ? Math.trunc(Number(raw.createdAt))
+      : null;
+    const canonicalId = makeBookmarkId(cascadeId, stepIndex, turnIndex);
+    if (!canonicalId) return null;
     return {
-      id: raw.id ? String(raw.id) : makeBookmarkId(cascadeId, stepIndex, turnIndex),
+      id: canonicalId,
       cascadeId,
       stepIndex,
       turnIndex,
@@ -986,7 +1016,27 @@
   function createBookmarkStore(options = {}) {
     const storage = resolveStorage(options.storage);
     const storageKey = options.storageKey || BOOKMARKS_STORAGE_KEY;
+    const migratedStorageKey = `${storageKey}:disk_migrated_v1`;
     let bookmarks = load();
+
+    function isDiskMigrated() {
+      try {
+        return storage.getItem(migratedStorageKey) === '1';
+      } catch {
+        return false;
+      }
+    }
+
+    function markDiskMigrated() {
+      try {
+        if (storage.getItem(migratedStorageKey) !== '1') {
+          storage.setItem(migratedStorageKey, '1');
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    }
 
     function load() {
       try {
@@ -1019,29 +1069,44 @@
 
     function sortBookmarks(list) {
       return list.slice().sort((a, b) => {
+        const cidCmp = String(a.cascadeId || '').localeCompare(String(b.cascadeId || ''));
+        if (cidCmp !== 0) return cidCmp;
         const aStep = a.stepIndex == null ? Number.MAX_SAFE_INTEGER : a.stepIndex;
         const bStep = b.stepIndex == null ? Number.MAX_SAFE_INTEGER : b.stepIndex;
         if (aStep !== bStep) return aStep - bStep;
         const aTurn = a.turnIndex == null ? 0 : a.turnIndex;
         const bTurn = b.turnIndex == null ? 0 : b.turnIndex;
-        return aTurn - bTurn;
+        if (aTurn !== bTurn) return aTurn - bTurn;
+        return String(a.id || '').localeCompare(String(b.id || ''));
       });
     }
 
     function list(cascadeId) {
-      const filter = cascadeId != null && String(cascadeId).trim() ? String(cascadeId).trim() : '';
+      const hasArg = cascadeId != null && String(cascadeId).trim().length > 0;
+      const filter = hasArg ? normalizeBookmarkCascadeId(cascadeId) : '';
+      if (hasArg && !filter) return [];
       const items = filter ? bookmarks.filter((bm) => bm.cascadeId === filter) : bookmarks;
       return sortBookmarks(items).map((bm) => ({ ...bm }));
     }
 
     function getById(id) {
+      const target = String(id == null ? '' : id).trim();
+      if (!target) return null;
+      const hit = bookmarks.find((bm) => bm.id === target);
+      return hit ? { ...hit } : null;
+    }
+
+    function find(cascadeId, stepIndex, turnIndex) {
+      const cid = normalizeBookmarkCascadeId(cascadeId);
+      if (!cid) return null;
+      const id = makeBookmarkId(cid, stepIndex, turnIndex);
+      if (!id) return null;
       const hit = bookmarks.find((bm) => bm.id === id);
       return hit ? { ...hit } : null;
     }
 
     function has(cascadeId, stepIndex, turnIndex) {
-      const id = makeBookmarkId(String(cascadeId == null ? '' : cascadeId).trim(), stepIndex, turnIndex);
-      return bookmarks.some((bm) => bm.id === id);
+      return Boolean(find(cascadeId, stepIndex, turnIndex));
     }
 
     function add(raw) {
@@ -1063,7 +1128,8 @@
     }
 
     function removeByKey(cascadeId, stepIndex, turnIndex) {
-      const id = makeBookmarkId(String(cascadeId == null ? '' : cascadeId).trim(), stepIndex, turnIndex);
+      const id = makeBookmarkId(cascadeId, stepIndex, turnIndex);
+      if (!id) return { ok: true, removed: false };
       return remove(id);
     }
 
@@ -1081,7 +1147,9 @@
     }
 
     function clear(cascadeId) {
-      const filter = cascadeId != null && String(cascadeId).trim() ? String(cascadeId).trim() : '';
+      const hasArg = cascadeId != null && String(cascadeId).trim().length > 0;
+      const filter = hasArg ? normalizeBookmarkCascadeId(cascadeId) : '';
+      if (hasArg && !filter) return 0;
       const before = bookmarks.length;
       bookmarks = filter ? bookmarks.filter((bm) => bm.cascadeId !== filter) : [];
       const changed = bookmarks.length !== before;
@@ -1095,6 +1163,49 @@
       return { total: bookmarks.length, sessions: bySession.size };
     }
 
+    function bookmarksListEqual(prevList, nextList) {
+      if (prevList.length !== nextList.length) return false;
+      for (let i = 0; i < prevList.length; i += 1) {
+        const a = prevList[i];
+        const b = nextList[i];
+        if (
+          a.id !== b.id
+          || a.cascadeId !== b.cascadeId
+          || a.stepIndex !== b.stepIndex
+          || a.turnIndex !== b.turnIndex
+          || a.role !== b.role
+          || a.preview !== b.preview
+          || a.createdAt !== b.createdAt
+        ) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function replaceAllWithDiff(nextList) {
+      const seen = new Set();
+      const out = [];
+      for (const item of Array.isArray(nextList) ? nextList : []) {
+        const bm = normalizeBookmark(item);
+        if (!bm || seen.has(bm.id)) continue;
+        seen.add(bm.id);
+        out.push(bm);
+      }
+      const nextSorted = sortBookmarks(out);
+      const prevSorted = sortBookmarks(bookmarks);
+      if (bookmarksListEqual(prevSorted, nextSorted)) {
+        return { changed: false, bookmarks: list() };
+      }
+      bookmarks = nextSorted;
+      persist();
+      return { changed: true, bookmarks: list() };
+    }
+
+    function replaceAll(nextList) {
+      return replaceAllWithDiff(nextList).bookmarks;
+    }
+
     function reload() {
       bookmarks = load();
       return list();
@@ -1104,14 +1215,19 @@
       storageKey,
       list,
       getById,
+      find,
       has,
       add,
       remove,
       removeByKey,
       toggle,
       clear,
+      replaceAll,
+      replaceAllWithDiff,
       getStats,
-      reload
+      reload,
+      isDiskMigrated,
+      markDiskMigrated
     };
   }
 
@@ -3015,15 +3131,27 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
   margin-bottom: 8px;
   font-size: 13px;
 }
+#ag-cmdk-nav-root .ag-cp-drawer-head > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 #ag-cmdk-nav-root .ag-cp-drawer-head-actions {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+  max-width: 65%;
+  min-width: 0;
 }
 #ag-cmdk-nav-root .ag-cp-bookmark-add {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   gap: 4px;
   height: 24px;
   padding: 0 8px;
@@ -3032,40 +3160,74 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
   background: transparent;
   color: var(--ag-cp-text);
   font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: inherit;
+  box-sizing: border-box;
   cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease, opacity 120ms ease;
 }
-#ag-cmdk-nav-root .ag-cp-bookmark-add:hover {
+#ag-cmdk-nav-root .ag-cp-bookmark-add > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#ag-cmdk-nav-root .ag-cp-bookmark-add:hover:not(:disabled) {
   background: var(--ag-cp-hover);
   border-color: var(--ag-cp-border-strong);
+}
+#ag-cmdk-nav-root .ag-cp-bookmark-add:active:not(:disabled) {
+  transform: scale(0.97);
+}
+#ag-cmdk-nav-root .ag-cp-bookmark-add:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+#ag-cmdk-nav-root .ag-cp-bookmark-add:focus-visible,
+#ag-cmdk-nav-root .ag-cp-bookmark-remove:focus-visible,
+#ag-cmdk-nav-root .ag-cp-bookmark-jump:focus-visible {
+  outline: 2px solid var(--ag-cp-accent);
+  outline-offset: 1px;
 }
 #ag-cmdk-nav-root .ag-cp-bookmark-row,
 #ag-cmdk-nav-root .ag-sc-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 6px 4px;
   border-bottom: 1px solid var(--ag-cp-border);
   font-size: 12px;
 }
 #ag-cmdk-nav-root .ag-cp-bookmark-jump {
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   min-width: 0;
+  padding: 0;
   border: none;
   background: transparent;
   color: var(--ag-cp-text);
-  text-align: left;
+  text-align: start;
   font-family: inherit;
   font-size: 12px;
+  line-height: 1.35;
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+#ag-cmdk-nav-root .ag-cp-bookmark-jump:active:not(:disabled) {
+  transform: scale(0.99);
 }
 #ag-cmdk-nav-root .ag-cp-bookmark-remove,
 #ag-cmdk-nav-root .ag-sc-btn,
 #ag-cmdk-nav-root .ag-sc-key,
 #ag-cmdk-nav-root .ag-sc-reset-all {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
   height: 24px;
   padding: 0 8px;
   border-radius: 7px;
@@ -3073,11 +3235,39 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
   background: transparent;
   color: var(--ag-cp-muted);
   font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
   font-family: inherit;
+  box-sizing: border-box;
   cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 120ms ease;
+}
+#ag-cmdk-nav-root .ag-cp-bookmark-remove {
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#ag-cmdk-nav-root .ag-cp-bookmark-remove:hover:not(:disabled),
+#ag-cmdk-nav-root .ag-sc-btn:hover:not(:disabled),
+#ag-cmdk-nav-root .ag-sc-key:hover:not(:disabled),
+#ag-cmdk-nav-root .ag-sc-reset-all:hover:not(:disabled) {
+  color: var(--ag-cp-text);
+  background: var(--ag-cp-hover);
+  border-color: var(--ag-cp-border-strong);
+}
+#ag-cmdk-nav-root .ag-cp-bookmark-remove:active:not(:disabled),
+#ag-cmdk-nav-root .ag-sc-btn:active:not(:disabled),
+#ag-cmdk-nav-root .ag-sc-key:active:not(:disabled),
+#ag-cmdk-nav-root .ag-sc-reset-all:active:not(:disabled) {
+  transform: scale(0.97);
+}
+#ag-cmdk-nav-root .ag-nav-btn.is-active {
+  color: var(--ag-cp-text);
+  background: var(--ag-cp-hover);
+  border-color: var(--ag-cp-border-strong);
 }
 #ag-cmdk-nav-root .ag-sc-label {
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3108,7 +3298,7 @@ html[data-ag-nav-obscured="true"] #ag-cmdk-nav-root .ag-star-guide-popover {
   justify-content: center;
   width: 22px;
   height: 22px;
-  margin-left: 6px;
+  margin-inline-start: 6px;
   padding: 0;
   border-radius: 6px;
   border: 1px solid transparent;
@@ -3483,6 +3673,11 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
     const searchIndex = options.searchIndex || null;
     const searchBackend = typeof options.searchBackend === 'function' ? options.searchBackend : null;
     const tagsBackend = typeof options.tagsBackend === 'function' ? options.tagsBackend : null;
+    const bookmarksBackend = typeof options.bookmarksBackend === 'function' ? options.bookmarksBackend : null;
+    let bookmarkSyncRevision = 0;
+    let bookmarkMutationChain = Promise.resolve();
+    let bookmarkBackendInitialSyncSettled = !bookmarksBackend;
+    let bookmarkGuideSeenSyncedToBackend = false;
     const getDisplayMode = typeof options.getDisplayMode === 'function' ? options.getDisplayMode : null;
     const isNavCapsuleEnabledFn = typeof options.isNavCapsuleEnabled === 'function' ? options.isNavCapsuleEnabled : null;
     const onSaveNavCapsuleEnabled = typeof options.onSaveNavCapsuleEnabled === 'function' ? options.onSaveNavCapsuleEnabled : null;
@@ -3810,7 +4005,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       starList: [],
       starHead: 0,
       starSet: new Set(),
-      fallbackStarStep: 0,
+      fallbackStarStepByView: new Map(),
       sessionRouteKey: '',
       framesUsed: 0,
       processedPres: 0,
@@ -4384,7 +4579,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
           }
         }
         else if (cmd.internal === 'bookmark.toggle') result = toggleBookmarkAt({});
-        else if (cmd.internal === 'bookmarks.list') result = openBookmarksPanel();
+        else if (cmd.internal === 'bookmarks.list') result = state.bookmarksPanelOpen ? closeBookmarksPanel() : openBookmarksPanel();
         else if (cmd.internal === 'shortcuts.customize') result = openShortcutPanel();
         else if (cmd.internal === 'artifacts.extract') result = openArtifactsPanel();
         else result = { ok: false, error: 'UNKNOWN_INTERNAL_ACTION' };
@@ -4459,11 +4654,8 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
     }
 
     function isValidSingleSessionId(raw) {
-      const value = String(raw == null ? '' : raw).trim();
-      if (!value || value === 'default' || value === '.' || value === '..') return false;
-      if (value.includes('+') || value.includes('..') || value.includes('/') || value.includes('?') || value.includes('#')) {
-        return false;
-      }
+      const value = normalizeBookmarkCascadeId(raw);
+      if (!value) return false;
       return SINGLE_SESSION_UUID_RE.test(value) || SINGLE_SESSION_ID_RE.test(value);
     }
 
@@ -4490,21 +4682,23 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       if (decoded.includes('+')) {
         const parts = decoded.split('+').map((part) => part.trim()).filter(Boolean);
         const firstUuid = parts.find((part) => isValidSingleSessionUuid(part));
-        if (firstUuid) return firstUuid;
+        if (firstUuid) return normalizeBookmarkCascadeId(firstUuid);
         const firstValid = parts.find((part) => isValidSingleSessionId(part));
-        return firstValid || '';
+        return firstValid ? normalizeBookmarkCascadeId(firstValid) : '';
       }
-      return isValidSingleSessionId(decoded) ? decoded : '';
+      return isValidSingleSessionId(decoded) ? normalizeBookmarkCascadeId(decoded) : '';
     }
 
     function normalizeSingleSessionId(raw, winObj) {
       const value = String(raw == null ? '' : raw).trim();
       if (!value || value === 'default') return '';
-      if (!value.includes('+')) return isValidSingleSessionId(value) ? value : '';
+      if (!value.includes('+')) return isValidSingleSessionId(value) ? normalizeBookmarkCascadeId(value) : '';
       const parts = value.split('+').map((part) => part.trim()).filter(Boolean);
+      const normParts = parts.map((part) => normalizeBookmarkCascadeId(part)).filter(Boolean);
       const focusedRaw = extractFocusedParamFromSearch(winObj && winObj.location && winObj.location.search);
-      if (focusedRaw && isValidSingleSessionId(focusedRaw) && (isValidSingleSessionUuid(focusedRaw) || parts.includes(focusedRaw))) {
-        return focusedRaw;
+      const normFocused = normalizeBookmarkCascadeId(focusedRaw);
+      if (normFocused && isValidSingleSessionId(normFocused) && (isValidSingleSessionUuid(normFocused) || normParts.includes(normFocused))) {
+        return normFocused;
       }
       return pickFirstValidSessionIdFromSegment(value);
     }
@@ -4515,13 +4709,14 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
 
     function readExplicitBlankSessionSlot(el) {
       if (!el || typeof el.getAttribute !== 'function') return false;
-      const rawCid = String(
-        el.getAttribute('data-ag-cascade-id')
-        || el.getAttribute('data-cascade-id')
+      const nativeRaw = String(
+        el.getAttribute('data-cascade-id')
         || el.getAttribute('data-session-id')
         || ''
       ).trim();
-      return isBlankSplitSlotToken(rawCid);
+      if (nativeRaw) return isBlankSplitSlotToken(nativeRaw);
+      const pluginRaw = String(el.getAttribute('data-ag-cascade-id') || '').trim();
+      return isBlankSplitSlotToken(pluginRaw);
     }
 
     function extractSplitPaneRouteInfo(winObj) {
@@ -4536,15 +4731,20 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
         const rawTokens = isSplit
           ? decodedSegment.split('+').map((part) => part.trim()).filter(Boolean)
           : (decodedSegment ? [decodedSegment] : []);
-        const slots = rawTokens.filter((part) => isValidSingleSessionId(part) || isBlankSplitSlotToken(part));
-        const parts = slots.filter((part) => isValidSingleSessionId(part));
+        const slots = rawTokens
+          .map((part) => (isBlankSplitSlotToken(part) ? '_new' : (isValidSingleSessionId(part) ? normalizeBookmarkCascadeId(part) : '')))
+          .filter(Boolean);
+        const parts = slots.filter((part) => !isBlankSplitSlotToken(part));
         const focusedRaw = extractFocusedParamFromSearch(searchStr);
         let focusedId = '';
         let isFocusedBlank = false;
         if (focusedRaw) {
           if (isBlankSplitSlotToken(focusedRaw)) isFocusedBlank = true;
-          else if (isValidSingleSessionUuid(focusedRaw)) focusedId = focusedRaw;
-          else if (isValidSingleSessionId(focusedRaw) && parts.includes(focusedRaw)) focusedId = focusedRaw;
+          else if (isValidSingleSessionUuid(focusedRaw)) focusedId = normalizeBookmarkCascadeId(focusedRaw);
+          else if (isValidSingleSessionId(focusedRaw)) {
+            const normFocused = normalizeBookmarkCascadeId(focusedRaw);
+            if (parts.includes(normFocused)) focusedId = normFocused;
+          }
         } else if (!isSplit && slots.length === 1 && isBlankSplitSlotToken(slots[0])) {
           isFocusedBlank = true;
         }
@@ -4580,14 +4780,18 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
 
     function readExplicitSingleSessionId(el) {
       if (!el || typeof el.getAttribute !== 'function') return '';
-      const rawCid = String(
-        el.getAttribute('data-ag-cascade-id')
-        || el.getAttribute('data-cascade-id')
+      const nativeRaw = String(
+        el.getAttribute('data-cascade-id')
         || el.getAttribute('data-session-id')
         || ''
       ).trim();
-      if (!rawCid || rawCid.includes('+')) return '';
-      return isValidSingleSessionId(rawCid) ? rawCid : '';
+      if (nativeRaw) {
+        if (nativeRaw.includes('+')) return '';
+        return isValidSingleSessionId(nativeRaw) ? normalizeBookmarkCascadeId(nativeRaw) : '';
+      }
+      const pluginRaw = String(el.getAttribute('data-ag-cascade-id') || '').trim();
+      if (!pluginRaw || pluginRaw.includes('+')) return '';
+      return isValidSingleSessionId(pluginRaw) ? normalizeBookmarkCascadeId(pluginRaw) : '';
     }
 
     function isNodeContainedIn(ancestor, target) {
@@ -4839,15 +5043,18 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
           return (session && typeof session === 'object') ? { ...session, cascadeId: routeInfo.fallbackId } : { cascadeId: routeInfo.fallbackId };
         }
       }
+      if (routeInfo.fallbackId) {
+        return (session && typeof session === 'object') ? { ...session, cascadeId: routeInfo.fallbackId } : { cascadeId: routeInfo.fallbackId };
+      }
       if (dom.observedConvEl && dom.observedConvEl.isConnected !== false && dom.observedConvEl.hidden !== true && typeof dom.observedConvEl.getAttribute === 'function') {
+        if (readExplicitBlankSessionSlot(dom.observedConvEl)) {
+          return buildBlankActiveSession(session);
+        }
         const rawCachedDomId = String(dom.observedConvEl.getAttribute('data-cascade-id') || dom.observedConvEl.getAttribute('data-session-id') || '').trim();
         const cachedDomId = normalizeSingleSessionId(rawCachedDomId, navWindow);
         if (cachedDomId) {
           return (session && typeof session === 'object') ? { ...session, cascadeId: cachedDomId } : { cascadeId: cachedDomId };
         }
-      }
-      if (routeInfo.fallbackId) {
-        return (session && typeof session === 'object') ? { ...session, cascadeId: routeInfo.fallbackId } : { cascadeId: routeInfo.fallbackId };
       }
       if (!fastOnly) {
         const domId = extractDomActiveSessionId();
@@ -4934,56 +5141,150 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       return null;
     }
 
+    function readHostNativeSingleSessionId(el) {
+      if (!el || typeof el.getAttribute !== 'function') return '';
+      const rawCid = String(
+        el.getAttribute('data-cascade-id')
+        || el.getAttribute('data-session-id')
+        || ''
+      ).trim();
+      if (!rawCid || rawCid.includes('+')) return '';
+      return isValidSingleSessionId(rawCid) ? normalizeBookmarkCascadeId(rawCid) : '';
+    }
+
     function resolveStarDirectOwnerInfo(starEl, msgNode, views, routeInfo) {
-      const explicitFlag = starEl && typeof starEl.getAttribute === 'function'
-        ? starEl.getAttribute('data-ag-explicit-cascade-id') === 'true'
-        : false;
-      if (explicitFlag) {
-        const explicitCid = String(starEl.getAttribute('data-ag-cascade-id') || '').trim();
-        if (explicitCid && explicitCid !== 'default' && !explicitCid.includes('+')) {
-          return { cascadeId: explicitCid, view: findAncestorConversationView(msgNode || starEl) };
-        }
-      }
       let cur = msgNode || (starEl && starEl.parentNode) || starEl;
       let guard = 0;
       let ancestorView = null;
+      let nodeNativeCid = '';
+      let nodePluginCid = '';
+      let nodeIsBlank = false;
       while (cur && guard < 28) {
         if (typeof cur.getAttribute === 'function') {
-          const domCid = readExplicitSingleSessionId(cur);
-          if (domCid) {
-            return { cascadeId: domCid, view: ancestorView || findAncestorConversationView(cur) };
+          const tid = cur.getAttribute('data-testid');
+          if (!ancestorView && (tid === 'conversation-view' || tid === 'chat-pane')) {
+            ancestorView = cur;
+            break;
           }
-          if (!ancestorView) {
-            const tid = cur.getAttribute('data-testid');
-            if (tid === 'conversation-view' || tid === 'chat-pane') {
-              ancestorView = cur;
-            }
+          if (!nodeIsBlank && readExplicitBlankSessionSlot(cur)) {
+            nodeIsBlank = true;
+          }
+          if (!nodeNativeCid) {
+            const nativeCid = readHostNativeSingleSessionId(cur);
+            if (nativeCid) nodeNativeCid = nativeCid;
+          }
+          if (!nodePluginCid) {
+            const pluginCid = normalizeBookmarkCascadeId(cur.getAttribute('data-ag-cascade-id') || '');
+            if (pluginCid && isValidSingleSessionId(pluginCid)) nodePluginCid = pluginCid;
           }
         }
         cur = cur.parentNode;
         guard += 1;
       }
-      if (ancestorView && routeInfo && Array.isArray(routeInfo.slots) && routeInfo.slots.length > 0) {
-        const slotCid = resolveConversationViewSessionId(ancestorView, views, routeInfo.slots);
-        if (slotCid) return { cascadeId: slotCid, view: ancestorView };
-      }
-      const fallbackAttr = starEl && typeof starEl.getAttribute === 'function'
-        ? String(starEl.getAttribute('data-ag-cascade-id') || '').trim()
+
+      const explicitFlag = starEl && typeof starEl.getAttribute === 'function'
+        ? starEl.getAttribute('data-ag-explicit-cascade-id') === 'true'
+        : false;
+      const starExplicitCid = explicitFlag
+        ? normalizeBookmarkCascadeId(starEl.getAttribute('data-ag-cascade-id') || '')
         : '';
-      if (fallbackAttr && fallbackAttr !== 'default' && !fallbackAttr.includes('+')) {
-        return { cascadeId: fallbackAttr, view: ancestorView };
+
+      if (ancestorView) {
+        if (readExplicitBlankSessionSlot(ancestorView)) {
+          return { cascadeId: '', view: ancestorView, isBlank: true };
+        }
+        const viewExplicitCid = readExplicitSingleSessionId(ancestorView);
+        if (viewExplicitCid) {
+          return { cascadeId: viewExplicitCid, view: ancestorView, isBlank: false };
+        }
+        if (routeInfo && Array.isArray(routeInfo.slots) && routeInfo.slots.length > 0) {
+          const slot = resolveConversationViewSessionSlot(ancestorView, views, routeInfo.slots);
+          if (isBlankSplitSlotToken(slot)) {
+            return { cascadeId: '', view: ancestorView, isBlank: true };
+          }
+          if (slot) return { cascadeId: normalizeBookmarkCascadeId(slot), view: ancestorView, isBlank: false };
+        }
+        if (nodeIsBlank) {
+          return { cascadeId: '', view: ancestorView, isBlank: true };
+        }
+        if (nodeNativeCid) {
+          return { cascadeId: nodeNativeCid, view: ancestorView, isBlank: false };
+        }
+        if (Array.isArray(views) && views.length > 1 && !isFocusedConversationView(ancestorView, views)) {
+          return { cascadeId: '', view: ancestorView, isBlank: false, blockedForeignPane: true };
+        }
+        return {
+          cascadeId: '',
+          view: ancestorView,
+          isBlank: false,
+          fallbackPluginCid: nodePluginCid || starExplicitCid
+        };
       }
-      return { cascadeId: '', view: ancestorView };
+
+      if (nodeIsBlank) return { cascadeId: '', view: null, isBlank: true };
+      if (nodeNativeCid) return { cascadeId: nodeNativeCid, view: null, isBlank: false };
+      if (nodePluginCid) return { cascadeId: nodePluginCid, view: null, isBlank: false };
+      if (starExplicitCid) {
+        return { cascadeId: starExplicitCid, view: null, isBlank: false };
+      }
+      return { cascadeId: '', view: null, isBlank: false };
     }
 
-    function resolveCascadeIdForNode(starEl, msgNode) {
-      const routeInfo = extractSplitPaneRouteInfo(navWindow);
-      const views = routeInfo.isSplit ? listVisibleConversationViews() : [];
+    function resolveCascadeIdForNode(starEl, msgNode, ctx) {
+      const routeInfo = (ctx && ctx.routeInfo) || extractSplitPaneRouteInfo(navWindow);
+      const views = (ctx && ctx.views) || listVisibleConversationViews();
       const direct = resolveStarDirectOwnerInfo(starEl, msgNode, views, routeInfo);
+      if (direct.isBlank || direct.blockedForeignPane) return '';
       if (direct.cascadeId) return direct.cascadeId;
-      const activeCid = String(resolveActiveSession().cascadeId || '').trim();
-      if (activeCid && activeCid !== 'default') return activeCid;
+      const activeSession = (ctx && ctx.activeSession !== undefined) ? ctx.activeSession : resolveActiveSession();
+      if (activeSession && activeSession.isBlank) return '';
+      const activeCid = normalizeBookmarkCascadeId(activeSession && activeSession.cascadeId);
+      if (activeCid) return activeCid;
+      if (direct.fallbackPluginCid) return direct.fallbackPluginCid;
       return '';
+    }
+
+    function normalizePreviewForAnchorCompare(text) {
+      return String(text == null ? '' : text).replace(/\s+/g, '').trim().toLowerCase();
+    }
+
+    function isBookmarkMatchedForNode(cascadeId, stepIndex, turnIndex, hostNode) {
+      const cid = normalizeBookmarkCascadeId(cascadeId);
+      if (!cid || (stepIndex == null && turnIndex == null)) return false;
+      const bm = typeof bookmarkStore.find === 'function'
+        ? bookmarkStore.find(cid, stepIndex, turnIndex)
+        : (bookmarkStore.has(cid, stepIndex, turnIndex) ? { preview: '' } : null);
+      if (!bm) return false;
+      if (!hostNode || typeof hostNode.getAttribute !== 'function') return true;
+      const isAutoStep = hostNode.getAttribute('data-ag-star-auto-step') === 'true';
+      if (!isAutoStep) return true;
+      const nativeStepAttr = hostNode.getAttribute('data-step-index');
+      if (nativeStepAttr != null && nativeStepAttr !== '' && Number.isFinite(Number(nativeStepAttr))) return true;
+      if (extractStepIndexFromFiber(hostNode) != null) return true;
+      const bmNorm = normalizePreviewForAnchorCompare(bm.preview);
+      const nodeNorm = normalizePreviewForAnchorCompare(extractMessagePreviewFromNode(hostNode));
+      if ((bmNorm.length > 0) !== (nodeNorm.length > 0)) {
+        if (nodeNorm.length === 0 && bmNorm.length > 0) {
+          const curSession = resolveActiveSession({ fastOnly: true });
+          const titleNorm = normalizePreviewForAnchorCompare(curSession && curSession.title);
+          if (titleNorm && bmNorm === titleNorm) return true;
+        }
+        return false;
+      }
+      if (bmNorm.length > 0 && nodeNorm.length > 0) {
+        if (bmNorm.length < 8 || nodeNorm.length < 8) {
+          return bmNorm === nodeNorm;
+        }
+        if (bmNorm.length < 12 || nodeNorm.length < 12) {
+          return bmNorm === nodeNorm || nodeNorm.startsWith(bmNorm) || bmNorm.startsWith(nodeNorm);
+        }
+        const bmPrefix = bmNorm.slice(0, 12);
+        const nodePrefix = nodeNorm.slice(0, 12);
+        if (!nodeNorm.startsWith(bmPrefix) && !bmNorm.startsWith(nodePrefix)) {
+          return false;
+        }
+      }
+      return true;
     }
 
     function resolveTargetConversationContainer(targetCascadeId, views, routeInfo) {
@@ -5017,34 +5318,83 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
 
     function starBelongsToTargetScope(star, hostNode, targetCascadeId, targetPaneEl, views, routeInfo) {
       if (!star || star.isConnected === false || isNodeHiddenByAncestor(star)) return false;
+      const normTarget = normalizeBookmarkCascadeId(targetCascadeId);
       const owner = resolveStarDirectOwnerInfo(star, hostNode, views, routeInfo);
-      if (targetCascadeId && owner.cascadeId && owner.cascadeId !== targetCascadeId) {
+      const ownerCid = normalizeBookmarkCascadeId(owner.cascadeId || '');
+      if (normTarget && ownerCid && ownerCid !== normTarget) {
         return false;
       }
       if (targetPaneEl) {
         if (isNodeContainedIn(targetPaneEl, star)) return true;
         if (owner.view && owner.view !== targetPaneEl) return false;
         if (views.length > 1 || (routeInfo && routeInfo.isSplit)) return false;
-        if (targetCascadeId && owner.cascadeId === targetCascadeId) return true;
+        if (normTarget && ownerCid === normTarget) return true;
         return false;
       }
       if (views.length > 1 || (routeInfo && routeInfo.isSplit)) {
-        if (targetCascadeId) {
-          return Boolean(owner.cascadeId && owner.cascadeId === targetCascadeId);
+        if (normTarget) {
+          return Boolean(ownerCid && ownerCid === normTarget);
         }
         return false;
       }
       return true;
     }
 
+    function isIgnoredPreviewSubnode(el) {
+      if (!el || typeof el !== 'object') return false;
+      if (hasClassToken(el, 'ag-msg-star') || hasClassToken(el, 'ag-star-guide-popover') || hasClassToken(el, 'ag-cb-bar')) {
+        return true;
+      }
+      if (typeof el.getAttribute === 'function') {
+        if (el.getAttribute('data-ag-star-action') != null) return true;
+        if (el.getAttribute('data-ag-meter-ui') === 'true') return true;
+        if (el.getAttribute('data-ag-cb-bar') === 'true') return true;
+      }
+      return false;
+    }
+
+    function collectCleanPreviewText(node, depth = 0) {
+      if (!node || depth > 12) return '';
+      if (node.nodeType === 3) return String(node.nodeValue != null ? node.nodeValue : (node.textContent || ''));
+      if (node.nodeType === 1 && isIgnoredPreviewSubnode(node)) return '';
+      const childList = (node.childNodes && typeof node.childNodes.length === 'number' && node.childNodes.length > 0)
+        ? node.childNodes
+        : ((node.children && typeof node.children.length === 'number' && node.children.length > 0) ? node.children : null);
+      if (childList) {
+        let out = '';
+        for (let i = 0; i < childList.length; i += 1) {
+          out += collectCleanPreviewText(childList[i], depth + 1);
+          if (out.length >= MAX_BOOKMARK_PREVIEW_CHARS + 64) break;
+        }
+        if (out) return out;
+      }
+      return typeof node.textContent === 'string' ? node.textContent : '';
+    }
+
     function extractMessagePreviewFromNode(msgNode) {
       if (!msgNode) return '';
       try {
-        const rawText = typeof msgNode.textContent === 'string' ? msgNode.textContent : '';
-        return rawText.replace(/\s+/g, ' ').trim().slice(0, 140);
+        const rawText = collectCleanPreviewText(msgNode, 0);
+        return rawText.replace(/\s+/g, ' ').trim().slice(0, MAX_BOOKMARK_PREVIEW_CHARS);
       } catch {
         return '';
       }
+    }
+
+    function isNodeStaleUnmountedFromOtherSession(hostNode, targetCascadeId, views, routeInfo) {
+      if (!hostNode || typeof hostNode.getAttribute !== 'function') return false;
+      const normTarget = normalizeBookmarkCascadeId(targetCascadeId);
+      if (!normTarget) return false;
+      const owner = resolveMessageDomOwnerInfo(hostNode, views, routeInfo);
+      if (owner.cascadeId) {
+        return owner.cascadeId !== normTarget;
+      }
+      const boundCid = normalizeBookmarkCascadeId(hostNode.getAttribute('data-ag-bound-cid') || '');
+      if (!boundCid || boundCid === normTarget) return false;
+      const boundSig = hostNode.getAttribute('data-ag-bound-sig');
+      if (boundSig == null) return false;
+      const currentSig = extractMessagePreviewFromNode(hostNode).slice(0, 80);
+      return currentSig === boundSig;
     }
 
     function resolveFallbackCurrentPosition(messages, targetCascadeId) {
@@ -5068,6 +5418,9 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       const candidateStars = [];
       for (const star of rawStars) {
         const hostNode = findHostMessageNodeForStar(star);
+        if (isNodeStaleUnmountedFromOtherSession(hostNode, resolvedTargetCascadeId, views, routeInfo)) {
+          continue;
+        }
         if (starBelongsToTargetScope(star, hostNode, resolvedTargetCascadeId, targetPaneEl, views, routeInfo)) {
           candidateStars.push(star);
         }
@@ -5112,7 +5465,9 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       for (let i = msgList.length - 1; i >= 0; i -= 1) {
         const m = msgList[i];
         if (!m) continue;
-        if (resolvedTargetCascadeId && m.cascadeId && String(m.cascadeId).trim() !== resolvedTargetCascadeId) continue;
+        const normTargetCid = normalizeBookmarkCascadeId(resolvedTargetCascadeId);
+        const normMsgCid = m.cascadeId ? normalizeBookmarkCascadeId(m.cascadeId) : '';
+        if (normTargetCid && normMsgCid && normMsgCid !== normTargetCid) continue;
         const stepIdx = m.stepIndex != null && Number.isFinite(Number(m.stepIndex)) ? Math.trunc(Number(m.stepIndex)) : null;
         const turnIdx = m.turnIndex != null && Number.isFinite(Number(m.turnIndex)) ? Math.trunc(Number(m.turnIndex)) : null;
         if (stepIdx != null || turnIdx != null) {
@@ -5132,41 +5487,64 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       let cur = msgEl;
       let guard = 0;
       let ancestorView = null;
+      let nodeNativeCid = '';
+      let nodePluginCid = '';
+      let nodeIsBlank = false;
       while (cur && guard < 28) {
         if (typeof cur.getAttribute === 'function') {
-          if (readExplicitBlankSessionSlot(cur)) {
-            return { cascadeId: '', view: ancestorView || findAncestorConversationView(cur), isBlank: true };
+          const tid = cur.getAttribute('data-testid');
+          if (!ancestorView && (tid === 'conversation-view' || tid === 'chat-pane')) {
+            ancestorView = cur;
+            break;
           }
-          const domCid = readExplicitSingleSessionId(cur);
-          if (domCid) {
-            return { cascadeId: domCid, view: ancestorView || findAncestorConversationView(cur), isBlank: false };
+          if (!nodeIsBlank && readExplicitBlankSessionSlot(cur)) {
+            nodeIsBlank = true;
           }
-          if (!ancestorView) {
-            const tid = cur.getAttribute('data-testid');
-            if (tid === 'conversation-view' || tid === 'chat-pane') ancestorView = cur;
+          if (!nodeNativeCid) {
+            const nativeCid = readHostNativeSingleSessionId(cur);
+            if (nativeCid) nodeNativeCid = nativeCid;
+          }
+          if (!nodePluginCid) {
+            const pluginCid = normalizeBookmarkCascadeId(cur.getAttribute('data-ag-cascade-id') || '');
+            if (pluginCid && isValidSingleSessionId(pluginCid)) nodePluginCid = pluginCid;
           }
         }
         cur = cur.parentNode;
         guard += 1;
       }
-      const slots = routeInfo && Array.isArray(routeInfo.slots) ? routeInfo.slots : [];
-      if (ancestorView && slots.length > 0) {
-        const slot = resolveConversationViewSessionSlot(ancestorView, views, slots);
-        if (isBlankSplitSlotToken(slot)) return { cascadeId: '', view: ancestorView, isBlank: true };
-        if (slot) return { cascadeId: slot, view: ancestorView, isBlank: false };
+      if (ancestorView) {
+        if (readExplicitBlankSessionSlot(ancestorView)) {
+          return { cascadeId: '', view: ancestorView, isBlank: true };
+        }
+        const viewExplicitCid = readExplicitSingleSessionId(ancestorView);
+        if (viewExplicitCid) {
+          return { cascadeId: viewExplicitCid, view: ancestorView, isBlank: false };
+        }
+        const slots = routeInfo && Array.isArray(routeInfo.slots) ? routeInfo.slots : [];
+        if (slots.length > 0) {
+          const slot = resolveConversationViewSessionSlot(ancestorView, views, slots);
+          if (isBlankSplitSlotToken(slot)) return { cascadeId: '', view: ancestorView, isBlank: true };
+          if (slot) return { cascadeId: normalizeBookmarkCascadeId(slot), view: ancestorView, isBlank: false };
+        }
+        if (nodeIsBlank) return { cascadeId: '', view: ancestorView, isBlank: true };
+        if (nodeNativeCid) return { cascadeId: nodeNativeCid, view: ancestorView, isBlank: false };
+        return { cascadeId: '', view: ancestorView, isBlank: false };
       }
-      return { cascadeId: '', view: ancestorView, isBlank: false };
+      if (nodeIsBlank) return { cascadeId: '', view: null, isBlank: true };
+      if (nodeNativeCid) return { cascadeId: nodeNativeCid, view: null, isBlank: false };
+      if (nodePluginCid) return { cascadeId: nodePluginCid, view: null, isBlank: false };
+      return { cascadeId: '', view: null, isBlank: false };
     }
 
     function filterMessagesForActiveScope(rawMessages, scopeOpts = {}) {
       const list = Array.isArray(rawMessages) ? rawMessages : [];
       if (!list.length) return [];
       const activeSession = scopeOpts.session || resolveActiveSession();
-      const explicitCascadeId = scopeOpts.cascadeId != null ? String(scopeOpts.cascadeId).trim() : '';
+      const explicitCascadeId = scopeOpts.cascadeId != null ? normalizeBookmarkCascadeId(scopeOpts.cascadeId) : '';
       const hasExplicitCascade = Boolean(explicitCascadeId);
       const targetCascadeId = hasExplicitCascade
         ? explicitCascadeId
-        : String((activeSession && activeSession.cascadeId) || '').trim();
+        : normalizeBookmarkCascadeId((activeSession && activeSession.cascadeId) || '');
       const routeInfo = extractSplitPaneRouteInfo(navWindow);
       const views = listVisibleConversationViews();
       const isSplitContext = Boolean(views.length > 1 || routeInfo.isSplit || routeInfo.isFocusedBlank);
@@ -5183,27 +5561,33 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       const targetPaneEl = resolveTargetConversationContainer(targetCascadeId, views, routeInfo);
       return list.filter((m) => {
         if (!m || typeof m !== 'object') return false;
-        const msgCid = String(m.cascadeId || m.sessionId || '').trim();
-        if (msgCid) {
-          if (isBlankSplitSlotToken(msgCid)) return false;
-          if (targetCascadeId && msgCid !== targetCascadeId) return false;
+        const rawMsgCid = String(m.cascadeId || m.sessionId || '').trim();
+        if (rawMsgCid) {
+          if (isBlankSplitSlotToken(rawMsgCid)) return false;
+          const msgCid = normalizeBookmarkCascadeId(rawMsgCid);
+          if (targetCascadeId && msgCid && msgCid !== targetCascadeId) return false;
           if (!targetCascadeId && isSplitContext) return false;
         }
         const msgEl = m._domEl || m.el || m.element || m.node || null;
         if (msgEl && typeof msgEl === 'object') {
+          if (targetCascadeId && isNodeStaleUnmountedFromOtherSession(msgEl, targetCascadeId, views, routeInfo)) {
+            return false;
+          }
           const owner = resolveMessageDomOwnerInfo(msgEl, views, routeInfo);
+          const ownerCid = normalizeBookmarkCascadeId(owner.cascadeId || '');
           if (owner.isBlank) return false;
-          if (targetCascadeId && owner.cascadeId && owner.cascadeId !== targetCascadeId) return false;
+          if (targetCascadeId && ownerCid && ownerCid !== targetCascadeId) return false;
           if (targetPaneEl) {
             if (isNodeContainedIn(targetPaneEl, msgEl)) return true;
             if (owner.view && owner.view !== targetPaneEl) return false;
             if (isSplitContext) {
               if (msgEl.isConnected !== false) return false;
+              const msgCid = normalizeBookmarkCascadeId(rawMsgCid);
               if (!msgCid || (targetCascadeId && msgCid !== targetCascadeId)) return false;
             }
           } else if (isSplitContext) {
             if (owner.view && !isFocusedConversationView(owner.view, views)) {
-              if (!targetCascadeId || owner.cascadeId !== targetCascadeId) return false;
+              if (!targetCascadeId || ownerCid !== targetCascadeId) return false;
             }
             if (!targetCascadeId) return false;
           }
@@ -5219,9 +5603,115 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       return filterMessagesForActiveScope(getCurrentSessionMessages(queryOpts) || [], scopeOpts);
     }
 
+    function applyAuthoritativeBookmarks(nextList, opts = {}) {
+      if (!Array.isArray(nextList)) return false;
+      if (opts && opts.guideSeen === true) {
+        bookmarkGuideSeenSyncedToBackend = true;
+        markBookmarkStarGuideSeen({ fromBackend: true });
+      } else if (nextList.length > 0) {
+        bookmarkGuideSeenSyncedToBackend = true;
+        markBookmarkStarGuideSeen({ fromBackend: true });
+      }
+      let changed = true;
+      if (typeof bookmarkStore.replaceAllWithDiff === 'function') {
+        const res = bookmarkStore.replaceAllWithDiff(nextList);
+        changed = Boolean(res && res.changed);
+      } else if (typeof bookmarkStore.replaceAll === 'function') {
+        bookmarkStore.replaceAll(nextList);
+      }
+      if (!controllerDisposed && dom.root) {
+        if (changed || opts.forceRender === true) {
+          renderAll();
+          refreshStarStates();
+        }
+        syncBookmarkStarGuide();
+      }
+      return changed;
+    }
+
+    function syncBookmarksFromBackend(syncOpts = {}) {
+      if (!bookmarksBackend || controllerDisposed) {
+        bookmarkBackendInitialSyncSettled = true;
+        return Promise.resolve(null);
+      }
+      const revAtStart = bookmarkSyncRevision;
+      const alreadyMigrated = typeof bookmarkStore.isDiskMigrated === 'function' && bookmarkStore.isDiskMigrated();
+      const localGuideSeen = bookmarkStarGuideSeen || readStorageFlag(BOOKMARK_STAR_GUIDE_STORAGE_KEY, false) === true;
+      const pullOnly = Boolean(
+        (syncOpts && syncOpts.pullOnly === true)
+        || (alreadyMigrated && !(syncOpts && syncOpts.forcePush === true))
+      );
+      const payload = pullOnly
+        ? { action: 'list' }
+        : { action: 'sync', bookmarks: bookmarkStore.list(), ...(localGuideSeen ? { guideSeen: true } : {}) };
+      return Promise.resolve()
+        .then(() => bookmarksBackend(payload))
+        .then((res) => {
+          if (controllerDisposed) return null;
+          bookmarkBackendInitialSyncSettled = true;
+          if (!res || res.ok === false || !Array.isArray(res.bookmarks)) {
+            syncBookmarkStarGuide();
+            return res || null;
+          }
+          if (res.guideSeen === true) {
+            bookmarkGuideSeenSyncedToBackend = true;
+            markBookmarkStarGuideSeen({ fromBackend: true });
+          }
+          if (typeof bookmarkStore.markDiskMigrated === 'function') {
+            bookmarkStore.markDiskMigrated();
+          }
+          if (revAtStart !== bookmarkSyncRevision) {
+            syncBookmarkStarGuide();
+            return res;
+          }
+          applyAuthoritativeBookmarks(res.bookmarks, { guideSeen: res.guideSeen === true });
+          return res;
+        })
+        .catch(() => {
+          if (!controllerDisposed) {
+            bookmarkBackendInitialSyncSettled = true;
+            syncBookmarkStarGuide();
+          }
+          return null;
+        });
+    }
+
+    function pushBookmarkMutationAsync(payload) {
+      if (!bookmarksBackend) return;
+      bookmarkSyncRevision += 1;
+      const revAtPush = bookmarkSyncRevision;
+      bookmarkMutationChain = bookmarkMutationChain
+        .catch(() => { })
+        .then(() => {
+          if (controllerDisposed) return null;
+          return Promise.resolve(bookmarksBackend(payload));
+        })
+        .then((res) => {
+          if (controllerDisposed) return;
+          if (res && res.ok !== false && Array.isArray(res.bookmarks)) {
+            if (typeof bookmarkStore.markDiskMigrated === 'function') {
+              bookmarkStore.markDiskMigrated();
+            }
+            if (revAtPush === bookmarkSyncRevision) {
+              applyAuthoritativeBookmarks(res.bookmarks);
+            }
+          } else if (res && res.ok === false && revAtPush === bookmarkSyncRevision) {
+            void syncBookmarksFromBackend({ pullOnly: true });
+          }
+        })
+        .catch(() => {
+          if (!controllerDisposed && revAtPush === bookmarkSyncRevision) {
+            void syncBookmarksFromBackend({ pullOnly: true });
+          }
+        });
+    }
+
     function toggleBookmarkAt(bookmarkInput = {}) {
       const session = resolveActiveSession();
-      const cascadeId = String(bookmarkInput.cascadeId || session.cascadeId || '').trim();
+      const rawCid = bookmarkInput.cascadeId != null && String(bookmarkInput.cascadeId).trim()
+        ? bookmarkInput.cascadeId
+        : (session && !session.isBlank ? session.cascadeId : '');
+      const cascadeId = normalizeBookmarkCascadeId(rawCid);
       if (!cascadeId) return { ok: false, error: 'NO_ACTIVE_SESSION' };
       let stepIndex = bookmarkInput.stepIndex;
       if (stepIndex === '') stepIndex = null;
@@ -5260,10 +5750,16 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
         createdAt: bookmarkInput.createdAt != null ? bookmarkInput.createdAt : nowFn()
       };
       const result = bookmarkStore.toggle(payload);
-      markBookmarkStarGuideSeen();
+      bookmarkGuideSeenSyncedToBackend = true;
+      markBookmarkStarGuideSeen({ fromBackend: true });
       renderAll();
       refreshStarStates();
       if (result && result.ok) {
+        if (result.bookmarked && result.bookmark) {
+          pushBookmarkMutationAsync({ action: 'add', bookmark: result.bookmark, guideSeen: true });
+        } else if (!result.bookmarked && result.bookmark) {
+          pushBookmarkMutationAsync({ action: 'remove', id: result.bookmark.id });
+        }
         showNavToast(result.bookmarked ? (copy.addBookmark || '') : (copy.removeBookmark || ''));
         if (onBookmarkToggle) {
           try { onBookmarkToggle(result); } catch { }
@@ -5273,11 +5769,15 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
     }
 
     function removeBookmark(id) {
-      const result = bookmarkStore.remove(String(id == null ? '' : id));
+      const targetId = String(id == null ? '' : id);
+      const result = bookmarkStore.remove(targetId);
       renderAll();
       refreshStarStates();
-      if (result && result.ok && result.removed && onBookmarkToggle) {
-        try { onBookmarkToggle({ ok: true, bookmarked: false, removed: true, bookmark: result.bookmark }); } catch { }
+      if (result && result.ok && result.removed) {
+        pushBookmarkMutationAsync({ action: 'remove', id: targetId });
+        if (onBookmarkToggle) {
+          try { onBookmarkToggle({ ok: true, bookmarked: false, removed: true, bookmark: result.bookmark }); } catch { }
+        }
       }
       return result;
     }
@@ -5315,6 +5815,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
     function openBookmarksPanel() {
       state.bookmarksPanelOpen = true;
       state.shortcutsPanelOpen = false;
+      state.artifactsPanelOpen = false;
       state.open = false;
       renderAll();
       if (dom.navCapsule && !dom.navCapsule.hidden) applyNavCapsuleVisualState(dom.lastNavRightPx || 12);
@@ -5854,6 +6355,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
     function openShortcutPanel() {
       state.shortcutsPanelOpen = true;
       state.bookmarksPanelOpen = false;
+      state.artifactsPanelOpen = false;
       state.open = false;
       state.recordingAction = null;
       renderAll();
@@ -6176,15 +6678,17 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
 
     function renderBookmarksPanelMarkup() {
       const session = resolveActiveSession();
-      const cascadeId = String(session.cascadeId || '').trim();
-      const items = cascadeId ? bookmarkStore.list(cascadeId) : bookmarkStore.list();
+      const cascadeId = session && !session.isBlank ? normalizeBookmarkCascadeId(session.cascadeId || '') : '';
+      const items = cascadeId ? bookmarkStore.list(cascadeId) : [];
       const rows = items.length
         ? items.map((bm) => `<div class="ag-cp-bookmark-row">
             <button type="button" class="ag-cp-bookmark-jump" data-ag-bookmark-jump="${escapeHtml(bm.id)}">${escapeHtml(bm.stepIndex != null ? `#${bm.stepIndex} · ` : '')}${escapeHtml(bm.preview || bm.cascadeId)}</button>
             <button type="button" class="ag-cp-bookmark-remove" data-ag-bookmark-remove="${escapeHtml(bm.id)}" title="${escapeHtml(copy.removeBookmark)}">${escapeHtml(copy.removeBookmark)}</button>
           </div>`).join('')
         : `<div class="ag-cp-empty">${escapeHtml(copy.noBookmarks)}</div>`;
-      const addBtnHtml = `<button type="button" class="ag-cp-bookmark-add" data-ag-bookmark-add-current="1" title="${escapeHtml(copy.bookmarkThis)}">${ICONS.star}<span>${escapeHtml(copy.addBookmark)}</span></button>`;
+      const addDisabledAttr = cascadeId ? '' : ' disabled aria-disabled="true"';
+      const addTitle = cascadeId ? copy.bookmarkThis : (copy.noBookmarks || copy.bookmarkThis);
+      const addBtnHtml = `<button type="button" class="ag-cp-bookmark-add" data-ag-bookmark-add-current="1"${addDisabledAttr} title="${escapeHtml(addTitle)}">${ICONS.star}<span>${escapeHtml(copy.addBookmark)}</span></button>`;
       return `<div class="ag-cp-drawer-head"><span>${escapeHtml(copy.bookmarksTitle)}${items.length ? ` (${items.length})` : ''}</span><span class="ag-cp-drawer-head-actions">${addBtnHtml}<button type="button" class="ag-cp-close" data-ag-panel-close="bookmarks" aria-label="${escapeHtml(copy.close)}">${ICONS.close}</button></span></div>${rows}`;
     }
 
@@ -6272,13 +6776,131 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
         dom.artifactsPanel.hidden = !state.artifactsPanelOpen;
         if (state.artifactsPanelOpen) dom.artifactsPanel.innerHTML = renderArtifactsPanelMarkup();
       }
+      const bmTriggerBtn = dom.navBookmarksBtn
+        || (dom.navCapsule && typeof dom.navCapsule.querySelector === 'function'
+          ? dom.navCapsule.querySelector('[data-ag-nav-action="bookmarks"]')
+          : null);
+      if (bmTriggerBtn && typeof bmTriggerBtn.setAttribute === 'function') {
+        const bmExpandedStr = state.bookmarksPanelOpen ? 'true' : 'false';
+        bmTriggerBtn.setAttribute('aria-expanded', bmExpandedStr);
+        bmTriggerBtn.setAttribute('aria-pressed', bmExpandedStr);
+        bmTriggerBtn.className = `ag-nav-btn${state.bookmarksPanelOpen ? ' is-active' : ''}`;
+      }
       if (state.bookmarksPanelOpen || state.shortcutsPanelOpen || state.artifactsPanelOpen) {
         syncDrawerSafeRightOffset(dom.lastNavRightPx || 12);
       }
     }
 
+    function syncStarButtonWithHostNode(star, hostNode, ctx) {
+      if (!star || typeof star.getAttribute !== 'function') return false;
+      if (hostNode && typeof hostNode.getAttribute === 'function') {
+        const nativeStepAttr = hostNode.getAttribute('data-step-index');
+        const liveFiberStep = extractStepIndexFromFiber(hostNode);
+        const explicitHostStep = hostNode.getAttribute('data-ag-step-index');
+        const isAutoStep = hostNode.getAttribute('data-ag-star-auto-step') === 'true';
+
+        let resolvedStep = null;
+        if (nativeStepAttr != null && nativeStepAttr !== '' && Number.isFinite(Number(nativeStepAttr))) {
+          resolvedStep = Math.trunc(Number(nativeStepAttr));
+          try {
+            if (explicitHostStep !== String(resolvedStep)) hostNode.setAttribute('data-ag-step-index', String(resolvedStep));
+            if (isAutoStep && typeof hostNode.removeAttribute === 'function') hostNode.removeAttribute('data-ag-star-auto-step');
+          } catch { }
+        } else if (liveFiberStep != null) {
+          resolvedStep = liveFiberStep;
+          try {
+            if (explicitHostStep !== String(resolvedStep)) hostNode.setAttribute('data-ag-step-index', String(resolvedStep));
+            if (isAutoStep && typeof hostNode.removeAttribute === 'function') hostNode.removeAttribute('data-ag-star-auto-step');
+          } catch { }
+        } else if (explicitHostStep != null && explicitHostStep !== '' && Number.isFinite(Number(explicitHostStep))) {
+          resolvedStep = Math.trunc(Number(explicitHostStep));
+        }
+
+        if (resolvedStep != null && typeof star.setAttribute === 'function' && star.getAttribute('data-ag-step-index') !== String(resolvedStep)) {
+          star.setAttribute('data-ag-step-index', String(resolvedStep));
+        }
+
+        const hostTurnRaw = hostNode.getAttribute('data-ag-turn-index');
+        if (hostTurnRaw != null && hostTurnRaw !== '' && typeof star.setAttribute === 'function') {
+          if (star.getAttribute('data-ag-turn-index') !== hostTurnRaw) star.setAttribute('data-ag-turn-index', hostTurnRaw);
+        } else if (hostTurnRaw == null && typeof star.removeAttribute === 'function' && star.getAttribute('data-ag-turn-index') != null) {
+          star.removeAttribute('data-ag-turn-index');
+        }
+
+        const hostRole = hostNode.getAttribute('data-ag-message-role') || hostNode.getAttribute('data-message-author-role') || '';
+        if (hostRole && typeof star.setAttribute === 'function' && star.getAttribute('data-ag-role') !== hostRole) {
+          star.setAttribute('data-ag-role', hostRole);
+        }
+      }
+
+      const starCascade = resolveCascadeIdForNode(star, hostNode, ctx);
+      if (hostNode && typeof hostNode.getAttribute === 'function') {
+        const prevBoundCid = normalizeBookmarkCascadeId(hostNode.getAttribute('data-ag-bound-cid') || '');
+        const prevBoundSig = hostNode.getAttribute('data-ag-bound-sig');
+        const liveNodeSig = extractMessagePreviewFromNode(hostNode).slice(0, 80);
+        if (starCascade) {
+          if (!prevBoundCid || prevBoundCid === starCascade || prevBoundSig !== liveNodeSig || readHostNativeSingleSessionId(findAncestorConversationView(hostNode)) === starCascade) {
+            try {
+              if (hostNode.getAttribute('data-ag-bound-cid') !== starCascade) {
+                hostNode.setAttribute('data-ag-bound-cid', starCascade);
+              }
+              if (prevBoundSig !== liveNodeSig) {
+                hostNode.setAttribute('data-ag-bound-sig', liveNodeSig);
+              }
+            } catch { }
+          }
+        }
+        const hostExplicitCid = normalizeBookmarkCascadeId(hostNode.getAttribute('data-ag-cascade-id') || '');
+        if (hostExplicitCid) {
+          if (starCascade && hostExplicitCid !== starCascade) {
+            if (typeof hostNode.removeAttribute === 'function') {
+              try { hostNode.removeAttribute('data-ag-cascade-id'); } catch { }
+            }
+            if (star.getAttribute('data-ag-explicit-cascade-id') === 'true' && typeof star.removeAttribute === 'function') {
+              star.removeAttribute('data-ag-cascade-id');
+              star.removeAttribute('data-ag-explicit-cascade-id');
+            }
+          } else if (typeof star.setAttribute === 'function') {
+            if (star.getAttribute('data-ag-cascade-id') !== hostExplicitCid) star.setAttribute('data-ag-cascade-id', hostExplicitCid);
+            if (star.getAttribute('data-ag-explicit-cascade-id') !== 'true') star.setAttribute('data-ag-explicit-cascade-id', 'true');
+          }
+        } else if (star.getAttribute('data-ag-explicit-cascade-id') === 'true' && typeof star.removeAttribute === 'function') {
+          star.removeAttribute('data-ag-cascade-id');
+          star.removeAttribute('data-ag-explicit-cascade-id');
+        }
+      } else if (starCascade && star.getAttribute('data-ag-explicit-cascade-id') === 'true') {
+        const cachedStarCid = normalizeBookmarkCascadeId(star.getAttribute('data-ag-cascade-id') || '');
+        if (cachedStarCid && cachedStarCid !== starCascade && typeof star.removeAttribute === 'function') {
+          star.removeAttribute('data-ag-cascade-id');
+          star.removeAttribute('data-ag-explicit-cascade-id');
+        }
+      }
+      const stepRaw = star.getAttribute('data-ag-step-index');
+      const stepIndex = stepRaw != null && stepRaw !== '' && Number.isFinite(Number(stepRaw)) ? Math.trunc(Number(stepRaw)) : null;
+      const turnRaw = star.getAttribute('data-ag-turn-index');
+      const turnIndex = turnRaw != null && turnRaw !== '' && Number.isFinite(Number(turnRaw)) ? Math.trunc(Number(turnRaw)) : null;
+      const active = isBookmarkMatchedForNode(starCascade, stepIndex, turnIndex, hostNode);
+      const nextClassName = `ag-msg-star${active ? ' is-active' : ''}`;
+      const nextPressed = active ? 'true' : 'false';
+      const tip = active ? copy.removeBookmark : copy.bookmarkThis;
+      const stateChanged = star.getAttribute('aria-pressed') !== nextPressed
+        || star.className !== nextClassName
+        || star.getAttribute('title') !== tip;
+      if (stateChanged) {
+        star.className = nextClassName;
+        star.innerHTML = active ? ICONS.starFilled : ICONS.star;
+        if (typeof star.setAttribute === 'function') {
+          star.setAttribute('aria-pressed', nextPressed);
+          star.setAttribute('title', tip);
+          star.setAttribute('aria-label', tip);
+        }
+      }
+      return true;
+    }
+
     function refreshStarStates(opts) {
       const scanDom = Boolean(opts && opts.scanDom);
+      const routeChanged = Boolean(opts && opts.routeChanged);
       const starSet = new Set();
       if (mountedStars.size > 0) {
         for (const star of Array.from(mountedStars)) {
@@ -6289,9 +6911,14 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
           starSet.add(star);
         }
       }
-      if (scanDom && doc && typeof doc.querySelectorAll === 'function') {
+      if ((scanDom || routeChanged) && doc && typeof doc.querySelectorAll === 'function') {
         try {
-          for (const star of doc.querySelectorAll('.ag-msg-star')) starSet.add(star);
+          for (const star of doc.querySelectorAll('.ag-msg-star')) {
+            if (star && star.isConnected !== false) {
+              mountedStars.add(star);
+              starSet.add(star);
+            }
+          }
         } catch { }
       } else if (!starSet.size && dom.root && typeof dom.root.querySelectorAll === 'function') {
         try {
@@ -6299,25 +6926,38 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
         } catch { }
       }
       if (!starSet.size) return 0;
+
+      if (routeChanged) {
+        const orderedStars = (doc && typeof doc.querySelectorAll === 'function')
+          ? Array.from(doc.querySelectorAll('.ag-msg-star')).filter((s) => s && s.isConnected !== false)
+          : Array.from(starSet);
+        const autoCountersByView = new Map();
+        for (const star of orderedStars) {
+          const hostNode = findHostMessageNodeForStar(star);
+          if (!hostNode || typeof hostNode.getAttribute !== 'function') continue;
+          if (hostNode.getAttribute('data-ag-star-auto-step') !== 'true') continue;
+          const nativeStep = hostNode.getAttribute('data-step-index');
+          if (nativeStep != null && nativeStep !== '' && Number.isFinite(Number(nativeStep))) continue;
+          if (extractStepIndexFromFiber(hostNode) != null) continue;
+          const viewKey = findAncestorConversationView(hostNode) || doc;
+          const nextIdx = autoCountersByView.get(viewKey) || 0;
+          autoCountersByView.set(viewKey, nextIdx + 1);
+          try { hostNode.setAttribute('data-ag-step-index', String(nextIdx)); } catch { }
+          try { star.setAttribute('data-ag-step-index', String(nextIdx)); } catch { }
+        }
+      }
+
+      const sharedCtx = {
+        routeInfo: extractSplitPaneRouteInfo(navWindow),
+        views: listVisibleConversationViews(),
+        activeSession: resolveActiveSession()
+      };
+
       let updated = 0;
       for (const star of starSet) {
         if (!star || typeof star.getAttribute !== 'function') continue;
         const hostNode = findHostMessageNodeForStar(star);
-        const starCascade = resolveCascadeIdForNode(star, hostNode);
-        const stepRaw = star.getAttribute('data-ag-step-index');
-        const stepIndex = stepRaw != null && stepRaw !== '' && Number.isFinite(Number(stepRaw)) ? Math.trunc(Number(stepRaw)) : null;
-        const turnRaw = star.getAttribute('data-ag-turn-index');
-        const turnIndex = turnRaw != null && turnRaw !== '' && Number.isFinite(Number(turnRaw)) ? Math.trunc(Number(turnRaw)) : null;
-        const active = Boolean(starCascade && (stepIndex != null || turnIndex != null) && bookmarkStore.has(starCascade, stepIndex, turnIndex));
-        star.className = `ag-msg-star${active ? ' is-active' : ''}`;
-        star.innerHTML = active ? ICONS.starFilled : ICONS.star;
-        if (typeof star.setAttribute === 'function') {
-          star.setAttribute('aria-pressed', active ? 'true' : 'false');
-          const tip = active ? copy.removeBookmark : copy.bookmarkThis;
-          star.setAttribute('title', tip);
-          star.setAttribute('aria-label', tip);
-        }
-        updated += 1;
+        if (syncStarButtonWithHostNode(star, hostNode, sharedCtx)) updated += 1;
       }
       return updated;
     }
@@ -6350,11 +6990,11 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
 
     function syncSessionScope(explicitNextKey) {
       if (controllerDisposed) return 0;
-      checkSessionRouteChange(explicitNextKey);
+      const routeChanged = checkSessionRouteChange(explicitNextKey, { skipStarRefresh: true });
       if (isNavCapsuleEnabledNow()) {
         try { scheduleIncrementalStarEnhance(doc && doc.body); } catch { }
       }
-      const updated = refreshStarStates({ scanDom: mountedStars.size === 0 });
+      const updated = refreshStarStates({ scanDom: true, routeChanged });
       if (state.bookmarksPanelOpen) renderDrawers();
       return updated;
     }
@@ -6435,10 +7075,22 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       }
     }
 
-    function markBookmarkStarGuideSeen() {
+    function markBookmarkStarGuideSeen(guideOpts = {}) {
       bookmarkStarGuideSeen = true;
       writeStorageRaw(BOOKMARK_STAR_GUIDE_STORAGE_KEY, '1');
       destroyBookmarkStarGuide();
+      if (
+        bookmarksBackend
+        && !bookmarkGuideSeenSyncedToBackend
+        && !(guideOpts && guideOpts.fromBackend === true)
+        && guideOpts
+        && guideOpts.persistBackend === true
+      ) {
+        bookmarkGuideSeenSyncedToBackend = true;
+        Promise.resolve()
+          .then(() => bookmarksBackend({ action: 'setGuideSeen', guideSeen: true }))
+          .catch(() => { });
+      }
     }
 
     function hasSeenBookmarkStarGuide() {
@@ -6449,7 +7101,8 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       }
       try {
         if (bookmarkStore.list().length > 0) {
-          markBookmarkStarGuideSeen();
+          bookmarkGuideSeenSyncedToBackend = true;
+          markBookmarkStarGuideSeen({ fromBackend: true });
           return true;
         }
       } catch { }
@@ -6483,6 +7136,10 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
     }
 
     function syncBookmarkStarGuide() {
+      if (bookmarksBackend && !bookmarkBackendInitialSyncSettled) {
+        if (dom.starGuideEl) destroyBookmarkStarGuide();
+        return false;
+      }
       if (bookmarkStarGuideSeen) {
         if (dom.starGuideEl) destroyBookmarkStarGuide();
         return false;
@@ -8227,8 +8884,18 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
         { action: 'bookmarks', icon: ICONS.bookmark, label: copy.bookmarks }
       ];
       for (const def of navDefs) {
-        const btn = makeEl('button', 'ag-nav-btn', { 'data-ag-nav-action': def.action, type: 'button', title: def.label, 'aria-label': def.label });
+        const extraAttrs = def.action === 'bookmarks'
+          ? { 'aria-expanded': 'false', 'aria-pressed': 'false' }
+          : {};
+        const btn = makeEl('button', 'ag-nav-btn', {
+          'data-ag-nav-action': def.action,
+          type: 'button',
+          title: def.label,
+          'aria-label': def.label,
+          ...extraAttrs
+        });
         btn.innerHTML = `${def.icon}<span>${escapeHtml(def.label)}</span>`;
+        if (def.action === 'bookmarks') dom.navBookmarksBtn = btn;
         navBody.appendChild(btn);
       }
       navTrack.appendChild(navBody);
@@ -8295,6 +8962,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
         safePrevent(event);
       }
       const hostNode = findHostMessageNodeForStar(btn);
+      if (hostNode) syncStarButtonWithHostNode(btn, hostNode);
       const cascadeId = resolveCascadeIdForNode(btn, hostNode);
       const stepRaw = btn.getAttribute('data-ag-step-index');
       const hostStepRaw = hostNode && typeof hostNode.getAttribute === 'function' ? hostNode.getAttribute('data-ag-step-index') : null;
@@ -8447,7 +9115,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
         return;
       }
       if (attr === 'data-ag-star-guide-dismiss') {
-        markBookmarkStarGuideSeen();
+        markBookmarkStarGuideSeen({ persistBackend: true });
         return;
       }
       if (attr === 'data-ag-star-action') {
@@ -8560,7 +9228,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       return tid === 'user-message' || tid === 'user-input-step';
     }
 
-    function attachStarToMessageNode(node, fallbackStepCounterRef) {
+    function attachStarToMessageNode(node, fallbackCountersByView) {
       if (!doc || controllerDisposed || !isStarCandidateElement(node)) return false;
       if (typeof node.closest === 'function' && node.closest('.ag-msg-star')) return false;
       const existingBtn = typeof node.querySelector === 'function' ? node.querySelector('.ag-msg-star') : null;
@@ -8568,60 +9236,75 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
         bindStarButtonClick(existingBtn);
         mountedStars.add(existingBtn);
         node.setAttribute(STAR_ATTACHED_ATTR, 'true');
+        syncStarButtonWithHostNode(existingBtn, node);
         return false;
       }
       const tid = node.getAttribute('data-testid');
       const authorRole = node.getAttribute('data-message-author-role');
       const isNativeUserNode = tid === 'user-message' || tid === 'user-input-step' || authorRole === 'user';
       const isAutoStep = node.getAttribute('data-ag-star-auto-step') === 'true';
+      const viewKey = findAncestorConversationView(node) || doc;
+      const counterMap = (fallbackCountersByView instanceof Map) ? fallbackCountersByView : incQueue.fallbackStarStepByView;
       let stepRaw = node.getAttribute('data-ag-step-index');
+      let usedAutoFallback = isAutoStep;
       if (isAutoStep && isNativeUserNode) {
         const liveFiberStep = extractStepIndexFromFiber(node);
         if (liveFiberStep != null) {
           stepRaw = String(liveFiberStep);
-          try { node.setAttribute('data-ag-step-index', stepRaw); } catch { }
+          usedAutoFallback = false;
+          try {
+            node.setAttribute('data-ag-step-index', stepRaw);
+            if (typeof node.removeAttribute === 'function') node.removeAttribute('data-ag-star-auto-step');
+          } catch { }
         }
       }
       if (stepRaw == null || stepRaw === '') {
         const nativeStepAttr = node.getAttribute('data-step-index');
         if (nativeStepAttr != null && nativeStepAttr !== '' && Number.isFinite(Number(nativeStepAttr))) {
           stepRaw = String(Math.trunc(Number(nativeStepAttr)));
+          usedAutoFallback = false;
+          try {
+            node.setAttribute('data-ag-step-index', stepRaw);
+            if (typeof node.removeAttribute === 'function') node.removeAttribute('data-ag-star-auto-step');
+          } catch { }
         }
       }
       if ((stepRaw == null || stepRaw === '') && isNativeUserNode) {
         const fiberStep = extractStepIndexFromFiber(node);
         if (fiberStep != null) {
           stepRaw = String(fiberStep);
+          usedAutoFallback = false;
+          try {
+            node.setAttribute('data-ag-step-index', stepRaw);
+            if (typeof node.removeAttribute === 'function') node.removeAttribute('data-ag-star-auto-step');
+          } catch { }
         } else {
-          const nextIdx = fallbackStepCounterRef ? fallbackStepCounterRef.value : incQueue.fallbackStarStep;
+          const nextIdx = counterMap.get(viewKey) || 0;
           stepRaw = String(nextIdx);
-          if (fallbackStepCounterRef) fallbackStepCounterRef.value += 1;
-          else incQueue.fallbackStarStep += 1;
+          counterMap.set(viewKey, nextIdx + 1);
+          usedAutoFallback = true;
+          try {
+            node.setAttribute('data-ag-step-index', stepRaw);
+            node.setAttribute('data-ag-star-auto-step', 'true');
+          } catch { }
         }
-        try {
-          node.setAttribute('data-ag-step-index', stepRaw);
-          node.setAttribute('data-ag-star-auto-step', 'true');
-        } catch { }
       }
       if (stepRaw == null || stepRaw === '') return false;
       const stepIndex = Number(stepRaw);
       if (!Number.isFinite(stepIndex)) return false;
       const truncStep = Math.trunc(stepIndex);
-      if (fallbackStepCounterRef && truncStep >= fallbackStepCounterRef.value) {
-        fallbackStepCounterRef.value = truncStep + 1;
-      } else if (!fallbackStepCounterRef && truncStep >= incQueue.fallbackStarStep) {
-        incQueue.fallbackStarStep = truncStep + 1;
-      }
-      const explicitCascadeId = String(node.getAttribute('data-ag-cascade-id') || '').trim();
-      const resolvedCascadeId = explicitCascadeId || resolveCascadeIdForNode(null, node);
+      const curNext = counterMap.get(viewKey) || 0;
+      if (truncStep >= curNext) counterMap.set(viewKey, truncStep + 1);
+      const explicitCascadeId = normalizeBookmarkCascadeId(node.getAttribute('data-ag-cascade-id') || '');
+      const resolvedCascadeId = resolveCascadeIdForNode(null, node) || explicitCascadeId;
       const turnRaw = node.getAttribute('data-ag-turn-index');
       const turnIdx = turnRaw != null && turnRaw !== '' && Number.isFinite(Number(turnRaw)) ? Math.trunc(Number(turnRaw)) : null;
-      const isActive = Boolean(resolvedCascadeId && bookmarkStore.has(resolvedCascadeId, truncStep, turnIdx));
+      const isActive = isBookmarkMatchedForNode(resolvedCascadeId, truncStep, turnIdx, node);
       const btn = doc.createElement('button');
       btn.type = 'button';
       btn.className = `ag-msg-star${isActive ? ' is-active' : ''}`;
       btn.setAttribute('data-ag-star-action', 'toggle');
-      if (explicitCascadeId) {
+      if (explicitCascadeId && (!resolvedCascadeId || resolvedCascadeId === explicitCascadeId)) {
         btn.setAttribute('data-ag-cascade-id', explicitCascadeId);
         btn.setAttribute('data-ag-explicit-cascade-id', 'true');
       }
@@ -8659,7 +9342,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       incQueue.starList.length = 0;
       incQueue.starHead = 0;
       incQueue.starSet.clear();
-      incQueue.fallbackStarStep = 0;
+      incQueue.fallbackStarStepByView.clear();
       cancelEnhanceRaf();
       clearNavIncTypingDeferTimer();
       dom.navPendingIncrementalWhileHidden = false;
@@ -8678,7 +9361,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
         || incQueue.starHead < incQueue.starList.length;
     }
 
-    function checkSessionRouteChange(explicitNextKey) {
+    function checkSessionRouteChange(explicitNextKey, opts = {}) {
       const nextKey = explicitNextKey !== undefined ? String(explicitNextKey || '') : resolveSessionRouteKey();
       if (nextKey !== incQueue.sessionRouteKey) {
         incQueue.sessionRouteKey = nextKey;
@@ -8688,7 +9371,9 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
         resetIncrementalWorkQueue();
         rebindNavResizeObserverConvTarget(undefined, { force: true });
         scheduleQuestionCountRefresh();
-        try { refreshStarStates(); } catch { }
+        if (!opts || opts.skipStarRefresh !== true) {
+          try { refreshStarStates({ scanDom: true, routeChanged: true }); } catch { }
+        }
         if (state.bookmarksPanelOpen) renderDrawers();
         return true;
       }
@@ -9305,9 +9990,15 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
               const tgt = ev && ev.target;
               const inNav = Boolean(tgt && dom.navCapsule && typeof dom.navCapsule.contains === 'function' && dom.navCapsule.contains(tgt));
               const inBm = Boolean(tgt && dom.bookmarksPanel && typeof dom.bookmarksPanel.contains === 'function' && dom.bookmarksPanel.contains(tgt));
-              if (!inNav && !inBm) {
+              const inSc = Boolean(tgt && dom.shortcutsPanel && typeof dom.shortcutsPanel.contains === 'function' && dom.shortcutsPanel.contains(tgt));
+              const inArt = Boolean(tgt && dom.artifactsPanel && typeof dom.artifactsPanel.contains === 'function' && dom.artifactsPanel.contains(tgt));
+              if (!inNav && !inBm && !inSc && !inArt) {
                 if (state.bookmarksPanelOpen) {
                   closeBookmarksPanel();
+                } else if (state.shortcutsPanelOpen) {
+                  closeShortcutPanel();
+                } else if (state.artifactsPanelOpen) {
+                  closeArtifactsPanel();
                 } else if (isNavCapsuleEffectivelyCollapsed() && (state.navHoverExpanded || state.navFocused)) {
                   resetCollapsedNavHoverState();
                   if (dom.navCapsule && !dom.navCapsule.hidden) applyNavCapsuleVisualState(dom.lastNavRightPx || 12);
@@ -9579,6 +10270,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       syncNavCapsuleGeometry();
       refreshQuestionCountNow();
       void syncNavCapsuleEnabledFromSettings();
+      void syncBookmarksFromBackend();
       try {
         const winObj = navWindow;
         if (typeof doc.addEventListener === 'function' && !dom.navVisibilityChangeHandler) {
@@ -9652,9 +10344,28 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
               } else if (ev.key === BOOKMARK_STAR_GUIDE_STORAGE_KEY && (ev.newValue === '1' || ev.newValue === 'true')) {
                 bookmarkStarGuideSeen = true;
                 destroyBookmarkStarGuide();
+              } else if (ev.key === bookmarkStore.storageKey && typeof bookmarkStore.reload === 'function') {
+                bookmarkStore.reload();
+                renderAll();
+                refreshStarStates();
               }
             };
             winObj.addEventListener('storage', dom.navStorageHandler);
+          }
+          if (!dom.bookmarksChangedEventHandler) {
+            dom.bookmarksChangedEventHandler = (ev) => {
+              const detail = ev && ev.detail;
+              if (detail && Array.isArray(detail.bookmarks)) {
+                bookmarkSyncRevision += 1;
+                if (typeof bookmarkStore.markDiskMigrated === 'function') {
+                  bookmarkStore.markDiskMigrated();
+                }
+                applyAuthoritativeBookmarks(detail.bookmarks);
+              } else if (bookmarksBackend) {
+                void syncBookmarksFromBackend({ pullOnly: true });
+              }
+            };
+            winObj.addEventListener(BOOKMARKS_CHANGED_EVENT, dom.bookmarksChangedEventHandler);
           }
         }
 
@@ -9825,6 +10536,10 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
           try { navWindow.removeEventListener('storage', dom.navStorageHandler); } catch { }
           dom.navStorageHandler = null;
         }
+        if (dom.bookmarksChangedEventHandler) {
+          try { navWindow.removeEventListener(BOOKMARKS_CHANGED_EVENT, dom.bookmarksChangedEventHandler); } catch { }
+          dom.bookmarksChangedEventHandler = null;
+        }
       }
       if (dom.chatObserver) {
         try { dom.chatObserver.disconnect(); } catch { }
@@ -9943,6 +10658,8 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       toggleBookmarkAt,
       removeBookmark,
       getBookmarks,
+      syncBookmarksFromBackend,
+      applyAuthoritativeBookmarks,
       jumpToBookmark,
       openBookmarksPanel,
       closeBookmarksPanel,
@@ -10062,25 +10779,29 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       return removed;
     }
 
-    function enhanceMessageStars(scope) {
+    function enhanceMessageStars(scope, opts = {}) {
       if (controllerDisposed || !isNavCapsuleEnabledNow()) return 0;
       const target = scope || (doc && (doc.body || doc.documentElement)) || doc;
       if (!target || typeof target.querySelectorAll !== 'function') return 0;
       const nodes = target.querySelectorAll('[data-ag-message-role], [data-ag-step-index], [data-testid="user-message"], [data-testid="user-input-step"], [data-message-author-role="user"]');
       let attached = 0;
-      let maxExistingStep = -1;
+      const fallbackCountersByView = new Map();
       for (const node of nodes) {
         if (!node || typeof node.getAttribute !== 'function' || isNestedNativeUserNode(node)) continue;
+        const viewKey = findAncestorConversationView(node) || doc;
         const raw = node.getAttribute('data-ag-step-index');
         if (raw != null && raw !== '' && Number.isFinite(Number(raw))) {
-          maxExistingStep = Math.max(maxExistingStep, Math.trunc(Number(raw)));
+          const prevNext = fallbackCountersByView.get(viewKey) || 0;
+          const nextCand = Math.trunc(Number(raw)) + 1;
+          if (nextCand > prevNext) fallbackCountersByView.set(viewKey, nextCand);
         }
       }
-      const fallbackCounter = { value: maxExistingStep + 1 };
       for (const node of nodes) {
-        if (attachStarToMessageNode(node, fallbackCounter)) attached += 1;
+        if (attachStarToMessageNode(node, fallbackCountersByView)) attached += 1;
       }
-      refreshStarStates();
+      if (!opts || opts.skipRefresh !== true) {
+        refreshStarStates();
+      }
       syncBookmarkStarGuide();
       return attached;
     }
@@ -10094,6 +10815,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
     STYLE_ID,
     SHORTCUTS_STORAGE_KEY,
     BOOKMARKS_STORAGE_KEY,
+    BOOKMARKS_CHANGED_EVENT,
     BOOKMARK_STAR_GUIDE_STORAGE_KEY,
     NAV_CAPSULE_ENABLED_STORAGE_KEY,
     NAV_CAPSULE_COLLAPSED_STORAGE_KEY,
@@ -10121,6 +10843,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
     createMemoryStorage,
     createShortcutManager,
     filterCommands,
+    normalizeBookmarkCascadeId,
     makeBookmarkId,
     normalizeBookmark,
     createBookmarkStore,

@@ -3235,6 +3235,22 @@
           backupDir: res.backupDir
         });
         notifyFeedback(msg, 'ok', res);
+        if (!isMigrate) {
+          try {
+            if (win && typeof win.dispatchEvent === 'function') {
+              const bmDetail = {
+                ...(Array.isArray(res.bookmarks) ? { bookmarks: res.bookmarks } : {}),
+                reason: 'batch-delete'
+              };
+              const ev = typeof win.CustomEvent === 'function'
+                ? new win.CustomEvent('ag:session-bookmarks-changed', { detail: bmDetail })
+                : (typeof CustomEvent === 'function'
+                  ? new CustomEvent('ag:session-bookmarks-changed', { detail: bmDetail })
+                  : { type: 'ag:session-bookmarks-changed', detail: bmDetail });
+              win.dispatchEvent(ev);
+            }
+          } catch { }
+        }
         dispatchBatchMutated({
           action: isMigrate ? 'migrate' : 'delete',
           sessionIds: ids,
@@ -3302,6 +3318,22 @@
           if (disposed) return null;
           const msg = formatCopy(copy.undoDoneMsg, { count: res.count || restoredSet.size });
           notifyFeedback(msg, 'ok', res);
+          if (res.action === 'delete' || Array.isArray(res.restoredBookmarks)) {
+            try {
+              if (win && typeof win.dispatchEvent === 'function') {
+                const bmDetail = {
+                  ...(Array.isArray(res.restoredBookmarks) ? { bookmarks: res.restoredBookmarks } : {}),
+                  reason: 'batch-undo'
+                };
+                const ev = typeof win.CustomEvent === 'function'
+                  ? new win.CustomEvent('ag:session-bookmarks-changed', { detail: bmDetail })
+                  : (typeof CustomEvent === 'function'
+                    ? new CustomEvent('ag:session-bookmarks-changed', { detail: bmDetail })
+                    : { type: 'ag:session-bookmarks-changed', detail: bmDetail });
+                win.dispatchEvent(ev);
+              }
+            } catch { }
+          }
           if (typeof options.onUndoRestored === 'function') {
             try { options.onUndoRestored(res); } catch { }
           }

@@ -68,7 +68,7 @@ const HOST_LIVENESS_MAX_MISSES = 4;
 const HOST_LIVENESS_PROBE_TIMEOUT_MS = 1500;
 const STANDALONE_MAX_BODY_BYTES = 1024 * 1024;
 const STANDALONE_IMAGE_UPLOAD_MAX_BODY_BYTES = 14 * 1024 * 1024;
-const SIDECAR_READ_ONLY_INVOKE_ROUTES = new Set([
+export const SIDECAR_READ_ONLY_INVOKE_ROUTES = new Set([
   '/scan',
   '/turn-state',
   '/quota',
@@ -126,6 +126,7 @@ export const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/session-storage-reclaim',
   '/session-search-query',
   '/session-tags-action',
+  '/session-bookmarks-action',
   '/config-backup-export',
   '/config-backup-preview',
   '/config-backup-import',
