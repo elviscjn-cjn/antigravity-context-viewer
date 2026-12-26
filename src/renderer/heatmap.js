@@ -87,6 +87,14 @@
     invalidateCompactHeatRects();
   }
 
+  function flushCompactHeatPendingIfVisible() {
+    const colsBox = typeof el === 'function' ? el('h-grid-cols') : null;
+    if (!colsBox || !colsBox._pendingHiddenRender) return;
+    if (!isCompactHeatVisible(colsBox)) return;
+    colsBox._pendingHiddenRender = false;
+    renderHeatmapGrid(false);
+  }
+
   function ensureCompactHeatGeomListeners() {
     if (_compactGeomCache.bound) return;
     _compactGeomCache.bound = true;
@@ -94,9 +102,11 @@
       if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
         window.addEventListener('resize', invalidateCompactHeatGeom, { passive: true });
         window.addEventListener('scroll', handleCompactHeatScroll, { passive: true });
+        window.addEventListener('focus', flushCompactHeatPendingIfVisible, { passive: true });
       }
       if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
         document.addEventListener('scroll', handleCompactHeatScroll, { passive: true, capture: true });
+        document.addEventListener('visibilitychange', flushCompactHeatPendingIfVisible, { passive: true });
       }
     } catch { }
   }
@@ -169,6 +179,7 @@
           }
           if (anyUpdated) {
             _compactGeomCache.rectEpoch += 1;
+            flushCompactHeatPendingIfVisible();
           }
         });
       }
@@ -384,39 +395,193 @@
     return safeIn + safeCw;
   }
 
+  function isCompactHeatVisible(node) {
+    if (typeof document !== 'undefined' && (document.hidden === true || document.visibilityState === 'hidden')) {
+      return false;
+    }
+    if (!node || node.isConnected === false) return false;
+    let cur = node;
+    const seen = new Set();
+    let hops = 0;
+    while (cur && !seen.has(cur) && hops < 24) {
+      seen.add(cur);
+      hops += 1;
+      if (cur.hidden === true || cur.getAttribute?.('hidden') != null) return false;
+      if (cur.style?.display === 'none' || cur.style?.visibility === 'hidden') return false;
+      let next = cur.parentElement || cur.parentNode || null;
+      if (next && (next.nodeType === 11 || !next.parentNode) && next.host) {
+        next = next.host;
+      } else if (!next && typeof cur.getRootNode === 'function') {
+        try {
+          const rn = cur.getRootNode();
+          if (rn && rn !== cur && rn.host) next = rn.host;
+        } catch { }
+      }
+      if (typeof document !== 'undefined' && next === document) break;
+      cur = next;
+    }
+    if (typeof node.getBoundingClientRect === 'function') {
+      try {
+        const r = node.getBoundingClientRect();
+        if (r && Number.isFinite(r.width) && Number.isFinite(r.height) && r.width <= 0 && r.height <= 0) {
+          return false;
+        }
+      } catch { }
+    }
+    return true;
+  }
+
+  function compactEstimateMonthWidthPx(text, fontSizePx = 10) {
+    const str = String(text || '');
+    if (!str) return 0;
+    let units = 0;
+    for (let i = 0; i < str.length; i++) {
+      const cp = str.codePointAt(i);
+      if (cp > 0xffff) i += 1;
+      if ((cp >= 0x3000 && cp <= 0x9fff) || (cp >= 0xac00 && cp <= 0xd7af) || (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xff00 && cp <= 0xffef)) {
+        units += 1.02;
+      } else if (cp >= 0x0600 && cp <= 0x06ff) {
+        units += 0.62;
+      } else if ((cp >= 0x0900 && cp <= 0x0dff) || (cp >= 0x0e00 && cp <= 0x0e7f)) {
+        const isMark = (cp >= 0x093c && cp <= 0x094f) || (cp >= 0x09bc && cp <= 0x09cd) || (cp >= 0x0dca && cp <= 0x0ddf) || (cp >= 0x0e31 && cp <= 0x0e3a) || (cp >= 0x0e47 && cp <= 0x0e4e);
+        units += isMark ? 0.14 : 0.72;
+      } else if (cp === 0x20 || cp === 0x2e || cp === 0x2c || cp === 0x27 || cp === 0x69 || cp === 0x6c || cp === 0x49 || cp === 0x6a || cp === 0x74 || cp === 0x66) {
+        units += 0.36;
+      } else if (cp === 0x57 || cp === 0x4d || cp === 0x6d || cp === 0x77 || cp === 0x0416 || cp === 0x0428 || cp === 0x0429 || cp === 0x042e) {
+        units += 0.84;
+      } else {
+        units += 0.58;
+      }
+    }
+    return Math.ceil(units * fontSizePx * 1.06 + 2);
+  }
+
+  function compactSelectSafeMonthMarkers(rawMonthStarts, opts = {}) {
+    const colCount = Math.max(1, Number(opts.colCount) || 52);
+    const colPitchPx = Math.max(8, Number(opts.colPitchPx) || 13);
+    const fontSizePx = Number(opts.fontSizePx) || 10;
+    const minColGap = Math.max(1, Number(opts.minColGap) || 3);
+    const minGapPx = Number.isFinite(Number(opts.minGapPx)) ? Number(opts.minGapPx) : 6;
+    const formatLabel = typeof opts.formatLabel === 'function' ? opts.formatLabel : (m => String(m));
+    const totalWidthPx = colCount * colPitchPx;
+    const candidates = (Array.isArray(rawMonthStarts) ? rawMonthStarts : []).map(mm => {
+      const text = formatLabel(mm.month);
+      const widthPx = compactEstimateMonthWidthPx(text, fontSizePx);
+      return { month: mm.month, colIdx: mm.colIdx, text, widthPx };
+    });
+    if (!candidates.length) return [];
+    let startIdx = 0;
+    if (candidates.length > 1) {
+      const first = candidates[0];
+      const second = candidates[1];
+      const deltaCols = second.colIdx - first.colIdx;
+      const deltaPx = deltaCols * colPitchPx;
+      if (deltaCols < minColGap || deltaPx < first.widthPx + minGapPx) {
+        startIdx = 1;
+      }
+    }
+    const out = [];
+    let lastCol = -100;
+    let lastRightPx = -1000;
+    const minTailCols = colPitchPx >= 24 ? 1 : 2;
+    for (let i = startIdx; i < candidates.length; i++) {
+      const c = candidates[i];
+      const leftPx = c.colIdx * colPitchPx;
+      if (c.colIdx - lastCol < minColGap) continue;
+      if (colCount - c.colIdx < minTailCols) continue;
+      if (leftPx < lastRightPx + minGapPx) continue;
+      if (leftPx + c.widthPx > totalWidthPx + 2) continue;
+      out.push(c);
+      lastCol = c.colIdx;
+      lastRightPx = leftPx + c.widthPx;
+    }
+    return out;
+  }
+
+  function compactComputeEntriesFastSig(entries) {
+    if (!Array.isArray(entries)) return '0';
+    const len = entries.length;
+    if (len === 0) return '0';
+    const idxs = len <= 5 ? Array.from({ length: len }, (_, i) => i) : [0, len >> 2, len >> 1, (len * 3) >> 2, len - 1];
+    const parts = [String(len)];
+    for (let i = 0; i < idxs.length; i++) {
+      const e = entries[idxs[i]];
+      if (!e || typeof e !== 'object') {
+        parts.push('x');
+      } else {
+        const ts = e.ts ?? e.timestamp ?? e.date ?? e.day ?? 0;
+        const tok = e.tokens ?? e.total ?? ((Number(e.input) || 0) + (Number(e.output) || 0) + (Number(e.cache) || 0) + (Number(e.cacheWrite) || 0));
+        const cost = e.costUSD ?? e.cost ?? 0;
+        parts.push(`${ts}:${tok}:${cost}:${e.model || ''}`);
+      }
+    }
+    return parts.join(';');
+  }
+
   function computeDailyMapSig() {
     const map = ANTIGRAVITY_TOKEN_DATA?.dailyMap;
     if (!map) return '0:0';
-    const keys = Object.keys(map).sort();
-    let h = 2166136261 >>> 0;
-    for (let i = 0; i < keys.length; i++) {
+    const keys = Object.keys(map);
+    const len = keys.length;
+    if (len === 0) return '0:0';
+    let sumH = 0;
+    let xorH = 2166136261 >>> 0;
+    for (let i = 0; i < len; i++) {
       const k = keys[i];
       const rec = map[k];
-      const cwRaw = rec ? Number(rec.cacheWrite ?? rec.cacheCreation ?? rec.cacheCreationTokens ?? rec.cacheWriteTokens ?? rec.cacheCreationInputTokens ?? 0) : 0;
-      const cw = Number.isFinite(cwRaw) && cwRaw > 0 ? cwRaw : 0;
-      const stepsRaw = rec ? Number(rec.steps ?? rec.calls ?? 0) : 0;
-      const steps = Number.isFinite(stepsRaw) && stepsRaw > 0 ? stepsRaw : 0;
-      const s = rec ? `${k}:${rec.total || 0}:${rec.input || 0}:${cw}:${rec.output || 0}:${rec.cache || 0}:${steps}` : k;
-      for (let j = 0; j < s.length; j++) {
-        h ^= s.charCodeAt(j);
+      let h = 2166136261 >>> 0;
+      for (let j = 0; j < k.length; j++) {
+        h ^= k.charCodeAt(j);
         h = Math.imul(h, 16777619) >>> 0;
       }
+      if (rec) {
+        const tot = Number(rec.total || 0) || 0;
+        const inp = Number(rec.input || 0) || 0;
+        const cwRaw = Number(rec.cacheWrite ?? rec.cacheCreation ?? rec.cacheCreationTokens ?? rec.cacheWriteTokens ?? rec.cacheCreationInputTokens ?? 0);
+        const cw = Number.isFinite(cwRaw) && cwRaw > 0 ? cwRaw : 0;
+        const out = Number(rec.output || 0) || 0;
+        const cac = Number(rec.cache || 0) || 0;
+        const stepsRaw = Number(rec.steps ?? rec.calls ?? 0);
+        const steps = Number.isFinite(stepsRaw) && stepsRaw > 0 ? stepsRaw : 0;
+        const costBits = Math.round((Number(rec.costUSD || 0) || 0) * 10000);
+        const vals = [tot, inp, cw, out, cac, steps, costBits];
+        for (let v = 0; v < vals.length; v++) {
+          const lo = vals[v] >>> 0;
+          const hi = Math.floor(vals[v] / 4294967296) >>> 0;
+          h ^= lo;
+          h = Math.imul(h, 16777619) >>> 0;
+          h ^= hi;
+          h = Math.imul(h, 16777619) >>> 0;
+        }
+      }
+      sumH = (sumH + h) >>> 0;
+      xorH = (xorH ^ Math.imul(h ^ 0x9e3779b9, 2246822519)) >>> 0;
     }
-    return `${keys.length}:${h.toString(36)}`;
+    return `${len}:${sumH.toString(36)}:${xorH.toString(36)}`;
   }
 
   function buildHeatRenderSig(viewName, win, extra = '', scale = null) {
     const scaleStr = (scale || (typeof getEffectiveHeatmapScale === 'function' ? getEffectiveHeatmapScale() : [])).join(',');
     const themeStr = typeof resolveEffectiveTheme === 'function' ? resolveEffectiveTheme() : '';
     const accentStr = (typeof customColors !== 'undefined' && customColors && customColors.tokenAccent) ? customColors.tokenAccent : '';
-    const planKey = `${ANTIGRAVITY_TOKEN_DATA?.planStatus?.planName || ''}:${ANTIGRAVITY_TOKEN_DATA?.customPlanSettings?.actualPricePaid ?? ''}:${ANTIGRAVITY_TOKEN_DATA?.customPlanSettings?.currency || ''}`;
+    const currencyStr = ANTIGRAVITY_TOKEN_DATA?.customPlanSettings?.currency
+      || (typeof activeDisplayCurrency !== 'undefined' ? activeDisplayCurrency : '')
+      || (typeof state !== 'undefined' && state?.currency ? state.currency : '');
+    const planKey = `${ANTIGRAVITY_TOKEN_DATA?.planStatus?.planName || ''}:${ANTIGRAVITY_TOKEN_DATA?.customPlanSettings?.actualPricePaid ?? ''}:${currencyStr}`;
     const csiSelDate = (typeof state !== 'undefined' && state?.csiSelectedDate) ? state.csiSelectedDate : '';
+    const entriesSig = compactComputeEntriesFastSig(ANTIGRAVITY_TOKEN_DATA?.entries);
+    const sumObj = ANTIGRAVITY_TOKEN_DATA?.summary;
+    const sumSig = sumObj ? `${sumObj.grandTotalTokens ?? sumObj.totalTokens ?? ''}:${sumObj.totalCostUSD ?? ''}` : '';
     return [
       viewName,
       win.firstStr || '',
       formatLocalYmd(win.winStart),
       formatLocalYmd(win.winEnd),
       formatLocalYmd(win.today),
+      win.totalDays || 364,
+      win.calendarYear || '',
+      entriesSig,
+      sumSig,
       computeDailyMapSig(),
       typeof activeTokenSource !== 'undefined' ? activeTokenSource : '',
       typeof activeTokenAccountFilter !== 'undefined' ? activeTokenAccountFilter : '',
@@ -455,14 +620,26 @@
     const colsBox = el('h-grid-cols');
     const monthsBox = el('h-months');
     if (!colsBox || !monthsBox) return;
+    if (!forceRebuild && !isCompactHeatVisible(colsBox)) {
+      colsBox._pendingHiddenRender = true;
+      ensureCompactHeatGeomListeners();
+      ensureCompactScrollBoxResizeObserver(el('h-scroll-box') || colsBox.parentElement || colsBox);
+      return;
+    }
+    colsBox._pendingHiddenRender = false;
     const win = computeTimelineWindow();
+    const totalDays = Math.max(7, Number(win.totalDays) || 364);
+    const colCount = Math.max(1, Math.ceil(totalDays / 7));
     const csiSelDate = (typeof state !== 'undefined' && state?.csiSelectedDate) ? state.csiSelectedDate : '';
     const config = omHmLoadHeatThresholdConfig(explicitCfg);
     const palette = typeof getEffectiveHeatmapScale === 'function' ? getEffectiveHeatmapScale() : [];
     const sig = buildHeatRenderSig('daily', win, [config.mode, ...config.thresholdsM].join(','), palette);
-    if (!forceRebuild && colsBox.children.length === 52 && colsBox.getAttribute('data-sig') === sig) {
+    if (!forceRebuild && colsBox.children.length === colCount && colsBox.getAttribute('data-sig') === sig) {
       syncCompactHeatLegend(colsBox._classicRanges);
-      updateSummaryBar('daily', colsBox._cachedSummaryDates || []);
+      if (colsBox._lastSummarySig !== sig) {
+        updateSummaryBar('daily', colsBox._cachedSummaryDates || []);
+        colsBox._lastSummarySig = sig;
+      }
       return;
     }
 
@@ -470,8 +647,8 @@
     colsBox.setAttribute('data-sig', sig);
 
     const todayKey = formatLocalYmd(win.today);
-
-    const dailyValues = Object.entries(ANTIGRAVITY_TOKEN_DATA.dailyMap || {})
+    const dailyMap = ANTIGRAVITY_TOKEN_DATA.dailyMap || {};
+    const dailyValues = Object.entries(dailyMap)
       .filter(([k]) => !todayKey || k <= todayKey)
       .map(([, rec]) => rec?.total);
     const spec = omHmBuildClassicScaleSpec(dailyValues, config);
@@ -481,56 +658,136 @@
 
     const firstKey = win.firstStr && win.firstStr !== '--' ? win.firstStr : '';
     const list = [];
-    for (let i = 0; i < win.totalDays; i++) {
+    for (let i = 0; i < colCount * 7; i++) {
       const d = addDays(win.winStart, i);
       const key = formatLocalYmd(d);
-      const isFuture = d.getTime() > win.today.getTime();
-      const rec = ANTIGRAVITY_TOKEN_DATA.dailyMap[key];
+      const isFuture = Boolean(todayKey && key > todayKey);
+      const rec = dailyMap[key];
       const tokens = rec ? rec.total : 0;
       const isUnactivated = !isFuture && tokens === 0 && Boolean(firstKey && key < firstKey);
       list.push({ date: d, key, tokens, rec, isFuture, isToday: key === todayKey, isUnactivated });
     }
 
+    const measureColsGridGeom = () => {
+      ensureCompactHeatGeomListeners();
+      const cached = _compactGeomCache.colsGeom.get(colsBox);
+      if (cached && cached.epoch === _compactGeomCache.rectEpoch) return cached.geom;
+      const firstCol = colsBox.children?.[0];
+      const secondCol = colsBox.children?.[1];
+      const firstCell = firstCol?.children?.[0];
+      const secondCell = firstCol?.children?.[1];
+      const boxRect = typeof colsBox.getBoundingClientRect === 'function' ? colsBox.getBoundingClientRect() : null;
+      const c0Rect = typeof firstCell?.getBoundingClientRect === 'function' ? firstCell.getBoundingClientRect() : null;
+      if (!c0Rect || !Number.isFinite(c0Rect.left) || !Number.isFinite(c0Rect.top)) return null;
+      const c1Rect = typeof secondCol?.children?.[0]?.getBoundingClientRect === 'function' ? secondCol.children[0].getBoundingClientRect() : null;
+      const r1Rect = typeof secondCell?.getBoundingClientRect === 'function' ? secondCell.getBoundingClientRect() : null;
+      const colPitch = (c1Rect && Number.isFinite(c1Rect.left) && c1Rect.left > c0Rect.left)
+        ? (c1Rect.left - c0Rect.left)
+        : ((Number(c0Rect.width) || 10) + 3);
+      const rowPitch = (r1Rect && Number.isFinite(r1Rect.top) && r1Rect.top > c0Rect.top)
+        ? (r1Rect.top - c0Rect.top)
+        : ((Number(c0Rect.height) || 10) + 3);
+      const g = {
+        originLeft: c0Rect.left,
+        originTop: c0Rect.top,
+        cellW: Number(c0Rect.width) || 10,
+        cellH: Number(c0Rect.height) || 10,
+        colPitch,
+        rowPitch,
+        boxRect
+      };
+      _compactGeomCache.colsGeom.set(colsBox, { epoch: _compactGeomCache.rectEpoch, geom: g });
+      return g;
+    };
+
+    const showPopForCell = (cell) => {
+      const meta = cell?._meta;
+      if (!meta) return;
+      const d = meta.date;
+      const dateLabel = (() => {
+        try {
+          const loc = typeof getPanelDateLocale === 'function' ? getPanelDateLocale(currentPanelLanguage) : currentPanelLanguage;
+          const formatted = new Intl.DateTimeFormat(loc, { year: 'numeric', month: 'short', day: 'numeric' }).format(d);
+          return typeof isolateRtlNumericSegments === 'function' ? isolateRtlNumericSegments(formatted, currentPanelLanguage) : formatted;
+        } catch {
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+      })();
+      heatPopDate.textContent = `${dateLabel}${meta.isToday ? t('heat.today') : (meta.key === meta.firstStr ? t('heat.firstUse') : '')}`;
+      const costInfo = getDailyModelCost(meta.rec, meta.key, activeCostModel, { mode: activeCostMode });
+      const costStr = costInfo.costUSD > 0 ? ` · ${formatUsdMetricDisplay(costInfo.costUSD, { detail: true })}` : '';
+      heatPopVal.textContent = meta.tokens > 0
+        ? `${fmtYi(meta.tokens)} Tokens${costStr}`
+        : (meta.isFuture ? t('heat.future') : (meta.isUnactivated ? t('tokens.heat.unactivatedTip') : '0 Tokens'));
+      if (meta.rec) {
+        const promptTokens = resolveHeatDailyPromptTokens(meta.rec);
+        heatPopDet.innerHTML = `
+          <div class="pop-det-col"><span class="pop-det-val">Prompt: ${fmtYi(promptTokens)}</span><span class="pop-det-trans">${t('heat.prompt')}</span></div>
+          <div class="pop-det-col"><span class="pop-det-val">Output: ${fmtYi(meta.rec.output)}</span><span class="pop-det-trans">${t('heat.output')}</span></div>
+          <div class="pop-det-col"><span class="pop-det-val">Cache: ${fmtYi(meta.rec.cache)}</span><span class="pop-det-trans">${t('heat.cache')}</span></div>
+        `.trim();
+        heatPopDet.style.display = 'flex';
+      } else {
+        heatPopDet.style.display = 'none';
+      }
+      const g = measureColsGridGeom();
+      const colIndex = Number(cell._colIdx) || 0;
+      const rowIndex = Number(cell._rowIdx) || 0;
+      const r = g
+        ? {
+          left: g.originLeft + colIndex * g.colPitch,
+          top: g.originTop + rowIndex * g.rowPitch,
+          width: g.cellW,
+          height: g.cellH
+        }
+        : readCompactNodeRect(cell, { left: 0, top: 0, width: 10, height: 10 });
+      positionCompactHeatPop(r);
+    };
+
+    const resolveDelegatedCell = (ev) => {
+      const tNode = ev?.target;
+      if (!tNode) return null;
+      if (tNode._meta) return tNode;
+      if (typeof tNode.closest === 'function') {
+        const hit = tNode.closest('.heat-cell');
+        if (hit && hit._meta) return hit;
+      }
+      return null;
+    };
+
+    if (!colsBox._compactDelegatedBound) {
+      colsBox._compactDelegatedBound = true;
+      colsBox._compactGeomBound = true;
+      let lastHoveredCell = null;
+      colsBox.addEventListener('pointerenter', () => { measureColsGridGeom(); });
+      colsBox.addEventListener('mouseover', (ev) => {
+        const cell = resolveDelegatedCell(ev);
+        if (!cell) return;
+        if (cell === lastHoveredCell) return;
+        lastHoveredCell = cell;
+        showPopForCell(cell);
+      });
+      colsBox.addEventListener('mouseleave', () => {
+        lastHoveredCell = null;
+        if (typeof hidePopover === 'function') hidePopover();
+      });
+      colsBox.addEventListener('click', (ev) => {
+        const cell = resolveDelegatedCell(ev);
+        if (!cell) return;
+        const meta = cell._meta;
+        if (!meta) return;
+        showPopForCell(cell);
+        if (!meta.isFuture && typeof handleHeatmapDaySelected === 'function') {
+          handleHeatmapDaySelected(meta.key);
+        }
+      });
+    }
+
     let pool = colsBox._cellPool;
-    if (!pool || colsBox.children.length !== 52) {
+    if (!pool || colsBox.children.length !== colCount) {
       colsBox.replaceChildren();
       pool = [];
-      const measureColsGridGeom = () => {
-        ensureCompactHeatGeomListeners();
-        const cached = _compactGeomCache.colsGeom.get(colsBox);
-        if (cached && cached.epoch === _compactGeomCache.rectEpoch) return cached.geom;
-        const firstCol = colsBox.children?.[0];
-        const secondCol = colsBox.children?.[1];
-        const firstCell = firstCol?.children?.[0];
-        const secondCell = firstCol?.children?.[1];
-        const boxRect = typeof colsBox.getBoundingClientRect === 'function' ? colsBox.getBoundingClientRect() : null;
-        const c0Rect = typeof firstCell?.getBoundingClientRect === 'function' ? firstCell.getBoundingClientRect() : null;
-        if (!c0Rect || !Number.isFinite(c0Rect.left) || !Number.isFinite(c0Rect.top)) return null;
-        const c1Rect = typeof secondCol?.children?.[0]?.getBoundingClientRect === 'function' ? secondCol.children[0].getBoundingClientRect() : null;
-        const r1Rect = typeof secondCell?.getBoundingClientRect === 'function' ? secondCell.getBoundingClientRect() : null;
-        const colPitch = (c1Rect && Number.isFinite(c1Rect.left) && c1Rect.left > c0Rect.left)
-          ? (c1Rect.left - c0Rect.left)
-          : ((Number(c0Rect.width) || 10) + 3);
-        const rowPitch = (r1Rect && Number.isFinite(r1Rect.top) && r1Rect.top > c0Rect.top)
-          ? (r1Rect.top - c0Rect.top)
-          : ((Number(c0Rect.height) || 10) + 3);
-        const g = {
-          originLeft: c0Rect.left,
-          originTop: c0Rect.top,
-          cellW: Number(c0Rect.width) || 10,
-          cellH: Number(c0Rect.height) || 10,
-          colPitch,
-          rowPitch,
-          boxRect
-        };
-        _compactGeomCache.colsGeom.set(colsBox, { epoch: _compactGeomCache.rectEpoch, geom: g });
-        return g;
-      };
-      if (!colsBox._compactGeomBound) {
-        colsBox._compactGeomBound = true;
-        colsBox.addEventListener('pointerenter', () => { measureColsGridGeom(); });
-      }
-      for (let c = 0; c < 52; c++) {
+      for (let c = 0; c < colCount; c++) {
         const col = document.createElement('div');
         col.className = 'heat-week-col';
         const colCells = [];
@@ -538,59 +795,8 @@
           const cell = document.createElement('div');
           cell.className = 'heat-cell lvl-0';
           cell._meta = null;
-          const colIndex = c;
-          const rowIndex = rIdx;
-          const showPop = () => {
-            const meta = cell._meta;
-            if (!meta) return;
-            const d = meta.date;
-            const dateLabel = (() => {
-              try {
-                const loc = typeof getPanelDateLocale === 'function' ? getPanelDateLocale(currentPanelLanguage) : currentPanelLanguage;
-                const formatted = new Intl.DateTimeFormat(loc, { year: 'numeric', month: 'short', day: 'numeric' }).format(d);
-                return typeof isolateRtlNumericSegments === 'function' ? isolateRtlNumericSegments(formatted, currentPanelLanguage) : formatted;
-              } catch {
-                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-              }
-            })();
-            heatPopDate.textContent = `${dateLabel}${meta.isToday ? t('heat.today') : (meta.key === meta.firstStr ? t('heat.firstUse') : '')}`;
-            const costInfo = getDailyModelCost(meta.rec, meta.key, activeCostModel, { mode: activeCostMode });
-            const costStr = costInfo.costUSD > 0 ? ` · ${formatUsdMetricDisplay(costInfo.costUSD, { detail: true })}` : '';
-            heatPopVal.textContent = meta.tokens > 0
-              ? `${fmtYi(meta.tokens)} Tokens${costStr}`
-              : (meta.isFuture ? t('heat.future') : (meta.isUnactivated ? t('tokens.heat.unactivatedTip') : '0 Tokens'));
-            if (meta.rec) {
-              const promptTokens = resolveHeatDailyPromptTokens(meta.rec);
-              heatPopDet.innerHTML = `
-                <div class="pop-det-col"><span class="pop-det-val">Prompt: ${fmtYi(promptTokens)}</span><span class="pop-det-trans">${t('heat.prompt')}</span></div>
-                <div class="pop-det-col"><span class="pop-det-val">Output: ${fmtYi(meta.rec.output)}</span><span class="pop-det-trans">${t('heat.output')}</span></div>
-                <div class="pop-det-col"><span class="pop-det-val">Cache: ${fmtYi(meta.rec.cache)}</span><span class="pop-det-trans">${t('heat.cache')}</span></div>
-              `.trim();
-              heatPopDet.style.display = 'flex';
-            } else {
-              heatPopDet.style.display = 'none';
-            }
-            const g = measureColsGridGeom();
-            const r = g
-              ? {
-                left: g.originLeft + colIndex * g.colPitch,
-                top: g.originTop + rowIndex * g.rowPitch,
-                width: g.cellW,
-                height: g.cellH
-              }
-              : readCompactNodeRect(cell, { left: 0, top: 0, width: 10, height: 10 });
-            positionCompactHeatPop(r);
-          };
-          cell.addEventListener('mouseenter', showPop);
-          cell.addEventListener('mouseleave', hidePopover);
-          cell.addEventListener('click', () => {
-            const meta = cell._meta;
-            if (!meta) return;
-            showPop();
-            if (!meta.isFuture && typeof handleHeatmapDaySelected === 'function') {
-              handleHeatmapDaySelected(meta.key);
-            }
-          });
+          cell._colIdx = c;
+          cell._rowIdx = rIdx;
           col.appendChild(cell);
           colCells.push(cell);
         }
@@ -603,7 +809,7 @@
     const rawMonthStarts = [];
     let lastM = -1;
 
-    for (let c = 0; c < 52; c++) {
+    for (let c = 0; c < colCount; c++) {
       const colCells = pool[c];
       const slice = list.slice(c * 7, (c + 1) * 7);
       const mNum = slice[0].date.getMonth() + 1;
@@ -616,6 +822,8 @@
         const item = slice[rIdx];
         const cell = colCells[rIdx];
         cell._meta = { ...item, firstStr: win.firstStr };
+        cell._colIdx = c;
+        cell._rowIdx = rIdx;
         const lvl = (!item.isFuture && item.tokens > 0) ? (useLevels ? spec.resolveLevel(item.tokens) : getLvl(item.tokens)) : 0;
         cell.setAttribute('data-level', String(lvl));
         const isLinked = Boolean(cumLinkedDailyDate && item.key === cumLinkedDailyDate);
@@ -639,17 +847,6 @@
       }
     }
 
-    const monthMarkers = [];
-    const monthStartIdx = rawMonthStarts.length > 1 && rawMonthStarts[1].colIdx < 3 ? 1 : 0;
-    let lastCol = -10;
-    for (let i = monthStartIdx; i < rawMonthStarts.length; i++) {
-      const mm = rawMonthStarts[i];
-      if (mm.colIdx - lastCol >= 3 && 52 - mm.colIdx >= 2) {
-        monthMarkers.push(mm);
-        lastCol = mm.colIdx;
-      }
-    }
-
     const shortMonthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const fmtMonthShort = (m1To12) => {
       try {
@@ -659,16 +856,27 @@
         return shortMonthsEn[m1To12 - 1] || `${m1To12}`;
       }
     };
+    const monthMarkers = compactSelectSafeMonthMarkers(rawMonthStarts, {
+      colCount,
+      colPitchPx: 13,
+      fontSizePx: 10,
+      minColGap: 3,
+      minGapPx: 6,
+      formatLabel: fmtMonthShort
+    });
     monthMarkers.forEach(mm => {
       const lbl = document.createElement('span');
       lbl.className = 'heat-month-item';
       lbl.style.left = `${mm.colIdx * 13}px`;
-      lbl.textContent = fmtMonthShort(mm.month);
+      lbl.setAttribute('data-month-col', String(mm.colIdx));
+      lbl.setAttribute('data-est-width', String(mm.widthPx));
+      lbl.textContent = mm.text;
       monthsBox.appendChild(lbl);
     });
 
-    const summaryDates = list.map(x => x.key);
+    const summaryDates = list.slice(0, totalDays).map(x => x.key);
     colsBox._cachedSummaryDates = summaryDates;
+    colsBox._lastSummarySig = sig;
     updateSummaryBar('daily', summaryDates);
   }
 
@@ -687,8 +895,8 @@
     }
     box.replaceChildren();
     box.setAttribute('data-sig', sig);
-    const todayTs = win.today.getTime();
-    const totalWeeks = 52;
+    const todayKey = formatLocalYmd(win.today);
+    const totalWeeks = Math.max(1, Math.ceil((Number(win.totalDays) || 364) / 7));
     const weeksData = [];
     let maxWeekTokens = 0;
 
@@ -703,9 +911,10 @@
         const rec = ANTIGRAVITY_TOKEN_DATA.dailyMap[k];
         if (rec) sum += rec.total;
       }
-      const isFutureWeek = Boolean(sDate && sDate.getTime() > todayTs && sum === 0);
+      const startKey = formatLocalYmd(sDate);
+      const isFutureWeek = Boolean(startKey && todayKey && startKey > todayKey && sum === 0);
       if (!isFutureWeek && sum > maxWeekTokens) maxWeekTokens = sum;
-      weeksData.push({ sum, sDate, eDate, startKey: formatLocalYmd(sDate), isFutureWeek });
+      weeksData.push({ sum, sDate, eDate, startKey, isFutureWeek });
     }
 
     const core = globalThis.__AGContextMeterCore || {};
@@ -1453,7 +1662,7 @@
       const d = new Date(targetYear, targetMonth, day);
       const k = formatLocalYmd(d);
       dateKeys.push(k);
-      const isFuture = d.getTime() > today.getTime();
+      const isFuture = Boolean(todayKey && k > todayKey);
       const isToday = k === todayKey;
       const rec = ANTIGRAVITY_TOKEN_DATA.dailyMap[k];
       const tokens = rec ? rec.total : 0;
@@ -3440,6 +3649,198 @@ function omHmAddDays(dt, delta) {
   return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + delta);
 }
 
+function omHmEstimateMonthWidthPx(text, fontSizePx = 10.5) {
+  const str = String(text || '');
+  if (!str) return 0;
+  let units = 0;
+  for (let i = 0; i < str.length; i++) {
+    const cp = str.codePointAt(i);
+    if (cp > 0xffff) i += 1;
+    if ((cp >= 0x3000 && cp <= 0x9fff) || (cp >= 0xac00 && cp <= 0xd7af) || (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xff00 && cp <= 0xffef)) {
+      units += 1.02;
+    } else if (cp >= 0x0600 && cp <= 0x06ff) {
+      units += 0.62;
+    } else if ((cp >= 0x0900 && cp <= 0x0dff) || (cp >= 0x0e00 && cp <= 0x0e7f)) {
+      const isMark = (cp >= 0x093c && cp <= 0x094f) || (cp >= 0x09bc && cp <= 0x09cd) || (cp >= 0x0dca && cp <= 0x0ddf) || (cp >= 0x0e31 && cp <= 0x0e3a) || (cp >= 0x0e47 && cp <= 0x0e4e);
+      units += isMark ? 0.14 : 0.72;
+    } else if (cp === 0x20 || cp === 0x2e || cp === 0x2c || cp === 0x27 || cp === 0x69 || cp === 0x6c || cp === 0x49 || cp === 0x6a || cp === 0x74 || cp === 0x66) {
+      units += 0.36;
+    } else if (cp === 0x57 || cp === 0x4d || cp === 0x6d || cp === 0x77 || cp === 0x0416 || cp === 0x0428 || cp === 0x0429 || cp === 0x042e) {
+      units += 0.84;
+    } else {
+      units += 0.58;
+    }
+  }
+  return Math.ceil(units * fontSizePx * 1.06 + 2);
+}
+
+function omHmSelectSafeMonthMarkers(rawMonthStarts, opts = {}) {
+  const colCount = Math.max(1, Number(opts.colCount) || 52);
+  const colPitchPx = Math.max(8, Number(opts.colPitchPx) || 14);
+  const fontSizePx = Number(opts.fontSizePx) || 10.5;
+  const minColGap = Math.max(1, Number(opts.minColGap) || 3);
+  const minGapPx = Number.isFinite(Number(opts.minGapPx)) ? Number(opts.minGapPx) : 6;
+  const formatLabel = typeof opts.formatLabel === 'function' ? opts.formatLabel : (m => String(m));
+  const totalWidthPx = colCount * colPitchPx;
+  const candidates = (Array.isArray(rawMonthStarts) ? rawMonthStarts : []).map(mm => {
+    const text = formatLabel(mm.month);
+    const widthPx = omHmEstimateMonthWidthPx(text, fontSizePx);
+    return { month: mm.month, colIdx: mm.colIdx, text, widthPx };
+  });
+  if (!candidates.length) return [];
+  let startIdx = 0;
+  if (candidates.length > 1) {
+    const first = candidates[0];
+    const second = candidates[1];
+    const deltaCols = second.colIdx - first.colIdx;
+    const deltaPx = deltaCols * colPitchPx;
+    if (deltaCols < minColGap || deltaPx < first.widthPx + minGapPx) {
+      startIdx = 1;
+    }
+  }
+  const out = [];
+  let lastCol = -100;
+  let lastRightPx = -1000;
+  const minTailCols = colPitchPx >= 24 ? 1 : 2;
+  for (let i = startIdx; i < candidates.length; i++) {
+    const c = candidates[i];
+    const leftPx = c.colIdx * colPitchPx;
+    if (c.colIdx - lastCol < minColGap) continue;
+    if (colCount - c.colIdx < minTailCols) continue;
+    if (leftPx < lastRightPx + minGapPx) continue;
+    if (leftPx + c.widthPx > totalWidthPx + 2) continue;
+    out.push(c);
+    lastCol = c.colIdx;
+    lastRightPx = leftPx + c.widthPx;
+  }
+  return out;
+}
+
+function omHmComputeEntriesFastSig(entries) {
+  if (!Array.isArray(entries)) return '0';
+  const len = entries.length;
+  if (len === 0) return '0';
+  const idxs = len <= 5 ? Array.from({ length: len }, (_, i) => i) : [0, len >> 2, len >> 1, (len * 3) >> 2, len - 1];
+  const parts = [String(len)];
+  for (let i = 0; i < idxs.length; i++) {
+    const e = entries[idxs[i]];
+    if (Array.isArray(e)) {
+      parts.push(`${e[0] || 0}:${e[7] || 0}:${e[8] || 0}:${e[9] || 0}:${e[10] ?? ''}:${e[11] || 0}`);
+    } else if (e && typeof e === 'object') {
+      const ts = e.ts ?? e.timestamp ?? e.date ?? e.day ?? 0;
+      const tok = e.tokens ?? e.total ?? ((Number(e.input) || 0) + (Number(e.output) || 0) + (Number(e.cache) || 0) + (Number(e.cacheWrite) || 0));
+      const cost = e.costUSD ?? e.cost ?? 0;
+      parts.push(`${ts}:${tok}:${cost}:${e.model || ''}`);
+    } else {
+      parts.push('x');
+    }
+  }
+  return parts.join(';');
+}
+
+function omHmComputeObjMapFastSig(map) {
+  if (!map || typeof map !== 'object') return '0';
+  const keys = Object.keys(map);
+  const len = keys.length;
+  if (len === 0) return '0';
+  let sumH = 0;
+  let xorH = 2166136261 >>> 0;
+  for (let i = 0; i < len; i++) {
+    const k = keys[i];
+    const rec = map[k];
+    let h = 2166136261 >>> 0;
+    for (let j = 0; j < k.length; j++) {
+      h ^= k.charCodeAt(j);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    if (rec && typeof rec === 'object') {
+      const v0 = Number(rec.total ?? rec.tokens ?? 0) || 0;
+      const v1 = Number(rec.input ?? rec.inputTokens ?? 0) || 0;
+      const v2 = Number(rec.cacheWrite ?? rec.cacheCreation ?? rec.cacheCreationTokens ?? rec.cacheWriteTokens ?? 0) || 0;
+      const v3 = Number(rec.cache ?? rec.cacheRead ?? rec.cacheReadTokens ?? 0) || 0;
+      const v4 = Number(rec.output ?? rec.outputTokens ?? 0) || 0;
+      const v5 = Math.round((Number(rec.costUSD ?? rec.cost ?? 0) || 0) * 10000);
+      const v6 = Number(rec.calls ?? rec.steps ?? 0) || 0;
+      const vals = [v0, v1, v2, v3, v4, v5, v6];
+      for (let m = 0; m < vals.length; m++) {
+        h ^= vals[m] >>> 0;
+        h = Math.imul(h, 16777619) >>> 0;
+      }
+    }
+    sumH = (sumH + h) >>> 0;
+    xorH = (xorH ^ Math.imul(h ^ 0x9e3779b9, 2246822519)) >>> 0;
+  }
+  return `${len}:${sumH.toString(36)}:${xorH.toString(36)}`;
+}
+
+function omHmComputePayloadFastSig(data, opts = {}) {
+  const src = data && typeof data === 'object' ? data : {};
+  const isDirectDailyMap = Object.keys(src).some(k => /^\d{4}-\d{2}-\d{2}$/.test(k));
+  const dailyMap = isDirectDailyMap
+    ? src
+    : (src.dailyMap || src.allDailyMap || src.filteredDailyMap || null);
+  const dailyInsights = src.dailyInsights || src.crossSessionInsights?.dailyInsights || null;
+  const dailyModelMap = src.dailyModelMap || src.dailyModelMapBySource?.all || null;
+  const entries = Array.isArray(src.entries) ? src.entries : (Array.isArray(src.usageBilling?.calls) ? src.usageBilling.calls : null);
+  const todayStr = String(opts.todayStr || src.todayStr || omHmFormatYmd(new Date()));
+  const firstStr = String(src.firstUseDate || opts.firstUseDate || '').trim();
+  const modelFilter = String(opts.modelFilter || src.modelFilter || '').trim().toLowerCase();
+  const sumObj = src.summary || null;
+  const sumSig = sumObj ? `${sumObj.grandTotalTokens ?? sumObj.totalTokens ?? ''}:${sumObj.totalCostUSD ?? sumObj.totalCost ?? ''}:${sumObj.updatedAt ?? ''}` : '';
+  const ql = src.quotaLedger;
+  let qlSig = '';
+  if (ql && typeof ql === 'object') {
+    const byPool = ql.byPool && typeof ql.byPool === 'object' ? ql.byPool : null;
+    const poolKeys = byPool ? Object.keys(byPool).sort() : [];
+    const poolParts = poolKeys.map(pk => {
+      const pObj = byPool[pk] || {};
+      const dmSig = omHmComputeObjMapFastSig(pObj.dailyMap);
+      const wc = pObj.weeklyCapacity;
+      const wcSig = wc && typeof wc === 'object'
+        ? `${wc.approxTotalTokens ?? ''}:${wc.tokensPerPp ?? ''}:${wc.matchedPp ?? ''}:${wc.pricedPp ?? ''}:${wc.unmatchedPp ?? ''}:${wc.intervals ?? ''}:${Array.isArray(wc.models) ? wc.models.length : 0}`
+        : '';
+      const snapLen = Array.isArray(pObj.recentSnapshots) ? pObj.recentSnapshots.length : 0;
+      return `${pk}:${dmSig}:${wcSig}:${snapLen}`;
+    }).join(',');
+    const tsObj = ql.tokenSlots && typeof ql.tokenSlots === 'object' ? ql.tokenSlots : null;
+    let tsSig = '';
+    if (tsObj) {
+      const tKeys = Object.keys(tsObj);
+      let tsSum = 0;
+      for (let ti = 0; ti < tKeys.length; ti++) {
+        const tk = tKeys[ti];
+        const slotsArr = tsObj[tk];
+        let h = tKeys[ti].length;
+        if (Array.isArray(slotsArr)) {
+          for (let si = 0; si < slotsArr.length; si++) {
+            const sl = slotsArr[si];
+            const sv = Number(sl?.tokens ?? sl?.total ?? sl ?? 0) || 0;
+            h = ((h * 31) + (sv >>> 0)) >>> 0;
+          }
+        }
+        tsSum = (tsSum + h) >>> 0;
+      }
+      tsSig = `${tKeys.length}:${tsSum.toString(36)}`;
+    }
+    const poolsArrSig = Array.isArray(ql.pools) ? ql.pools.join(',') : '';
+    qlSig = `${ql.accountScopeKey || ''}:${ql.windowKey || ''}:${ql.startDayYmd || ''}:${ql.endDayYmd || ''}:${ql.tokenStartDayYmd || ''}:${ql.tokenEndDayYmd || ''}:${ql.samplingHint || ''}:${ql.hasInsufficientHistory ? 1 : 0}:${poolsArrSig}:${poolParts}:${tsSig}`;
+  }
+  const dmmKeys = dailyModelMap && typeof dailyModelMap === 'object' ? Object.keys(dailyModelMap).length : 0;
+  return [
+    todayStr,
+    firstStr,
+    modelFilter,
+    sumSig,
+    omHmComputeEntriesFastSig(entries),
+    omHmComputeObjMapFastSig(dailyMap),
+    omHmComputeObjMapFastSig(dailyInsights),
+    String(dmmKeys),
+    qlSig
+  ].join('|');
+}
+
+const _omHmNormCache = { sig: '', result: null };
+
 function omHmShortTok(n) {
   if (typeof short === 'function') return short(n);
   const v = Number(n || 0);
@@ -4059,11 +4460,32 @@ function omHmEnsureStyles(containerEl) {
       direction: ltr;
     }
     .om-hm-daily-shell {
+      position: relative;
       display: inline-flex;
       flex-direction: column;
       min-width: max-content;
       direction: ltr;
       unicode-bidi: isolate;
+    }
+    .om-hm-tooltip {
+      position: absolute;
+      left: 0;
+      top: 0;
+      pointer-events: none;
+      z-index: 20;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 10.5px;
+      line-height: 1.35;
+      white-space: nowrap;
+      background: var(--om-hm-bg, #18181b);
+      color: var(--om-hm-text, #f4f4f5);
+      border: 1px solid var(--om-hm-border, rgba(255, 255, 255, 0.12));
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+      will-change: transform;
+    }
+    .om-hm-tooltip[hidden] {
+      display: none;
     }
     .om-hm-grid-cols {
       display: flex;
@@ -4098,6 +4520,7 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-cell.is-future { opacity: 0.36; }
     .om-hm-cell.is-unactivated { opacity: 0.34; }
+    .om-hm-cell.is-outside-year { opacity: 0.16; }
     .om-hm-cell.is-today {
       outline: 1.5px solid var(--om-hm-outline);
       outline-offset: 0.5px;
@@ -6646,6 +7069,10 @@ function omHmResolveCacheDenom(dayRec) {
 
 function omHmNormalizePayload(data, opts = {}) {
   const src = data && typeof data === 'object' ? data : {};
+  const cacheSig = omHmComputePayloadFastSig(src, opts);
+  if (_omHmNormCache.result && _omHmNormCache.sig === cacheSig) {
+    return _omHmNormCache.result;
+  }
   const isDirectDailyMap = Object.keys(src).some(k => /^\d{4}-\d{2}-\d{2}$/.test(k));
   const dailyMap = isDirectDailyMap
     ? src
@@ -6660,15 +7087,104 @@ function omHmNormalizePayload(data, opts = {}) {
   const todayStr = String(
     opts.todayStr || src.todayStr || omHmFormatYmd(new Date())
   );
+  const modelFilter = String(opts.modelFilter || src.modelFilter || '').trim().toLowerCase();
 
   const merged = {};
+  let earliestActive = '';
+  let accEntryTokens = 0;
+  let accEntryCostUSD = 0;
+  let entryCount = 0;
+  let firstEntryTs = null;
+  let lastEntryTs = null;
+
+  const rawEntries = Array.isArray(src.entries) ? src.entries : null;
+  if (rawEntries && rawEntries.length > 0) {
+    let cachedDayStart = NaN;
+    let cachedDayEnd = NaN;
+    let cachedYmd = '';
+    const resolveYmdFromTs = (ts) => {
+      if (ts >= cachedDayStart && ts < cachedDayEnd) return cachedYmd;
+      const d = new Date(ts);
+      const y = d.getFullYear();
+      const m = d.getMonth();
+      const day = d.getDate();
+      cachedDayStart = new Date(y, m, day).getTime();
+      cachedDayEnd = new Date(y, m, day + 1).getTime();
+      cachedYmd = `${y}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      return cachedYmd;
+    };
+    for (let i = 0; i < rawEntries.length; i++) {
+      const e = rawEntries[i];
+      if (!e || typeof e !== 'object') continue;
+      if (modelFilter) {
+        const em = String(e.model || e.modelKey || '').trim().toLowerCase();
+        if (em !== modelFilter) continue;
+      }
+      let dk = '';
+      let tsNum = NaN;
+      if (typeof e.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date)) {
+        dk = e.date;
+        tsNum = Number(e.ts ?? e.timestamp);
+      } else {
+        tsNum = Number(e.ts ?? e.timestamp);
+        if (Number.isFinite(tsNum)) {
+          dk = resolveYmdFromTs(tsNum);
+        } else if (typeof e.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.day)) {
+          dk = e.day;
+        }
+      }
+      if (!dk || dk > todayStr) continue;
+      const cw = Math.max(0, Number(e.cacheWrite ?? e.cacheCreation ?? 0) || 0);
+      const cac = Math.max(0, Number(e.cache ?? e.cacheRead ?? 0) || 0);
+      const inpRaw = Math.max(0, Number(e.input ?? e.freshInput ?? 0) || 0);
+      const out = Math.max(0, Number(e.output ?? 0) || 0);
+      const explTot = Math.max(0, Number(e.tokens ?? e.total ?? 0) || 0);
+      const sumParts = inpRaw + cw + cac + out;
+      const total = Math.max(explTot, sumParts);
+      const freshInput = sumParts === 0 && explTot > 0 ? explTot : inpRaw;
+      const cost = Math.max(0, Number(e.costUSD ?? e.cost ?? 0) || 0);
+      let slot = merged[dk];
+      if (!slot) {
+        slot = {
+          date: dk,
+          total: 0,
+          input: 0,
+          freshInput: 0,
+          cacheWrite: 0,
+          cache: 0,
+          output: 0,
+          costUSD: 0,
+          calls: 0,
+          sessions: 0
+        };
+        merged[dk] = slot;
+      }
+      slot.total += total;
+      slot.freshInput += freshInput;
+      slot.cacheWrite += cw;
+      slot.input += freshInput + cw;
+      slot.cache += cac;
+      slot.output += out;
+      slot.costUSD += cost;
+      slot.calls += 1;
+      accEntryTokens += total;
+      accEntryCostUSD += cost;
+      entryCount += 1;
+      if (Number.isFinite(tsNum)) {
+        if (firstEntryTs === null || tsNum < firstEntryTs) firstEntryTs = tsNum;
+        if (lastEntryTs === null || tsNum > lastEntryTs) lastEntryTs = tsNum;
+      }
+      if (total > 0 && (!earliestActive || dk < earliestActive)) earliestActive = dk;
+    }
+  }
+
   const allKeys = new Set([
     ...Object.keys(dailyMap || {}),
     ...Object.keys(dailyInsights || {})
   ]);
-  let earliestActive = '';
   for (const dk of Array.from(allKeys).sort()) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || dk > todayStr) continue;
+    if (merged[dk] && rawEntries && rawEntries.length > 0 && modelFilter) continue;
     const dRec = dailyMap?.[dk] || null;
     const iRec = dailyInsights?.[dk] || null;
     const dCw = omHmExtractCacheWriteTokens(dRec);
@@ -6729,19 +7245,31 @@ function omHmNormalizePayload(data, opts = {}) {
     const exactCost = (iRec && Number.isFinite(Number(iRec.costUSD)) && Number(iRec.costUSD) > 0)
       ? Number(iRec.costUSD)
       : ((dRec && Number.isFinite(Number(dRec.costUSD)) && Number(dRec.costUSD) > 0) ? Number(dRec.costUSD) : 0);
-    merged[dk] = {
-      date: dk,
-      total,
-      input,
-      freshInput,
-      cacheWrite,
-      cache,
-      output,
-      costUSD: exactCost,
-      calls: Number(iRec?.calls ?? dRec?.steps ?? 0),
-      sessions: Number(iRec?.sessions ?? 0)
-    };
-    if (total > 0 && !earliestActive) earliestActive = dk;
+    if (merged[dk]) {
+      merged[dk].total += total;
+      merged[dk].input += input;
+      merged[dk].freshInput += freshInput;
+      merged[dk].cacheWrite += cacheWrite;
+      merged[dk].cache += cache;
+      merged[dk].output += output;
+      merged[dk].costUSD += exactCost;
+      merged[dk].calls += Number(iRec?.calls ?? dRec?.steps ?? 0);
+      merged[dk].sessions += Number(iRec?.sessions ?? 0);
+    } else {
+      merged[dk] = {
+        date: dk,
+        total,
+        input,
+        freshInput,
+        cacheWrite,
+        cache,
+        output,
+        costUSD: exactCost,
+        calls: Number(iRec?.calls ?? dRec?.steps ?? 0),
+        sessions: Number(iRec?.sessions ?? 0)
+      };
+    }
+    if (merged[dk].total > 0 && (!earliestActive || dk < earliestActive)) earliestActive = dk;
   }
 
   const explicitFirst = String(src.firstUseDate || opts.firstUseDate || '').trim();
@@ -6751,7 +7279,7 @@ function omHmNormalizePayload(data, opts = {}) {
     earliestDate = validExplicitFirst;
   }
 
-  return {
+  const normalized = {
     merged,
     dailyInsights,
     dailyModelMap,
@@ -6760,8 +7288,12 @@ function omHmNormalizePayload(data, opts = {}) {
     summary: src.summary || null,
     earliestDate: earliestDate || todayStr,
     hasFirstUse: Boolean(earliestDate),
-    todayStr
+    todayStr,
+    entryMeta: { count: entryCount, tokens: accEntryTokens, costUSD: accEntryCostUSD, firstTs: firstEntryTs, lastTs: lastEntryTs }
   };
+  _omHmNormCache.sig = cacheSig;
+  _omHmNormCache.result = normalized;
+  return normalized;
 }
 
 function renderProfileHeatmapInto(containerEl, data, opts = {}) {
@@ -6806,6 +7338,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     pageOffset: Number.isFinite(Number(initNav.pageOffset)) ? Math.min(0, Math.trunc(Number(initNav.pageOffset))) : 0,
     monthOffset: Number.isFinite(Number(initNav.monthOffset)) ? Math.min(0, Math.trunc(Number(initNav.monthOffset))) : 0,
     yearOffset: Number.isFinite(Number(initNav.yearOffset)) ? Math.min(0, Math.trunc(Number(initNav.yearOffset))) : 0,
+    calendarYear: Number.isInteger(Number(opts.calendarYear)) && Number(opts.calendarYear) >= 1970 && Number(opts.calendarYear) <= 9999
+      ? Number(opts.calendarYear)
+      : null,
+    rollingWeeks: Number(opts.rollingWeeks) === 53 ? 53 : 52,
+    lastRenderSig: '',
+    pendingHiddenRender: false,
+    visibilityCleanup: null,
     monthView: OM_PROFILE_MONTH_VALID_VIEWS.has(opts.monthView) ? opts.monthView : initMonthPrefs.view,
     monthScaleMode: OM_PROFILE_MONTH_VALID_SCALES.has(opts.monthScaleMode) ? opts.monthScaleMode : initMonthPrefs.scaleMode,
     monthShowCumulative: typeof opts.monthShowCumulative === 'boolean' ? opts.monthShowCumulative : initMonthPrefs.showCumulative,
@@ -7293,7 +7832,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     const firstDate = omHmParseYmd(classicFirstStr) || today;
     const calendar = activity?.quotaWindow(today, norm.earliestDate, omHmParseYmd(norm.earliestDate) || today);
     if (calendar) return calendar;
-    const totalDays = 52 * 7;
+    const totalDays = (st.rollingWeeks === 53 ? 53 : 52) * 7;
     const elapsedDays = Math.max(0, omHmDiffCalendarDays(firstDate, today)) + 1;
     const waitingAsyncQuota = Boolean(activity?.isQuota() && !st.data?.quotaLedger);
 
@@ -7301,8 +7840,21 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     let winEnd;
     let canPrev = false;
     let canNext = false;
+    let activeCalendarYear = null;
+    let yearStartKey = '';
+    let yearEndKey = '';
 
-    if (elapsedDays <= totalDays) {
+    if (st.range === 'day' && Number.isInteger(st.calendarYear)) {
+      activeCalendarYear = st.calendarYear;
+      const jan1 = new Date(activeCalendarYear, 0, 1);
+      const dec31 = new Date(activeCalendarYear, 11, 31);
+      winStart = omHmGetMondayOfWeek(jan1);
+      winEnd = omHmAddDays(omHmGetMondayOfWeek(dec31), 6);
+      yearStartKey = `${activeCalendarYear}-01-01`;
+      yearEndKey = `${activeCalendarYear}-12-31`;
+      canPrev = activeCalendarYear > firstDate.getFullYear();
+      canNext = activeCalendarYear < today.getFullYear();
+    } else if (elapsedDays <= totalDays) {
       if (!waitingAsyncQuota) st.pageOffset = 0;
       winStart = new Date(firstDate.getFullYear(), firstDate.getMonth(), firstDate.getDate());
       winEnd = omHmAddDays(winStart, totalDays - 1);
@@ -7321,8 +7873,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       canNext = st.pageOffset < 0;
     }
 
-    let rangeText = omHmIsolateRtl(`${omHmFormatDotYmd(winStart)} – ${omHmFormatDotYmd(winEnd)}`, st.lang);
-    let targetYear = today.getFullYear();
+    const actualTotalDays = Math.max(7, omHmDiffCalendarDays(winStart, winEnd) + 1);
+    const activeEnd = omHmDiffCalendarDays(today, winEnd) > 0 ? today : winEnd;
+    let rangeText = activeCalendarYear
+      ? (activeCalendarYear === today.getFullYear()
+        ? omHmFmtTpl(copy.yearToTodayFmt, { y: activeCalendarYear })
+        : omHmFmtTpl(copy.yearFmt, { y: activeCalendarYear }))
+      : omHmIsolateRtl(`${omHmFormatDotYmd(winStart)} – ${omHmFormatDotYmd(winEnd)}`, st.lang);
+    let targetYear = activeCalendarYear || today.getFullYear();
     let targetMonth = today.getMonth();
 
     if (st.range === 'month') {
@@ -7355,7 +7913,6 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         ? omHmFmtTpl(copy.yearToTodayFmt, { y: targetYear })
         : omHmFmtTpl(copy.yearFmt, { y: targetYear });
     } else if (st.range === 'all') {
-      const activeEnd = winEnd.getTime() > today.getTime() ? today : winEnd;
       rangeText = omHmIsolateRtl(`${omHmFormatDotYmd(winStart)} – ${omHmFormatDotYmd(activeEnd)}`, st.lang);
     }
 
@@ -7366,8 +7923,12 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       firstDate,
       winStart,
       winEnd,
-      activeEnd: winEnd.getTime() > today.getTime() ? today : winEnd,
-      totalDays,
+      activeEnd,
+      totalDays: actualTotalDays,
+      colCount: Math.max(1, Math.ceil(actualTotalDays / 7)),
+      calendarYear: activeCalendarYear,
+      yearStartKey,
+      yearEndKey,
       targetYear,
       targetMonth,
       canPrev,
@@ -7599,22 +8160,138 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     editor.appendChild(threshBar);
   }
 
-  function renderAll() {
+  function isProfileHostVisible() {
+    if (doc.hidden === true || doc.visibilityState === 'hidden') return false;
+    const winRef = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+    if (winRef && (Number(winRef.screenX) <= -30000 || Number(winRef.screenY) <= -30000)) return false;
+    if (!containerEl || containerEl.isConnected === false) return false;
+    let cur = wrap;
+    const seen = new Set();
+    let hops = 0;
+    while (cur && !seen.has(cur) && hops < 24) {
+      seen.add(cur);
+      hops += 1;
+      if (cur.hidden === true || cur.getAttribute?.('hidden') != null) return false;
+      if (cur.style?.display === 'none' || cur.style?.visibility === 'hidden') return false;
+      let next = cur.parentElement || cur.parentNode || null;
+      if (next && (next.nodeType === 11 || !next.parentNode) && next.host) {
+        next = next.host;
+      } else if (!next && typeof cur.getRootNode === 'function') {
+        try {
+          const rn = cur.getRootNode();
+          if (rn && rn !== cur && rn.host) next = rn.host;
+        } catch { }
+      }
+      if (next === doc) break;
+      cur = next;
+    }
+    const checkZeroRect = (node) => {
+      if (!node || typeof node.getBoundingClientRect !== 'function') return false;
+      try {
+        const r = node.getBoundingClientRect();
+        return Boolean(r && Number.isFinite(r.width) && Number.isFinite(r.height) && r.width <= 0 && r.height <= 0);
+      } catch {
+        return false;
+      }
+    };
+    if (checkZeroRect(wrap) || checkZeroRect(containerEl)) return false;
+    return true;
+  }
+
+  function formatProfileCostDisplay(usdVal) {
+    const rawCurrency = String(st.opts.currency || st.data?.currency || 'USD').trim().toUpperCase();
+    const rate = Number(st.opts.exchangeRate);
+    if (rawCurrency && rawCurrency !== 'USD' && /^[A-Z]{3}$/.test(rawCurrency)) {
+      const converted = (Number(usdVal) || 0) * (Number.isFinite(rate) && rate > 0 ? rate : 1);
+      try {
+        const loc = (typeof globalThis !== 'undefined' && typeof globalThis.__AG_GET_PANEL_DATE_LOCALE__ === 'function')
+          ? globalThis.__AG_GET_PANEL_DATE_LOCALE__(st.lang)
+          : (st.lang || 'en-US');
+        return omHmIsolateRtl(new Intl.NumberFormat(loc, { style: 'currency', currency: rawCurrency, maximumFractionDigits: converted > 0 && converted < 0.01 ? 4 : 2 }).format(converted), st.lang);
+      } catch { }
+    }
+    return omHmFormatUsd(usdVal, st.lang);
+  }
+
+  function buildProfileRenderSig(isLight, effectiveScale, stageW) {
+    const payloadSig = omHmComputePayloadFastSig(st.data, st.opts);
+    const activeSub = st.subviews[st.range] || OM_ACTIVITY_SUBVIEW_CATALOG[st.range]?.[0]?.id || '';
+    const bpBucket = stageW < 460 ? 'n' : (stageW < 560 ? 'c' : 'w');
+    const stageSig = (st.range === 'month' || st.range === 'year' || st.range === 'all' || st.range === 'week')
+      ? String(Math.floor(stageW / 24))
+      : bpBucket;
+    const threshSig = `${st.heatThresholdConfig?.mode || ''}:${(st.heatThresholdConfig?.thresholdsM || []).join(',')}`;
+    const qThresh = activity?.getThresholdConfig?.();
+    const qThreshSig = qThresh ? `${qThresh.mode || ''}:${(qThresh.thresholdsPct || []).join(',')}` : '';
+    const actNav = activity?.nav?.();
+    const actNavSig = actNav ? JSON.stringify(actNav) : '';
+    const currencySig = `${st.opts.currency || st.data?.currency || ''}:${st.opts.exchangeRate || ''}`;
+    const modelSig = `${st.opts.modelFilter || st.data?.modelFilter || ''}:${st.opts.costModel || ''}:${st.opts.costMode || ''}:${typeof activeCostModel !== 'undefined' ? activeCostModel : ''}:${typeof activeCostMode !== 'undefined' ? activeCostMode : ''}`;
+    return [
+      payloadSig,
+      st.lang,
+      isLight ? '1' : '0',
+      effectiveScale.join(','),
+      getCurrentPresetName(),
+      st.range,
+      activeSub,
+      st.calendarYear ?? '',
+      st.rollingWeeks,
+      st.pageOffset,
+      st.monthOffset,
+      st.yearOffset,
+      st.selectedDate || '',
+      st.selectedWeekStart || '',
+      st.selectedMonthKey || '',
+      st.cumLockedKey || '',
+      st.cumExpandedWeekKey || '',
+      st.cumLinkedDailyDate || '',
+      st.cumSliceDim,
+      st.cumStageIdx,
+      st.cumWaterLockedDate || '',
+      st.cumBucketFilter,
+      st.cumBucketSelectedDate || '',
+      st.paletteOpen ? '1' : '0',
+      st.monthView,
+      st.monthScaleMode,
+      st.monthShowCumulative ? '1' : '0',
+      st.monthAlignMonSun ? '1' : '0',
+      st.monthAccentColor || '',
+      stageSig,
+      threshSig,
+      qThreshSig,
+      currencySig,
+      modelSig,
+      actNavSig
+    ].join('||');
+  }
+
+  function renderAll(forceRebuild = false) {
     if (st.disposed) return;
+    if (!forceRebuild && !isProfileHostVisible()) {
+      st.pendingHiddenRender = true;
+      return;
+    }
+    st.pendingHiddenRender = false;
+    const isLight = omHmDetectLightTheme(containerEl, st.opts.theme);
+    const effectiveScale = resolveEffectiveScale(isLight);
+    const stageW = resolveStageWidth();
+    const nextRenderSig = buildProfileRenderSig(isLight, effectiveScale, stageW);
+    if (!forceRebuild && wrap.children.length > 0 && st.lastRenderSig === nextRenderSig) {
+      return;
+    }
     if (st.hoverRafId !== null) {
       cancelFrame(st.hoverRafId);
       st.hoverRafId = null;
     }
-    const isLight = omHmDetectLightTheme(containerEl, st.opts.theme);
     wrap.setAttribute('data-theme', isLight ? 'light' : 'dark');
-    const effectiveScale = applyCustomLevelVars(isLight);
+    applyCustomLevelVars(isLight);
 
     const copy = omHmGetCopy(st.lang);
     const tokens = omHmNormalizePayload(st.data, st.opts);
     const norm = activity?.bounds(tokens) || tokens;
     const win = computeWindow(norm, copy);
     const core = (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterCore) ? globalThis.__AGContextMeterCore : {};
-    const stageW = resolveStageWidth();
     const isNarrow = stageW < 460;
 
     st.dayByDate.clear();
@@ -7910,7 +8587,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         [copy.detailCache, omHmShortTok(selDay.cache)],
         [copy.detailOutput, omHmShortTok(selDay.output)],
         [copy.detailCacheHit, cachePct],
-        [copy.detailCost, omHmFormatUsd(selDay.costUSD)]
+        [copy.detailCost, formatProfileCostDisplay(selDay.costUSD)]
       ]) {
         const box = doc.createElement('div');
         box.className = 'om-hm-detail-stat';
@@ -8005,6 +8682,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         try { st.onMonthSelectionChange(st.selectedDate); } catch { }
       }
       renderDayDetailInPlace();
+      if (st.lastRenderSig) {
+        const curLight = omHmDetectLightTheme(containerEl, st.opts.theme);
+        st.lastRenderSig = buildProfileRenderSig(curLight, resolveEffectiveScale(curLight), resolveStageWidth());
+      }
       const detailRec = st.selectedDate
         ? (isQuota ? (qm.getDayRecord(st.selectedDate) || null) : ensureDayRecord(st.selectedDate))
         : null;
@@ -8295,31 +8976,40 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           return `${dk} · ${qm.formatAnnotated(qm.getDayValue(dk), meta)}`;
         }
         const d = ensureDayRecord(dk);
-        return `${d.date} · ${omHmShortTok(d.total)} tok · ${omHmFormatUsd(d.costUSD)}`;
+        return `${d.date} · ${omHmShortTok(d.total)} tok · ${formatProfileCostDisplay(d.costUSD)}`;
       };
 
       if (activeSubviewId === 'daily_classic') {
         const dailyShell = doc.createElement('div');
         dailyShell.className = 'om-hm-daily-shell';
         dailyShell.setAttribute('data-om-v-daily-classic', 'true');
+        const colCount = Math.max(1, Number(win.colCount) || Math.ceil((Number(win.totalDays) || 364) / 7));
         const colsBox = doc.createElement('div');
         colsBox.className = 'om-hm-grid-cols';
         colsBox.setAttribute('data-om-hm-grid', 'true');
-        colsBox.setAttribute('data-col-count', '52');
+        colsBox.setAttribute('data-col-count', String(colCount));
         const monthsBox = doc.createElement('div');
         monthsBox.className = 'om-hm-months';
+        const tipEl = doc.createElement('div');
+        tipEl.className = 'om-hm-tooltip';
+        tipEl.setAttribute('data-om-hm-tooltip', 'true');
+        tipEl.setAttribute('role', 'tooltip');
+        tipEl.hidden = true;
 
         const list = [];
-        for (let i = 0; i < win.totalDays; i++) {
+        for (let i = 0; i < colCount * 7; i++) {
           const d = omHmAddDays(win.winStart, i);
           const key = omHmFormatYmd(d);
+          const isOutsideYear = Boolean(win.calendarYear && ((win.yearStartKey && key < win.yearStartKey) || (win.yearEndKey && key > win.yearEndKey)));
           const isFuture = key > win.todayKey;
-          const rec = ensureDayRecord(key);
-          const observed = isQuota ? (!isFuture && qm.isObserved(key)) : !isFuture;
-          const val = isQuota ? (observed ? qm.getDayValue(key) : 0) : rec.total;
-          const meta = isQuota ? qm.getDayMeta(key) : null;
-          const isUnactivated = !isQuota && !isFuture && rec.total === 0 && Boolean(win.firstStr && key < win.firstStr);
-          list.push({ date: d, key, rec, val, observed, meta, isFuture, isToday: key === win.todayKey, isUnactivated });
+          const rec = isOutsideYear
+            ? { date: key, total: 0, input: 0, freshInput: 0, cacheWrite: 0, cache: 0, output: 0, costUSD: 0, calls: 0, sessions: 0 }
+            : ensureDayRecord(key);
+          const observed = isOutsideYear ? false : (isQuota ? (!isFuture && qm.isObserved(key)) : !isFuture);
+          const val = isOutsideYear ? 0 : (isQuota ? (observed ? qm.getDayValue(key) : 0) : rec.total);
+          const meta = (!isOutsideYear && isQuota) ? qm.getDayMeta(key) : null;
+          const isUnactivated = !isOutsideYear && !isQuota && !isFuture && rec.total === 0 && Boolean(win.firstStr && key < win.firstStr);
+          list.push({ date: d, key, rec, val, observed, meta, isFuture, isToday: key === win.todayKey, isUnactivated, isOutsideYear });
         }
 
         if (st.selectedDate && !list.some(x => x.key === st.selectedDate)) {
@@ -8330,13 +9020,31 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const rawMonthStarts = [];
         let lastM = -1;
         const rovingEntries = [];
+        const resolveHmCellTarget = (ev) => {
+          const tEl = ev?.target;
+          if (!tEl) return null;
+          if (tEl.getAttribute?.('data-om-hm-cell') === 'true') return tEl;
+          return tEl.closest?.('[data-om-hm-cell="true"]') || null;
+        };
+        const onClassicDelegatedClick = (ev) => {
+          if (ev && ev.__omHmCellHandled) return;
+          const targetCell = resolveHmCellTarget(ev);
+          if (!targetCell || targetCell.disabled) return;
+          const dk = targetCell.getAttribute('data-date');
+          if (!dk) return;
+          if (ev) ev.__omHmCellHandled = true;
+          syncSelectionInPlace(st.selectedDate === dk ? null : dk);
+        };
 
-        for (let c = 0; c < 52; c++) {
+        for (let c = 0; c < colCount; c++) {
           const col = doc.createElement('div');
           col.className = 'om-hm-week-col';
           col.setAttribute('data-week-col', String(c));
           const slice = list.slice(c * 7, (c + 1) * 7);
-          const mNum = slice[0].date.getMonth() + 1;
+          const monthAnchorItem = win.calendarYear
+            ? (slice.find(x => !x.isOutsideYear && x.date.getDate() === 1) || slice.find(x => !x.isOutsideYear) || slice[0])
+            : slice[0];
+          const mNum = monthAnchorItem.date.getMonth() + 1;
           if (mNum !== lastM) {
             rawMonthStarts.push({ month: mNum, colIdx: c });
             lastM = mNum;
@@ -8347,12 +9055,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const lvl = item.observed ? activeScaleSpec.resolveLevel(item.val) : 0;
             const isSel = st.selectedDate === item.key;
             const isLinked = Boolean(st.cumLinkedDailyDate && item.key === st.cumLinkedDailyDate);
-            const isUnobs = isQuota && !item.isFuture && !item.observed;
+            const isUnobs = !item.isOutsideYear && isQuota && !item.isFuture && !item.observed;
             const cell = doc.createElement('button');
             cell.type = 'button';
-            cell.className = `om-hm-cell${item.isFuture ? ' is-future' : ''}${isUnobs ? ' is-unobserved' : ''}${item.isUnactivated ? ' is-unactivated' : ''}${item.isToday ? ' is-today' : ''}${isLinked ? ' is-cum-linked' : ''}`;
+            cell.className = `om-hm-cell${item.isOutsideYear ? ' is-outside-year' : ''}${item.isFuture ? ' is-future' : ''}${isUnobs ? ' is-unobserved' : ''}${item.isUnactivated ? ' is-unactivated' : ''}${item.isToday ? ' is-today' : ''}${isLinked ? ' is-cum-linked' : ''}`;
             cell.setAttribute('data-om-hm-cell', 'true');
             cell.setAttribute('data-date', item.key);
+            cell.setAttribute('data-col', String(c));
+            cell.setAttribute('data-row', String(rIdx));
+            if (item.isOutsideYear) cell.setAttribute('data-outside-year', 'true');
             cell.setAttribute('data-level', String(lvl));
             cell.setAttribute('data-tokens', String(isQuota ? item.val : item.rec.total));
             cell.setAttribute('data-selected', isSel ? 'true' : 'false');
@@ -8361,18 +9072,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const statusSuffix = item.isToday ? copy.todayBadge : (item.key === win.firstStr ? copy.firstUseBadge : '');
             if (isQuota) {
               qm.decorateDayCell(cell, item, copy, statusSuffix, 'classic');
+              cell.addEventListener('click', onClassicDelegatedClick);
             } else {
               cell.title = item.rec.total > 0
-                ? `${item.key}${statusSuffix} · ${omHmShortTok(item.rec.total)} Tokens · ${omHmFormatUsd(item.rec.costUSD)}`
+                ? `${item.key}${statusSuffix} · ${omHmShortTok(item.rec.total)} Tokens · ${formatProfileCostDisplay(item.rec.costUSD)}`
                 : `${item.key}${statusSuffix} · ${item.isFuture ? copy.futureTip : (item.isUnactivated ? copy.unactivatedTip : '0 Tokens')}`;
             }
             cell.setAttribute('data-heat-color', effectiveScale[lvl] || '');
-            cell.addEventListener('click', (ev) => {
-              if (cell.disabled) return;
-              if (ev && ev.__omHmCellHandled) return;
-              if (ev) ev.__omHmCellHandled = true;
-              syncSelectionInPlace(st.selectedDate === item.key ? null : item.key);
-            });
             cellByDate.set(item.key, cell);
             rovingEntries.push({ key: item.key, cell });
             col.appendChild(cell);
@@ -8382,46 +9088,50 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
         if (isQuota) qm.bindRovingGrid(rovingEntries, 'daily_classic');
 
-        const monthMarkers = [];
-        const monthStartIdx = rawMonthStarts.length > 1 && rawMonthStarts[1].colIdx < 3 ? 1 : 0;
-        let lastCol = -10;
-        for (let i = monthStartIdx; i < rawMonthStarts.length; i++) {
-          const mm = rawMonthStarts[i];
-          if (mm.colIdx - lastCol >= 3 && 52 - mm.colIdx >= 2) {
-            monthMarkers.push(mm);
-            lastCol = mm.colIdx;
-          }
-        }
+        const monthMarkers = omHmSelectSafeMonthMarkers(rawMonthStarts, {
+          colCount,
+          colPitchPx: 14,
+          fontSizePx: 10.5,
+          minColGap: 3,
+          minGapPx: 6,
+          formatLabel: omHmFormatMonthShort
+        });
 
         monthMarkers.forEach(mm => {
           const lbl = doc.createElement('span');
           lbl.className = 'om-hm-month-item';
           lbl.style.left = `${mm.colIdx * 14}px`;
-          lbl.textContent = omHmFormatMonthShort(mm.month);
+          lbl.setAttribute('data-month-col', String(mm.colIdx));
+          lbl.setAttribute('data-est-width', String(mm.widthPx));
+          lbl.textContent = mm.text;
           monthsBox.appendChild(lbl);
         });
 
-        colsBox.addEventListener('click', (ev) => {
-          if (ev && ev.__omHmCellHandled) return;
-          const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
-          if (!targetCell || targetCell.disabled) return;
-          const dk = targetCell.getAttribute('data-date');
-          if (!dk) return;
-          if (ev) ev.__omHmCellHandled = true;
-          syncSelectionInPlace(st.selectedDate === dk ? null : dk);
-        });
+        colsBox.addEventListener('click', onClassicDelegatedClick);
         let lastClassicHoverKey = null;
+        const gridTotalPx = colCount * 14;
         const updateHovered = (ev) => {
-          const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
+          const targetCell = resolveHmCellTarget(ev);
           if (!targetCell) return;
           const dk = targetCell.getAttribute('data-date');
           if (!dk || dk === lastClassicHoverKey) return;
           lastClassicHoverKey = dk;
-          hoverBar.textContent = formatDayHover(dk);
+          const hoverMsg = formatDayHover(dk);
+          hoverBar.textContent = hoverMsg;
+          tipEl.textContent = hoverMsg;
+          tipEl.hidden = false;
+          const cIdx = Number(targetCell.getAttribute('data-col')) || 0;
+          const rIdx = Number(targetCell.getAttribute('data-row')) || 0;
+          const estTipW = omHmEstimateMonthWidthPx(hoverMsg, 10.5) + 16;
+          const rawX = cIdx * 14 + 5 - estTipW / 2;
+          const clampedX = Math.max(0, Math.min(Math.max(0, gridTotalPx - estTipW), Math.round(rawX)));
+          const rawY = rIdx <= 2 ? (rIdx * 14 + 16) : Math.max(0, rIdx * 14 - 28);
+          tipEl.style.transform = `translate3d(${clampedX}px, ${Math.round(rawY)}px, 0)`;
         };
         const resetHovered = () => {
           lastClassicHoverKey = null;
           hoverBar.textContent = copy.hoverHint;
+          tipEl.hidden = true;
         };
         colsBox.addEventListener('mouseover', updateHovered);
         colsBox.addEventListener('focusin', updateHovered);
@@ -8430,6 +9140,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
         dailyShell.appendChild(colsBox);
         dailyShell.appendChild(monthsBox);
+        dailyShell.appendChild(tipEl);
         stageEl.setAttribute('data-om-v-classic-scroll', 'true');
         stageEl.appendChild(dailyShell);
         thresholdSyncHooks.push((nextSpec, currentScale) => {
@@ -8731,10 +9442,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const endWeekMonday = omHmGetMondayOfWeek(win.activeEnd);
         const gridStartMonday = omHmAddDays(endWeekMonday, -(colCount - 1) * 7);
         const cols = [];
+        const d1RawMonthStarts = [];
         let lastM = -1;
         for (let w = 0; w < colCount; w++) {
           const cells = [];
-          let mTag = '';
           for (let r = 0; r < 7; r++) {
             const dt = omHmAddDays(gridStartMonday, w * 7 + r);
             const dk = omHmFormatYmd(dt);
@@ -8747,7 +9458,11 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const mNum = dt.getMonth() + 1;
             const dayNum = dt.getDate();
             if ((dayNum <= 7 && mNum !== lastM) || (w === 0 && r === 0)) {
-              mTag = omHmFormatMonthShort(mNum);
+              if (d1RawMonthStarts.length && d1RawMonthStarts[d1RawMonthStarts.length - 1].colIdx === w) {
+                d1RawMonthStarts[d1RawMonthStarts.length - 1].month = mNum;
+              } else {
+                d1RawMonthStarts.push({ month: mNum, colIdx: w });
+              }
               lastM = mNum;
             }
             const baseLv = observed ? activeScaleSpec.resolveLevel(val) : 0;
@@ -8765,7 +9480,22 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               baseLevel: baseLv
             });
           }
-          cols.push({ w, mTag, cells });
+          cols.push({ w, mTag: '', cells });
+        }
+        const d1ColPitchPx = Math.max(12, Math.floor((Math.max(320, stageW) - 52) / colCount));
+        const d1SafeMarkers = omHmSelectSafeMonthMarkers(d1RawMonthStarts, {
+          colCount,
+          colPitchPx: d1ColPitchPx,
+          fontSizePx: 10,
+          minColGap: d1ColPitchPx >= 26 ? 2 : 3,
+          minGapPx: 6,
+          formatLabel: omHmFormatMonthShort
+        });
+        for (const mm of d1SafeMarkers) {
+          if (cols[mm.colIdx]) {
+            cols[mm.colIdx].mTag = mm.text;
+            cols[mm.colIdx].mWidthPx = mm.widthPx;
+          }
         }
 
         const panel = doc.createElement('div');
@@ -8791,6 +9521,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         for (const c of cols) {
           const mEl = doc.createElement('div');
           mEl.className = 'om-v-d1-month-cell';
+          if (c.mTag) {
+            mEl.setAttribute('data-month-col', String(c.w));
+            mEl.setAttribute('data-est-width', String(c.mWidthPx || 0));
+          }
           mEl.textContent = c.mTag;
           monthsRow.appendChild(mEl);
         }
@@ -8906,6 +9640,27 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           st.hoverRafId = scheduleFrame(flushD1HoverFrame);
         };
 
+        const resolveD1CellTarget = (ev) => {
+          const tEl = ev?.target;
+          if (!tEl) return null;
+          if (tEl.getAttribute?.('data-om-hm-cell') === 'true') return tEl;
+          return tEl.closest?.('[data-om-hm-cell="true"]') || null;
+        };
+        const onD1DelegatedClick = (ev) => {
+          if (ev && ev.__omHmCellHandled) return;
+          const targetCell = resolveD1CellTarget(ev);
+          if (!targetCell || targetCell.disabled) return;
+          const dk = targetCell.getAttribute('data-date');
+          if (!dk) return;
+          if (ev) ev.__omHmCellHandled = true;
+          cancelPendingD1Hover();
+          lastD1HoverKey = null;
+          const next = st.selectedDate === dk ? null : dk;
+          syncSelectionInPlace(next);
+          syncMicroHighlight(next || peakKey || win.todayKey);
+          renderD1Banner(next, false);
+        };
+
         const rovingEntries = [];
         for (const c of cols) {
           const colEl = doc.createElement('div');
@@ -8944,17 +9699,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               dot.textContent = '·';
               cell.appendChild(dot);
             }
-            cell.addEventListener('click', (ev) => {
-              if (cell.disabled) return;
-              if (ev && ev.__omHmCellHandled) return;
-              if (ev) ev.__omHmCellHandled = true;
-              cancelPendingD1Hover();
-              lastD1HoverKey = null;
-              const next = st.selectedDate === cellItem.key ? null : cellItem.key;
-              syncSelectionInPlace(next);
-              syncMicroHighlight(next || peakKey || win.todayKey);
-              renderD1Banner(next, false);
-            });
+            cell.addEventListener('click', onD1DelegatedClick);
             cellByDate.set(cellItem.key, cell);
             rovingEntries.push({ key: cellItem.key, cell });
             colEl.appendChild(cell);
@@ -8965,7 +9710,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         if (isQuota) qm.bindRovingGrid(rovingEntries, 'daily_1');
 
         const onD1CellHover = (ev) => {
-          const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
+          const targetCell = resolveD1CellTarget(ev);
           if (!targetCell) return;
           const dk = targetCell.getAttribute('data-date');
           if (!dk || (dk === lastD1HoverKey && !pendingD1Hover)) return;
@@ -8976,20 +9721,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         colsBox.addEventListener('mouseleave', () => {
           scheduleD1Hover({ type: 'leave' });
         });
-        colsBox.addEventListener('click', (ev) => {
-          if (ev && ev.__omHmCellHandled) return;
-          const targetCell = ev?.target?.closest?.('[data-om-hm-cell="true"]');
-          if (!targetCell || targetCell.disabled) return;
-          const dk = targetCell.getAttribute('data-date');
-          if (!dk) return;
-          if (ev) ev.__omHmCellHandled = true;
-          cancelPendingD1Hover();
-          lastD1HoverKey = null;
-          const next = st.selectedDate === dk ? null : dk;
-          syncSelectionInPlace(next);
-          syncMicroHighlight(next || peakKey || win.todayKey);
-          renderD1Banner(next, false);
-        });
+        colsBox.addEventListener('click', onD1DelegatedClick);
 
         gridArea.appendChild(colsBox);
         bodyRow.appendChild(gridArea);
@@ -14250,6 +14982,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       : Math.max(0, Math.min(1, (omHmDiffCalendarDays(win.winStart, win.today) + 1) / winSpanDays));
     const scrollAnchor = todayRatio < 0.999 ? 'start' : 'end';
     wrap.replaceChildren(frag);
+    st.lastRenderSig = nextRenderSig;
     if (isClassicDay) {
       stageEl.setAttribute('data-om-scroll-anchor', scrollAnchor);
       stageEl.setAttribute('data-om-scroll-ratio', todayRatio.toFixed(4));
@@ -14304,6 +15037,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           pending.removeAttribute('data-om-scroll-pending');
         }
         if (!(measuredW > 0)) return;
+        if (st.pendingHiddenRender && isProfileHostVisible()) {
+          st.pendingHiddenRender = false;
+          st.lastContainerWidth = Math.floor(measuredW);
+          st.stageWidthDirty = false;
+          renderAll(true);
+          return;
+        }
         const prevW = st.lastContainerWidth;
         const effPrevW = prevW > 0 ? prevW : 680;
         const nextW = Math.floor(measuredW);
@@ -14346,6 +15086,21 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     st.keydownCleanup = () => {
       try { window.removeEventListener('keydown', onMonthKeydown); } catch { }
     };
+    const onVisibilityWake = () => {
+      if (st.disposed || !st.pendingHiddenRender) return;
+      if (!isProfileHostVisible()) return;
+      st.pendingHiddenRender = false;
+      st.stageWidthDirty = true;
+      renderAll(true);
+    };
+    window.addEventListener('focus', onVisibilityWake);
+    if (doc && typeof doc.addEventListener === 'function') {
+      doc.addEventListener('visibilitychange', onVisibilityWake);
+    }
+    st.visibilityCleanup = () => {
+      try { window.removeEventListener('focus', onVisibilityWake); } catch { }
+      try { doc?.removeEventListener?.('visibilitychange', onVisibilityWake); } catch { }
+    };
   }
 
   function update(nextData, nextOpts = {}) {
@@ -14355,6 +15110,13 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       const prevRange = st.range;
       st.opts = { ...st.opts, ...nextOpts };
       if (nextOpts.lang) st.lang = omHmResolveLang(nextOpts.lang);
+      if (Object.prototype.hasOwnProperty.call(nextOpts, 'calendarYear')) {
+        const y = Number(nextOpts.calendarYear);
+        st.calendarYear = (Number.isInteger(y) && y >= 1970 && y <= 9999) ? y : null;
+      }
+      if (Object.prototype.hasOwnProperty.call(nextOpts, 'rollingWeeks')) {
+        st.rollingWeeks = Number(nextOpts.rollingWeeks) === 53 ? 53 : 52;
+      }
       if (validRanges.includes(nextOpts.range) && nextOpts.range !== prevRange) {
         st.range = nextOpts.range;
         if (st.selectedDate !== null) {
@@ -14444,6 +15206,27 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
   function setLang(nextLang) {
     if (st.disposed) return;
     st.lang = omHmResolveLang(nextLang);
+    renderAll();
+  }
+
+  function setCalendarYear(yearVal) {
+    if (st.disposed) return;
+    const y = Number(yearVal);
+    st.calendarYear = (yearVal != null && Number.isInteger(y) && y >= 1970 && y <= 9999) ? y : null;
+    notifyNavState();
+    renderAll();
+  }
+
+  function setCurrency(currencyCode, exchangeRate = 1) {
+    if (st.disposed) return;
+    st.opts.currency = currencyCode ? String(currencyCode).trim().toUpperCase() : 'USD';
+    st.opts.exchangeRate = Number.isFinite(Number(exchangeRate)) && Number(exchangeRate) > 0 ? Number(exchangeRate) : 1;
+    renderAll();
+  }
+
+  function setModelFilter(modelFilter) {
+    if (st.disposed) return;
+    st.opts.modelFilter = modelFilter ? String(modelFilter).trim() : '';
     renderAll();
   }
 
@@ -14571,6 +15354,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     st.paletteEventCleanup = null;
     try { st.keydownCleanup?.(); } catch { }
     st.keydownCleanup = null;
+    try { st.visibilityCleanup?.(); } catch { }
+    st.visibilityCleanup = null;
     if (containerEl.__omProfileHmCtrl === handle) {
       delete containerEl.__omProfileHmCtrl;
     }
@@ -14581,11 +15366,15 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     setQuotaLedger(data) {
       if (st.disposed) return;
       st.data = { ...st.data, quotaLedger: data };
-      if (activity?.isQuota() || activity?.isLine() || st.selectedDate) renderAll();
+      if (activity?.isQuota() || activity?.isLine() || st.selectedDate) renderAll(true);
     },
     setRange,
     setSubview,
     setLang,
+    setCalendarYear,
+    setCurrency,
+    setModelFilter,
+    isHostVisible: isProfileHostVisible,
     getSelectedDate,
     clearSelection,
     setCustomLevels,

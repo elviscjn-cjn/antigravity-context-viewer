@@ -316,12 +316,76 @@ function createUsageBillingCenter(deps) {
     return book;
   }
 
+  function computeFastCallsSig(dataObj, accountObj) {
+    const raw = dataObj?.usageBilling ? dataObj : (dataObj?.raw || dataObj || {});
+    const ub = raw?.usageBilling;
+    const calls = Array.isArray(ub?.calls) ? ub.calls : null;
+    const entries = !calls && Array.isArray(raw?.entries)
+      ? raw.entries
+      : (!calls && Array.isArray(ub?.entries) ? ub.entries : (!calls && Array.isArray(dataObj?.entries) ? dataObj.entries : null));
+    const labels = Array.isArray(ub?.labels) ? ub.labels : null;
+    const archives = raw?.crossSessionInsights?.sessionArchives;
+    const titleCount = ub?.titles && typeof ub.titles === 'object' ? Object.keys(ub.titles).length : 0;
+    const scopeKey = [accountObj?.accountScopeKey, accountObj?.email, accountObj?.accountId]
+      .filter(Boolean).map(v => String(v).toLowerCase()).join(',');
+    const sumObj = raw?.summary || ub?.summary || dataObj?.summary || null;
+    const sumPart = sumObj
+      ? `${sumObj.grandTotalTokens ?? sumObj.totalTokens ?? ''}:${sumObj.totalCostUSD ?? sumObj.totalCost ?? ''}:${sumObj.revision ?? sumObj.updatedAt ?? ''}`
+      : '';
+    if (calls) {
+      const len = calls.length;
+      const lblLen = labels ? labels.length : 0;
+      const lblEdge = lblLen > 0 ? `${labels[0] || ''}/${labels[lblLen - 1] || ''}` : '';
+      let samplePart = '';
+      if (len > 0) {
+        const idxs = len <= 5
+          ? Array.from({ length: len }, (_, i) => i)
+          : [0, len >> 2, len >> 1, (len * 3) >> 2, len - 1];
+        const parts = [];
+        for (let k = 0; k < idxs.length; k++) {
+          const c = calls[idxs[k]];
+          if (!Array.isArray(c)) {
+            parts.push('x');
+          } else {
+            parts.push(`${c[0] || 0},${c[1] || 0},${c[2] || 0},${c[3] || 0},${c[7] || 0},${c[8] || 0},${c[9] || 0},${c[10] ?? ''},${c[11] || 0}`);
+          }
+        }
+        samplePart = parts.join(';');
+      }
+      return `c:${scopeKey}|${len}|${lblLen}:${lblEdge}|${titleCount}|${Array.isArray(archives) ? archives.length : 0}|${sumPart}|${samplePart}`;
+    }
+    if (entries) {
+      const len = entries.length;
+      let samplePart = '';
+      if (len > 0) {
+        const idxs = len <= 5
+          ? Array.from({ length: len }, (_, i) => i)
+          : [0, len >> 2, len >> 1, (len * 3) >> 2, len - 1];
+        const parts = [];
+        for (let k = 0; k < idxs.length; k++) {
+          const e = entries[idxs[k]];
+          if (!e || typeof e !== 'object') {
+            parts.push('x');
+          } else {
+            const ts = e.ts ?? e.timestamp ?? e.date ?? 0;
+            const tok = e.tokens ?? e.total ?? ((Number(e.input) || 0) + (Number(e.output) || 0) + (Number(e.cache) || 0) + (Number(e.cacheWrite) || 0));
+            const cost = e.cost ?? e.costUSD ?? '';
+            parts.push(`${ts},${tok},${cost},${e.model || ''},${e.id || e.sessionId || ''}`);
+          }
+        }
+        samplePart = parts.join(';');
+      }
+      return `e:${scopeKey}|${len}|${titleCount}|${Array.isArray(archives) ? archives.length : 0}|${sumPart}|${samplePart}`;
+    }
+    return `0:${scopeKey}|${titleCount}|${Array.isArray(archives) ? archives.length : 0}|${sumPart}`;
+  }
+
   function ledger(data, account) {
-    const raw = data.usageBilling;
+    const raw = data?.usageBilling;
     const labels = raw?.labels || [];
-    const scopes = new Set([account.accountScopeKey, account.email, account.accountId].filter(Boolean).map(v => String(v).toLowerCase()));
+    const scopes = new Set([account?.accountScopeKey, account?.email, account?.accountId].filter(Boolean).map(v => String(v).toLowerCase()));
     const titles = new Map();
-    for (const s of data.crossSessionInsights?.sessionArchives || []) {
+    for (const s of data?.crossSessionInsights?.sessionArchives || []) {
       if (s?.cascadeId && s?.title) titles.set(String(s.cascadeId).toLowerCase(), String(s.title));
     }
     if (raw?.titles && typeof raw.titles === 'object') {
@@ -329,37 +393,112 @@ function createUsageBillingCenter(deps) {
         if (k && v) titles.set(String(k).toLowerCase(), String(v));
       }
     }
-    const rows = [];
-    for (const call of raw?.calls || []) {
-      const [ts, scope, session, model, level, pool, source, cache, input, output, cost, cacheWrite = 0, exact, tools, tps, feature] = call;
-      if (!scopes.has(labels[scope])) continue;
-      const id = labels[session], name = labels[model];
-      const rawEffortMatch = String((labels[level] || '') + ' ' + (name || '')).replace(/_/g, ' ')
+    const resolveEffort = (levelText, modelText) => {
+      const rawEffortMatch = String((levelText || '') + ' ' + (modelText || '')).replace(/_/g, ' ')
         .match(/\b(x-?high|extra[ -]?high|max|non[ -]?thinking|minimal|high|medium|low|none)\b|(\u6700\u9ad8)/i);
       const rawEffort = (rawEffortMatch?.[1] || rawEffortMatch?.[2] || '').toLowerCase();
-      const effort = (rawEffort === 'xhigh' || rawEffort === 'x-high' || rawEffort === 'max' || rawEffort === '\u6700\u9ad8' || rawEffort.startsWith('extra'))
+      return (rawEffort === 'xhigh' || rawEffort === 'x-high' || rawEffort === 'max' || rawEffort === '\u6700\u9ad8' || rawEffort.startsWith('extra'))
         ? 'xhigh'
         : (rawEffort === 'low' || rawEffort === 'minimal' || rawEffort.startsWith('non') || rawEffort === 'none')
           ? 'light'
           : (rawEffort || 'standard');
-      const src = ['cli', 'desktop', 'agent'][source];
-      const toolCounts = Array.isArray(tools) ? TOOL_KEYS.map((_, i) => Math.max(0, Number(tools[i]) || 0)) : tools === 0 ? [0, 0, 0, 0] : null;
-      const tagged = labels[feature];
-      const feat = FEATURES.includes(tagged) ? tagged : src === 'agent' ? 'subagent' : toolCounts?.[2] ? 'browser' :
-        toolCounts?.[1] ? 'terminal' : /memory|compact|rehydrat|summar/i.test(name || '') ? 'memory' :
-          /suggest|predict/i.test(name || '') ? 'suggest' : 'chat';
-      const safeCache = sanitizeNonNeg(cache);
-      const safeInput = sanitizeNonNeg(input);
-      const safeOutput = sanitizeNonNeg(output);
-      const safeCacheWrite = sanitizeNonNeg(cacheWrite);
-      const safeCost = cost == null ? null : (Number.isFinite(Number(cost)) && Number(cost) >= 0 ? Number(cost) : null);
-      rows.push({ ts, id, title: titles.get(String(id).toLowerCase()), model: name, exact: labels[exact] || name, cacheWrite: safeCacheWrite, pool: labels[pool],
-        effort,
-        source: src, cache: safeCache, input: safeInput, output: safeOutput, cost: safeCost, tokens: safeCache + safeInput + safeOutput + safeCacheWrite, requests: 1,
-        tools: toolCounts, tps: Number(tps) > 0 && Number.isFinite(Number(tps)) ? Number(tps) : null, feature: feat });
+    };
+    const effortCache = new Map();
+    const modelFeatCache = new Map();
+    const resolveModelFeat = (name) => {
+      const key = name || '';
+      if (modelFeatCache.has(key)) return modelFeatCache.get(key);
+      const val = /memory|compact|rehydrat|summar/i.test(key) ? 'memory'
+        : /suggest|predict/i.test(key) ? 'suggest' : 'chat';
+      modelFeatCache.set(key, val);
+      return val;
+    };
+    const rows = [];
+    const calls = Array.isArray(raw?.calls) ? raw.calls : null;
+    if (calls && calls.length > 0) {
+      for (let i = 0; i < calls.length; i++) {
+        const call = calls[i];
+        const [ts, scope, session, model, level, pool, source, cache, input, output, cost, cacheWrite = 0, exact, tools, tps, feature] = call;
+        if (!scopes.has(labels[scope])) continue;
+        const id = labels[session], name = labels[model];
+        const effKey = `${level ?? ''}|${model ?? ''}`;
+        let effort = effortCache.get(effKey);
+        if (effort === undefined) {
+          effort = resolveEffort(labels[level], name);
+          effortCache.set(effKey, effort);
+        }
+        const src = ['cli', 'desktop', 'agent'][source];
+        const toolCounts = Array.isArray(tools) ? TOOL_KEYS.map((_, idx) => Math.max(0, Number(tools[idx]) || 0)) : tools === 0 ? [0, 0, 0, 0] : null;
+        const tagged = labels[feature];
+        const feat = FEATURES.includes(tagged) ? tagged : src === 'agent' ? 'subagent' : toolCounts?.[2] ? 'browser' :
+          toolCounts?.[1] ? 'terminal' : resolveModelFeat(name);
+        const safeCache = sanitizeNonNeg(cache);
+        const safeInput = sanitizeNonNeg(input);
+        const safeOutput = sanitizeNonNeg(output);
+        const safeCacheWrite = sanitizeNonNeg(cacheWrite);
+        const safeCost = cost == null ? null : (Number.isFinite(Number(cost)) && Number(cost) >= 0 ? Number(cost) : null);
+        rows.push({ ts, id, title: titles.get(String(id).toLowerCase()), model: name, exact: labels[exact] || name, cacheWrite: safeCacheWrite, pool: labels[pool],
+          effort,
+          source: src, cache: safeCache, input: safeInput, output: safeOutput, cost: safeCost, tokens: safeCache + safeInput + safeOutput + safeCacheWrite, requests: 1,
+          tools: toolCounts, tps: Number(tps) > 0 && Number.isFinite(Number(tps)) ? Number(tps) : null, feature: feat });
+      }
+    } else {
+      const entries = Array.isArray(data?.entries) ? data.entries : (Array.isArray(raw?.entries) ? raw.entries : []);
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        if (!e || typeof e !== 'object') continue;
+        const eScope = e.accountScopeKey || e.scope || e.email || e.accountId;
+        if (eScope && scopes.size > 0 && !scopes.has(String(eScope).toLowerCase())) continue;
+        const tsRaw = e.ts ?? e.timestamp ?? (typeof e.date === 'string' ? Date.parse(e.date) : NaN);
+        const ts = Number(tsRaw);
+        if (!Number.isFinite(ts)) continue;
+        const id = e.id || e.sessionId || e.cascadeId || '';
+        const name = e.model || 'Unknown';
+        const effKey = `${e.effort || e.level || ''}|${name}`;
+        let effort = effortCache.get(effKey);
+        if (effort === undefined) {
+          effort = resolveEffort(e.effort || e.level, name);
+          effortCache.set(effKey, effort);
+        }
+        const src = e.source || 'desktop';
+        const toolCounts = Array.isArray(e.tools) ? TOOL_KEYS.map((_, idx) => Math.max(0, Number(e.tools[idx]) || 0)) : null;
+        const feat = FEATURES.includes(e.feature) ? e.feature : src === 'agent' ? 'subagent' : toolCounts?.[2] ? 'browser' :
+          toolCounts?.[1] ? 'terminal' : resolveModelFeat(name);
+        const safeCache = sanitizeNonNeg(e.cache);
+        const safeInput = sanitizeNonNeg(e.input);
+        const safeOutput = sanitizeNonNeg(e.output);
+        const safeCacheWrite = sanitizeNonNeg(e.cacheWrite);
+        const explicitTot = sanitizeNonNeg(e.tokens ?? e.total);
+        const sumParts = safeCache + safeInput + safeOutput + safeCacheWrite;
+        const tokens = Math.max(explicitTot, sumParts);
+        const costRaw = e.cost ?? e.costUSD;
+        const safeCost = costRaw == null ? null : (Number.isFinite(Number(costRaw)) && Number(costRaw) >= 0 ? Number(costRaw) : null);
+        rows.push({
+          ts,
+          id,
+          title: e.title || (id ? titles.get(String(id).toLowerCase()) : undefined),
+          model: name,
+          exact: e.exact || name,
+          cacheWrite: safeCacheWrite,
+          pool: e.pool || 'shared_gemini_main',
+          effort,
+          source: src,
+          cache: safeCache,
+          input: safeInput || (sumParts === 0 ? tokens : 0),
+          output: safeOutput,
+          cost: safeCost,
+          tokens,
+          requests: 1,
+          tools: toolCounts,
+          tps: Number(e.tps) > 0 && Number.isFinite(Number(e.tps)) ? Number(e.tps) : null,
+          feature: feat
+        });
+      }
     }
     const last = new Map();
-    for (const r of [...rows].sort((a, b) => a.ts - b.ts)) {
+    const sorted = rows.length > 1 ? [...rows].sort((a, b) => a.ts - b.ts) : rows;
+    for (let i = 0; i < sorted.length; i++) {
+      const r = sorted[i];
       const prev = last.get(r.id);
       r.trigger = r.feature === 'memory' ? 'memory' : r.feature === 'suggest' ? 'suggest' :
         prev == null || r.ts - prev > 120000 ? 'user' : 'continue';
@@ -956,8 +1095,8 @@ function createUsageBillingCenter(deps) {
       return bars.findIndex((b, j) => !bars[j + 1] || x < (b.x + b.w / 2 + bars[j + 1].x + bars[j + 1].w / 2) / 2);
     };
     c.onpointerenter = () => { cachedRect = null; };
-    c.onpointermove = e => setHover(pick(e), false, false);
-    c.onpointerleave = () => { cachedRect = null; setHover(-1, false, false); };
+    c.onpointermove = e => setHover(pick(e), Boolean(e && e.isTrusted === false), false);
+    c.onpointerleave = e => { cachedRect = null; setHover(-1, Boolean(e && e.isTrusted === false), false); };
     c.onblur = () => { cachedRect = null; setHover(-1, true, false); };
     c.onclick = e => { setHover(pick(e, true), true, false); selected = selected === hover ? -1 : hover; paint(false); };
     c.onkeydown = e => {
@@ -1605,7 +1744,8 @@ function createUsageBillingCenter(deps) {
       choices.map(k => button(key + ':' + k, esc(labelOf(k)), `aria-pressed="${String(s[key]) === String(k)}"`)).join('')}</div>`;
     const more = (key, count, n) => count > n ? button(key, tr(s[key] ? 'less' : 'more'), `class="pill more" aria-expanded="${!!s[key]}"`) : '';
     const spanSeg = key => seg(key, [7, 30], k => tr('days' + k));
-    let cachedLedger, cachedScope;
+    let cachedLedgerSig = '', cachedScope = '';
+    let rowsByPool = new Map();
     const quotaLedgerCache = new Map();
     let quotaLedgerRev = 0, repaintPending = false;
     let active, accounts, rows, limits, book, now, price, synced, intervals, rawData, seriesData, timer, clickTimer, disposed;
@@ -1613,7 +1753,7 @@ function createUsageBillingCenter(deps) {
     let activeQuotaLedger = null, activeAutoStart = null, activeIsLive = false, activeScope = '';
     let paints = [];
     let lineChartPaints = { tools: null, messages: null };
-    let lastRenderedHtml = '', lastRenderSig = '', scrollRestoreRaf = 0;
+    let lastRenderedHtml = '', lastRenderSig = '', lastPreRenderSig = '', scrollRestoreRaf = 0;
     const prefOptimistic = new Map();
 
     function collectScrollAncestors() {
@@ -2304,7 +2444,7 @@ function createUsageBillingCenter(deps) {
         hover: (i, meta = {}) => {
           setHovering(i >= 0);
           const viaKeyboard = Boolean(meta.viaKeyboard);
-          if (meta.immediate || (lastAppliedHover < 0 && i >= 0) || (lastAppliedHover >= 0 && i < 0)) {
+          if (meta.immediate) {
             rafCancel(hoverTextRaf);
             hoverTextRaf = 0;
             pendingHover = null;
@@ -2395,9 +2535,17 @@ function createUsageBillingCenter(deps) {
       for (const w of limits) {
         if (!w.valid || w.shared || w.kind !== kind) continue;
         const rate = rateFor(w);
+        const poolRows = rowsByPool.get(w.key) || [];
         for (const cy of realCyclesOf(w, now - 30 * day)) {
-          const calls = rows.filter(r => r.pool === w.key && r.ts >= cy.start && r.ts < cy.end);
-          const tokens = calls.reduce((a, r) => a + r.tokens, 0);
+          const calls = [];
+          let tokens = 0;
+          for (let ri = 0; ri < poolRows.length; ri++) {
+            const r = poolRows[ri];
+            if (r.ts >= cy.start && r.ts < cy.end) {
+              calls.push(r);
+              tokens += r.tokens;
+            }
+          }
           if (!cy.current && !tokens && cy.endPct == null) continue;
           const used = cy.endPct != null ? 100 - cy.endPct : rate != null ? Math.min(100, rate * tokens) : null;
           list.push({ key: kind + '|' + w.pool + '|' + cy.start, w, cy, calls, tokens, used, estimated: cy.endPct == null });
@@ -2672,15 +2820,87 @@ function createUsageBillingCenter(deps) {
       if (open && focus) (el.querySelector('.dd-opt[aria-selected=true]') || el.querySelector('.dd-opt'))?.focus({ preventScroll: true });
     }
 
+    function buildBillingPreRenderSig(meta) {
+      const { fastCallsSig, todayYmd, nowMinuteBucket, light, accountsList, curLimits, curPrice, curIntervals, curQuotaLedger, curAutoStart } = meta;
+      const acctSig = accountsList.map(a => `${a.accountScopeKey || a.email || a.accountId || ''}:${a.email || a.name || ''}:${a.isActive ? 1 : 0}`).join(',');
+      const p = curPrice || {};
+      const priceSig = [
+        p.currency || '',
+        p.subscriptionCurrency || '',
+        p.actualPricePaid ?? '',
+        p.actualPricePaidUSD ?? '',
+        p.officialPriceMonthly ?? '',
+        p.billingCycle || '',
+        p.tierName || p.planName || '',
+        p.multiplier ?? ''
+      ].join(':');
+      const ivLen = Array.isArray(curIntervals) ? curIntervals.length : 0;
+      const ivLast = ivLen > 0 ? curIntervals[ivLen - 1] : null;
+      const ivSig = ivLen > 0 ? `${ivLen}:${ivLast?.endAtMs || 0}:${ivLast?.totalTokens || 0}` : '0';
+      const qlSig = curQuotaLedger
+        ? `${curQuotaLedger.accountScopeKey || ''}:${curQuotaLedger.updatedAtMs || curQuotaLedger.revision || quotaLedgerRev}:${curQuotaLedger.byPool ? Object.keys(curQuotaLedger.byPool).length : 0}`
+        : '';
+      let asSig = '';
+      if (curAutoStart && typeof curAutoStart === 'object') {
+        const poolsObj = curAutoStart.pools || {};
+        asSig = Object.keys(poolsObj).sort().map(pk => {
+          const ps = poolsObj[pk];
+          const w5 = ps?.windows?.['5h'] || ps?.['5h'];
+          const w7 = ps?.windows?.weekly || ps?.weekly;
+          return `${pk}:${w5?.state || ''}:${w5?.untilMs || 0}:${w7?.state || ''}:${w7?.untilMs || 0}`;
+        }).join(',');
+      }
+      const langSig = `${locale()}:${tr('title')}:${tr('today')}:${tr('usage')}`;
+      return [
+        fastCallsSig,
+        todayYmd,
+        nowMinuteBucket,
+        langSig,
+        light ? '1' : '0',
+        s.tab,
+        s.account,
+        acctSig,
+        priceSig,
+        s.error ? '1' : '0',
+        s.period,
+        s.trend || '',
+        s.schedule,
+        s.span,
+        s.page,
+        s.group,
+        s.metric,
+        s.limitGroup,
+        s.toolSpan,
+        s.msgSpan,
+        s.msgGroup,
+        s.used ? '1' : '0',
+        s.allHistory ? '1' : '0',
+        s.moreChats ? '1' : '0',
+        s.moreFive ? '1' : '0',
+        s.moreWeek ? '1' : '0',
+        resolvePrefChecked('low') ? '1' : '0',
+        resolvePrefChecked('full') ? '1' : '0',
+        [...s.hidden].sort().join(','),
+        [...s.toolHidden].sort().join(','),
+        [...s.msgHidden].sort().join(','),
+        synced || 0,
+        activeScope,
+        activeIsLive ? '1' : '0',
+        curLimits.map(w => `${w.pool}:${w.remaining}:${w.end || 0}:${w.start || 0}:${w.fullUnstarted ? 1 : 0}:${w.shared ? 1 : 0}`).join(';'),
+        ivSig,
+        qlSig,
+        asSig
+      ].join('|');
+    }
+
     function render(opts = {}) {
       if (disposed) return;
+      if (!opts.force && root.firstElementChild && !isBillingHostVisible()) {
+        dirtyHiddenRender = true;
+        return;
+      }
       repaintPending = false;
-      const prevThumbs = new Map([...root.querySelectorAll('.seg')].map(el => {
-        const t = el.querySelector('.ub-seg-thumb');
-        return [el.dataset.seg, t?.dataset.x != null ? { x: Number(t.dataset.x), w: Number(t.dataset.w) } : null];
-      }));
-      const savedFocus = target.activeElement;
-      const focusKey = ['action', 'ddToggle', 'pref'].find(k => savedFocus?.dataset?.[k]);
+      dirtyHiddenRender = false;
       const data = deps.read();
       now = deps.now?.() || Date.now();
       intervals = data.intervals;
@@ -2702,21 +2922,67 @@ function createUsageBillingCenter(deps) {
         ? cached : (quotaLedgerMatchesScope(directLedger, activeScope) ? directLedger : null);
       requestQuotaLedgerFor(activeScope);
       price = (live && data.plan) || active.planStatus || snapshot?.planStatus || deps.planFor?.(active) || active;
-      if (!rows || cachedLedger !== data.raw || cachedScope !== s.account) {
-        cachedLedger = data.raw;
-        cachedScope = s.account;
-        rows = ledger(data.raw || {}, active);
-      }
-      const cutoff = shift(now, -29);
-      const recent = rows.filter(r => r.ts >= cutoff && r.ts <= now);
-      lastRecent = recent;
       limits = windows({ pools: snapshot?.pools?.map(p => deps.normalize?.(p, price, now) || p) }, now);
-      book = remember(s.account, limits, now, recent, intervals, activeQuotaLedger?.rawTimelineByWindow || null);
+      if (s.tab === 'overview') {
+        const curPools = limits.filter(w => w.valid && w.kind === s.period);
+        if (curPools.length && !curPools.some(w => w.pool === s.trend)) {
+          s.trend = curPools[0].pool;
+        }
+      }
       const surface = host.closest('[data-panel-tone],[data-theme],[data-ag-page-theme]');
       const tone = surface?.getAttribute('data-panel-tone') || surface?.getAttribute('data-ag-page-theme')
         || surface?.getAttribute('data-theme');
       const light = tone ? tone === 'light' : options.light?.();
       root.classList.toggle('light', !!light);
+      const fastCallsSig = computeFastCallsSig(data.raw || data, active);
+      const todayYmd = formatIsoYmd(now);
+      const nowMinuteBucket = s.tab === 'overview' && limits.some(w => w.valid) ? Math.floor(now / 60000) : 0;
+      const preRenderSig = buildBillingPreRenderSig({
+        fastCallsSig,
+        todayYmd,
+        nowMinuteBucket,
+        light,
+        accountsList: accounts,
+        curLimits: limits,
+        curPrice: price,
+        curIntervals: intervals,
+        curQuotaLedger: activeQuotaLedger,
+        curAutoStart: activeAutoStart
+      });
+      if (!opts.force && !opts.slide && !opts.tabChanged && !opts.accountChanged && root.firstElementChild && lastPreRenderSig === preRenderSig) {
+        dirtyPollRender = false;
+        if (dirtyThemePaint && isBillingHostVisible()) {
+          dirtyThemePaint = false;
+          paints.forEach(p => p(true));
+        }
+        return;
+      }
+      const prevThumbs = new Map([...root.querySelectorAll('.seg')].map(el => {
+        const t = el.querySelector('.ub-seg-thumb');
+        return [el.dataset.seg, t?.dataset.x != null ? { x: Number(t.dataset.x), w: Number(t.dataset.w) } : null];
+      }));
+      const savedFocus = target.activeElement;
+      const focusKey = ['action', 'ddToggle', 'pref'].find(k => savedFocus?.dataset?.[k]);
+      if (!rows || cachedLedgerSig !== fastCallsSig || cachedScope !== s.account) {
+        cachedLedgerSig = fastCallsSig;
+        cachedScope = s.account;
+        rows = ledger(data.raw || data || {}, active);
+        rowsByPool = new Map();
+        for (let ri = 0; ri < rows.length; ri++) {
+          const r = rows[ri];
+          const pk = r.pool || '';
+          let bucket = rowsByPool.get(pk);
+          if (!bucket) {
+            bucket = [];
+            rowsByPool.set(pk, bucket);
+          }
+          bucket.push(r);
+        }
+      }
+      const cutoff = shift(now, -29);
+      const recent = rows.filter(r => r.ts >= cutoff && r.ts <= now);
+      lastRecent = recent;
+      book = remember(s.account, limits, now, recent, intervals, activeQuotaLedger?.rawTimelineByWindow || null);
       const name = k => {
         const a = accounts.find(a => key(a) === k);
         return a?.email || a?.name || k || tr('account');
@@ -2726,40 +2992,13 @@ function createUsageBillingCenter(deps) {
         ${dd('account', accounts.map(key), name, tr('account'))}</div><div class="tabs">${seg('tab', ['overview', 'analytics'], k => tr(k))}</div>
         <p class="ub-err" role="alert"${s.error ? '' : ' hidden'}>${s.error ? tr('error') : ''}</p>${body.html}`;
       const renderSig = [
-        s.tab,
-        s.account,
-        light ? '1' : '0',
-        s.error ? '1' : '0',
-        s.period,
-        s.trend || '',
-        s.schedule,
-        s.span,
-        s.page,
-        s.group,
-        s.metric,
-        s.limitGroup,
-        s.toolSpan,
-        s.msgSpan,
-        s.msgGroup,
-        s.used ? '1' : '0',
-        s.allHistory ? '1' : '0',
-        s.moreChats ? '1' : '0',
-        s.moreFive ? '1' : '0',
-        s.moreWeek ? '1' : '0',
-        s.expandedChat || '',
-        resolvePrefChecked('low') ? '1' : '0',
-        resolvePrefChecked('full') ? '1' : '0',
-        [...s.hidden].sort().join(','),
-        [...s.toolHidden].sort().join(','),
-        [...s.msgHidden].sort().join(','),
-        [...s.cycleToggled].sort().join(','),
-        synced || 0,
-        limits.map(w => `${w.pool}:${w.remaining}:${w.end || 0}:${w.fullUnstarted ? 1 : 0}`).join(';'),
+        preRenderSig,
         recent.length,
         seriesData ? [...seriesData.totals.entries()].map(([k, v]) => `${k}=${v}`).join(',') : ''
       ].join('|');
       if (!opts.force && !opts.slide && !opts.tabChanged && !opts.accountChanged && root.firstElementChild && lastRenderedHtml === nextHtml && lastRenderSig === renderSig) {
         dirtyPollRender = false;
+        lastPreRenderSig = preRenderSig;
         if (dirtyThemePaint && isBillingHostVisible()) {
           dirtyThemePaint = false;
           paints.forEach(p => p(true));
@@ -2836,6 +3075,7 @@ function createUsageBillingCenter(deps) {
           dirtyThemePaint = false;
           lastRenderedHtml = nextHtml;
           lastRenderSig = renderSig;
+          lastPreRenderSig = preRenderSig;
           return;
         }
       }
@@ -2850,6 +3090,7 @@ function createUsageBillingCenter(deps) {
       lineChartPaints.messages = null;
       lastRenderedHtml = nextHtml;
       lastRenderSig = renderSig;
+      lastPreRenderSig = preRenderSig;
       root.innerHTML = nextHtml;
       placeThumbs(prevThumbs);
       paints = body.charts.map(fn => fn()).filter(Boolean);
@@ -2993,6 +3234,7 @@ function createUsageBillingCenter(deps) {
       if (!patched) return false;
       lastRenderedHtml = '';
       lastRenderSig = '';
+      lastPreRenderSig = '';
       return true;
     }
 
@@ -3013,6 +3255,7 @@ function createUsageBillingCenter(deps) {
       }
       lastRenderedHtml = '';
       lastRenderSig = '';
+      lastPreRenderSig = '';
       if (hadFocus) {
         box.querySelector(`[data-action="${key}"]`)?.focus({ preventScroll: true });
       }
@@ -3140,6 +3383,7 @@ function createUsageBillingCenter(deps) {
         if (typeof targetPaint === 'function') {
           lastRenderedHtml = '';
           lastRenderSig = '';
+          lastPreRenderSig = '';
           targetPaint.syncTotal?.();
           targetPaint(false);
           return;
@@ -3224,6 +3468,7 @@ function createUsageBillingCenter(deps) {
     doc.addEventListener('pointerdown', outside, true);
     let dirtyThemePaint = false;
     let dirtyPollRender = false;
+    let dirtyHiddenRender = false;
     let themePaintRaf = 0;
     const winRef = doc.defaultView || (typeof window !== 'undefined' ? window : null);
     const isBillingHostVisible = () => {
@@ -3336,6 +3581,11 @@ function createUsageBillingCenter(deps) {
       resizeRaf = rafSchedule(() => {
         resizeRaf = 0;
         if (disposed || !isBillingHostVisible()) return;
+        if (dirtyHiddenRender) {
+          dirtyHiddenRender = false;
+          render();
+          return;
+        }
         dirtyThemePaint = false;
         placeThumbs();
         paints.forEach(p => p(true));
@@ -3345,12 +3595,22 @@ function createUsageBillingCenter(deps) {
     const onVisibilityChange = () => {
       if (disposed || !isBillingHostVisible()) return;
       if (syncHostLightClass()) dirtyThemePaint = true;
+      if (dirtyHiddenRender) {
+        dirtyHiddenRender = false;
+        render();
+        return;
+      }
       if (repaintPending) flushQuotaUpdate();
       flushDirtyThemePaintIfVisible();
     };
     const onWindowFocus = () => {
       if (disposed || !isBillingHostVisible()) return;
       if (syncHostLightClass()) dirtyThemePaint = true;
+      if (dirtyHiddenRender) {
+        dirtyHiddenRender = false;
+        render();
+        return;
+      }
       if (repaintPending) {
         flushQuotaUpdate();
       } else if (dirtyPollRender) {
@@ -3439,7 +3699,7 @@ function createUsageBillingCenter(deps) {
     return { low: prefs.usageBilling_low && limits.some(w => w.valid && w.remaining < 15),
       full: prefs.usageBilling_full && now - book.restored < 10 * 60000 };
   }
-  return { mount, windows, remember, ledger, family, parts, series, buildUsageHistoryExport, geometry, summarize, observe, spin,
+  return { mount, windows, remember, ledger, computeFastCallsSig, family, parts, series, buildUsageHistoryExport, geometry, summarize, observe, spin,
     buildDayBounds, findDayBucket, stamp, monthDay, monthDayTime,
     classifyTier, tierBaseCapacity, resolveWindowRate, ledgerWeeklyCapacity, collectLedgerBalanceSamples,
     refreshQuotaStatus: () => mounts.forEach(m => m.refreshQuotaStatus()),
