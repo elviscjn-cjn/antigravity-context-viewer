@@ -332,6 +332,7 @@ test('5. ensureLanguageServerBound 在同端口静默失绑（流量超时）时
     allowLoopbackUpstreamForTest: true,
     proxyOptions: { _env: {} },
     autoRebind: true,
+    postAuthRebindCooldownMs: 20,
     trafficStaleAfterMs: 55
   });
 
@@ -371,6 +372,7 @@ test('5. ensureLanguageServerBound 在同端口静默失绑（流量超时）时
     assert.equal(staleRebind2.trafficStale, true);
     assert.equal(rpcCalls.filter((c) => c.method === 'SetCloudCodeURL').length, 3);
 
+    await sleep(25);
     const m2 = await sendProxyPost(started.port, '/v1internal:fetchAvailableModels');
     assert.equal(m2.status, 200);
     await sleep(70);
@@ -740,7 +742,7 @@ test('10. 动态自动重连开关默认关闭：关闭时不触发同端口重�
   }
 });
 
-test('11. cloudCodeContextAutoRebind 默认持久化为 false、单独切换开关不误启停代理，且双端 UI 与 21 语风险提示完整', async () => {
+test('11. cloudCodeContextAutoRebind 默认持久化为 false、单独切换开关不误启停代理，且双端 UI 与 32 语风险提示完整', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cc-rebind-pref-'));
   try {
     const initial = getPluginSettings({ agDir: tmpDir });
@@ -840,7 +842,7 @@ test('11. cloudCodeContextAutoRebind 默认持久化为 false、单独切换开�
     assert.ok(ctxSettingsSrc.includes('data-i18n="sidecar.ctxProxyAutoRebindDesc"'), '主窗口设置页应展示简短风险提示');
 
     const scI18n = JSON.parse(fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'sidecar-i18n.json'), 'utf8'));
-    assert.equal(Object.keys(scI18n).length, 21);
+    assert.equal(Object.keys(scI18n).length, 32);
     for (const [lang, dict] of Object.entries(scI18n)) {
       assert.ok(typeof dict['sidecar.ctxProxyAutoRebindTitle'] === 'string' && dict['sidecar.ctxProxyAutoRebindTitle'].trim().length > 0, `sidecar-i18n 缺失 title: ${lang}`);
       assert.ok(typeof dict['sidecar.ctxProxyAutoRebindDesc'] === 'string' && dict['sidecar.ctxProxyAutoRebindDesc'].trim().length > 0, `sidecar-i18n 缺失 desc: ${lang}`);
