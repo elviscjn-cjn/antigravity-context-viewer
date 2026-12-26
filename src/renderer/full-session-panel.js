@@ -994,6 +994,19 @@
     transform: none !important;
   }
 }
+#fsp-root[data-ag-lite-mode="true"],
+#fsp-root[data-ag-lite-mode="true"].fsp-instant-reveal,
+#fsp-root[data-ag-lite-mode="true"] *,
+.fsp-pbar[data-ag-lite-mode="true"] * {
+  animation: none !important;
+  transition: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+#fsp-root[data-ag-lite-mode="true"] button:active:not(:disabled),
+.fsp-pbar[data-ag-lite-mode="true"] button:active:not(:disabled) {
+  transform: none !important;
+}
 `;
 
   function ensureFspWave1aStyleInjected(rootEl) {
@@ -1570,9 +1583,92 @@
     const openLocalFileFn = typeof deps.openLocalFile === 'function' ? deps.openLocalFile : null;
     const openSessionFileInIdeFn = typeof deps.openSessionFileInIde === 'function' ? deps.openSessionFileInIde : null;
     const isIdeBridgeFn = typeof deps.isIdeBridge === 'function' ? deps.isIdeBridge : (() => false);
+    const FSP_MINIMIZED_COORD_THRESHOLD = -30000;
+    const FSP_LITE_MODE_ATTR = 'data-ag-lite-mode';
+
+    const resolveDoc = () => (
+      deps.document
+      || getHostEl()?.ownerDocument
+      || getPanelEl()?.ownerDocument
+      || getShadowRoot()?.ownerDocument
+      || (typeof document !== 'undefined' ? document : null)
+    );
+    const resolveWin = () => (
+      deps.window
+      || resolveDoc()?.defaultView
+      || (typeof window !== 'undefined' ? window : null)
+    );
+    const resolveRaf = () => {
+      if (typeof deps.requestAnimationFrame === 'function') return deps.requestAnimationFrame;
+      const w = resolveWin();
+      if (w && typeof w.requestAnimationFrame === 'function') return w.requestAnimationFrame.bind(w);
+      if (typeof requestAnimationFrame === 'function') return requestAnimationFrame;
+      return null;
+    };
+    const resolveCancelRaf = () => {
+      if (typeof deps.cancelAnimationFrame === 'function') return deps.cancelAnimationFrame;
+      const w = resolveWin();
+      if (w && typeof w.cancelAnimationFrame === 'function') return w.cancelAnimationFrame.bind(w);
+      if (typeof cancelAnimationFrame === 'function') return cancelAnimationFrame;
+      return null;
+    };
+    const isFspWindowMinimizedOrHidden = () => {
+      try {
+        const d = resolveDoc();
+        if (d && (d.hidden === true || d.visibilityState === 'hidden')) return true;
+        const w = resolveWin();
+        if (w && (
+          Number(w.screenX) <= FSP_MINIMIZED_COORD_THRESHOLD
+          || Number(w.screenY) <= FSP_MINIMIZED_COORD_THRESHOLD
+        )) return true;
+      } catch { }
+      return false;
+    };
+    const isFspLiteModeActive = () => {
+      try {
+        const d = resolveDoc();
+        if (
+          d?.documentElement?.getAttribute?.(FSP_LITE_MODE_ATTR) === 'true'
+          || d?.body?.getAttribute?.(FSP_LITE_MODE_ATTR) === 'true'
+        ) return true;
+        const h = getHostEl();
+        if (h?.getAttribute?.(FSP_LITE_MODE_ATTR) === 'true') return true;
+      } catch { }
+      return false;
+    };
 
     const qs = (sel) => getShadowRoot()?.querySelector?.(sel) || null;
     const qsa = (sel) => Array.from(getShadowRoot()?.querySelectorAll?.(sel) || []);
+
+    const syncFspLiteModeDom = (rootOverride = null) => {
+      const lite = isFspLiteModeActive();
+      const rootNode = rootOverride || qs('#fsp-root');
+      const pbarNode = qs('#fsp-pbar');
+      const drNode = qs('#fsp-drawer');
+      const bdNode = qs('#fsp-drawer-backdrop');
+      if (lite) {
+        if (rootNode && rootNode.getAttribute?.(FSP_LITE_MODE_ATTR) !== 'true') {
+          rootNode.setAttribute?.(FSP_LITE_MODE_ATTR, 'true');
+        }
+        if (pbarNode && pbarNode.getAttribute?.(FSP_LITE_MODE_ATTR) !== 'true') {
+          pbarNode.setAttribute?.(FSP_LITE_MODE_ATTR, 'true');
+        }
+        for (const n of [rootNode, drNode, bdNode]) {
+          if (n && n.style) {
+            if (n.style.backdropFilter && n.style.backdropFilter !== 'none') n.style.backdropFilter = 'none';
+            if (n.style.webkitBackdropFilter && n.style.webkitBackdropFilter !== 'none') n.style.webkitBackdropFilter = 'none';
+          }
+        }
+      } else {
+        if (rootNode && rootNode.getAttribute?.(FSP_LITE_MODE_ATTR) !== null) {
+          rootNode.removeAttribute?.(FSP_LITE_MODE_ATTR);
+        }
+        if (pbarNode && pbarNode.getAttribute?.(FSP_LITE_MODE_ATTR) !== null) {
+          pbarNode.removeAttribute?.(FSP_LITE_MODE_ATTR);
+        }
+      }
+      return lite;
+    };
 
     const tr = (key, params) => {
       try {
@@ -2164,6 +2260,8 @@
       motionMode: 'stopped',
       motionTimer: null,
       motionRafId: 0,
+      wakeRafId: 0,
+      liteModeActive: false,
       motionFrameCount: 0,
       lastMotionFrameTs: 0,
       lastDataChangeAt: 0,
@@ -10325,6 +10423,10 @@
     }
 
     function drawAllCanvases(forceAll = false) {
+      if (isFspWindowMinimizedOrHidden()) {
+        st.needsRedrawOnVisible = true;
+        return;
+      }
       const root = qs('#fsp-root');
       if (!root) return;
       if (st.activeTipCv && !st.activeTipCv.isConnected) hideFloatTip();
@@ -10456,7 +10558,7 @@
 
     function scheduleDraw(opts = null) {
       if (st.disposed || st.rafId) return;
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      if (isFspWindowMinimizedOrHidden()) {
         st.needsRedrawOnVisible = true;
         return;
       }
@@ -10466,11 +10568,12 @@
         if (st.lastLightDrawAt && (now - st.lastLightDrawAt) < 80) return;
         st.lastLightDrawAt = now;
       }
-      if (typeof requestAnimationFrame === 'function') {
-        st.rafId = requestAnimationFrame(() => {
+      const rafFn = resolveRaf();
+      if (rafFn) {
+        st.rafId = rafFn(() => {
           st.rafId = 0;
           if (st.disposed || !st.mounted) return;
-          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          if (isFspWindowMinimizedOrHidden()) {
             st.needsRedrawOnVisible = true;
             return;
           }
@@ -12717,10 +12820,15 @@
     }
 
     function layout(forceContent = false, _repass = false, opts = null) {
+      if (!(opts && opts.forceWhenHidden) && isFspWindowMinimizedOrHidden()) {
+        st.needsRedrawOnVisible = true;
+        return st.lastAppliedLayoutRes || null;
+      }
       const root = qs('#fsp-root');
       const grid = qs('#fsp-grid');
       const stage = qs('#fsp-stage');
       if (!root || !grid) return null;
+      st.liteModeActive = syncFspLiteModeDom(root);
       const isLightResize = Boolean(opts && opts.lightResize);
       const panelEl = getPanelEl();
 
@@ -15232,22 +15340,70 @@
           scheduleDraw();
         }, { passive: true });
       }
-      if (typeof window !== 'undefined') {
-        addL(window, 'scroll', () => {
+      const winRef = resolveWin();
+      const docRef = resolveDoc();
+      const scheduleWakeLifecycleSync = () => {
+        if (st.disposed) return;
+        if (isFspWindowMinimizedOrHidden()) {
+          stopLiveMotionLoop();
+          return;
+        }
+        const rafFn = resolveRaf();
+        if (rafFn) {
+          if (st.wakeRafId) return;
+          st.wakeRafId = rafFn(() => {
+            st.wakeRafId = 0;
+            if (!st.disposed) syncMotionLifecycle();
+          });
+        } else {
+          syncMotionLifecycle();
+        }
+      };
+      const handleLiteModeChange = () => {
+        if (st.disposed) return;
+        const nextLite = syncFspLiteModeDom();
+        st.liteModeActive = nextLite;
+        if (nextLite) {
+          st.pulse = 0;
+          if (st.resizeAnimClearTimer) {
+            clearTimeout(st.resizeAnimClearTimer);
+            st.resizeAnimClearTimer = null;
+            st.isLiveResizing = false;
+          }
+          stopLiveMotionLoop();
+        } else {
+          syncMotionLifecycle();
+        }
+      };
+      if (winRef) {
+        addL(winRef, 'scroll', () => {
           hideFloatTip();
           if (st.drawerOpen) scheduleDrawerGeometrySync();
           scheduleDraw();
         }, { passive: true });
-        addL(window, 'pointermove', onWinPointerMove);
-        addL(window, 'pointerup', onWinPointerUp);
-        addL(window, 'pointercancel', cancelActivePointerGestures);
-        addL(window, 'mousemove', onWinMouseMove);
-        addL(window, 'mouseup', onWinMouseUp);
-        addL(window, 'blur', cancelActivePointerGestures);
-        addL(window, 'keydown', onKeyDown);
-        if (typeof window.matchMedia === 'function') {
+        addL(winRef, 'pointermove', onWinPointerMove);
+        addL(winRef, 'pointerup', onWinPointerUp);
+        addL(winRef, 'pointercancel', cancelActivePointerGestures);
+        addL(winRef, 'mousemove', onWinMouseMove);
+        addL(winRef, 'mouseup', onWinMouseUp);
+        addL(winRef, 'blur', cancelActivePointerGestures);
+        addL(winRef, 'focus', scheduleWakeLifecycleSync);
+        addL(winRef, 'resize', () => {
+          if (isFspWindowMinimizedOrHidden()) {
+            st.needsRedrawOnVisible = true;
+            cancelActivePointerGestures();
+            stopLiveMotionLoop();
+            return;
+          }
+          if (st.pendingDataDirty || st.needsRedrawOnVisible || st.dirtyThemePending || st.needsThemeI18nRefreshOnVisible) {
+            scheduleWakeLifecycleSync();
+          }
+        }, { passive: true });
+        addL(winRef, 'ag-lite-mode-change', handleLiteModeChange);
+        addL(winRef, 'keydown', onKeyDown);
+        if (typeof winRef.matchMedia === 'function') {
           try {
-            const rmMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+            const rmMq = winRef.matchMedia('(prefers-reduced-motion: reduce)');
             st.reducedMotionCached = Boolean(rmMq.matches);
             const onReducedMotionChange = (ev) => {
               st.reducedMotionCached = Boolean(ev && typeof ev.matches === 'boolean' ? ev.matches : rmMq.matches);
@@ -15269,10 +15425,25 @@
           } catch { }
         }
       }
-      if (typeof document !== 'undefined') {
-        addL(document, 'visibilitychange', () => syncMotionLifecycle());
+      if (docRef) {
+        addL(docRef, 'visibilitychange', () => {
+          if (isFspWindowMinimizedOrHidden()) {
+            stopLiveMotionLoop();
+            return;
+          }
+          if (st.wakeRafId) {
+            const cancelFn = resolveCancelRaf();
+            if (cancelFn) {
+              try { cancelFn(st.wakeRafId); } catch { }
+            }
+            st.wakeRafId = 0;
+          }
+          syncMotionLifecycle();
+        });
+        addL(docRef, 'ag-lite-mode-change', handleLiteModeChange);
       }
-      if (typeof MutationObserver === 'function') {
+      const MoCtor = winRef?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (typeof MoCtor === 'function') {
         const panelEl = getPanelEl();
         const hostEl = getHostEl();
         const paneEl = qs('#pane-ctx-session');
@@ -15285,16 +15456,25 @@
           );
           const isPanelHiddenNow = Boolean(panelEl && (panelEl.hidden || panelEl.style?.display === 'none'));
           if (isCompactNow || isPanelHiddenNow) {
-            clearHostDockedRightOccupancy(typeof document !== 'undefined' ? document : null, hostEl);
+            clearHostDockedRightOccupancy(docRef, hostEl);
           }
         };
-        const visObs = new MutationObserver(() => {
+        const visObs = new MoCtor((records) => {
+          if (Array.isArray(records) && records.some((r) => r?.attributeName === FSP_LITE_MODE_ATTR)) {
+            handleLiteModeChange();
+            return;
+          }
           syncCompactDockCleanup();
           syncMotionLifecycle();
         });
         for (const obsTarget of [panelEl, hostEl, paneEl].filter(Boolean)) {
           try {
-            visObs.observe(obsTarget, { attributes: true, attributeFilter: ['hidden', 'style', 'data-display-mode', 'data-compact-full-overlay'] });
+            visObs.observe(obsTarget, { attributes: true, attributeFilter: ['hidden', 'style', 'data-display-mode', 'data-compact-full-overlay', FSP_LITE_MODE_ATTR] });
+          } catch { }
+        }
+        for (const liteTarget of [docRef?.documentElement, docRef?.body].filter(Boolean)) {
+          try {
+            visObs.observe(liteTarget, { attributes: true, attributeFilter: [FSP_LITE_MODE_ATTR] });
           } catch { }
         }
         st.visObserver = visObs;
@@ -15345,8 +15525,8 @@
 
     function shouldRunLiveMotion() {
       if (st.disposed || !st.mounted) return false;
-      if (prefersReducedMotionNow()) return false;
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
+      if (prefersReducedMotionNow() || isFspLiteModeActive()) return false;
+      if (isFspWindowMinimizedOrHidden()) return false;
       const panelEl = getPanelEl();
       if (!panelEl || panelEl.hidden || panelEl.style?.display === 'none') return false;
       const paneEl = qs('#pane-ctx-session');
@@ -15487,7 +15667,7 @@
 
     function isFspHiddenForDataUpdate() {
       if (st.disposed || st.explicitHidden) return true;
-      if (typeof document !== 'undefined' && (document.hidden === true || document.visibilityState === 'hidden')) return true;
+      if (isFspWindowMinimizedOrHidden()) return true;
       const hostEl = getHostEl();
       if (hostEl && (
         hostEl.hidden === true
@@ -15509,7 +15689,7 @@
 
     function isFspHostVisibleForThemeRefresh() {
       if (st.disposed || !st.mounted) return false;
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
+      if (isFspWindowMinimizedOrHidden()) return false;
       const rootEl = qs('#fsp-root');
       if (!rootEl || rootEl.isConnected === false || rootEl.hidden || rootEl.style?.display === 'none') return false;
       const panelEl = getPanelEl();
@@ -15522,12 +15702,15 @@
     }
 
     function syncMotionLifecycle() {
-      const isDocVisible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
+      const isDocVisible = !isFspWindowMinimizedOrHidden();
+      if (isDocVisible && st.mounted) {
+        st.liteModeActive = syncFspLiteModeDom();
+      }
       const panelEl = getPanelEl();
       const paneEl = qs('#pane-ctx-session');
       const isPanelVisible = Boolean(
         !st.disposed && st.mounted && isDocVisible
-        && panelEl && !panelEl.hidden && panelEl.style?.display !== 'none'
+        && (!panelEl || (!panelEl.hidden && panelEl.style?.display !== 'none'))
         && (!paneEl || (!paneEl.hidden && paneEl.style?.display !== 'none'))
       );
       if (isPanelVisible && st.pendingDataDirty && st.pendingData && !isFspHiddenForDataUpdate()) {
@@ -15539,6 +15722,7 @@
         refreshI18nAndTheme();
       } else if (isPanelVisible && st.needsRedrawOnVisible) {
         st.needsRedrawOnVisible = false;
+        layout(false);
         scheduleDraw();
       }
       if (shouldRunLiveMotion()) startLiveMotionLoop();
@@ -15547,7 +15731,7 @@
 
     function scheduleLightLayout(knownWidth = null, opts = null) {
       if (st.disposed || !st.mounted) return;
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      if (isFspWindowMinimizedOrHidden()) {
         st.needsRedrawOnVisible = true;
         return;
       }
@@ -15558,30 +15742,36 @@
         st.pendingLightW = Math.round(Number(knownWidth));
         st.pendingLightSource = opts?.source === 'panel' ? 'panel' : 'stage';
       }
+      const liteNow = isFspLiteModeActive();
       st.isLiveResizing = true;
       liveRoot.classList.add('fsp-no-card-anim');
       if (st.resizeAnimClearTimer) clearTimeout(st.resizeAnimClearTimer);
-      st.resizeAnimClearTimer = setTimeout(() => {
+      if (!liteNow) {
+        st.resizeAnimClearTimer = setTimeout(() => {
+          st.resizeAnimClearTimer = null;
+          st.isLiveResizing = false;
+          st.pendingLightW = null;
+          st.lastLightDrawAt = 0;
+          if (st.disposed || !st.mounted) return;
+          if (isFspWindowMinimizedOrHidden()) {
+            st.needsRedrawOnVisible = true;
+            return;
+          }
+          const rNow = qs('#fsp-root');
+          const pNow = getPanelEl();
+          if (!isPointerInteracting()) rNow?.classList?.remove?.('fsp-no-card-anim');
+          if (rNow && !rNow.hidden && (!pNow || !pNow.hidden)) {
+            layout(false);
+          }
+        }, 120);
+      } else {
         st.resizeAnimClearTimer = null;
-        st.isLiveResizing = false;
-        st.pendingLightW = null;
-        st.lastLightDrawAt = 0;
-        if (st.disposed || !st.mounted) return;
-        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-          st.needsRedrawOnVisible = true;
-          return;
-        }
-        const rNow = qs('#fsp-root');
-        const pNow = getPanelEl();
-        if (!isPointerInteracting()) rNow?.classList?.remove?.('fsp-no-card-anim');
-        if (rNow && !rNow.hidden && (!pNow || !pNow.hidden)) {
-          layout(false);
-        }
-      }, 120);
+      }
       const applyFrame = () => {
         st.resizeRafId = 0;
         if (st.disposed || !st.mounted) return;
-        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        if (isFspWindowMinimizedOrHidden()) {
+          st.isLiveResizing = false;
           st.needsRedrawOnVisible = true;
           return;
         }
@@ -15591,7 +15781,12 @@
         const kw = st.pendingLightW;
         const wSrc = st.pendingLightSource || 'stage';
         st.pendingLightW = null;
-        layout(false, false, { lightResize: true, knownWidth: kw, widthSource: wSrc });
+        if (liteNow) {
+          st.isLiveResizing = false;
+          layout(false, false, { knownWidth: kw, widthSource: wSrc });
+        } else {
+          layout(false, false, { lightResize: true, knownWidth: kw, widthSource: wSrc });
+        }
         if (st.custOpen) {
           const pop = qs('#fsp-custpop');
           const geo = positionOverlayInRoot(pop,qs('#fsp-pbar .fsp-cbtn'));
@@ -15629,7 +15824,7 @@
         st.lastObservedIntH = -1;
         st.resizeObserver = new ResizeObserver((entries) => {
           if (st.disposed || !st.mounted) return;
-          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          if (isFspWindowMinimizedOrHidden()) {
             st.needsRedrawOnVisible = true;
             return;
           }
@@ -15735,6 +15930,7 @@
       const root = qs('#fsp-root');
       if (!root) return false;
       ensureFspWave1aStyleInjected(root);
+      st.liteModeActive = syncFspLiteModeDom(root);
       st.mounted = true;
       st.trendGrowStartAt = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       st.animSec = st.trendGrowStartAt / 1000;
@@ -15997,8 +16193,10 @@
         st.pendingData = { input, opts };
         st.pendingDataDirty = true;
         st.hiddenSkipCount += 1;
+        stopLiveMotionLoop();
         return st.ledger;
       }
+      st.liteModeActive = syncFspLiteModeDom();
       const core = getCore();
       if (!core || typeof core.buildFullSessionLedger !== 'function') return null;
       const fastPollSig = computeFastPollInputSig(input);
@@ -16753,6 +16951,13 @@
         clearTimeout(st.previewFeedbackTimer);
         st.previewFeedbackTimer = null;
       }
+      if (st.wakeRafId) {
+        const cancelFn = resolveCancelRaf();
+        if (cancelFn) {
+          try { cancelFn(st.wakeRafId); } catch { }
+        }
+        st.wakeRafId = 0;
+      }
       if (st.resizeRafId && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(st.resizeRafId);
         st.resizeRafId = 0;
@@ -16861,12 +17066,20 @@
     return {
       mount,
       updateData,
+      update: updateData,
+      renderFullSessionPanel: updateData,
       layout,
       scheduleLightLayout,
       refreshI18nAndTheme,
       refreshThemeOnly,
       resumeVisible,
       setVisible,
+      syncLiteMode: () => {
+        st.liteModeActive = syncFspLiteModeDom();
+        if (st.liteModeActive) stopLiveMotionLoop();
+        else syncMotionLifecycle();
+        return st.liteModeActive;
+      },
       isThemeDirty: () => Boolean(st.dirtyThemePending),
       captureVisibleCardIds,
       ensureCardMounted: (id) => hydrateLazyCard(id),
@@ -16919,6 +17132,9 @@
         pendingDataDirty: Boolean(st.pendingDataDirty),
         hasPendingData: Boolean(st.pendingData),
         explicitHidden: Boolean(st.explicitHidden),
+        isMinimizedOrHidden: isFspWindowMinimizedOrHidden(),
+        liteModeActive: isFspLiteModeActive(),
+        boundCleanupCount: st.boundCleanups.length,
         hiddenSkipCount: st.hiddenSkipCount || 0,
         equivSkipCount: st.equivSkipCount || 0,
         domRenderCount: st.domRenderCount || 0,
@@ -16949,7 +17165,9 @@
         cardsCfg: st.cardsCfg.map((c) => ({ ...c })),
         customPresets: st.customPresets.map((p) => ({ ...p }))
       }),
-      dispose
+      dispose,
+      destroy: dispose,
+      unmount: dispose
     };
   }
 
