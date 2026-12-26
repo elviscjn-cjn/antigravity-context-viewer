@@ -36,6 +36,7 @@ const TEST_FILES = [
   'tests/meter-cli-adapter.test.js',
   'tests/meter-cli-ui.test.js',
   'tests/meter-rehydrate.test.js',
+  'tests/meter-rehydrate-v2.test.js',
   'tests/meter-v083-fixes.test.js',
   'tests/meter-model-context-isolation.test.js',
   'tests/meter-v085-fixes.test.js',
