@@ -511,7 +511,10 @@ const TEST_FILES = [
   'tests/meter-w43-code-collapse-streaming-keyboard-and-resize.test.js',
   'tests/meter-w44-trace-ruler-anti-overlap-and-flag-dedup.test.js',
   'tests/meter-w44-quota-transient-null-vs-zero-guard.test.js',
-  'tests/meter-w44-founders-badge-clarity-and-settings-focus.test.js'
+  'tests/meter-w44-founders-badge-clarity-and-settings-focus.test.js',
+  'tests/meter-w45-trace-turnclip-fit-and-collab-hub-perf.test.js',
+  'tests/meter-w45-heatmap-billing-year-boundary-and-perf.test.js',
+  'tests/meter-w45-speed-insights-outlier-and-smooth-dom.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);
