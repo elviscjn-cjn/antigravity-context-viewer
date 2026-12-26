@@ -1108,6 +1108,9 @@
         testId === 'model-selector-item' ||
         testId === 'model-selector-effort-option' ||
         testId === 'model-selector-effort-group' ||
+        testId === 'model-selector-effort-group-row' ||
+        testId === 'model-selector-orchestrator' ||
+        testId === 'model-selector-orchestrator-model' ||
         testId === 'model-selector-list') {
         return true;
       }
@@ -1123,7 +1126,7 @@
     if (isModelSelectorBoundary(el)) return true;
     if (el.closest) {
       try {
-        if (el.closest('[data-testid="model-selector-trigger"], [data-testid="model-selector-item"], [data-testid="model-selector-effort-option"], [data-testid="model-selector-effort-group"], [data-testid="model-selector-list"], [data-effort]')) {
+        if (el.closest('[data-testid="model-selector-trigger"], [data-testid="model-selector-item"], [data-testid="model-selector-effort-option"], [data-testid="model-selector-effort-group"], [data-testid="model-selector-effort-group-row"], [data-testid="model-selector-orchestrator"], [data-testid="model-selector-orchestrator-model"], [data-testid="model-selector-list"], [data-effort]')) {
           return true;
         }
       } catch (e) {}
