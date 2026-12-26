@@ -2,7 +2,48 @@
   'use strict';
 
   const STYLE_ID = 'ag-session-storage-ui-styles';
+  const LITE_MODE_ATTR = 'data-ag-lite-mode';
+  const LITE_MODE_EVENT_NAMES = Object.freeze(['ag:lite-mode-changed', 'ag-lite-mode-change']);
   const NATIVE_SIDEBAR_ROW_SELECTOR = '[data-testid="conversation-row-sidebar"]';
+
+  function readDomLiteModeFlag(doc) {
+    if (!doc) return null;
+    try {
+      const rootAttr = doc.documentElement && typeof doc.documentElement.getAttribute === 'function'
+        ? doc.documentElement.getAttribute(LITE_MODE_ATTR)
+        : null;
+      const bodyAttr = doc.body && typeof doc.body.getAttribute === 'function'
+        ? doc.body.getAttribute(LITE_MODE_ATTR)
+        : null;
+      if (rootAttr === 'true' || bodyAttr === 'true') return true;
+      if (rootAttr === 'false' || bodyAttr === 'false') return false;
+    } catch { }
+    return null;
+  }
+
+  function extractLiteModeEventFlag(ev) {
+    if (!ev || typeof ev !== 'object') return null;
+    const detail = ev.detail;
+    if (typeof detail === 'boolean') return detail;
+    if (detail && typeof detail === 'object') {
+      if (typeof detail.enabled === 'boolean') return detail.enabled;
+      if (typeof detail.active === 'boolean') return detail.active;
+      if (typeof detail.liteMode === 'boolean') return detail.liteMode;
+      if (typeof detail.lite === 'boolean') return detail.lite;
+    }
+    return null;
+  }
+
+  function applyElementLiteModeAttr(el, active) {
+    if (!el) return;
+    if (active) {
+      if (typeof el.setAttribute === 'function' && (typeof el.getAttribute !== 'function' || el.getAttribute(LITE_MODE_ATTR) !== 'true')) {
+        el.setAttribute(LITE_MODE_ATTR, 'true');
+      }
+    } else if (typeof el.removeAttribute === 'function' && (typeof el.getAttribute !== 'function' || el.getAttribute(LITE_MODE_ATTR) !== null)) {
+      el.removeAttribute(LITE_MODE_ATTR);
+    }
+  }
   const RECENT_SIDEBAR_ROW_SELECTOR = '[data-ag-recent-row="true"]';
   const SIDEBAR_ROW_SELECTOR = `${NATIVE_SIDEBAR_ROW_SELECTOR}, ${RECENT_SIDEBAR_ROW_SELECTOR}`;
   const SIDEBAR_BADGE_ATTR = 'data-ag-session-storage-badge';
@@ -2326,6 +2367,67 @@
           transform: none !important;
         }
       }
+      :root[${LITE_MODE_ATTR}="true"] #${TOPBAR_WRAP_ID},
+      :root[${LITE_MODE_ATTR}="true"] #${TOPBAR_WRAP_ID} *,
+      :root[${LITE_MODE_ATTR}="true"] #${TOPBAR_POPOVER_ID},
+      :root[${LITE_MODE_ATTR}="true"] #${TOPBAR_POPOVER_ID} *,
+      :root[${LITE_MODE_ATTR}="true"] #${CLEANUP_MODAL_ID},
+      :root[${LITE_MODE_ATTR}="true"] #${CLEANUP_MODAL_ID} *,
+      :root[${LITE_MODE_ATTR}="true"] #${CLEANUP_MODAL_ID} *::before,
+      :root[${LITE_MODE_ATTR}="true"] #${CLEANUP_MODAL_ID} *::after,
+      :root[${LITE_MODE_ATTR}="true"] span[${SIDEBAR_BADGE_ATTR}="true"],
+      body[${LITE_MODE_ATTR}="true"] #${TOPBAR_WRAP_ID},
+      body[${LITE_MODE_ATTR}="true"] #${TOPBAR_WRAP_ID} *,
+      body[${LITE_MODE_ATTR}="true"] #${TOPBAR_POPOVER_ID},
+      body[${LITE_MODE_ATTR}="true"] #${TOPBAR_POPOVER_ID} *,
+      body[${LITE_MODE_ATTR}="true"] #${CLEANUP_MODAL_ID},
+      body[${LITE_MODE_ATTR}="true"] #${CLEANUP_MODAL_ID} *,
+      body[${LITE_MODE_ATTR}="true"] #${CLEANUP_MODAL_ID} *::before,
+      body[${LITE_MODE_ATTR}="true"] #${CLEANUP_MODAL_ID} *::after,
+      body[${LITE_MODE_ATTR}="true"] span[${SIDEBAR_BADGE_ATTR}="true"],
+      #${TOPBAR_WRAP_ID}[${LITE_MODE_ATTR}="true"],
+      #${TOPBAR_WRAP_ID}[${LITE_MODE_ATTR}="true"] *,
+      #${TOPBAR_POPOVER_ID}[${LITE_MODE_ATTR}="true"],
+      #${TOPBAR_POPOVER_ID}[${LITE_MODE_ATTR}="true"] *,
+      #${CLEANUP_MODAL_ID}[${LITE_MODE_ATTR}="true"],
+      #${CLEANUP_MODAL_ID}[${LITE_MODE_ATTR}="true"] *,
+      #${CLEANUP_MODAL_ID}[${LITE_MODE_ATTR}="true"] *::before,
+      #${CLEANUP_MODAL_ID}[${LITE_MODE_ATTR}="true"] *::after {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        transition: none !important;
+        transition-duration: 0s !important;
+        transition-delay: 0s !important;
+        animation: none !important;
+        will-change: auto !important;
+      }
+      :root[${LITE_MODE_ATTR}="true"] #${TOPBAR_POPOVER_ID},
+      body[${LITE_MODE_ATTR}="true"] #${TOPBAR_POPOVER_ID},
+      #${TOPBAR_POPOVER_ID}[${LITE_MODE_ATTR}="true"] {
+        background: #18191e !important;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36) !important;
+      }
+      :root[${LITE_MODE_ATTR}="true"] #${TOPBAR_POPOVER_ID}[data-theme="light"],
+      body[${LITE_MODE_ATTR}="true"] #${TOPBAR_POPOVER_ID}[data-theme="light"],
+      #${TOPBAR_POPOVER_ID}[${LITE_MODE_ATTR}="true"][data-theme="light"] {
+        background: #ffffff !important;
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14) !important;
+      }
+      :root[${LITE_MODE_ATTR}="true"] #${CLEANUP_MODAL_ID},
+      body[${LITE_MODE_ATTR}="true"] #${CLEANUP_MODAL_ID},
+      #${CLEANUP_MODAL_ID}[${LITE_MODE_ATTR}="true"] {
+        background: rgba(9, 10, 14, 0.78) !important;
+      }
+      :root[${LITE_MODE_ATTR}="true"] #${CLEANUP_MODAL_ID}[data-theme="light"],
+      body[${LITE_MODE_ATTR}="true"] #${CLEANUP_MODAL_ID}[data-theme="light"],
+      #${CLEANUP_MODAL_ID}[${LITE_MODE_ATTR}="true"][data-theme="light"] {
+        background: rgba(15, 23, 42, 0.42) !important;
+      }
+      :root[${LITE_MODE_ATTR}="true"] #${CLEANUP_MODAL_ID} .ag-scc-drawer,
+      body[${LITE_MODE_ATTR}="true"] #${CLEANUP_MODAL_ID} .ag-scc-drawer,
+      #${CLEANUP_MODAL_ID}[${LITE_MODE_ATTR}="true"] .ag-scc-drawer {
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36) !important;
+      }
     `;
   }
 
@@ -2487,6 +2589,10 @@
     let recentRenderedHandler = null;
     let routeChangeHandler = null;
     let externalDraftsSyncHandler = null;
+    let liteModeEventState = null;
+    let liteModeListener = null;
+    let liteModeTargets = [];
+    let liteModeAttrObserver = null;
     let lastRenderedTopbarSessionId = '';
     let observer = null;
     let mutationSyncTimer = null;
@@ -2645,6 +2751,91 @@
         return 'light';
       }
       return currentTheme;
+    }
+
+    function isLiteModeActive() {
+      const domFlag = readDomLiteModeFlag(doc);
+      if (domFlag !== null) return domFlag;
+      return liteModeEventState === true;
+    }
+
+    function syncLiteModeAttrs() {
+      const active = isLiteModeActive();
+      applyElementLiteModeAttr(topbarWrap, active);
+      applyElementLiteModeAttr(topbarPopover, active);
+      applyElementLiteModeAttr(modalRoot, active);
+    }
+
+    function handleLiteModeEvent(ev) {
+      if (disposed) return;
+      const domFlag = readDomLiteModeFlag(doc);
+      const evFlag = extractLiteModeEventFlag(ev);
+      if (domFlag !== null) {
+        liteModeEventState = null;
+      } else if (evFlag !== null) {
+        liteModeEventState = evFlag;
+      } else {
+        liteModeEventState = null;
+      }
+      syncLiteModeAttrs();
+    }
+
+    function attachLiteModeWatchers() {
+      if (disposed) return;
+      if (!liteModeListener) {
+        liteModeListener = handleLiteModeEvent;
+        const candidateTargets = [];
+        if (win && typeof win.addEventListener === 'function') candidateTargets.push(win);
+        if (doc && doc !== win && typeof doc.addEventListener === 'function') candidateTargets.push(doc);
+        for (let tIdx = 0; tIdx < candidateTargets.length; tIdx += 1) {
+          const tgt = candidateTargets[tIdx];
+          for (let eIdx = 0; eIdx < LITE_MODE_EVENT_NAMES.length; eIdx += 1) {
+            try { tgt.addEventListener(LITE_MODE_EVENT_NAMES[eIdx], liteModeListener); } catch { }
+          }
+          liteModeTargets.push(tgt);
+        }
+      }
+      const MutationObs = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
+      if (!liteModeAttrObserver && MutationObs && doc) {
+        const obsTargets = [];
+        if (doc.documentElement) obsTargets.push(doc.documentElement);
+        if (doc.body && doc.body !== doc.documentElement) obsTargets.push(doc.body);
+        if (obsTargets.length > 0) {
+          try {
+            liteModeAttrObserver = new MutationObs(() => {
+              if (disposed) return;
+              const domFlag = readDomLiteModeFlag(doc);
+              if (domFlag !== null) liteModeEventState = null;
+              syncLiteModeAttrs();
+            });
+            for (let i = 0; i < obsTargets.length; i += 1) {
+              liteModeAttrObserver.observe(obsTargets[i], { attributes: true, attributeFilter: [LITE_MODE_ATTR] });
+            }
+          } catch {
+            liteModeAttrObserver = null;
+          }
+        }
+      }
+      syncLiteModeAttrs();
+    }
+
+    function detachLiteModeWatchers() {
+      if (liteModeListener) {
+        for (let tIdx = 0; tIdx < liteModeTargets.length; tIdx += 1) {
+          const tgt = liteModeTargets[tIdx];
+          if (!tgt || typeof tgt.removeEventListener !== 'function') continue;
+          for (let eIdx = 0; eIdx < LITE_MODE_EVENT_NAMES.length; eIdx += 1) {
+            try { tgt.removeEventListener(LITE_MODE_EVENT_NAMES[eIdx], liteModeListener); } catch { }
+          }
+        }
+      }
+      liteModeTargets = [];
+      liteModeListener = null;
+      liteModeEventState = null;
+      if (liteModeAttrObserver) {
+        try { liteModeAttrObserver.disconnect(); } catch { }
+        liteModeAttrObserver = null;
+      }
     }
 
     function resolveLangNow() {
@@ -4090,6 +4281,7 @@
 
       topbarWrap.setAttribute('data-theme', theme);
       topbarPopover.setAttribute('data-theme', theme);
+      syncLiteModeAttrs();
       topbarWrap.setAttribute('data-session-id', effectiveCid);
       topbarPill.setAttribute('aria-label', formatTemplate(copy.pillAria, { size: sizeText }));
       topbarPill.setAttribute('aria-expanded', topbarPopover.getAttribute('data-open') === 'true' ? 'true' : 'false');
@@ -4724,6 +4916,7 @@
         protectedKpi,
         globalSegBar,
         legend,
+        legendButtons: new Map(),
         healthBar,
         healthTitleSpan,
         gradeBadge,
@@ -4759,6 +4952,7 @@
       const copy = getCopy();
       const theme = resolveThemeNow();
       modalRoot.setAttribute('data-theme', theme);
+      syncLiteModeAttrs();
 
       const hasMountedShell = Boolean(
         modalRefs
@@ -4772,6 +4966,10 @@
         buildCleanupModalShell();
       }
       if (!modalRefs) return;
+
+      const wasSearchFocused = Boolean(doc.activeElement && doc.activeElement === modalRefs.searchInput);
+      const prevSearchSelStart = wasSearchFocused ? modalRefs.searchInput.selectionStart : null;
+      const prevSearchSelEnd = wasSearchFocused ? modalRefs.searchInput.selectionEnd : null;
 
       if (modalRefs.titleSpan) modalRefs.titleSpan.textContent = copy.modalTitle;
       modalRefs.subRow.textContent = copy.modalSubtitle;
@@ -4807,9 +5005,6 @@
 
       renderSegmentedBarParts(doc, modalRefs.globalSegBar, totals);
 
-      while (modalRefs.legend.firstChild) {
-        modalRefs.legend.removeChild(modalRefs.legend.firstChild);
-      }
       const globalPcts = computeCategoryPercentages(totals);
       const legendItems = [
         ['transcript', copy.catTranscript, totals.transcriptBytes, globalPcts.transcriptPct],
@@ -4817,26 +5012,33 @@
         ['temp', copy.catTemp, totals.tempSystemBytes, globalPcts.tempPct],
         ['artifact', copy.catArtifact, totals.artifactOtherBytes, globalPcts.artifactPct]
       ];
+      if (!modalRefs.legendButtons) modalRefs.legendButtons = new Map();
       for (const [cat, lb, bytes, pct] of legendItems) {
         const isPressed = modalState.categoryFilter === cat;
-        const item = doc.createElement('button');
-        item.type = 'button';
-        item.className = 'ag-scc-legend-item';
-        item.setAttribute('data-ag-scc-legend-cat', cat);
-        item.setAttribute('data-active', isPressed ? 'true' : 'false');
-        item.setAttribute('aria-pressed', isPressed ? 'true' : 'false');
-        const dot = doc.createElement('span');
-        dot.className = 'ag-st-dot';
-        dot.setAttribute('data-cat', cat);
-        const text = doc.createElement('span');
-        text.textContent = `${lb}: ${formatFullBytes(bytes)} (${pct}%)`;
-        item.appendChild(dot);
-        item.appendChild(text);
-        item.addEventListener('click', () => {
-          modalState.categoryFilter = modalState.categoryFilter === cat ? '' : cat;
-          renderCleanupModalContents();
-        });
-        modalRefs.legend.appendChild(item);
+        let entry = modalRefs.legendButtons.get(cat) || null;
+        if (!entry || entry.item.isConnected === false || entry.item.parentElement !== modalRefs.legend) {
+          const item = doc.createElement('button');
+          item.type = 'button';
+          item.className = 'ag-scc-legend-item';
+          item.setAttribute('data-ag-scc-legend-cat', cat);
+          const dot = doc.createElement('span');
+          dot.className = 'ag-st-dot';
+          dot.setAttribute('data-cat', cat);
+          const text = doc.createElement('span');
+          item.appendChild(dot);
+          item.appendChild(text);
+          item.addEventListener('click', () => {
+            modalState.categoryFilter = modalState.categoryFilter === cat ? '' : cat;
+            renderCleanupModalContents();
+          });
+          modalRefs.legend.appendChild(item);
+          entry = { item, text };
+          modalRefs.legendButtons.set(cat, entry);
+        }
+        entry.item.setAttribute('data-active', isPressed ? 'true' : 'false');
+        entry.item.setAttribute('aria-pressed', isPressed ? 'true' : 'false');
+        const nextLegendText = `${lb}: ${formatFullBytes(bytes)} (${pct}%)`;
+        if (entry.text.textContent !== nextLegendText) entry.text.textContent = nextLegendText;
       }
 
       const healthReport = buildFrontendHealthReport(storageSnapshot, { copy });
@@ -5116,7 +5318,9 @@
         sBtn.textContent = sortLabels[sortKey];
       }
 
-      modalRefs.searchInput.placeholder = copy.searchPlaceholder;
+      if (modalRefs.searchInput.placeholder !== copy.searchPlaceholder) {
+        modalRefs.searchInput.placeholder = copy.searchPlaceholder;
+      }
       if (doc.activeElement === modalRefs.searchInput || searchComposing || searchPendingTrailing) {
         if (!searchComposing && !searchPendingTrailing) {
           modalState.searchQuery = String(modalRefs.searchInput.value || '');
@@ -5160,6 +5364,19 @@
       }
 
       renderSessionListAndFooter(modalRefs.listContainer, modalRefs.selectedInfoEl, modalRefs.reclaimBtn);
+      if (wasSearchFocused && modalRefs.searchInput && modalRefs.searchInput.isConnected !== false) {
+        if (doc.activeElement !== modalRefs.searchInput) {
+          try { modalRefs.searchInput.focus?.(); } catch { }
+        }
+        if (
+          typeof prevSearchSelStart === 'number'
+          && typeof prevSearchSelEnd === 'number'
+          && (modalRefs.searchInput.selectionStart !== prevSearchSelStart || modalRefs.searchInput.selectionEnd !== prevSearchSelEnd)
+          && typeof modalRefs.searchInput.setSelectionRange === 'function'
+        ) {
+          try { modalRefs.searchInput.setSelectionRange(prevSearchSelStart, prevSearchSelEnd); } catch { }
+        }
+      }
     }
 
     function renderSessionListAndFooter(listContainer, selectedInfoEl, reclaimBtn) {
@@ -6086,7 +6303,7 @@
                 ev.stopPropagation?.();
                 try { last.focus?.(); } catch { }
               }
-            } else if (!inDrawer || active === last) {
+            } else if (!inDrawer || active === last || active === drawer) {
               ev.preventDefault?.();
               ev.stopPropagation?.();
               try { first.focus?.(); } catch { }
@@ -6252,6 +6469,7 @@
     }
 
     function detachSharedModalWatchers() {
+      detachLiteModeWatchers();
       if (routeChangeHandler && win && typeof win.removeEventListener === 'function') {
         try { win.removeEventListener('popstate', routeChangeHandler); } catch { }
         try { win.removeEventListener('hashchange', routeChangeHandler); } catch { }
@@ -6264,7 +6482,9 @@
     }
 
     function ensureSharedModalWatchers() {
-      if (disposed || !win || typeof win.addEventListener !== 'function') return;
+      if (disposed) return;
+      attachLiteModeWatchers();
+      if (!win || typeof win.addEventListener !== 'function') return;
       if (!routeChangeHandler) {
         routeChangeHandler = () => {
           if (disposed) return;
@@ -6628,6 +6848,7 @@
       removeAllSidebarBadges();
       removeStyles();
       detachLiveWatchers();
+      detachLiteModeWatchers();
       knownTitlesById.clear();
     }
 
@@ -6664,7 +6885,8 @@
         visibilityListenerActive: Boolean(visibilityChangeHandler),
         dirtyWhileHidden,
         knownTitlesCount: knownTitlesById.size,
-        hasPendingSync: Boolean(mutationSyncTimer !== null || mutationSyncRaf !== null)
+        hasPendingSync: Boolean(mutationSyncTimer !== null || mutationSyncRaf !== null),
+        liteModeActive: isLiteModeActive()
       }),
       setOnlyHugeFilter: (flag) => {
         modalState.onlyHugeSessions = Boolean(flag);
@@ -6675,6 +6897,8 @@
 
   const exportedApi = {
     STYLE_ID,
+    LITE_MODE_ATTR,
+    LITE_MODE_EVENT_NAMES,
     LARGE_SESSION_WARN_BYTES,
     HEAVY_MEDIA_RATIO_THRESHOLD,
     HEAVY_MEDIA_MIN_BYTES,

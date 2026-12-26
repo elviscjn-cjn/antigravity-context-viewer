@@ -4174,8 +4174,8 @@
     let moPendingTimer = null;
     let cachedChatFlowRoots = [];
     let cachedChatFlowRootSet = new Set();
-    let cachedChatFlowRootsRefreshedAt = 0;
-    let lastForcedChatFlowRefreshAt = 0;
+    let cachedChatFlowRootsRefreshedAt = -1;
+    let lastForcedChatFlowRefreshAt = -1;
     if (win && typeof win.MutationObserver === 'function' && hostParent) {
       const TFX_CHAT_FLOW_ROOT_SELECTOR = '[data-testid="conversation-view"], [data-testid="autoscroll-viewport"], [data-testid="message-list"]';
       const TFX_CHAT_FLOW_ROOT_TESTIDS = new Set([
@@ -4251,11 +4251,11 @@
             }
           }
         }
-        if (force && !hasDisconnected && lastForcedChatFlowRefreshAt > 0 && (now - lastForcedChatFlowRefreshAt) < TYPING_PREDICTION_FX_CHAT_FLOW_FORCE_REFRESH_MIN_MS) {
+        if (force && !hasDisconnected && lastForcedChatFlowRefreshAt >= 0 && (now - lastForcedChatFlowRefreshAt) < TYPING_PREDICTION_FX_CHAT_FLOW_FORCE_REFRESH_MIN_MS) {
           return cachedChatFlowRoots;
         }
-        const ttlExpired = cachedChatFlowRootsRefreshedAt === 0 || (now - cachedChatFlowRootsRefreshedAt) >= TYPING_PREDICTION_FX_CHAT_FLOW_CACHE_TTL_MS;
-        if (!force && !hasDisconnected && cachedChatFlowRootsRefreshedAt > 0 && !ttlExpired) {
+        const ttlExpired = cachedChatFlowRootsRefreshedAt < 0 || (now - cachedChatFlowRootsRefreshedAt) >= TYPING_PREDICTION_FX_CHAT_FLOW_CACHE_TTL_MS;
+        if (!force && !hasDisconnected && cachedChatFlowRootsRefreshedAt >= 0 && !ttlExpired) {
           return cachedChatFlowRoots;
         }
         cachedChatFlowRootsRefreshedAt = now;
@@ -4367,6 +4367,7 @@
           const curCfg = getConfig();
           if (disposed || (!curCfg.enabled && !curCfg.predictEnabled) || !editorEl.isConnected || !records || records.length === 0) return;
           if (doc?.hidden === true || doc?.visibilityState === 'hidden' || isWindowOffscreenMinimized(win)) return;
+          refreshChatFlowRootsCache(false);
           let hasEditorOrVoiceChange = false;
           let hasSiblingLayoutChange = false;
           let lastSkippedChatTarget = null;
@@ -4612,8 +4613,8 @@
         mutationObserver = null;
         cachedChatFlowRoots = [];
         cachedChatFlowRootSet.clear();
-        cachedChatFlowRootsRefreshedAt = 0;
-        lastForcedChatFlowRefreshAt = 0;
+        cachedChatFlowRootsRefreshedAt = -1;
+        lastForcedChatFlowRefreshAt = -1;
         if (moPendingTimer !== null) {
           clearTimeout(moPendingTimer);
           moPendingTimer = null;

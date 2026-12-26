@@ -5035,7 +5035,7 @@
       let cur = el;
       let baseFlags = 0;
       let depth = 0;
-      while (cur && cur.nodeType === 1 && depth < 40) {
+      while (cur && cur.nodeType === 1 && depth < 64) {
         const cachedFlags = ancestryFlagsByElement.get(cur);
         if (cachedFlags !== undefined) {
           baseFlags = cachedFlags;

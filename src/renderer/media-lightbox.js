@@ -170,8 +170,49 @@
   const GALLERY_INITIAL_VISIBLE = 12;
   const LARGE_GALLERY_OFFSCREEN_THRESHOLD = 40;
   const MERMAID_CENTER_STYLE_ID = 'ag-mermaid-center-style';
+  const LITE_MODE_ATTR = 'data-ag-lite-mode';
+  const LITE_MODE_EVENT_NAMES = Object.freeze(['ag:lite-mode-changed', 'ag-lite-mode-change']);
   const CHROME_IDLE_MS = 2400;
   const GIF_RE = /\.gif$/i;
+
+  function readDomLiteModeFlag(doc) {
+    if (!doc) return null;
+    try {
+      const rootAttr = doc.documentElement && typeof doc.documentElement.getAttribute === 'function'
+        ? doc.documentElement.getAttribute(LITE_MODE_ATTR)
+        : null;
+      const bodyAttr = doc.body && typeof doc.body.getAttribute === 'function'
+        ? doc.body.getAttribute(LITE_MODE_ATTR)
+        : null;
+      if (rootAttr === 'true' || bodyAttr === 'true') return true;
+      if (rootAttr === 'false' || bodyAttr === 'false') return false;
+    } catch { }
+    return null;
+  }
+
+  function extractLiteModeEventFlag(ev) {
+    if (!ev || typeof ev !== 'object') return null;
+    const detail = ev.detail;
+    if (typeof detail === 'boolean') return detail;
+    if (detail && typeof detail === 'object') {
+      if (typeof detail.enabled === 'boolean') return detail.enabled;
+      if (typeof detail.active === 'boolean') return detail.active;
+      if (typeof detail.liteMode === 'boolean') return detail.liteMode;
+      if (typeof detail.lite === 'boolean') return detail.lite;
+    }
+    return null;
+  }
+
+  function applyHostLiteModeAttr(hostEl, active) {
+    if (!hostEl) return;
+    if (active) {
+      if (typeof hostEl.setAttribute === 'function' && (typeof hostEl.getAttribute !== 'function' || hostEl.getAttribute(LITE_MODE_ATTR) !== 'true')) {
+        hostEl.setAttribute(LITE_MODE_ATTR, 'true');
+      }
+    } else if (typeof hostEl.removeAttribute === 'function' && (typeof hostEl.getAttribute !== 'function' || hostEl.getAttribute(LITE_MODE_ATTR) !== null)) {
+      hostEl.removeAttribute(LITE_MODE_ATTR);
+    }
+  }
 
   const HOST_CONVERSATION_WIDTH_REM = Object.freeze({
     narrow: 40,
@@ -2116,6 +2157,86 @@
       .ag-lb-vol { display:none }
       .ag-lb-dock { padding:6px 8px 8px }
     }
+    :host([${LITE_MODE_ATTR}="true"]),
+    :host-context(html[${LITE_MODE_ATTR}="true"]),
+    :host-context(body[${LITE_MODE_ATTR}="true"]) {
+      --media-glass:var(--media-card);
+      --media-pill-bg:var(--media-card);
+      --media-backdrop:rgba(4,6,11,.92);
+      --media-shadow:0 12px 32px rgba(0,0,0,.42)
+    }
+    :host([${LITE_MODE_ATTR}="true"][data-theme="light"]:not([data-panel-tone="dark"])),
+    :host([${LITE_MODE_ATTR}="true"][data-panel-tone="light"]) {
+      --media-backdrop:rgba(15,23,42,.58);
+      --media-shadow:0 12px 30px rgba(15,23,42,.18)
+    }
+    :host([${LITE_MODE_ATTR}="true"][data-theme="light"]:not([data-panel-tone="dark"])) dialog::backdrop,
+    :host([${LITE_MODE_ATTR}="true"][data-panel-tone="light"]) dialog::backdrop {
+      backdrop-filter:none !important;
+      -webkit-backdrop-filter:none !important;
+      background:rgba(15,23,42,.58) !important
+    }
+    :host([${LITE_MODE_ATTR}="true"]) dialog::backdrop,
+    :host-context(html[${LITE_MODE_ATTR}="true"]) dialog::backdrop,
+    :host-context(body[${LITE_MODE_ATTR}="true"]) dialog::backdrop {
+      backdrop-filter:none !important;
+      -webkit-backdrop-filter:none !important;
+      background:var(--media-backdrop,rgba(4,6,11,.92)) !important;
+      transition:none !important;
+      transition-duration:0s !important;
+      animation:none !important
+    }
+    :host([${LITE_MODE_ATTR}="true"]) header,
+    :host([${LITE_MODE_ATTR}="true"]) footer,
+    :host([${LITE_MODE_ATTR}="true"]) .ag-lb-vbar,
+    :host([${LITE_MODE_ATTR}="true"]) .ag-lb-rate-menu,
+    :host([${LITE_MODE_ATTR}="true"]) [data-filmstrip],
+    :host-context(html[${LITE_MODE_ATTR}="true"]) header,
+    :host-context(html[${LITE_MODE_ATTR}="true"]) footer,
+    :host-context(html[${LITE_MODE_ATTR}="true"]) .ag-lb-vbar,
+    :host-context(html[${LITE_MODE_ATTR}="true"]) .ag-lb-rate-menu,
+    :host-context(html[${LITE_MODE_ATTR}="true"]) [data-filmstrip],
+    :host-context(body[${LITE_MODE_ATTR}="true"]) header,
+    :host-context(body[${LITE_MODE_ATTR}="true"]) footer,
+    :host-context(body[${LITE_MODE_ATTR}="true"]) .ag-lb-vbar,
+    :host-context(body[${LITE_MODE_ATTR}="true"]) .ag-lb-rate-menu,
+    :host-context(body[${LITE_MODE_ATTR}="true"]) [data-filmstrip] {
+      background:var(--media-card) !important;
+      backdrop-filter:none !important;
+      -webkit-backdrop-filter:none !important;
+      box-shadow:none !important
+    }
+    :host([${LITE_MODE_ATTR}="true"]) *,
+    :host([${LITE_MODE_ATTR}="true"]) *::before,
+    :host([${LITE_MODE_ATTR}="true"]) *::after,
+    :host-context(html[${LITE_MODE_ATTR}="true"]) *,
+    :host-context(html[${LITE_MODE_ATTR}="true"]) *::before,
+    :host-context(html[${LITE_MODE_ATTR}="true"]) *::after,
+    :host-context(body[${LITE_MODE_ATTR}="true"]) *,
+    :host-context(body[${LITE_MODE_ATTR}="true"]) *::before,
+    :host-context(body[${LITE_MODE_ATTR}="true"]) *::after {
+      backdrop-filter:none !important;
+      -webkit-backdrop-filter:none !important;
+      transition:none !important;
+      transition-duration:0s !important;
+      transition-delay:0s !important;
+      animation:none !important;
+      will-change:auto !important
+    }
+    :host([${LITE_MODE_ATTR}="true"]) footer button:active,
+    :host([${LITE_MODE_ATTR}="true"]) header button:active,
+    :host([${LITE_MODE_ATTR}="true"]) .ag-lb-vbar button:active,
+    :host([${LITE_MODE_ATTR}="true"]) .ag-fs-item:hover,
+    :host-context(html[${LITE_MODE_ATTR}="true"]) footer button:active,
+    :host-context(html[${LITE_MODE_ATTR}="true"]) header button:active,
+    :host-context(html[${LITE_MODE_ATTR}="true"]) .ag-lb-vbar button:active,
+    :host-context(html[${LITE_MODE_ATTR}="true"]) .ag-fs-item:hover,
+    :host-context(body[${LITE_MODE_ATTR}="true"]) footer button:active,
+    :host-context(body[${LITE_MODE_ATTR}="true"]) header button:active,
+    :host-context(body[${LITE_MODE_ATTR}="true"]) .ag-lb-vbar button:active,
+    :host-context(body[${LITE_MODE_ATTR}="true"]) .ag-fs-item:hover {
+      transform:none !important
+    }
   `;
 
   function computeClampedPan(panX, panY, mediaW, mediaH, stageW, stageH, curScale, curAngle = 0) {
@@ -2199,6 +2320,43 @@
       if (theme === 'light' || theme === 'dark') host.dataset.theme = theme;
     };
     setTheme(options.getTheme?.());
+    let dialogLiteEventState = null;
+    const setLiteMode = active => {
+      if (typeof active === 'boolean') {
+        applyHostLiteModeAttr(host, active);
+        return;
+      }
+      const helperActive = typeof helpers?.isLiteModeActive === 'function' ? helpers.isLiteModeActive() : null;
+      if (typeof helperActive === 'boolean') {
+        applyHostLiteModeAttr(host, helperActive);
+        return;
+      }
+      const domFlag = readDomLiteModeFlag(typeof document !== 'undefined' ? document : null);
+      applyHostLiteModeAttr(host, domFlag !== null ? domFlag : dialogLiteEventState === true);
+    };
+    setLiteMode();
+    const dialogLiteTargets = [];
+    const onDialogLiteModeEvent = ev => {
+      if (disposed) return;
+      const domFlag = readDomLiteModeFlag(typeof document !== 'undefined' ? document : null);
+      const evFlag = extractLiteModeEventFlag(ev);
+      if (domFlag !== null) dialogLiteEventState = null;
+      else if (evFlag !== null) dialogLiteEventState = evFlag;
+      else dialogLiteEventState = null;
+      setLiteMode(domFlag !== null ? domFlag : dialogLiteEventState === true);
+    };
+    if (typeof helpers?.isLiteModeActive !== 'function') {
+      const cands = [];
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') cands.push(window);
+      if (typeof document !== 'undefined' && document !== window && typeof document.addEventListener === 'function') cands.push(document);
+      for (let tIdx = 0; tIdx < cands.length; tIdx += 1) {
+        const tgt = cands[tIdx];
+        for (let eIdx = 0; eIdx < LITE_MODE_EVENT_NAMES.length; eIdx += 1) {
+          try { tgt.addEventListener(LITE_MODE_EVENT_NAMES[eIdx], onDialogLiteModeEvent); } catch { }
+        }
+        dialogLiteTargets.push(tgt);
+      }
+    }
     const root = mountShadow(host, dialogCss);
     const dialog = element('dialog');
     dialog.setAttribute('aria-label', t('media.preview'));
@@ -2597,10 +2755,19 @@
     function dispose() {
       if (disposed) return;
       disposed = true;
+      for (let tIdx = 0; tIdx < dialogLiteTargets.length; tIdx += 1) {
+        const tgt = dialogLiteTargets[tIdx];
+        if (!tgt || typeof tgt.removeEventListener !== 'function') continue;
+        for (let eIdx = 0; eIdx < LITE_MODE_EVENT_NAMES.length; eIdx += 1) {
+          try { tgt.removeEventListener(LITE_MODE_EVENT_NAMES[eIdx], onDialogLiteModeEvent); } catch { }
+        }
+      }
+      dialogLiteTargets.length = 0;
       if (onWindowBlur && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
         window.removeEventListener('blur', onWindowBlur);
         onWindowBlur = null;
       }
+      stage.onpointerdown = stage.onpointermove = stage.onpointerup = stage.onpointercancel = stage.onlostpointercapture = null;
       drag = null;
       blankPointerDown = null;
       suppressNextBlankClick = false;
@@ -3512,6 +3679,9 @@
       y = event.clientY - drag.y;
       transform();
     };
+    stage.onpointerup = endDrag;
+    stage.onpointercancel = endDrag;
+    stage.onlostpointercapture = endDrag;
     stage.addEventListener('pointerup', endDrag);
     stage.addEventListener('pointercancel', endDrag);
     stage.addEventListener('lostpointercapture', endDrag);
@@ -3540,6 +3710,7 @@
     return {
       dispose,
       setTheme,
+      setLiteMode,
       getActiveSrc: () => media?.currentSrc || media?.src || '',
       getProtectedSrcs: () => {
         const set = new Set();
@@ -3701,6 +3872,36 @@
     @media (prefers-reduced-motion:reduce) {
       summary::before, button.ag-gal-card { transition:none !important }
       button.ag-gal-card:hover { transform:none !important }
+    }
+    :host([${LITE_MODE_ATTR}="true"]) *,
+    :host([${LITE_MODE_ATTR}="true"]) *::before,
+    :host([${LITE_MODE_ATTR}="true"]) *::after,
+    :host-context(html[${LITE_MODE_ATTR}="true"]) *,
+    :host-context(html[${LITE_MODE_ATTR}="true"]) *::before,
+    :host-context(html[${LITE_MODE_ATTR}="true"]) *::after,
+    :host-context(body[${LITE_MODE_ATTR}="true"]) *,
+    :host-context(body[${LITE_MODE_ATTR}="true"]) *::before,
+    :host-context(body[${LITE_MODE_ATTR}="true"]) *::after {
+      backdrop-filter:none !important;
+      -webkit-backdrop-filter:none !important;
+      transition:none !important;
+      transition-duration:0s !important;
+      transition-delay:0s !important;
+      animation:none !important;
+      will-change:auto !important
+    }
+    :host([${LITE_MODE_ATTR}="true"]) .ag-gal-play-icon,
+    :host-context(html[${LITE_MODE_ATTR}="true"]) .ag-gal-play-icon,
+    :host-context(body[${LITE_MODE_ATTR}="true"]) .ag-gal-play-icon {
+      background:rgba(15, 23, 42, 0.86) !important;
+      backdrop-filter:none !important;
+      -webkit-backdrop-filter:none !important;
+      box-shadow:none !important
+    }
+    :host([${LITE_MODE_ATTR}="true"]) button.ag-gal-card:hover,
+    :host-context(html[${LITE_MODE_ATTR}="true"]) button.ag-gal-card:hover,
+    :host-context(body[${LITE_MODE_ATTR}="true"]) button.ag-gal-card:hover {
+      transform:none !important
     }
   `;
 
@@ -4170,6 +4371,87 @@
     };
 
     let switchingDialog = false;
+    let liteModeEventState = null;
+    let liteModeListener = null;
+    let liteModeTargets = [];
+    let bodyLiteModeObserver = null;
+
+    function isLiteModeActive() {
+      const domFlag = readDomLiteModeFlag(typeof document !== 'undefined' ? document : null);
+      if (domFlag !== null) return domFlag;
+      return liteModeEventState === true;
+    }
+
+    function syncAllLiteModeHosts() {
+      const active = isLiteModeActive();
+      currentDialog?.setLiteMode?.(active);
+      for (const { host } of galleries.values()) {
+        applyHostLiteModeAttr(host, active);
+      }
+    }
+
+    function handleLiteModeEvent(ev) {
+      const domFlag = readDomLiteModeFlag(typeof document !== 'undefined' ? document : null);
+      const evFlag = extractLiteModeEventFlag(ev);
+      if (domFlag !== null) {
+        liteModeEventState = null;
+      } else if (evFlag !== null) {
+        liteModeEventState = evFlag;
+      } else {
+        liteModeEventState = null;
+      }
+      syncAllLiteModeHosts();
+    }
+
+    function attachLiteModeWatchers() {
+      if (!liteModeListener) {
+        liteModeListener = handleLiteModeEvent;
+        const cands = [];
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') cands.push(window);
+        if (typeof document !== 'undefined' && document !== window && typeof document.addEventListener === 'function') cands.push(document);
+        for (let tIdx = 0; tIdx < cands.length; tIdx += 1) {
+          const tgt = cands[tIdx];
+          for (let eIdx = 0; eIdx < LITE_MODE_EVENT_NAMES.length; eIdx += 1) {
+            try { tgt.addEventListener(LITE_MODE_EVENT_NAMES[eIdx], liteModeListener); } catch { }
+          }
+          liteModeTargets.push(tgt);
+        }
+      }
+      if (!bodyLiteModeObserver && typeof document !== 'undefined' && document.body && document.body !== document.documentElement && typeof MutationObserver === 'function') {
+        try {
+          bodyLiteModeObserver = new MutationObserver(() => {
+            const domFlag = readDomLiteModeFlag(document);
+            if (domFlag !== null) liteModeEventState = null;
+            syncAllLiteModeHosts();
+          });
+          bodyLiteModeObserver.observe(document.body, { attributes: true, attributeFilter: [LITE_MODE_ATTR] });
+        } catch {
+          bodyLiteModeObserver = null;
+        }
+      }
+      syncAllLiteModeHosts();
+    }
+
+    function detachLiteModeWatchers() {
+      if (liteModeListener) {
+        for (let tIdx = 0; tIdx < liteModeTargets.length; tIdx += 1) {
+          const tgt = liteModeTargets[tIdx];
+          if (!tgt || typeof tgt.removeEventListener !== 'function') continue;
+          for (let eIdx = 0; eIdx < LITE_MODE_EVENT_NAMES.length; eIdx += 1) {
+            try { tgt.removeEventListener(LITE_MODE_EVENT_NAMES[eIdx], liteModeListener); } catch { }
+          }
+        }
+      }
+      liteModeTargets = [];
+      liteModeListener = null;
+      liteModeEventState = null;
+      if (bodyLiteModeObserver) {
+        try { bodyLiteModeObserver.disconnect(); } catch { }
+        bodyLiteModeObserver = null;
+      }
+    }
+
+    dialogHelpers.isLiteModeActive = isLiteModeActive;
 
     function open(items, index, opener, siblings = true) {
       const wasOpen = Boolean(currentDialog);
@@ -4911,6 +5193,7 @@
       host.dir = lang === 'ar' ? 'rtl' : 'ltr';
       host.addEventListener('click', ev => { ev.stopPropagation(); });
       syncGalleryTheme(host);
+      applyHostLiteModeAttr(host, isLiteModeActive());
       const root = mountShadow(host, galleryCss);
       const details = element('details');
       details.open = mode === 'expanded';
@@ -5865,9 +6148,21 @@
         headStyleObserver.observe(document.head, { childList: true, subtree: true, characterData: true });
       }
       if (document.documentElement && typeof MutationObserver === 'function') {
-        docStyleObserver = new MutationObserver(scheduleLiveMaxConvWidthCheck);
-        docStyleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+        docStyleObserver = new MutationObserver(records => {
+          const hasLiteChange = Array.isArray(records) && records.some(r => r && r.attributeName === LITE_MODE_ATTR);
+          const hasOtherAttrChange = !Array.isArray(records) || records.some(r => r && r.attributeName !== LITE_MODE_ATTR);
+          if (hasLiteChange) {
+            const domFlag = readDomLiteModeFlag(document);
+            if (domFlag !== null) liteModeEventState = null;
+            syncAllLiteModeHosts();
+          }
+          if (hasOtherAttrChange) {
+            scheduleLiveMaxConvWidthCheck(records);
+          }
+        });
+        docStyleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', LITE_MODE_ATTR] });
       }
+      attachLiteModeWatchers();
       scan();
     }
 
@@ -5928,6 +6223,7 @@
       headStyleObserver = null;
       docStyleObserver?.disconnect();
       docStyleObserver = null;
+      detachLiteModeWatchers();
       observer?.disconnect();
       observer = null;
       visible?.disconnect();
@@ -6014,12 +6310,17 @@
         thumbCacheSize: thumbCache.size,
         videoPosterCacheSize: videoPosterCache.size,
         pendingAddedCount: pendingAddedNodes.size,
+        liteModeActive: isLiteModeActive(),
         routeEpoch
       })
     };
   }
 
   rootScope.AGMediaLightbox = {
+    LITE_MODE_ATTR,
+    LITE_MODE_EVENT_NAMES,
+    dialogCss,
+    galleryCss,
     createMediaLightbox,
     extractConversationIdFromDomOrUrl,
     buildThemedShowcaseHtml,
