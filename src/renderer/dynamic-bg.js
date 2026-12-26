@@ -435,6 +435,30 @@
     })
   });
 
+  const LITE_MODE_PAUSED_FALLBACK = Object.freeze({
+    'zh-CN': '已由轻量省内存模式暂停（关闭轻量模式后自动恢复原有偏好）',
+    'zh-TW': '已由輕量省記憶體模式暫停（關閉輕量模式後自動恢復原有偏好）',
+    en: 'Paused by Lite Low-Memory Mode (restores your saved preference when turned off)'
+  });
+
+  function resolveLiteModePausedText(lang = 'zh-CN', tFn = null, overrideText = '') {
+    if (typeof overrideText === 'string' && overrideText.trim()) return overrideText;
+    const key = 'ns.liteMode.pausedByLite';
+    const viaI18n = resolveText(key, lang, tFn);
+    if (viaI18n && viaI18n !== key) return viaI18n;
+    const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+    const norm = (g && typeof g.__AG_NORMALIZE_PANEL_LANG__ === 'function')
+      ? g.__AG_NORMALIZE_PANEL_LANG__(lang)
+      : String(lang || 'zh-CN');
+    if (Object.prototype.hasOwnProperty.call(LITE_MODE_PAUSED_FALLBACK, norm)) {
+      return LITE_MODE_PAUSED_FALLBACK[norm];
+    }
+    if (g && typeof g.__AG_TR__ === 'function') {
+      return g.__AG_TR__(norm, LITE_MODE_PAUSED_FALLBACK['zh-CN'], LITE_MODE_PAUSED_FALLBACK['zh-TW'], LITE_MODE_PAUSED_FALLBACK.en);
+    }
+    return /^zh/i.test(norm) ? LITE_MODE_PAUSED_FALLBACK['zh-CN'] : LITE_MODE_PAUSED_FALLBACK.en;
+  }
+
   function resolveEffectiveDprForPolicy(rawDprVal, policy, stateName, curWeights) {
     const rawDpr = Math.max(0.5, Number(rawDprVal) || 1);
     if (policy === 'ultra') {
@@ -2957,6 +2981,8 @@ html.ag-dynbg-active.ag-dynbg-light[data-ag-typing-burst="true"] [data-ag-dynbg-
     let cfg = normalizeDynamicBgConfig(options.initialConfig || null);
     let started = false;
     let disposed = false;
+    let liteModeSuspended = Boolean(doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true');
+    let liteModeListenersBound = false;
 
     let styleEl = null;
     let canvasEl = null;
@@ -3304,8 +3330,17 @@ html.ag-dynbg-active.ag-dynbg-light[data-ag-typing-burst="true"] [data-ag-dynbg-
       }
     }
 
+    function isLiteModeSuspended() {
+      if (liteModeSuspended) return true;
+      try {
+        return doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true';
+      } catch {
+        return false;
+      }
+    }
+
     function isVisuallyActive() {
-      return Boolean(started && !disposed && cfg.dynamicBgEnabled && !chatViewHidden);
+      return Boolean(started && !disposed && cfg.dynamicBgEnabled && !chatViewHidden && !isLiteModeSuspended());
     }
 
     function isFullImmersiveThinkingNow() {
@@ -6160,12 +6195,87 @@ html.ag-dynbg-active.ag-dynbg-light[data-ag-typing-burst="true"] [data-ag-dynbg-
       }
     }
 
+    function cleanupOrphanDynamicBgCanvas() {
+      try {
+        const orphan = doc?.getElementById?.(DYNAMIC_BG_CANVAS_ID);
+        if (orphan) {
+          try {
+            orphan.width = 0;
+            orphan.height = 0;
+          } catch { }
+          try { orphan.remove?.(); } catch { }
+        }
+      } catch { }
+    }
+
+    function onLiteModeChange(ev) {
+      if (disposed) return;
+      const next = (ev && ev.detail && typeof ev.detail.enabled === 'boolean')
+        ? ev.detail.enabled
+        : (doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true');
+      setLiteModeSuspended(next);
+    }
+
+    function bindLiteModeListeners() {
+      if (liteModeListenersBound || disposed) return;
+      liteModeListenersBound = true;
+      try { win?.addEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
+      try { doc?.addEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
+    }
+
+    function unbindLiteModeListeners() {
+      if (!liteModeListenersBound) return;
+      liteModeListenersBound = false;
+      try { win?.removeEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
+      try { doc?.removeEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
+    }
+
+    function setLiteModeSuspended(suspended) {
+      const next = Boolean(suspended);
+      const changed = next !== liteModeSuspended;
+      liteModeSuspended = next;
+      if (disposed) return liteModeSuspended;
+      if (next) {
+        activeState = 'done';
+        targets.entrance = 0;
+        targets.typing = 0;
+        targets.thinking = 0;
+        targets.answering = 0;
+        weights.entrance = 0;
+        weights.typing = 0;
+        weights.thinking = 0;
+        weights.answering = 0;
+        stopLivePollTimer();
+        clearDurationExpiryTimer();
+        teardownStyleAndCanvas();
+        cleanupOrphanDynamicBgCanvas();
+        detachGlobalListeners();
+        pausedReason = 'lite_mode';
+        return true;
+      }
+      if (changed && started && cfg.dynamicBgEnabled) {
+        if (getLiveHostSignal) {
+          try {
+            const live = getLiveHostSignal();
+            if (live && typeof live === 'object') {
+              hostSignal = { ...hostSignal, ...live };
+              if (typeof live.route === 'string') lastRouteKey = live.route.trim();
+            }
+          } catch { }
+        }
+        syncLifecycle({ forceBounds: true, resumeFromReturn: true });
+      }
+      return false;
+    }
+
     function start() {
       if (disposed || started) return;
       started = true;
+      liteModeSuspended = Boolean(doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true');
+      bindLiteModeListeners();
       try { isLightTheme = Boolean(getIsLightTheme()); } catch { isLightTheme = false; }
       themeMix = isLightTheme ? 1.0 : 0.0;
-      if (cfg.dynamicBgEnabled) {
+      if (cfg.dynamicBgEnabled && !isLiteModeSuspended()) {
         if (getLiveHostSignal) {
           try {
             const live = getLiveHostSignal();
@@ -6176,6 +6286,9 @@ html.ag-dynbg-active.ag-dynbg-light[data-ag-typing-burst="true"] [data-ag-dynbg-
           } catch { }
         }
         syncLifecycle({ forceBounds: true });
+      } else {
+        cleanupOrphanDynamicBgCanvas();
+        pausedReason = isLiteModeSuspended() ? 'lite_mode' : 'disabled';
       }
     }
 
@@ -6190,7 +6303,7 @@ html.ag-dynbg-active.ag-dynbg-light[data-ag-typing-burst="true"] [data-ag-dynbg-
       cfg = normalizeDynamicBgConfig(nextRaw);
       if (disposed || !started) return { ...cfg };
 
-      if (!cfg.dynamicBgEnabled) {
+      if (!cfg.dynamicBgEnabled || isLiteModeSuspended()) {
         activeState = 'done';
         targets.entrance = 0;
         targets.typing = 0;
@@ -6203,7 +6316,9 @@ html.ag-dynbg-active.ag-dynbg-light[data-ag-typing-burst="true"] [data-ag-dynbg-
         inEmptyWelcomeSession = false;
         entranceSettled = false;
         teardownStyleAndCanvas();
+        cleanupOrphanDynamicBgCanvas();
         detachGlobalListeners();
+        pausedReason = isLiteModeSuspended() ? 'lite_mode' : 'disabled';
         return { ...cfg };
       }
 
@@ -6471,6 +6586,7 @@ html.ag-dynbg-active.ag-dynbg-light[data-ag-typing-burst="true"] [data-ag-dynbg-
         spread: cfg.dynamicBgSpread,
         isLightTheme,
         chatViewHidden,
+        liteModeSuspended: isLiteModeSuspended(),
         colorLogoMounted: Boolean(mountedColorLogoEl && mountedColorLogoEl.isConnected),
         pausedReason,
         canvasMounted: Boolean(canvasEl && canvasEl.isConnected)
@@ -6489,8 +6605,10 @@ html.ag-dynbg-active.ag-dynbg-light[data-ag-typing-burst="true"] [data-ag-dynbg-
       if (disposed) return;
       disposed = true;
       started = false;
+      unbindLiteModeListeners();
       detachGlobalListeners();
       teardownStyleAndCanvas();
+      cleanupOrphanDynamicBgCanvas();
       sessionStates.clear();
     }
 
@@ -6504,6 +6622,7 @@ html.ag-dynbg-active.ag-dynbg-light[data-ag-typing-burst="true"] [data-ag-dynbg-
       notifyThemeChange,
       notifyLayoutBoundsChanged,
       setChatViewHidden,
+      setLiteModeSuspended,
       syncTargets,
       getMetrics,
       resetMetrics,
@@ -6628,6 +6747,7 @@ html.ag-dynbg-active.ag-dynbg-light[data-ag-typing-burst="true"] [data-ag-dynbg-
 
     const canRunNow = () => {
       if (disposed) return { ok: false, reason: 'disposed' };
+      if (doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true') return { ok: false, reason: 'lite_mode' };
       if (advBody.hidden) return { ok: false, reason: 'collapsed' };
       if (sec.hidden) return { ok: false, reason: 'section_hidden' };
       if (cardEl.isConnected === false) return { ok: false, reason: 'disconnected' };
@@ -7382,6 +7502,7 @@ html.ag-dynbg-active.ag-dynbg-light[data-ag-typing-burst="true"] [data-ag-dynbg-
   <div id="ag-ns-sec-dynamic-bg" class="ag-ns-group" data-section-id="dynamic-bg-card" data-ag-ns-subpage="appearance" data-ag-ns-flat-tab="visual" hidden>
     <h2 class="ag-ns-group-title" data-i18n="dynamicBg.group.title">${tr('dynamicBg.group.title')}</h2>
     <div class="ag-ns-card">
+      <div id="ag-dbg-lite-pause-banner" class="ag-ns-lite-paused-banner" data-ag-lite-paused-banner="dynamicBg" data-i18n="ns.liteMode.pausedByLite" role="status" hidden>${resolveLiteModePausedText(activeLang, tFn)}</div>
       <div id="ag-dbg-row-enabled" class="ag-ns-row is-switch-row" data-ag-dbg-switch-row="dynamicBgEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-dbg-title-dynamicBgEnabled" class="ag-ns-row-title" data-i18n="dynamicBg.enabled.title">${tr('dynamicBg.enabled.title')}</div>
@@ -7838,6 +7959,19 @@ html.ag-dynbg-active.ag-dynbg-light[data-ag-typing-burst="true"] [data-ag-dynbg-
     const disabledSubs = !cfg.dynamicBgEnabled;
     const tFn = typeof opts.t === 'function' ? opts.t : null;
     const lang = opts.lang || 'zh-CN';
+    const litePaused = Boolean(
+      opts.litePerformanceMode === true
+      || sec.ownerDocument?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true'
+    );
+    const liteBanner = findInRoot(root, 'ag-dbg-lite-pause-banner');
+    if (liteBanner) {
+      liteBanner.hidden = !litePaused;
+      const pauseTxt = resolveLiteModePausedText(lang, tFn, opts.litePausedText);
+      if (pauseTxt && liteBanner.textContent !== pauseTxt) {
+        liteBanner.textContent = pauseTxt;
+      }
+    }
+    sec.setAttribute?.('data-ag-paused-by-lite', litePaused ? 'true' : 'false');
 
     const setSwitch = (btn, on, disabled = false) => {
       if (!btn) return;

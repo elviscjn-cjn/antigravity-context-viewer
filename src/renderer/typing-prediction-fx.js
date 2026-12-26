@@ -1088,6 +1088,30 @@
     return entry.en || entry['zh-CN'] || key;
   }
 
+  const LITE_MODE_PAUSED_FALLBACK = Object.freeze({
+    'zh-CN': '已由轻量省内存模式暂停（关闭轻量模式后自动恢复原有偏好）',
+    'zh-TW': '已由輕量省記憶體模式暫停（關閉輕量模式後自動恢復原有偏好）',
+    en: 'Paused by Lite Low-Memory Mode (restores your saved preference when turned off)'
+  });
+
+  function resolveLiteModePausedText(lang = 'zh-CN', tFn = null, overrideText = '') {
+    if (typeof overrideText === 'string' && overrideText.trim()) return overrideText;
+    const key = 'ns.liteMode.pausedByLite';
+    const viaI18n = resolveText(key, lang, tFn);
+    if (viaI18n && viaI18n !== key) return viaI18n;
+    const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+    const norm = (g && typeof g.__AG_NORMALIZE_PANEL_LANG__ === 'function')
+      ? g.__AG_NORMALIZE_PANEL_LANG__(lang)
+      : String(lang || 'zh-CN');
+    if (Object.prototype.hasOwnProperty.call(LITE_MODE_PAUSED_FALLBACK, norm)) {
+      return LITE_MODE_PAUSED_FALLBACK[norm];
+    }
+    if (g && typeof g.__AG_TR__ === 'function') {
+      return g.__AG_TR__(norm, LITE_MODE_PAUSED_FALLBACK['zh-CN'], LITE_MODE_PAUSED_FALLBACK['zh-TW'], LITE_MODE_PAUSED_FALLBACK.en);
+    }
+    return /^zh/i.test(norm) ? LITE_MODE_PAUSED_FALLBACK['zh-CN'] : LITE_MODE_PAUSED_FALLBACK.en;
+  }
+
   function buildRuntimeStylesText() {
     const pad = TYPING_PREDICTION_FX_CANVAS_PAD;
     return `
@@ -2725,6 +2749,9 @@
   function createEditorSession(editorEl, ctxDeps) {
     const { doc, win, getConfig, getThemeDark, getReducedMotion, isGloballyPaused, onFrameRendered } = ctxDeps;
     const isHostPaused = typeof ctxDeps.isHostPaused === 'function' ? ctxDeps.isHostPaused : () => false;
+    const isLiteModeSuspended = typeof ctxDeps.isLiteModeSuspended === 'function'
+      ? ctxDeps.isLiteModeSuspended
+      : () => Boolean(doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true');
     const hostParent = editorEl.parentElement || doc.body;
     const mirrorState = { mirrorEl: null };
 
@@ -2734,12 +2761,8 @@
     layerEl.setAttribute('aria-hidden', 'true');
     layerEl.style.pointerEvents = 'none';
 
-    const canvasEl = doc.createElement('canvas');
-    canvasEl.className = 'ag-typing-fx-canvas';
-    canvasEl.setAttribute('data-ag-typing-fx', 'canvas');
-    canvasEl.setAttribute('aria-hidden', 'true');
-    canvasEl.style.pointerEvents = 'none';
-    layerEl.appendChild(canvasEl);
+    let canvasEl = null;
+    let ctx2d = null;
 
     const ghostOverlayEl = doc.createElement('div');
     ghostOverlayEl.className = 'ag-typing-fx-ghost-overlay';
@@ -2758,6 +2781,41 @@
     ghostOverlayEl.appendChild(ghostTabEl);
     layerEl.appendChild(ghostOverlayEl);
 
+    function ensureCanvasAttached() {
+      if (isLiteModeSuspended() || !getConfig().enabled) return null;
+      if (canvasEl && canvasEl.isConnected !== false && canvasEl.parentNode === layerEl) return canvasEl;
+      if (!canvasEl) {
+        canvasEl = doc.createElement('canvas');
+        canvasEl.className = 'ag-typing-fx-canvas';
+        canvasEl.setAttribute('data-ag-typing-fx', 'canvas');
+        canvasEl.setAttribute('aria-hidden', 'true');
+        canvasEl.style.pointerEvents = 'none';
+      }
+      if (canvasEl.parentNode !== layerEl) {
+        if (layerEl.firstChild && typeof layerEl.insertBefore === 'function') {
+          layerEl.insertBefore(canvasEl, layerEl.firstChild);
+        } else {
+          layerEl.appendChild(canvasEl);
+        }
+      }
+      if (!ctx2d && typeof canvasEl.getContext === 'function') {
+        ctx2d = canvasEl.getContext('2d');
+      }
+      return canvasEl;
+    }
+
+    function detachAndZeroCanvas() {
+      if (canvasEl) {
+        try {
+          canvasEl.width = 0;
+          canvasEl.height = 0;
+        } catch { }
+        try { canvasEl.remove?.(); } catch { }
+        canvasEl = null;
+      }
+      ctx2d = null;
+    }
+
     let addedHostRelativeClass = false;
     try {
       if (hostParent && hostParent !== doc.body && hostParent !== doc.documentElement) {
@@ -2771,8 +2829,7 @@
       }
     } catch { }
     hostParent.appendChild(layerEl);
-
-    const ctx2d = typeof canvasEl.getContext === 'function' ? canvasEl.getContext('2d') : null;
+    ensureCanvasAttached();
 
     let disposed = false;
     let isFocused = (doc.activeElement === editorEl) || Boolean(editorEl.contains?.(doc.activeElement));
@@ -2862,6 +2919,13 @@
     function reclaimOffscreenCanvasBuffer() {
       canvasReclaimTimerId = null;
       if (disposed || isFocused || rafId !== null) return;
+      if (!canvasEl) {
+        canvasBufferDirty = true;
+        canvasReclaimed = true;
+        metrics.lastCanvasWidth = 0;
+        metrics.lastCanvasHeight = 0;
+        return;
+      }
       if (
         beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON
         || lineAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON
@@ -2883,6 +2947,7 @@
 
     function scheduleCanvasReclaimIfIdle() {
       if (disposed || isFocused || rafId !== null) return;
+      if (!canvasEl) return;
       if (canvasReclaimed && canvasEl.width === 1 && canvasEl.height === 1) return;
       if (
         beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON
@@ -3027,13 +3092,32 @@
       const dprChanged = dpr !== lastDpr;
       lastDpr = dpr;
       metrics.lastDpr = dpr;
+
+      if (isLiteModeSuspended() || !getConfig().enabled) {
+        if (canvasEl) {
+          detachAndZeroCanvas();
+        }
+        canvasBufferDirty = true;
+        canvasReclaimed = true;
+        metrics.lastCanvasWidth = 0;
+        metrics.lastCanvasHeight = 0;
+        return edRect;
+      }
+
+      const activeCanvas = ensureCanvasAttached();
+      if (!activeCanvas) {
+        metrics.lastCanvasWidth = 0;
+        metrics.lastCanvasHeight = 0;
+        return edRect;
+      }
+
       metrics.lastCanvasWidth = w;
       metrics.lastCanvasHeight = h;
 
-      if (canvasBufferDirty || canvasEl.width !== w || canvasEl.height !== h || dprChanged) {
-        if (canvasEl.width !== w || canvasEl.height !== h) {
-          canvasEl.width = w;
-          canvasEl.height = h;
+      if (canvasBufferDirty || activeCanvas.width !== w || activeCanvas.height !== h || dprChanged) {
+        if (activeCanvas.width !== w || activeCanvas.height !== h) {
+          activeCanvas.width = w;
+          activeCanvas.height = h;
         }
         if (ctx2d && typeof ctx2d.setTransform === 'function') {
           ctx2d.setTransform(dpr, 0, 0, dpr, pad * dpr, pad * dpr);
@@ -3583,7 +3667,7 @@
     }
 
     function clearCanvas() {
-      if (!ctx2d) return;
+      if (!ctx2d || !canvasEl) return;
       const pad = TYPING_PREDICTION_FX_CANVAS_PAD;
       ctx2d.clearRect(-pad, -pad, (overlayW || canvasEl.width || 1) + pad * 2, (overlayH || canvasEl.height || 1) + pad * 2);
     }
@@ -4355,8 +4439,35 @@
     return {
       editorEl,
       layerEl,
-      canvasEl,
+      get canvasEl() { return canvasEl; },
       ghostOverlayEl,
+      suspendCanvasForLiteMode() {
+        if (disposed) return;
+        beamAlpha = 0;
+        lineAlpha = 0;
+        particles.length = 0;
+        sweepAnim = null;
+        pendingAccept = null;
+        staticReducedFrameDrawn = false;
+        clearAllMaskedNodes(true);
+        stopLoop();
+        cancelCaretSyncRaf();
+        cancelCanvasReclaimTimer();
+        detachAndZeroCanvas();
+        canvasBufferDirty = true;
+        canvasReclaimed = true;
+        metrics.lastCanvasWidth = 0;
+        metrics.lastCanvasHeight = 0;
+      },
+      resumeCanvasFromLiteMode() {
+        if (disposed) return;
+        if (!isLiteModeSuspended() && getConfig().enabled) {
+          canvasBufferDirty = true;
+          ensureCanvasAttached();
+          syncEditorFrameState(false, true, false);
+          ensureLoopRunning();
+        }
+      },
       setExternalPrediction(pred) {
         if (disposed) return;
         const txt = pred && typeof pred.text === 'string' ? pred.text : '';
@@ -4508,6 +4619,7 @@
           moPendingTimer = null;
         }
         try { layerEl.remove?.(); } catch { }
+        detachAndZeroCanvas();
         try {
           if (addedHostRelativeClass && hostParent && !hostParent.querySelector?.('.ag-typing-fx-layer')) {
             hostParent.classList?.remove?.('ag-tfx-host-relative');
@@ -4530,6 +4642,8 @@
     let disposed = false;
     let chatViewHidden = false;
     let hostOverlayHidden = false;
+    let liteModeSuspended = Boolean(doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true');
+    let liteModeListenersBound = false;
     let isDarkTheme = getIsLightThemeFn ? !getIsLightThemeFn() : !detectIsLightTheme(doc, win);
     let reducedMotionOverride = null;
     let reducedMotion = detectReducedMotion(win);
@@ -4544,9 +4658,10 @@
     const getReducedMotion = () => (reducedMotionOverride !== null ? reducedMotionOverride : reducedMotion);
     const getThemeDark = () => isDarkTheme;
     const getConfig = () => config;
+    const isLiteModeSuspended = () => Boolean(liteModeSuspended || doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true');
     const isBothDisabled = () => !config.enabled && !config.predictEnabled;
     const isHostPaused = () => Boolean(chatViewHidden || hostOverlayHidden || isHostDocumentOrWindowPaused(doc, win));
-    const isGloballyPaused = () => Boolean(disposed || !started || !config.enabled || isHostPaused());
+    const isGloballyPaused = () => Boolean(disposed || !started || !config.enabled || isLiteModeSuspended() || isHostPaused());
 
     function disposeAllSessions() {
       for (const sess of sessions.values()) {
@@ -4561,7 +4676,7 @@
 
     function syncTargets() {
       if (disposed || !started || !doc) return 0;
-      if (isBothDisabled()) {
+      if (isBothDisabled() || (isLiteModeSuspended() && !config.predictEnabled)) {
         disposeAllSessions();
         return 0;
       }
@@ -4594,6 +4709,7 @@
             getReducedMotion,
             isGloballyPaused,
             isHostPaused,
+            isLiteModeSuspended,
             onFrameRendered: (wasIdle) => {
               aggMetrics.totalFrames += 1;
               if (wasIdle) aggMetrics.idleFrames += 1;
@@ -4660,12 +4776,70 @@
       }
     };
 
+    const onLiteModeChange = (ev) => {
+      if (disposed) return;
+      const next = (ev && ev.detail && typeof ev.detail.enabled === 'boolean')
+        ? ev.detail.enabled
+        : (doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true');
+      setLiteModeSuspended(next);
+    };
+
+    function bindLiteModeListeners() {
+      if (liteModeListenersBound || disposed) return;
+      liteModeListenersBound = true;
+      try { win?.addEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
+      try { doc?.addEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
+    }
+
+    function unbindLiteModeListeners() {
+      if (!liteModeListenersBound) return;
+      liteModeListenersBound = false;
+      try { win?.removeEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
+      try { doc?.removeEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
+    }
+
+    function setLiteModeSuspended(suspended) {
+      const next = Boolean(suspended);
+      const changed = next !== liteModeSuspended;
+      liteModeSuspended = next;
+      if (disposed) return liteModeSuspended;
+      if (next) {
+        if (!config.predictEnabled) {
+          disposeAllSessions();
+        } else {
+          for (const sess of sessions.values()) {
+            sess.suspendCanvasForLiteMode?.();
+          }
+        }
+        try {
+          doc?.querySelectorAll?.('canvas[data-ag-typing-fx="canvas"]')?.forEach?.((node) => {
+            try {
+              node.width = 0;
+              node.height = 0;
+              node.remove?.();
+            } catch { }
+          });
+        } catch { }
+        return true;
+      }
+      if (changed && started && !isBothDisabled()) {
+        if (!styleTag) styleTag = ensureRuntimeStyleTag(doc);
+        syncTargets();
+        for (const sess of sessions.values()) {
+          if (config.enabled) sess.resumeCanvasFromLiteMode?.();
+        }
+      }
+      return false;
+    }
+
     function start() {
       if (disposed || started) return;
       started = true;
+      liteModeSuspended = Boolean(doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true');
+      bindLiteModeListeners();
       isDarkTheme = getIsLightThemeFn ? !getIsLightThemeFn() : !detectIsLightTheme(doc, win);
       reducedMotion = detectReducedMotion(win);
-      if (!isBothDisabled()) {
+      if (!isBothDisabled() && (!isLiteModeSuspended() || config.predictEnabled)) {
         styleTag = ensureRuntimeStyleTag(doc);
       }
       doc?.addEventListener?.('visibilitychange', onVisibilityChange);
@@ -4693,7 +4867,7 @@
       const prevPredict = config.predictEnabled;
       config = normalizeTypingPredictionFxConfig(nextRaw);
       const paletteChanged = prevPalette !== config.palette;
-      if (isBothDisabled()) {
+      if (isBothDisabled() || (isLiteModeSuspended() && !config.predictEnabled)) {
         disposeAllSessions();
         return { ...config };
       }
@@ -4702,9 +4876,12 @@
         syncTargets();
       }
       for (const sess of sessions.values()) {
-        if (!config.enabled) {
+        if (isLiteModeSuspended()) {
+          sess.suspendCanvasForLiteMode?.();
+        } else if (!config.enabled) {
           sess.forceStopWhenHidden();
         } else {
+          sess.resumeCanvasFromLiteMode?.();
           sess.refresh(paletteChanged || !prevEnabled || prevPredict !== config.predictEnabled);
         }
       }
@@ -4799,6 +4976,7 @@
         imeSuppressedCount,
         isDarkTheme,
         reducedMotion: getReducedMotion(),
+        liteModeSuspended: isLiteModeSuspended(),
         globallyPaused: isGloballyPaused()
       };
     }
@@ -4815,6 +4993,7 @@
       if (disposed) return;
       disposed = true;
       started = false;
+      unbindLiteModeListeners();
       try { doc?.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
       try { win?.removeEventListener?.('focus', onWindowFocus); } catch { }
       try { win?.removeEventListener?.('blur', onWindowBlur); } catch { }
@@ -4856,6 +5035,7 @@
       notifyThemeChange,
       setChatViewHidden,
       setHostOverlayHidden,
+      setLiteModeSuspended,
       isGloballyPaused,
       setInlinePrediction,
       clearInlinePrediction,
@@ -5011,6 +5191,7 @@
 
     const canRunNow = () => {
       if (disposed) return { ok: false, reason: 'disposed' };
+      if (doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true') return { ok: false, reason: 'lite_mode' };
       if (advBody.hidden) return { ok: false, reason: 'collapsed' };
       if (sec.hidden) return { ok: false, reason: 'section_hidden' };
       if (cardEl.isConnected === false) return { ok: false, reason: 'disconnected' };
@@ -5914,6 +6095,7 @@
   <div id="ag-ns-sec-typing-fx" class="ag-ns-group" data-section-id="typing-prediction-fx-card" data-ag-ns-subpage="appearance" data-ag-ns-flat-tab="visual" hidden>
     <h2 class="ag-ns-group-title" data-i18n="typingPredictionFx.group.title">${tr('typingPredictionFx.group.title')}</h2>
     <div class="ag-ns-card">
+      <div id="ag-tfx-lite-pause-banner" class="ag-ns-lite-paused-banner" data-ag-lite-paused-banner="typingFx" data-i18n="ns.liteMode.pausedByLite" role="status" hidden>${resolveLiteModePausedText('zh-CN', tFn)}</div>
       <div id="ag-tfx-row-enabled" class="ag-ns-row is-switch-row" data-ag-tfx-switch-row="enabled">
         <div class="ag-ns-row-text">
           <div id="ag-tfx-title-enabled" class="ag-ns-row-title" data-i18n="typingPredictionFx.enabled.title">${tr('typingPredictionFx.enabled.title')}</div>
@@ -6563,6 +6745,19 @@
     const disabledSubs = !cfg.enabled;
     const tFn = typeof opts.t === 'function' ? opts.t : null;
     const lang = opts.lang || 'zh-CN';
+    const litePaused = Boolean(
+      opts.litePerformanceMode === true
+      || sec.ownerDocument?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true'
+    );
+    const liteBanner = findInRoot(root, 'ag-tfx-lite-pause-banner');
+    if (liteBanner) {
+      liteBanner.hidden = !litePaused;
+      const pauseTxt = resolveLiteModePausedText(lang, tFn, opts.litePausedText);
+      if (pauseTxt && liteBanner.textContent !== pauseTxt) {
+        liteBanner.textContent = pauseTxt;
+      }
+    }
+    sec.setAttribute?.('data-ag-paused-by-lite', litePaused ? 'true' : 'false');
 
     const setSwitch = (btn, on, disabled = false) => {
       if (!btn) return;
