@@ -15583,6 +15583,13 @@
         stopLiveMotionLoop();
         return;
       }
+      if (!shouldRunLiveMotion()) {
+        stopLiveMotionLoop();
+        return;
+      }
+      const ld = getLedger();
+      const isStreamingActive = Boolean(ld.isLiveStreaming || ld.runningCount > 0);
+      st.motionMode = isStreamingActive ? 'active' : 'live';
       const perfNow = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       const now = (typeof rafTs === 'number' && Number.isFinite(rafTs) && Math.abs(rafTs - perfNow) <= 5000) ? rafTs : perfNow;
       const targetStepMs = 32;
@@ -15596,13 +15603,6 @@
         }
         return;
       }
-      if (!shouldRunLiveMotion()) {
-        stopLiveMotionLoop();
-        return;
-      }
-      const ld = getLedger();
-      const isStreamingActive = Boolean(ld.isLiveStreaming || ld.runningCount > 0);
-      st.motionMode = isStreamingActive ? 'active' : 'live';
       const isResizingNow = Boolean(st.isLiveResizing || getPanelEl()?.getAttribute?.('data-pane-resizing') === 'true');
       const isThemeFlipQuietWindow = Boolean(
         (typeof document !== 'undefined' && document.documentElement?.hasAttribute?.('data-ag-theme-transitioning'))
@@ -30925,7 +30925,7 @@
       if (dirBtn) {
         const g = c09GroupByDir(state.D.files).find(x => x.dir === dirBtn.dataset.treeDir);
         if (g) {
-          const sameDir = state.fset && state.fset.size === g.fileKeys.length && g.fileKeys.every(fk => state.fset.has(fk));
+          const sameDir = state.fset && state.fset.size === g.fileNames.length && g.fileNames.every(fk => state.fset.has(fk));
           if (sameDir) {
             state.fset = null;
             state.selFile = null;
@@ -30981,10 +30981,19 @@
         const hit = list.find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h);
         if (hit) {
           const hitKey = hit.fileKey || hit.path || hit.basename;
+          const hitUniqueBase = !(hit.file && hit.file.hasDupName);
           state.fset = null;
           if (state.selFile === hitKey && state.pvOpen) {
             state.selFile = null;
             state.pvOpen = false;
+          } else if (hitUniqueBase) {
+            if (state.selFile === hit.basename && state.pvOpen) {
+              state.selFile = null;
+              state.pvOpen = false;
+            } else {
+              state.selFile = hitKey;
+              state.pvOpen = true;
+            }
           } else {
             state.selFile = hitKey;
             state.pvOpen = true;
