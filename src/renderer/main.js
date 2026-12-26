@@ -5939,11 +5939,13 @@
     'sessionTimeline', 'timelineRenderedRoute', 'lastSpeedEval',
     'sessionStats', 'allTurns'
   ];
-  const SESSION_SNAPSHOT_TTL_MS = 30 * 60 * 1000;
+  const SESSION_SNAPSHOT_TTL_MS = 6 * 60 * 60 * 1000;
+  const SESSION_SNAPSHOT_MAX_ENTRIES = 64;
   const MAX_SESSION_SNAPSHOT_CACHE_ENTRIES = 24;
   const MAX_BG_PANE_SYNC_ENTRIES = 64;
   const BG_PANE_SYNC_TTL_MS = SESSION_SNAPSHOT_TTL_MS;
   const sessionSnapshotCache = new Map();
+  const sessionViewSnapshotCache = sessionSnapshotCache;
   const bgPaneSyncLastAt = new Map();
   const bgPaneSyncInFlight = new Set();
   const bgPaneSyncSeq = new Map();
@@ -6164,18 +6166,21 @@
         patch[k] = k === 'lastSpeedEval' ? sanitizeSnapshotSpeedEval(state[k]) : state[k];
       }
     }
-    const anchorOffset = Math.max(0, (Number(state.count) || 0) - 3);
+    const totalKnownCount = Math.max(0, Number(state.count) || callsCopy.length || 0);
+    const anchorOffset = Math.max(0, totalKnownCount - 3);
     const anchorRec = callsCopy.find((c) => c && Number(c.generatorIndex) === anchorOffset) || null;
     sessionSnapshotCache.delete(normKey);
     sessionSnapshotCache.set(normKey, {
       savedAt: Date.now(),
       accountScope: quotaState.accountScopeKey || null,
+      generatorMetaOffset: totalKnownCount,
       anchorOffset,
       anchorCallId: anchorRec?.callId ? String(anchorRec.callId) : null,
       patch,
       callsEntries: state.sessionCallsMap ? Array.from(state.sessionCallsMap.entries()) : []
     });
-    if (sessionSnapshotCache.size > MAX_SESSION_SNAPSHOT_CACHE_ENTRIES) {
+    const effectiveSnapshotCap = Math.max(SESSION_SNAPSHOT_MAX_ENTRIES, MAX_SESSION_SNAPSHOT_CACHE_ENTRIES);
+    if (sessionSnapshotCache.size > effectiveSnapshotCap) {
       const evictedKey = sessionSnapshotCache.keys().next().value;
       sessionSnapshotCache.delete(evictedKey);
       if (evictedKey && !bgPaneSyncInFlight.has(evictedKey)) {
@@ -18601,31 +18606,75 @@
       }
       void (async () => {
         try {
-          const prev = readSessionSnapshotFromCache(paneId)?.patch || {};
+          const prevSnap = readSessionSnapshotFromCache(paneId) || sessionViewSnapshotCache.get(lower) || null;
+          const prev = prevSnap?.patch || {};
           let calls = Array.isArray(prev.sessionCalls) ? prev.sessionCalls.slice() : [];
           let latest = prev.latest || null;
           let scanData = prev.scan || null;
           let timelineData = prev.sessionTimeline || null;
+          const rawSavedMetaOffset = Number(prevSnap?.generatorMetaOffset ?? prev.count ?? 0);
+          const canUseIncrementalMetaOffset = Boolean(
+            prevSnap
+            && !prevSnap.reset
+            && Number.isInteger(rawSavedMetaOffset)
+            && rawSavedMetaOffset > 0
+            && calls.length > 0
+          );
+          let nextGeneratorMetaOffset = canUseIncrementalMetaOffset ? rawSavedMetaOffset : 0;
 
           if (csrf && typeof fetch === 'function') {
             try {
-              const resp = await fetch('/exa.language_server_pb.LanguageServerService/GetCascadeTrajectoryGeneratorMetadata', {
+              const fetchBgMeta = (off) => fetch('/exa.language_server_pb.LanguageServerService/GetCascadeTrajectoryGeneratorMetadata', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Connect-Protocol-Version': '1', 'x-codeium-csrf-token': csrf },
-                body: JSON.stringify({ cascadeId: paneId, generatorMetadataOffset: 0, includeMessages: false })
+                body: JSON.stringify({ cascadeId: paneId, generatorMetadataOffset: off, includeMessages: false })
               });
+              let reqOffset = canUseIncrementalMetaOffset ? rawSavedMetaOffset : 0;
+              let resp = await fetchBgMeta(reqOffset);
               if (resp && resp.ok) {
-                const payload = await resp.json();
+                let payload = await resp.json();
+                const reportedTotal = Number(
+                  payload?.totalCount
+                  ?? payload?.numTotalGeneratorMetadata
+                  ?? payload?.totalGeneratorMetadataCount
+                );
+                const truncated = reqOffset > 0 && (
+                  (Number.isFinite(reportedTotal) && reportedTotal >= 0 && reportedTotal < reqOffset)
+                  || payload?.truncated === true
+                  || payload?.reset === true
+                );
+                if (truncated) {
+                  calls = [];
+                  reqOffset = 0;
+                  nextGeneratorMetaOffset = 0;
+                  resp = await fetchBgMeta(0);
+                  payload = (resp && resp.ok) ? await resp.json() : null;
+                }
                 const rows = Array.isArray(payload?.generatorMetadata) ? payload.generatorMetadata : [];
                 if (rows.length > 0 && typeof parseGeneratorCall === 'function') {
                   const parsed = [];
-                  for (const row of rows) {
-                    const c = parseGeneratorCall(row, paneId, 'desktop', {});
-                    if (c && c.callId) parsed.push(c);
+                  for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+                    const c = parseGeneratorCall(rows[rIdx], paneId, 'desktop', {});
+                    if (c && c.callId) {
+                      c.generatorIndex = reqOffset + rIdx;
+                      parsed.push(c);
+                    }
                   }
                   if (parsed.length > 0) {
-                    calls = parsed;
-                    const lastC = parsed[parsed.length - 1];
+                    if (reqOffset > 0 && calls.length > 0) {
+                      const mergedByCallId = new Map();
+                      for (const oldC of calls) {
+                        if (oldC && oldC.callId) mergedByCallId.set(oldC.callId, oldC);
+                      }
+                      for (const newC of parsed) {
+                        mergedByCallId.set(newC.callId, newC);
+                      }
+                      calls = Array.from(mergedByCallId.values());
+                    } else {
+                      calls = parsed;
+                    }
+                    nextGeneratorMetaOffset = reqOffset + rows.length;
+                    const lastC = calls[calls.length - 1];
                     const rawTotalInput = Number(lastC?.totalInput);
                     const used = Number.isFinite(rawTotalInput) && rawTotalInput > 0
                       ? rawTotalInput
@@ -18641,6 +18690,9 @@
                       budget: lastC?.contextWindow || latest?.budget || state.latest?.budget || null
                     };
                   }
+                } else if (reqOffset === 0 && Number.isFinite(reportedTotal) && reportedTotal === 0) {
+                  calls = [];
+                  nextGeneratorMetaOffset = 0;
                 }
               }
             } catch { }
@@ -18656,6 +18708,10 @@
               if (outScan?.result?.ok && outScan.result.data) {
                 scanData = outScan.result.data;
                 if (scanData.latest) latest = { ...(latest || {}), ...scanData.latest };
+                const scanGmCount = Number(scanData.generatorCount);
+                if (Number.isFinite(scanGmCount) && scanGmCount >= 0 && scanGmCount < nextGeneratorMetaOffset) {
+                  nextGeneratorMetaOffset = 0;
+                }
               }
             } catch { }
           }
@@ -18678,17 +18734,24 @@
           const liveLayoutNow = state.layout || parseConversationLayout();
           if (!isTargetStillPresentInWorkspace(paneId, liveLayoutNow)) return;
           if (!sameRouteId(paneId, state.route) && (calls.length > 0 || latest || scanData || timelineData)) {
+            const finalCount = Math.max(calls.length, nextGeneratorMetaOffset);
+            const anchorOffset = Math.max(0, finalCount - 3);
+            const anchorRec = calls.find((c) => c && Number(c.generatorIndex) === anchorOffset) || null;
             sessionSnapshotCache.delete(paneId);
-            sessionSnapshotCache.set(paneId, {
+            sessionSnapshotCache.delete(lower);
+            sessionSnapshotCache.set(lower, {
               savedAt: Date.now(),
               accountScope: quotaState.accountScopeKey || null,
+              generatorMetaOffset: nextGeneratorMetaOffset,
+              anchorOffset,
+              anchorCallId: anchorRec?.callId ? String(anchorRec.callId) : null,
               patch: {
                 ...prev,
                 sessionCalls: calls,
                 latest,
                 scan: scanData,
                 sessionTimeline: timelineData,
-                count: calls.length
+                count: finalCount
               },
               callsEntries: calls.map(c => [c.callId, c])
             });
@@ -20835,6 +20898,113 @@
     return false;
   }
 
+  const COMPACTION_SEMANTIC_SELECTOR = '[data-testid*="compact"], [data-testid*="checkpoint"], [data-testid*="context"], [role="status"], [role="alert"]';
+  const COMPACTION_SKIP_SUBTREE_TAGS = new Set(['PRE', 'CODE', 'TABLE', 'SVG', 'CANVAS', 'SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'BUTTON']);
+  const MAX_COMPACTION_INSPECT_NODES = 160;
+
+  function collectCompactionSignalCandidates(convRoot) {
+    const candidates = [];
+    const seen = new Set();
+    const pushCandidate = (node) => {
+      if (!node || seen.has(node) || candidates.length >= MAX_COMPACTION_INSPECT_NODES) return false;
+      seen.add(node);
+      candidates.push(node);
+      return true;
+    };
+    const isHeavyContentSubtree = (node) => {
+      if (!node || node === host || node.className === 'ag-cm-turn-footer') return true;
+      const tag = String(node.tagName || '').toUpperCase();
+      if (tag && COMPACTION_SKIP_SUBTREE_TAGS.has(tag)) return true;
+      if (typeof node.hasAttribute === 'function') {
+        if (
+          node.hasAttribute('data-markdown-root') ||
+          node.hasAttribute('data-markdown-virtualized') ||
+          node.hasAttribute('data-markdown-block-index') ||
+          node.hasAttribute('data-quotable') ||
+          node.hasAttribute('data-bubble-side')
+        ) {
+          return true;
+        }
+      }
+      if (typeof node.getAttribute === 'function') {
+        const tid = node.getAttribute('data-testid');
+        if (tid === 'user-message' || tid === 'user-message-bubble' || tid === 'tool-call') return true;
+      }
+      return false;
+    };
+
+    const queryTarget = (convRoot && typeof convRoot.querySelectorAll === 'function') ? convRoot : document;
+    if (queryTarget && typeof queryTarget.querySelectorAll === 'function') {
+      const semanticNodes = queryTarget.querySelectorAll(COMPACTION_SEMANTIC_SELECTOR);
+      if (semanticNodes && typeof semanticNodes.length === 'number') {
+        const start = Math.max(0, semanticNodes.length - MAX_COMPACTION_INSPECT_NODES);
+        for (let i = semanticNodes.length - 1; i >= start && candidates.length < MAX_COMPACTION_INSPECT_NODES; i--) {
+          const sNode = semanticNodes[i];
+          if (sNode && !isHeavyContentSubtree(sNode)) pushCandidate(sNode);
+        }
+      }
+    }
+
+    if (!convRoot || candidates.length >= MAX_COMPACTION_INSPECT_NODES) {
+      return candidates;
+    }
+
+    const streamContainers = [];
+    const addStreamContainer = (el) => {
+      if (el && el.children && el.children.length > 0 && !streamContainers.includes(el)) {
+        streamContainers.push(el);
+      }
+    };
+    const viewport = typeof convRoot.querySelector === 'function'
+      ? convRoot.querySelector('[data-testid="autoscroll-viewport"]')
+      : null;
+    let listProbe = viewport || convRoot;
+    for (let depth = 0; depth < 3 && listProbe && listProbe.children; depth++) {
+      const kids = listProbe.children;
+      if (kids.length !== 1) break;
+      const single = kids[0];
+      if (!single || isHeavyContentSubtree(single)) break;
+      listProbe = single;
+    }
+    addStreamContainer(listProbe);
+    if (viewport && viewport !== listProbe) addStreamContainer(viewport);
+    if (convRoot !== listProbe && convRoot !== viewport) addStreamContainer(convRoot);
+
+    const inspectShallowBranch = (node, depth) => {
+      if (!node || candidates.length >= MAX_COMPACTION_INSPECT_NODES || isHeavyContentSubtree(node)) return;
+      const cCount = node.childElementCount !== undefined ? node.childElementCount : (node.children ? node.children.length : 0);
+      if (cCount <= 16) {
+        pushCandidate(node);
+        if (depth < 2 && cCount > 0 && cCount <= 6 && node.children) {
+          for (let k = node.children.length - 1; k >= 0 && candidates.length < MAX_COMPACTION_INSPECT_NODES; k--) {
+            inspectShallowBranch(node.children[k], depth + 1);
+          }
+        }
+        return;
+      }
+      if (depth === 0 && node.children) {
+        const len = node.children.length;
+        const edgeIndices = [len - 1, len - 2, 1, 0];
+        for (let e = 0; e < edgeIndices.length && candidates.length < MAX_COMPACTION_INSPECT_NODES; e++) {
+          const idx = edgeIndices[e];
+          if (idx >= 0 && idx < len) {
+            inspectShallowBranch(node.children[idx], 1);
+          }
+        }
+      }
+    };
+
+    for (let s = 0; s < streamContainers.length && candidates.length < MAX_COMPACTION_INSPECT_NODES; s++) {
+      const containerKids = streamContainers[s].children;
+      if (!containerKids) continue;
+      for (let i = containerKids.length - 1; i >= 0 && candidates.length < MAX_COMPACTION_INSPECT_NODES; i--) {
+        inspectShallowBranch(containerKids[i], 0);
+      }
+    }
+
+    return candidates;
+  }
+
   function checkHostDomCompactionSignals(opts = {}) {
     if (state.disposed || !state.route || typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
     try {
@@ -20848,25 +21018,13 @@
       const convRoot = typeof document.querySelector === 'function'
         ? document.querySelector('[data-testid="conversation-view"]')
         : null;
-      const nodes = (convRoot && typeof convRoot.querySelectorAll === 'function')
-        ? convRoot.querySelectorAll('span, div, p')
-        : document.querySelectorAll('span, div, p');
-      if (!Array.isArray(nodes) && typeof nodes?.length !== 'number') return;
+      const nodes = collectCompactionSignalCandidates(convRoot);
       let sawCompacting = false;
       let compactedBannerCount = 0;
-      const totalNodes = nodes.length;
-      const minIdx = Math.max(0, totalNodes - 400);
-      for (let i = totalNodes - 1; i >= minIdx; i--) {
+      const matchedBannerNodes = [];
+      for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i];
         if (!n || n === host || n.className === 'ag-cm-turn-footer') continue;
-        if (n.hasAttribute && (
-          n.hasAttribute('data-markdown-root') ||
-          n.hasAttribute('data-markdown-virtualized') ||
-          n.hasAttribute('data-markdown-block-index') ||
-          n.hasAttribute('data-quotable') ||
-          n.hasAttribute('data-turn-index') ||
-          n.hasAttribute('data-bubble-side')
-        )) continue;
         if (!convRoot && n.closest?.('[role="dialog"], .settings-modal-container')) continue;
         const childCount = n.childElementCount !== undefined ? n.childElementCount : (n.children ? n.children.length : 0);
         if (childCount > 40) continue;
@@ -20887,7 +21045,13 @@
         } else if (
           childCount <= 5 && HOST_COMPACTED_DONE_TEXT_RE.test(txt)
         ) {
-          compactedBannerCount++;
+          const isDuplicateHierarchy = matchedBannerNodes.some(
+            (m) => (typeof m.contains === 'function' && m.contains(n)) || (typeof n.contains === 'function' && n.contains(m))
+          );
+          if (!isDuplicateHierarchy) {
+            matchedBannerNodes.push(n);
+            compactedBannerCount++;
+          }
         }
       }
       const prevCompacting = Boolean(state.lastDomCompactingActive);
@@ -30920,16 +31084,59 @@
 
       const cacheFn = typeof computeCacheHitSummary === 'function' ? computeCacheHitSummary : core?.computeCacheHitSummary;
       const toolbarWidths = new Map();
-      for (let i = 0; i < mainToolbars.length; i++) {
-        const tb = mainToolbars[i];
-        const row = tb.firstElementChild || tb;
-        toolbarWidths.set(tb, Number(row.clientWidth || tb.clientWidth || 0));
+      const measureSingleToolbarWidth = (tb) => {
+        const row = tb?.firstElementChild || tb;
+        return Number(row?.clientWidth || tb?.clientWidth || 0);
+      };
+      const populateColumnToolbarWidths = (tbGroup) => {
+        if (!Array.isArray(tbGroup) || tbGroup.length === 0) return;
+        const len = tbGroup.length;
+        if (len <= 8) {
+          for (let i = 0; i < len; i++) {
+            const tb = tbGroup[i];
+            if (tb && !toolbarWidths.has(tb)) {
+              toolbarWidths.set(tb, measureSingleToolbarWidth(tb));
+            }
+          }
+          return;
+        }
+        const last = len - 1;
+        const candidateIndices = [last, Math.max(0, last - 2), Math.floor(last * 0.5), 0];
+        const sampledIndices = [];
+        for (let i = 0; i < candidateIndices.length && sampledIndices.length < 4; i++) {
+          const idx = candidateIndices[i];
+          if (idx >= 0 && idx < len && !sampledIndices.includes(idx)) {
+            sampledIndices.push(idx);
+          }
+        }
+        let inferredColWidth = 0;
+        const sampledMap = new Map();
+        for (let i = 0; i < sampledIndices.length; i++) {
+          const tb = tbGroup[sampledIndices[i]];
+          if (!tb) continue;
+          const w = measureSingleToolbarWidth(tb);
+          sampledMap.set(tb, w);
+          if (w > inferredColWidth) inferredColWidth = w;
+        }
+        for (let i = 0; i < len; i++) {
+          const tb = tbGroup[i];
+          if (!tb || toolbarWidths.has(tb)) continue;
+          const directW = sampledMap.get(tb);
+          toolbarWidths.set(tb, (directW !== undefined && directW > 0) ? directW : inferredColWidth);
+        }
+      };
+      if (isMultiPaneView) {
+        for (let p = 0; p < visiblePanes.length; p++) {
+          if (Array.isArray(visiblePanes[p]?.toolbars)) {
+            populateColumnToolbarWidths(visiblePanes[p].toolbars);
+          }
+        }
+        const unassignedMain = mainToolbars.filter((tb) => !toolbarWidths.has(tb));
+        if (unassignedMain.length > 0) populateColumnToolbarWidths(unassignedMain);
+      } else {
+        populateColumnToolbarWidths(mainToolbars);
       }
-      for (let s = 0; s < sideToolbars.length; s++) {
-        const tb = sideToolbars[s];
-        const row = tb.firstElementChild || tb;
-        toolbarWidths.set(tb, Number(row.clientWidth || tb.clientWidth || 0));
-      }
+      populateColumnToolbarWidths(sideToolbars);
       const applyFooterToToolbar = (tb, turnObj, forceFallbackScope = false, paneSessionId = undefined, paneLatest = undefined, footerOpts = {}) => {
         const row = tb.firstElementChild || tb;
         const markToolbarFooterMounted = () => {
@@ -31827,13 +32034,22 @@
             return out;
           })();
         const latestTurnRef = effectiveTurns.length > 0 ? effectiveTurns[effectiveTurns.length - 1] : null;
+        const effectiveTurnIndexMap = new Map();
+        if (Array.isArray(effectiveTurns)) {
+          for (let tIdx = 0; tIdx < effectiveTurns.length; tIdx++) {
+            const trRef = effectiveTurns[tIdx];
+            if (trRef && !effectiveTurnIndexMap.has(trRef)) {
+              effectiveTurnIndexMap.set(trRef, tIdx);
+            }
+          }
+        }
         const renderSingleNormalToolbarAt = (idx) => {
           const tbNode = normalToolbars[idx];
           if (!tbNode || tbNode.isConnected === false) return;
           const tObj = matchedTurns[idx] || null;
           let prevTurnObj = null;
-          if (tObj && Array.isArray(effectiveTurns)) {
-            const listIdx = effectiveTurns.indexOf(tObj);
+          if (tObj) {
+            const listIdx = effectiveTurnIndexMap.get(tObj) ?? -1;
             if (listIdx > 0) prevTurnObj = effectiveTurns[listIdx - 1] || null;
           }
           if (!prevTurnObj && idx > 0) prevTurnObj = matchedTurns[idx - 1] || null;
@@ -85424,17 +85640,25 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             return '';
           };
 
-          const collectNativeDomUserMessages = () => {
+          const collectNativeDomUserMessages = (queryOpts = null) => {
             const root = getActiveConvRoot();
             if (!root || typeof root.querySelectorAll !== 'function') return [];
+            const skipGeometry = Boolean(queryOpts && (queryOpts.lite || queryOpts.countOnly || queryOpts.skipGeometry));
+            const deferText = Boolean(queryOpts && queryOpts.countOnly);
             const rawNodes = Array.from(root.querySelectorAll(USER_MSG_SEL));
             const topLevel = [];
             for (const elNode of rawNodes) {
-              if (!elNode || elNode.hidden) continue;
+              if (!elNode || elNode.hidden || elNode.isConnected === false) continue;
+              if (elNode.style && elNode.style.display === 'none') continue;
+              if (elNode.getAttribute?.('aria-hidden') === 'true') continue;
               if (elNode.parentElement && typeof elNode.parentElement.closest === 'function' && elNode.parentElement.closest(USER_MSG_SEL)) {
                 continue;
               }
-              if (typeof elNode.getBoundingClientRect === 'function') {
+              if (skipGeometry) {
+                if (typeof elNode.closest === 'function' && elNode.closest('[hidden], [aria-hidden="true"]')) {
+                  continue;
+                }
+              } else if (typeof elNode.getBoundingClientRect === 'function') {
                 const r = elNode.getBoundingClientRect();
                 if (!r || (r.width <= 0 && r.height <= 0)) continue;
               }
@@ -85443,6 +85667,21 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             return topLevel.map((elNode, idx) => {
               const attrStep = elNode.getAttribute?.('data-ag-step-index') ?? elNode.getAttribute?.('data-step-index');
               const parsedStep = attrStep != null && attrStep !== '' && Number.isFinite(Number(attrStep)) ? Math.trunc(Number(attrStep)) : idx;
+              if (deferText) {
+                let cachedText = null;
+                return {
+                  role: 'user',
+                  stepIndex: parsedStep,
+                  turnIndex: idx + 1,
+                  get text() {
+                    if (cachedText === null) {
+                      cachedText = String(elNode.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 240);
+                    }
+                    return cachedText;
+                  },
+                  _domEl: elNode
+                };
+              }
               return {
                 role: 'user',
                 stepIndex: parsedStep,
@@ -85633,8 +85872,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             },
             getCurrentSessionId: resolveCmdPaletteSessionId,
             getCurrentStepIndex: resolveViewportCurrentStepIndex,
-            getCurrentSessionMessages: () => {
-              const domTurns = collectNativeDomUserMessages();
+            getCurrentSessionMessages: (queryOpts) => {
+              const domTurns = collectNativeDomUserMessages(queryOpts);
               if (domTurns.length > 0) return domTurns;
               const tlTurns = Array.isArray(state.sessionTimeline?.turns) ? state.sessionTimeline.turns : [];
               return tlTurns.map((tItem, idx) => ({
