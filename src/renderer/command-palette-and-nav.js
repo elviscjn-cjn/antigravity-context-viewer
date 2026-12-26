@@ -3696,6 +3696,9 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       ? options.perfNow
       : () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
     const navWindow = options.window || (doc && doc.defaultView) || (typeof rootScope !== 'undefined' ? rootScope : null);
+    const hasExplicitOrWindowRaf = typeof options.requestAnimationFrame === 'function'
+      || Boolean(navWindow && typeof navWindow.requestAnimationFrame === 'function')
+      || typeof requestAnimationFrame === 'function';
     const requestRafFn = typeof options.requestAnimationFrame === 'function'
       ? options.requestAnimationFrame
       : ((navWindow && typeof navWindow.requestAnimationFrame === 'function')
@@ -6979,7 +6982,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       scheduleIncrementalDrain();
       if (
         hasPendingIncrementalWork()
-        && dom.enhanceRaf == null
+        && ((!hasExplicitOrWindowRaf && typeof options.setTimeout !== 'function') || dom.enhanceRaf == null)
         && dom.navIncTypingDeferTimer == null
         && !dom.navPendingIncrementalWhileHidden
       ) {
@@ -9243,17 +9246,19 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
       const authorRole = node.getAttribute('data-message-author-role');
       const isNativeUserNode = tid === 'user-message' || tid === 'user-input-step' || authorRole === 'user';
       const isAutoStep = node.getAttribute('data-ag-star-auto-step') === 'true';
+      const isFiberDerivedStep = node.getAttribute('data-ag-star-fiber-step') === 'true';
       const viewKey = findAncestorConversationView(node) || doc;
       const counterMap = (fallbackCountersByView instanceof Map) ? fallbackCountersByView : incQueue.fallbackStarStepByView;
       let stepRaw = node.getAttribute('data-ag-step-index');
       let usedAutoFallback = isAutoStep;
-      if (isAutoStep && isNativeUserNode) {
+      if ((isAutoStep || isFiberDerivedStep) && isNativeUserNode) {
         const liveFiberStep = extractStepIndexFromFiber(node);
         if (liveFiberStep != null) {
           stepRaw = String(liveFiberStep);
           usedAutoFallback = false;
           try {
             node.setAttribute('data-ag-step-index', stepRaw);
+            node.setAttribute('data-ag-star-fiber-step', 'true');
             if (typeof node.removeAttribute === 'function') node.removeAttribute('data-ag-star-auto-step');
           } catch { }
         }
@@ -9265,7 +9270,10 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
           usedAutoFallback = false;
           try {
             node.setAttribute('data-ag-step-index', stepRaw);
-            if (typeof node.removeAttribute === 'function') node.removeAttribute('data-ag-star-auto-step');
+            if (typeof node.removeAttribute === 'function') {
+              node.removeAttribute('data-ag-star-auto-step');
+              node.removeAttribute('data-ag-star-fiber-step');
+            }
           } catch { }
         }
       }
@@ -9276,6 +9284,7 @@ html[data-ag-thinking-active="true"] #ag-cmdk-nav-root .ag-cp-panel {
           usedAutoFallback = false;
           try {
             node.setAttribute('data-ag-step-index', stepRaw);
+            node.setAttribute('data-ag-star-fiber-step', 'true');
             if (typeof node.removeAttribute === 'function') node.removeAttribute('data-ag-star-auto-step');
           } catch { }
         } else {

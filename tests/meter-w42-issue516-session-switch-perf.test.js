@@ -886,15 +886,20 @@ test('Issue #516 (5): syncSessionScope 走增量分片不阻塞主线程、WeakM
     conv.appendChild(msg);
   }
 
+  const collectBlockStart = MAIN_SRC.indexOf('let lastConfirmedConvDomSnapshot = {');
   const collectMatch = MAIN_SRC.match(/const collectNativeDomUserMessages = \(queryOpts = null\) => \{[\s\S]*?\n          \};/);
-  assert.ok(collectMatch, 'collectNativeDomUserMessages with queryOpts should exist in main.js');
-  const collectExpr = collectMatch[0]
-    .replace('const collectNativeDomUserMessages = ', '')
-    .replace(/;\s*$/, '');
+  assert.ok(collectBlockStart > 0 && collectMatch, 'collectNativeDomUserMessages with queryOpts should exist in main.js');
+  const collectBlockEnd = collectMatch.index + collectMatch[0].length;
+  const collectBlockSrc = MAIN_SRC.slice(collectBlockStart, collectBlockEnd);
+  let activeSid = 'sess-initial';
   const collectFn = vm.runInNewContext(
-    `(${collectExpr})`,
+    `(() => {\n${collectBlockSrc}\nreturn collectNativeDomUserMessages;\n})()`,
     {
+      document: doc,
       getActiveConvRoot: () => conv,
+      resolveCmdPaletteSessionId: () => activeSid,
+      normalizeCmdPaletteSessionId: (v) => String(v || '').trim(),
+      sameRouteId: (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase(),
       USER_MSG_SEL: '[data-testid="user-message"], [data-testid="user-input-step"]',
       Array,
       Number,
@@ -903,8 +908,6 @@ test('Issue #516 (5): syncSessionScope 走增量分片不阻塞主线程、WeakM
       Math
     }
   );
-
-  let activeSid = 'sess-initial';
   const ctrl = cmdkMod.createCommandPaletteAndNavController({
     document: doc,
     lang: 'zh-CN',

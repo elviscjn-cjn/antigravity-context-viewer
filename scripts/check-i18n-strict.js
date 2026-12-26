@@ -38,7 +38,8 @@ const REGISTERED_DICT_CONSTANTS = {
   'src/renderer/host-settings.js': ['AC_UPGRADE_I18N'],
   'src/renderer/work-steps-translator.js': ['ACTION_PREFIX_MAP', 'FIXED_SUMMARY_CLAUSE_MAP', 'SUBAGENT_TYPE_MAP', 'WORK_STEPS_ZH_DICT'],
   'src/renderer/session-batch-manager.js': ['SESSION_BATCH_I18N'],
-  'src/renderer/command-palette-and-nav.js': ['CMD_PALETTE_I18N']
+  'src/renderer/command-palette-and-nav.js': ['CMD_PALETTE_I18N'],
+  'src/renderer/session-storage-ui.js': ['SESSION_STORAGE_UI_I18N']
 };
 
 const THREE_LANG_ALLOWLIST = [

@@ -1051,7 +1051,7 @@ test('main.js resolveCmdPaletteSessionId is isolated from monitor lock/pin and p
   const mainSrc = fs.readFileSync(path.join(repoRoot, 'src/renderer/main.js'), 'utf8');
   const startIdx = mainSrc.indexOf('const resolveCmdPaletteSessionId = () => {');
   assert.ok(startIdx > 0, 'resolveCmdPaletteSessionId must exist in src/renderer/main.js');
-  const endIdx = mainSrc.indexOf('const collectNativeDomUserMessages = () => {', startIdx);
+  const endIdx = mainSrc.indexOf('const collectNativeDomUserMessages =', startIdx);
   assert.ok(endIdx > startIdx);
   const fnBody = mainSrc.slice(startIdx, endIdx);
 
