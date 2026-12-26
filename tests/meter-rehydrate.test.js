@@ -2919,10 +2919,16 @@ test('20. Windows CRLF 旧版官方脚本 (v1.0.3–v1.1.69) 内置 SHA-256 自�
 
   const repoRoot = path.join(__dirname, '..');
   let rawLegacy = null;
-  for (const spec of ['origin/main:rehydrate/rehydrate_after_compact.py', '58d8ff0124580e214dd91daca1b97df969ff07b0:rehydrate/rehydrate_after_compact.py']) {
+  for (const spec of ['58d8ff0124580e214dd91daca1b97df969ff07b0:rehydrate/rehydrate_after_compact.py', 'origin/main:rehydrate/rehydrate_after_compact.py']) {
     try {
-      rawLegacy = execFileSync('git', ['show', spec], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
-      if (rawLegacy && rawLegacy.length > 0) break;
+      const cand = execFileSync('git', ['show', spec], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+      if (cand && cand.length > 0) {
+        const candLf = Buffer.from(cand.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
+        if (crypto.createHash('sha256').update(candLf).digest('hex') === LEGACY_LF_SHA) {
+          rawLegacy = cand;
+          break;
+        }
+      }
     } catch {}
   }
   if (!rawLegacy) {
