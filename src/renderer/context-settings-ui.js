@@ -2886,6 +2886,39 @@ const {
     })
   });
 
+  const LITE_MODE_FALLBACK_I18N = Object.freeze({
+    'zh-CN': Object.freeze({
+      liteModeTitle: '轻量省内存模式（关闭动效）',
+      liteModeDesc: '一键停用动态光学背景、输入框流光、打字粒子光束与全局毛玻璃合成层，并收紧后台快照缓存，显著降低 16GB 及核显设备内存占用与界面切换掉帧',
+      liteModeBadge: '省内存 · 稳帧',
+      liteModeActiveHint: '轻量省内存模式已启用：高开销画布动效与毛玻璃合成层已休眠释放',
+      liteModePausedByLite: '已由轻量省内存模式暂停（关闭轻量模式后自动恢复原有偏好）',
+      liteModeToastOn: '已开启轻量省内存模式：动效与毛玻璃层已释放',
+      liteModeToastOff: '已关闭轻量省内存模式：已恢复常规视觉效果',
+      liteModeKeywords: '轻量模式 省内存 低内存 卡顿 掉帧 关闭动效 精简版 毛玻璃 核显'
+    }),
+    'zh-TW': Object.freeze({
+      liteModeTitle: '輕量省記憶體模式（關閉動效）',
+      liteModeDesc: '一鍵停用動態光學背景、輸入框流光、打字粒子光束與全域毛玻璃合成層，並收緊背景快照快取，顯著降低 16GB 及內顯裝置記憶體佔用與介面切換掉幀',
+      liteModeBadge: '省記憶體 · 穩幀',
+      liteModeActiveHint: '輕量省記憶體模式已啟用：高開銷畫布動效與毛玻璃合成層已休眠釋放',
+      liteModePausedByLite: '已由輕量省記憶體模式暫停（關閉輕量模式後自動恢復原有偏好）',
+      liteModeToastOn: '已開啟輕量省記憶體模式：動效與毛玻璃層已釋放',
+      liteModeToastOff: '已關閉輕量省記憶體模式：已恢復常規視覺效果',
+      liteModeKeywords: '輕量模式 省記憶體 低記憶體 卡頓 掉幀 關閉動效 精簡版 毛玻璃 內顯'
+    }),
+    en: Object.freeze({
+      liteModeTitle: 'Lite Low-Memory Mode (Disable Motion & Blur)',
+      liteModeDesc: 'Turn off dynamic optical background, composer glow, typing particle beams and backdrop blur layers while tightening snapshot caches to lower RAM usage and eliminate view-switch frame drops',
+      liteModeBadge: 'Low RAM · Smooth FPS',
+      liteModeActiveHint: 'Lite low-memory mode active: canvas effects and backdrop blur layers are suspended',
+      liteModePausedByLite: 'Paused by Lite Low-Memory Mode (restores your saved preference when turned off)',
+      liteModeToastOn: 'Lite Low-Memory Mode enabled: motion effects and blur layers released',
+      liteModeToastOff: 'Lite Low-Memory Mode disabled: standard visual effects restored',
+      liteModeKeywords: 'lite mode low memory ram lag stutter frame drop disable animation motion blur integrated gpu'
+    })
+  });
+
   const SETTING_VERSION_TAG_STORAGE_KEY = 'ag_show_setting_version_tags';
 
   const SETTING_VERSION_TAG_I18N = Object.freeze({
@@ -3331,7 +3364,9 @@ const {
     'ag-ns-row-geminiResetAnnouncementEnabled': '1.1.40',
     'ag-ns-row-auto-compact-idle-minutes': '1.1.64',
     'ag-ns-row-panel-lang': '1.1.66',
-    'ag-dbg-row-perf-policy': '1.1.67'
+    'ag-dbg-row-perf-policy': '1.1.67',
+    'ag-ns-row-lite-performance-mode': '1.1.81',
+    litePerformanceMode: '1.1.81'
   });
   const SETTING_ROW_SINCE_VERSIONS = SETTING_SINCE_VERSIONS;
 
@@ -3412,7 +3447,8 @@ const {
     showSettingVersionTags: '1.1.35',
     timelineMagneticSnapEnabled: '1.1.39',
     secondClickToggleDismissEnabled: '1.1.39',
-    geminiResetAnnouncementEnabled: '1.1.40'
+    geminiResetAnnouncementEnabled: '1.1.40',
+    litePerformanceMode: '1.1.81'
   });
 
   function resolveSettingSinceVersionFromKey(rawKey) {
@@ -3733,6 +3769,40 @@ const {
     if (raw === 'zh-TW' || /^zh[-_](tw|hk|mo|hant)/i.test(raw)) return LOCAL_EXTRA_I18N['zh-TW'];
     if (/^en/i.test(raw)) return LOCAL_EXTRA_I18N.en;
     return LOCAL_EXTRA_I18N['zh-CN'];
+  }
+
+  function resolveLiteModeFallbackDict(lang) {
+    var raw = String(lang || 'zh-CN').trim();
+    if (Object.prototype.hasOwnProperty.call(LITE_MODE_FALLBACK_I18N, raw)) {
+      return LITE_MODE_FALLBACK_I18N[raw];
+    }
+    if (/^zh[-_](tw|hk|mo|hant)/i.test(raw)) return LITE_MODE_FALLBACK_I18N['zh-TW'];
+    if (/^zh/i.test(raw)) return LITE_MODE_FALLBACK_I18N['zh-CN'];
+    return LITE_MODE_FALLBACK_I18N.en;
+  }
+
+  function resolveLiteModeCopy(i18nKey, extraField, lang, tFn) {
+    if (typeof tFn === 'function') {
+      try {
+        var direct = tFn(i18nKey);
+        if (direct && direct !== i18nKey) return String(direct);
+      } catch { }
+    }
+    var g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+    if (g && typeof g.__AG_T_FOR_LANG__ === 'function' && lang) {
+      try {
+        var byLang = g.__AG_T_FOR_LANG__(lang, i18nKey);
+        if (byLang && byLang !== i18nKey) return String(byLang);
+      } catch { }
+    }
+    if (g && typeof g.__AG_T__ === 'function') {
+      try {
+        var byCur = g.__AG_T__(i18nKey);
+        if (byCur && byCur !== i18nKey) return String(byCur);
+      } catch { }
+    }
+    var extra = resolveLiteModeFallbackDict(lang);
+    return (extra && extra[extraField]) ? String(extra[extraField]) : i18nKey;
   }
 
   function showToast(root, message) {
@@ -6974,6 +7044,139 @@ svg[hidden] {
   }
 }
 
+.ag-ns-row-title-line {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ag-ns-lite-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.34);
+  white-space: nowrap;
+}
+:host([data-theme="light"]) .ag-ns-lite-badge,
+:host([data-panel-tone="light"]) .ag-ns-lite-badge,
+.ag-ns-page[data-theme="light"] .ag-ns-lite-badge {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(5, 150, 105, 0.3);
+}
+.ag-ns-lite-active-hint {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.28);
+}
+.ag-ns-lite-active-hint[hidden] {
+  display: none !important;
+}
+:host([data-theme="light"]) .ag-ns-lite-active-hint,
+:host([data-panel-tone="light"]) .ag-ns-lite-active-hint,
+.ag-ns-page[data-theme="light"] .ag-ns-lite-active-hint {
+  color: #065f46;
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(5, 150, 105, 0.25);
+}
+.ag-ns-lite-paused-banner {
+  margin: 0 0 8px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.11);
+  border: 1px solid rgba(52, 211, 153, 0.28);
+}
+.ag-ns-lite-paused-banner[hidden] {
+  display: none !important;
+}
+:host([data-theme="light"]) .ag-ns-lite-paused-banner,
+:host([data-panel-tone="light"]) .ag-ns-lite-paused-banner,
+.ag-ns-page[data-theme="light"] .ag-ns-lite-paused-banner {
+  color: #065f46;
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(5, 150, 105, 0.26);
+}
+:host([data-ag-lite-mode="true"]) .ag-ns-flat-tabs,
+:host([data-ag-lite-mode="true"]) .ag-ns-seg,
+:host-context(html[data-ag-lite-mode="true"]) .ag-ns-flat-tabs,
+:host-context(html[data-ag-lite-mode="true"]) .ag-ns-seg,
+#ag-ns-root[data-ag-lite-mode="true"] .ag-ns-flat-tabs,
+#ag-ns-root[data-ag-lite-mode="true"] .ag-ns-seg {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background-color: var(--ag-ns-bg-seg-track, #1f2024) !important;
+  background-image: none !important;
+  border: 1px solid var(--ag-ns-border-control, rgba(255, 255, 255, 0.12));
+  box-shadow: none !important;
+}
+:host([data-ag-lite-mode="true"]) .ag-ns-glass-pill,
+:host([data-ag-lite-mode="true"]) .ag-glisse-thumb,
+:host([data-ag-lite-mode="true"]) .ag-ns-seg-indicator,
+:host-context(html[data-ag-lite-mode="true"]) .ag-ns-glass-pill,
+:host-context(html[data-ag-lite-mode="true"]) .ag-glisse-thumb,
+:host-context(html[data-ag-lite-mode="true"]) .ag-ns-seg-indicator,
+#ag-ns-root[data-ag-lite-mode="true"] .ag-ns-glass-pill,
+#ag-ns-root[data-ag-lite-mode="true"] .ag-glisse-thumb,
+#ag-ns-root[data-ag-lite-mode="true"] .ag-ns-seg-indicator {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background-color: var(--ag-ns-bg-seg-active, #2d3038) !important;
+  border: 1px solid var(--ag-ns-border-control, rgba(255, 255, 255, 0.14));
+  box-shadow: none !important;
+  transition-duration: 60ms !important;
+}
+:host([data-ag-lite-mode="true"]) .ag-glisse-lens,
+:host([data-ag-lite-mode="true"]) .ag-glisse-rim,
+:host([data-ag-lite-mode="true"]) .ag-ns-glass-pill-sheen,
+:host-context(html[data-ag-lite-mode="true"]) .ag-glisse-lens,
+:host-context(html[data-ag-lite-mode="true"]) .ag-glisse-rim,
+:host-context(html[data-ag-lite-mode="true"]) .ag-ns-glass-pill-sheen,
+#ag-ns-root[data-ag-lite-mode="true"] .ag-glisse-lens,
+#ag-ns-root[data-ag-lite-mode="true"] .ag-glisse-rim,
+#ag-ns-root[data-ag-lite-mode="true"] .ag-ns-glass-pill-sheen {
+  display: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+:host([data-ag-lite-mode="true"]) .ag-ns-theme-particles,
+:host-context(html[data-ag-lite-mode="true"]) .ag-ns-theme-particles,
+#ag-ns-root[data-ag-lite-mode="true"] .ag-ns-theme-particles {
+  display: none !important;
+}
+:host([data-ag-lite-mode="true"]) *,
+:host-context(html[data-ag-lite-mode="true"]) *,
+#ag-ns-root[data-ag-lite-mode="true"] * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+:host([data-ag-lite-mode="true"]) .ag-ns-group,
+:host([data-ag-lite-mode="true"]) .ag-ns-card,
+:host([data-ag-lite-mode="true"]) .ag-ns-toast,
+:host-context(html[data-ag-lite-mode="true"]) .ag-ns-group,
+:host-context(html[data-ag-lite-mode="true"]) .ag-ns-card,
+:host-context(html[data-ag-lite-mode="true"]) .ag-ns-toast,
+#ag-ns-root[data-ag-lite-mode="true"] .ag-ns-group,
+#ag-ns-root[data-ag-lite-mode="true"] .ag-ns-card,
+#ag-ns-root[data-ag-lite-mode="true"] .ag-ns-toast {
+  animation: none !important;
+  transition-duration: 60ms !important;
+}
+
 @container pool (max-width: 172px) {
   .ag-ac-pool-top { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 4px; }
   .ag-ac-pools-cell[data-has-reset="true"] .ag-ac-pool-top { min-block-size: 30px; align-content: start; }
@@ -7729,6 +7932,7 @@ svg[hidden] {
   <div id="ag-ns-sec-composer-glow-inline" class="ag-ns-group" data-ag-ns-subpage="appearance" data-ag-ns-flat-tab="visual" hidden>
     <h2 class="ag-ns-group-title" data-i18n="composerGlow.navLabel">输入框流光</h2>
     <div class="ag-ns-card">
+      <div id="ag-ns-lite-pause-composer-glow" class="ag-ns-lite-paused-banner" data-ag-lite-paused-banner="composerGlow" data-i18n="ns.liteMode.pausedByLite" role="status" hidden>已由轻量省内存模式暂停（关闭轻量模式后自动恢复原有偏好）</div>
       <div id="ag-ns-row-composer-glow-inline" class="ag-ns-shortcut-row is-switch-row" data-switch-row="composerGlowEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-composerGlowEnabled" class="ag-ns-row-title" data-i18n="composerGlow.enabled.title">开启输入框流光边框</div>
@@ -7748,6 +7952,23 @@ svg[hidden] {
   <div id="ag-ns-sec-appearance" class="ag-ns-group" data-section-id="ui-slim-prefs-card" data-ag-ns-subpage="appearance" data-ag-ns-flat-tab="about" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.appearance">外观与主题</h2>
     <div class="ag-ns-card">
+      <div id="ag-ns-row-lite-performance-mode" class="ag-ns-row is-switch-row ag-ns-lite-mode-row" data-switch-row="litePerformanceMode">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title-line">
+            <span id="ag-ns-title-litePerformanceMode" class="ag-ns-row-title" data-i18n="ns.liteMode.title">轻量省内存模式（关闭动效）</span>
+            <span id="ag-ns-badge-litePerformanceMode" class="ag-ns-lite-badge" data-i18n="ns.liteMode.badge">省内存 · 稳帧</span>
+          </div>
+          <div id="ag-ns-desc-litePerformanceMode" class="ag-ns-row-desc" data-i18n="ns.liteMode.desc">一键停用动态光学背景、输入框流光、打字粒子光束与全局毛玻璃合成层，并收紧后台快照缓存，显著降低 16GB 及核显设备内存占用与界面切换掉帧</div>
+          <div id="ag-ns-hint-litePerformanceMode" class="ag-ns-lite-active-hint" data-i18n="ns.liteMode.activeHint" role="status" hidden>轻量省内存模式已启用：高开销画布动效与毛玻璃合成层已休眠释放</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-litePerformanceMode" class="ag-ns-switch-state" data-ag-ns-sw-status="litePerformanceMode" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-litePerformanceMode" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="litePerformanceMode" aria-labelledby="ag-ns-title-litePerformanceMode" aria-describedby="ag-ns-desc-litePerformanceMode"></button>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-ns-row-theme-mode" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.themeMode.title">插件与客户端主题</div>
@@ -14766,6 +14987,13 @@ svg[hidden] {
       setTextById('ag-ns-btn-topbar-usage-off', extraCopy.topbarUsageStyleOff);
       setTextById('ag-ns-title-showTopbarThemeSwitch', extraCopy.showTopbarThemeSwitchTitle);
       setTextById('ag-ns-desc-showTopbarThemeSwitch', extraCopy.showTopbarThemeSwitchDesc);
+      var liteLang = data.lang || settings.panelLanguage || 'zh-CN';
+      var liteTf = typeof data.t === 'function' ? data.t : null;
+      setTextById('ag-ns-title-litePerformanceMode', resolveLiteModeCopy('ns.liteMode.title', 'liteModeTitle', liteLang, liteTf));
+      setTextById('ag-ns-badge-litePerformanceMode', resolveLiteModeCopy('ns.liteMode.badge', 'liteModeBadge', liteLang, liteTf));
+      setTextById('ag-ns-desc-litePerformanceMode', resolveLiteModeCopy('ns.liteMode.desc', 'liteModeDesc', liteLang, liteTf));
+      setTextById('ag-ns-hint-litePerformanceMode', resolveLiteModeCopy('ns.liteMode.activeHint', 'liteModeActiveHint', liteLang, liteTf));
+      setTextById('ag-ns-lite-pause-composer-glow', resolveLiteModeCopy('ns.liteMode.pausedByLite', 'liteModePausedByLite', liteLang, liteTf));
       var versionTagCopy = resolveSettingVersionTagCopy(data.lang || settings.panelLanguage || 'zh-CN');
       setTextById('ag-ns-title-showSettingVersionTags', versionTagCopy.title);
       setTextById('ag-ns-desc-showSettingVersionTags', versionTagCopy.desc);
@@ -15663,15 +15891,40 @@ svg[hidden] {
       }
       focusLinkedSetting(root, container);
     }
+    var liteModeOnNow = settings.litePerformanceMode === true;
+    var liteOptEntry = nsOptMap && nsOptMap.get('litePerformanceMode');
+    if (liteOptEntry && Date.now() < liteOptEntry.untilMs) {
+      liteModeOnNow = Boolean(liteOptEntry.value);
+    }
+    container.setAttribute?.('data-ag-lite-mode', liteModeOnNow ? 'true' : 'false');
+    if (root && root.host && typeof root.host.setAttribute === 'function') {
+      if (liteModeOnNow) root.host.setAttribute('data-ag-lite-mode', 'true');
+      else root.host.removeAttribute?.('data-ag-lite-mode');
+    }
+    var liteActiveHintEl = byId(root, 'ag-ns-hint-litePerformanceMode');
+    if (liteActiveHintEl) liteActiveHintEl.hidden = !liteModeOnNow;
+    var liteCgBannerEl = byId(root, 'ag-ns-lite-pause-composer-glow');
+    if (liteCgBannerEl) liteCgBannerEl.hidden = !liteModeOnNow;
+    var liteCgSecEl = byId(root, 'ag-ns-sec-composer-glow-inline');
+    if (liteCgSecEl) liteCgSecEl.setAttribute?.('data-ag-paused-by-lite', liteModeOnNow ? 'true' : 'false');
+
     var resolvedLightTheme = typeof data.isLightTheme === 'boolean'
       ? data.isLightTheme
       : (settings.activeTheme ? settings.activeTheme !== 'dark' : false);
+    var resolvedLitePausedBannerTxt = resolveLiteModeCopy(
+      'ns.liteMode.pausedByLite',
+      'liteModePausedByLite',
+      data.lang || settings.panelLanguage || 'zh-CN',
+      resolvedT
+    );
     var tfxHelper = resolveTypingPredictionFxHelper();
     if (tfxHelper && typeof tfxHelper.renderTypingPredictionSettings === 'function' && settings.typingPredictionFx) {
       tfxHelper.renderTypingPredictionSettings(root, settings.typingPredictionFx, {
         lang: data.lang || settings.panelLanguage || 'zh-CN',
         t: resolvedT,
         isLightTheme: resolvedLightTheme,
+        litePerformanceMode: liteModeOnNow,
+        litePausedText: resolvedLitePausedBannerTxt,
         enhanceSelect: function (sel) { return enhanceNativeSelect(container, sel); },
         nextPromptEnabled: settings.nextPromptEnabled === true,
         nextPromptReason: status.nextPromptReason,
@@ -15686,7 +15939,9 @@ svg[hidden] {
       dbgHelper.renderDynamicBgSettings(root, settings.dynamicBg, {
         lang: data.lang || settings.panelLanguage || 'zh-CN',
         t: resolvedT,
-        isLightTheme: resolvedLightTheme
+        isLightTheme: resolvedLightTheme,
+        litePerformanceMode: liteModeOnNow,
+        litePausedText: resolvedLitePausedBannerTxt
       });
     }
 
@@ -21760,6 +22015,7 @@ svg[hidden] {
   <div id="ag-cg-group-basic" class="ag-ns-group">
     <h2 class="ag-ns-group-title" data-i18n="composerGlow.group.basic">基础设置</h2>
     <div class="ag-ns-card">
+      <div id="ag-cg-lite-pause-banner" class="ag-ns-lite-paused-banner" data-ag-lite-paused-banner="composerGlowPage" data-i18n="ns.liteMode.pausedByLite" role="status" hidden>已由轻量省内存模式暂停（关闭轻量模式后自动恢复原有偏好）</div>
       <div id="ag-cg-row-enabled" class="ag-ns-row is-switch-row" data-ag-cg-switch-row="enabled">
         <div class="ag-ns-row-text">
           <div id="ag-cg-title-enabled" class="ag-ns-row-title" data-i18n="composerGlow.enabled.title">启用输入框流光</div>
@@ -22273,6 +22529,25 @@ svg[hidden] {
       swEnabled.setAttribute('aria-checked', cfg.enabled ? 'true' : 'false');
       swEnabled.classList?.toggle?.('is-on', cfg.enabled);
     }
+    var cgLitePaused = Boolean(
+      data?.litePerformanceMode === true
+      || data?.settings?.litePerformanceMode === true
+      || container.ownerDocument?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true'
+    );
+    var cgLiteBanner = byId(root, 'ag-cg-lite-pause-banner');
+    if (cgLiteBanner) {
+      cgLiteBanner.hidden = !cgLitePaused;
+      var cgLiteTxt = resolveLiteModeCopy(
+        'ns.liteMode.pausedByLite',
+        'liteModePausedByLite',
+        data?.lang || data?.settings?.panelLanguage || 'zh-CN',
+        typeof data?.t === 'function' ? data.t : null
+      );
+      if (cgLiteTxt && cgLiteBanner.textContent !== cgLiteTxt) {
+        cgLiteBanner.textContent = cgLiteTxt;
+      }
+    }
+    container.setAttribute?.('data-ag-lite-mode', cgLitePaused ? 'true' : 'false');
 
     var swDisableHalo = byId(root, 'ag-cg-sw-disable-halo');
     if (swDisableHalo) {
@@ -22891,6 +23166,24 @@ svg[hidden] {
       });
     }
 
+    var liteTitleTxt = resolveLiteModeCopy('ns.liteMode.title', 'liteModeTitle', opts.lang, opts.t);
+    var liteDescTxt = resolveLiteModeCopy('ns.liteMode.desc', 'liteModeDesc', opts.lang, opts.t);
+    var liteKwStr = resolveLiteModeCopy('ns.cat.performance.liteKeywords', 'liteModeKeywords', opts.lang, opts.t);
+    var liteKeywordsMerged = [
+      liteKwStr,
+      LITE_MODE_FALLBACK_I18N['zh-CN'].liteModeKeywords,
+      LITE_MODE_FALLBACK_I18N['zh-TW'].liteModeKeywords,
+      LITE_MODE_FALLBACK_I18N.en.liteModeKeywords,
+      'lite', 'memory', 'low memory', 'disable animation', 'blur', 'lag', 'fps', 'performance'
+    ].join(' ').split(/\s+/).filter(Boolean);
+    add({
+      id: 'appearance.litePerformanceMode',
+      label: liteTitleTxt,
+      description: liteDescTxt,
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-lite-performance-mode',
+      keywords: liteKeywordsMerged
+    });
     add({
       id: 'appearance.themeMode',
       label: tx('ns.themeMode.title', '插件与客户端主题'),
@@ -24497,6 +24790,7 @@ svg[hidden] {
     doesPredictionTouchGoogleDirectApi,
     initContextSettingsUI,
     renderContextSettingsUI,
+    syncSettingsUiState: renderContextSettingsUI,
     buildCompactionProgressPageHtml,
     renderCompactionProgressPage,
     buildHostAccountsPageHtml,
@@ -24552,6 +24846,7 @@ if (typeof module !== 'undefined' && module.exports) {
     doesPredictionTouchGoogleDirectApi,
     initContextSettingsUI,
     renderContextSettingsUI,
+    syncSettingsUiState: renderContextSettingsUI,
     buildCompactionProgressPageHtml,
     renderCompactionProgressPage,
     buildHostAccountsPageHtml,

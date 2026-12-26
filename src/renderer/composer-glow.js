@@ -2582,6 +2582,12 @@
       }
       releaseWebGLObjects({ loseContext: true });
       gl = null;
+      if (canvas) {
+        try {
+          canvas.width = 0;
+          canvas.height = 0;
+        } catch { }
+      }
       try { canvas?.remove?.(); } catch { }
       try { fallbackEl?.remove?.(); } catch { }
       canvas = null;
@@ -2876,6 +2882,8 @@
     let config = normalizeComposerGlowConfig(options.initialConfig || COMPOSER_GLOW_DEFAULTS);
     let hostOverlayHidden = false;
     let chatViewHidden = false;
+    let liteModeSuspended = Boolean(doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true');
+    let liteModeListenersBound = false;
     let hostSendKeyPref = null;
     let reducedMotionOverride = null;
     let reducedMotionMql = null;
@@ -3081,12 +3089,25 @@
       return Boolean(reducedMotionActive);
     }
 
+    function isLiteModeSuspended() {
+      if (liteModeSuspended) return true;
+      try {
+        return doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true';
+      } catch {
+        return false;
+      }
+    }
+
+    function isEffectivelyEnabled() {
+      return Boolean(config.enabled && !isLiteModeSuspended());
+    }
+
     function isStandalonePageBlocking() {
       return detectStandalonePageActiveNoLayout(doc);
     }
 
     function isHostOverlayBlocking() {
-      if (chatViewHidden || isStandalonePageBlocking()) return true;
+      if (isLiteModeSuspended() || chatViewHidden || isStandalonePageBlocking()) return true;
       return Boolean(hostOverlayHidden && !(config.enabled && config.trigger === 'always'));
     }
 
@@ -3125,7 +3146,7 @@
     }
 
     function anyInstanceNeedsTick() {
-      if (disposed || !config.enabled || isHostOverlayBlocking() || isDocumentHidden() || instances.size === 0) {
+      if (disposed || !isEffectivelyEnabled() || isHostOverlayBlocking() || isDocumentHidden() || instances.size === 0) {
         return false;
       }
       for (const inst of instances.values()) {
@@ -3160,7 +3181,7 @@
       if (disposed) return;
       metrics.rafCallbackCount += 1;
 
-      if (!config.enabled || isHostOverlayBlocking() || isDocumentHidden()) {
+      if (!isEffectivelyEnabled() || isHostOverlayBlocking() || isDocumentHidden()) {
         cancelLoop();
         for (const inst of instances.values()) inst.forceStopAndHide();
         lastFrameMs = 0;
@@ -3277,7 +3298,7 @@
       if (reason !== 'sync_targets') {
         touchUserInteraction();
       }
-      if (!config.enabled || isHostOverlayBlocking()) {
+      if (!isEffectivelyEnabled() || isHostOverlayBlocking()) {
         cancelLoop();
         for (const inst of instances.values()) inst.forceStopAndHide();
         return;
@@ -3299,7 +3320,7 @@
     }
 
     function anyInstanceVisibleForLayoutFollow() {
-      if (disposed || !config.enabled || isHostOverlayBlocking() || isDocumentHidden() || instances.size === 0) {
+      if (disposed || !isEffectivelyEnabled() || isHostOverlayBlocking() || isDocumentHidden() || instances.size === 0) {
         return false;
       }
       for (const inst of instances.values()) {
@@ -3377,7 +3398,7 @@
     }
 
     function onUserActivityWake(e) {
-      if (!config.enabled) return;
+      if (!isEffectivelyEnabled()) return;
       if (disposed || isDocumentHidden()) return;
       const evType = String(e?.type || '');
       if (evType === 'keydown' && e?.repeat) return;
@@ -3397,7 +3418,7 @@
     }
 
     function onPointerActivityWake() {
-      if (!config.enabled) return;
+      if (!isEffectivelyEnabled()) return;
       if (disposed || isDocumentHidden()) return;
       const now = getNowMs();
       if (!idleSleeping && (now - lastPointerWakeMs) < 500) return;
@@ -3409,9 +3430,39 @@
       }
     }
 
+    function disposeAllInstancesForSuspend() {
+      clearIdleSleepTimer();
+      clearBlurCheckTimer();
+      clearThinkingIdleTimer();
+      cancelLoop();
+      for (const inst of instances.values()) {
+        try { inst.dispose(); } catch { }
+      }
+      instances.clear();
+      try {
+        doc?.querySelectorAll?.('[data-ag-composer-glow]')?.forEach?.((node) => {
+          try {
+            if (node.tagName === 'CANVAS') {
+              node.width = 0;
+              node.height = 0;
+            }
+            node.remove?.();
+          } catch { }
+        });
+      } catch { }
+    }
+
     function syncTargets() {
       syncTargetsScheduled = false;
       if (disposed || !doc) return 0;
+
+      if (isLiteModeSuspended()) {
+        disposeAllInstancesForSuspend();
+        detachGlobalListeners();
+        disconnectRuntimeObservers();
+        removeGlobalGlowStyles(doc);
+        return 0;
+      }
 
       if (!config.enabled && instances.size === 0) {
         return 0;
@@ -3492,7 +3543,7 @@
     }
 
     function onWindowResizeOrScroll(ev) {
-      if (disposed || instances.size === 0 || !config.enabled || isHostOverlayBlocking() || isDocumentHidden()) return;
+      if (disposed || instances.size === 0 || !isEffectivelyEnabled() || isHostOverlayBlocking() || isDocumentHidden()) return;
       if (ev && ev.type === 'scroll') {
         const scrollTarget = ev.target;
         const isElementTarget = Boolean(
@@ -3634,8 +3685,65 @@
 
     let attachRuntimeObservers = null;
 
+    function onLiteModeChange(ev) {
+      if (disposed) return;
+      const next = (ev && ev.detail && typeof ev.detail.enabled === 'boolean')
+        ? ev.detail.enabled
+        : (doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true');
+      setLiteModeSuspended(next);
+    }
+
+    function bindLiteModeListeners() {
+      if (liteModeListenersBound || disposed) return;
+      liteModeListenersBound = true;
+      try { win?.addEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
+      try { doc?.addEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
+    }
+
+    function unbindLiteModeListeners() {
+      if (!liteModeListenersBound) return;
+      liteModeListenersBound = false;
+      try { win?.removeEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
+      try { doc?.removeEventListener?.('ag-lite-mode-change', onLiteModeChange); } catch { }
+    }
+
+    function setLiteModeSuspended(suspended) {
+      const next = Boolean(suspended);
+      const changed = next !== liteModeSuspended;
+      liteModeSuspended = next;
+      if (disposed) return liteModeSuspended;
+      if (next) {
+        disposeAllInstancesForSuspend();
+        detachGlobalListeners();
+        disconnectRuntimeObservers();
+        removeGlobalGlowStyles(doc);
+        return true;
+      }
+      if (changed && started && config.enabled) {
+        ensureGlobalGlowStyles(doc);
+        attachGlobalListeners();
+        if (typeof attachRuntimeObservers === 'function') {
+          attachRuntimeObservers();
+        }
+        syncTargets();
+        if (!isDocumentHidden()) {
+          touchUserInteraction();
+        }
+        for (const inst of instances.values()) inst.markDirtyAndSync();
+        wake('lite_mode_restored');
+      }
+      return false;
+    }
+
     function setConfig(nextRaw) {
       config = normalizeComposerGlowConfig(nextRaw);
+      if (isLiteModeSuspended()) {
+        disposeAllInstancesForSuspend();
+        detachGlobalListeners();
+        disconnectRuntimeObservers();
+        removeGlobalGlowStyles(doc);
+        return { ...config, weights: { ...config.weights } };
+      }
       if (!config.enabled) {
         clearIdleSleepTimer();
         clearBlurCheckTimer();
@@ -3720,7 +3828,9 @@
     function start() {
       if (disposed || started || !doc || !win) return;
       started = true;
-      if (config.enabled) ensureGlobalGlowStyles(doc);
+      liteModeSuspended = Boolean(doc?.documentElement?.getAttribute?.('data-ag-lite-mode') === 'true');
+      bindLiteModeListeners();
+      if (isEffectivelyEnabled()) ensureGlobalGlowStyles(doc);
 
       if (typeof win.matchMedia === 'function') {
         try {
@@ -3928,7 +4038,7 @@
         }
       };
 
-      if (config.enabled) {
+      if (isEffectivelyEnabled()) {
         attachGlobalListeners();
         attachRuntimeObservers();
         if (isDocumentHidden()) {
@@ -3948,6 +4058,7 @@
       if (disposed) return;
       disposed = true;
       started = false;
+      unbindLiteModeListeners();
       clearIdleSleepTimer();
       clearBlurCheckTimer();
       clearThinkingIdleTimer();
@@ -4016,6 +4127,7 @@
         sampleCount: intervals.length,
         activeInstanceCount: instances.size,
         hostOverlayHidden,
+        liteModeSuspended: isLiteModeSuspended(),
         documentHidden: isDocumentHidden(),
         reducedMotion: getReducedMotion(),
         hostSendKeyMode: hostSendKeyPref || 'auto-enter',
@@ -4041,6 +4153,7 @@
       getConfig: () => ({ ...config, weights: { ...config.weights } }),
       setHostOverlayHidden,
       setChatViewHidden,
+      setLiteModeSuspended,
       setThinkingActive,
       updateHostSignal,
       notifyThemeChange,

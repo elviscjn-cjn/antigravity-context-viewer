@@ -30277,3 +30277,185 @@ html[data-ag-thinking-active="true"].ag-dynbg-light .ag-status-pill-shell:not([r
 :host([data-ag-thinking-active="true"][data-panel-tone="light"]) .ag-bar:not([role="dialog"]):not([aria-modal="true"]) {
   background-color: color-mix(in srgb, var(--ag-panel-card, var(--ag-host-card, #fcfcfd)) 95%, rgba(255, 255, 255, 0.98)) !important;
 }
+
+html[data-ag-lite-mode="true"] .ag-bar,
+html[data-ag-lite-mode="true"] .panel,
+html[data-ag-lite-mode="true"] #panel,
+html[data-ag-lite-mode="true"] #panel-quota,
+html[data-ag-lite-mode="true"] #panel-tokens,
+html[data-ag-lite-mode="true"] .ctx-radial-orb,
+html[data-ag-lite-mode="true"] .ctx-radial-menu,
+html[data-ag-lite-mode="true"] .ctx-radial-item,
+html[data-ag-lite-mode="true"] .composer-status-bar,
+html[data-ag-lite-mode="true"] #composer-status-bar,
+html[data-ag-lite-mode="true"] .dock-aux-context-bar,
+html[data-ag-lite-mode="true"] #dock-aux-context-bar,
+html[data-ag-lite-mode="true"] .ag-mini-float-card,
+html[data-ag-lite-mode="true"] .ag-status-pill-shell,
+html[data-ag-lite-mode="true"] .ag-tooltip,
+html[data-ag-lite-mode="true"] .ctx-popover,
+html[data-ag-lite-mode="true"] .ag-context-menu,
+html[data-ag-lite-mode="true"] .ag-modal-surface,
+html[data-ag-lite-mode="true"] [role="dialog"],
+html[data-ag-lite-mode="true"] [role="menu"],
+html[data-ag-lite-mode="true"] [data-ag-meter-overlay="true"],
+:host([data-ag-lite-mode="true"]) .ag-bar,
+:host([data-ag-lite-mode="true"]) .panel,
+:host([data-ag-lite-mode="true"]) #panel,
+:host([data-ag-lite-mode="true"]) #panel-quota,
+:host([data-ag-lite-mode="true"]) #panel-tokens,
+:host([data-ag-lite-mode="true"]) .ctx-radial-orb,
+:host([data-ag-lite-mode="true"]) .ctx-radial-menu,
+:host([data-ag-lite-mode="true"]) .ctx-radial-item,
+:host([data-ag-lite-mode="true"]) .composer-status-bar,
+:host([data-ag-lite-mode="true"]) #composer-status-bar,
+:host([data-ag-lite-mode="true"]) .dock-aux-context-bar,
+:host([data-ag-lite-mode="true"]) #dock-aux-context-bar,
+:host([data-ag-lite-mode="true"]) .ag-mini-float-card,
+:host([data-ag-lite-mode="true"]) .ag-status-pill-shell,
+:host([data-ag-lite-mode="true"]) .ag-tooltip,
+:host([data-ag-lite-mode="true"]) .ctx-popover,
+:host([data-ag-lite-mode="true"]) .ag-context-menu,
+:host([data-ag-lite-mode="true"]) .ag-modal-surface,
+:host([data-ag-lite-mode="true"]) [role="dialog"],
+:host([data-ag-lite-mode="true"]) [role="menu"],
+:host-context(html[data-ag-lite-mode="true"]) .ag-bar,
+:host-context(html[data-ag-lite-mode="true"]) .panel,
+:host-context(html[data-ag-lite-mode="true"]) #panel,
+:host-context(html[data-ag-lite-mode="true"]) #panel-quota,
+:host-context(html[data-ag-lite-mode="true"]) #panel-tokens,
+:host-context(html[data-ag-lite-mode="true"]) .ctx-radial-orb,
+:host-context(html[data-ag-lite-mode="true"]) .ctx-radial-menu,
+:host-context(html[data-ag-lite-mode="true"]) .ctx-radial-item,
+:host-context(html[data-ag-lite-mode="true"]) .composer-status-bar,
+:host-context(html[data-ag-lite-mode="true"]) #composer-status-bar,
+:host-context(html[data-ag-lite-mode="true"]) .dock-aux-context-bar,
+:host-context(html[data-ag-lite-mode="true"]) #dock-aux-context-bar,
+:host-context(html[data-ag-lite-mode="true"]) .ag-mini-float-card,
+:host-context(html[data-ag-lite-mode="true"]) .ag-status-pill-shell,
+:host-context(html[data-ag-lite-mode="true"]) .ag-tooltip,
+:host-context(html[data-ag-lite-mode="true"]) .ctx-popover,
+:host-context(html[data-ag-lite-mode="true"]) .ag-context-menu,
+:host-context(html[data-ag-lite-mode="true"]) .ag-modal-surface,
+:host-context(html[data-ag-lite-mode="true"]) [role="dialog"],
+:host-context(html[data-ag-lite-mode="true"]) [role="menu"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-color: var(--ag-panel-card, var(--ag-unified-bg, #18181c)) !important;
+  border-color: var(--ag-border-panel, rgba(255, 255, 255, 0.14)) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28) !important;
+}
+
+html[data-ag-lite-mode="true"].light-theme .ag-bar,
+html[data-ag-lite-mode="true"].light-theme .panel,
+html[data-ag-lite-mode="true"].light-theme #panel,
+html[data-ag-lite-mode="true"].light-theme #panel-quota,
+html[data-ag-lite-mode="true"].light-theme #panel-tokens,
+html[data-ag-lite-mode="true"].light-theme .ctx-radial-orb,
+html[data-ag-lite-mode="true"].light-theme .ctx-radial-menu,
+html[data-ag-lite-mode="true"].light-theme .composer-status-bar,
+html[data-ag-lite-mode="true"].light-theme .dock-aux-context-bar,
+html[data-ag-lite-mode="true"].light-theme .ag-mini-float-card,
+html[data-ag-lite-mode="true"].light-theme .ag-status-pill-shell,
+html[data-ag-lite-mode="true"].light-theme .ag-tooltip,
+html[data-ag-lite-mode="true"].light-theme .ctx-popover,
+html[data-ag-lite-mode="true"].light-theme .ag-context-menu,
+html[data-ag-lite-mode="true"].light-theme [role="dialog"],
+html[data-ag-lite-mode="true"].light-theme [role="menu"],
+html[data-ag-lite-mode="true"].ag-dynbg-light .ag-bar,
+html[data-ag-lite-mode="true"].ag-dynbg-light .panel,
+html[data-ag-lite-mode="true"].ag-dynbg-light .ctx-radial-orb,
+html[data-ag-lite-mode="true"].ag-dynbg-light .dock-aux-context-bar,
+html[data-ag-lite-mode="true"].ag-dynbg-light .ag-status-pill-shell,
+:host([data-ag-lite-mode="true"][data-theme="light"]:not([data-panel-tone="dark"])) .ag-bar,
+:host([data-ag-lite-mode="true"][data-theme="light"]:not([data-panel-tone="dark"])) .panel,
+:host([data-ag-lite-mode="true"][data-theme="light"]:not([data-panel-tone="dark"])) #panel,
+:host([data-ag-lite-mode="true"][data-theme="light"]:not([data-panel-tone="dark"])) #panel-quota,
+:host([data-ag-lite-mode="true"][data-theme="light"]:not([data-panel-tone="dark"])) #panel-tokens,
+:host([data-ag-lite-mode="true"][data-theme="light"]:not([data-panel-tone="dark"])) .ctx-radial-orb,
+:host([data-ag-lite-mode="true"][data-theme="light"]:not([data-panel-tone="dark"])) .ctx-radial-menu,
+:host([data-ag-lite-mode="true"][data-theme="light"]:not([data-panel-tone="dark"])) .composer-status-bar,
+:host([data-ag-lite-mode="true"][data-theme="light"]:not([data-panel-tone="dark"])) .dock-aux-context-bar,
+:host([data-ag-lite-mode="true"][data-theme="light"]:not([data-panel-tone="dark"])) .ag-mini-float-card,
+:host([data-ag-lite-mode="true"][data-theme="light"]:not([data-panel-tone="dark"])) .ag-status-pill-shell,
+:host([data-ag-lite-mode="true"][data-theme="light"]:not([data-panel-tone="dark"])) .ag-tooltip,
+:host([data-ag-lite-mode="true"][data-theme="light"]:not([data-panel-tone="dark"])) .ctx-popover,
+:host([data-ag-lite-mode="true"][data-theme="light"]:not([data-panel-tone="dark"])) .ag-context-menu,
+:host([data-ag-lite-mode="true"][data-theme="light"]:not([data-panel-tone="dark"])) [role="dialog"],
+:host([data-ag-lite-mode="true"][data-theme="light"]:not([data-panel-tone="dark"])) [role="menu"],
+:host([data-ag-lite-mode="true"][data-panel-tone="light"]) .ag-bar,
+:host([data-ag-lite-mode="true"][data-panel-tone="light"]) .panel,
+:host([data-ag-lite-mode="true"][data-panel-tone="light"]) #panel,
+:host([data-ag-lite-mode="true"][data-panel-tone="light"]) #panel-quota,
+:host([data-ag-lite-mode="true"][data-panel-tone="light"]) #panel-tokens,
+:host([data-ag-lite-mode="true"][data-panel-tone="light"]) .ctx-radial-orb,
+:host([data-ag-lite-mode="true"][data-panel-tone="light"]) .ctx-radial-menu,
+:host([data-ag-lite-mode="true"][data-panel-tone="light"]) .composer-status-bar,
+:host([data-ag-lite-mode="true"][data-panel-tone="light"]) .dock-aux-context-bar,
+:host([data-ag-lite-mode="true"][data-panel-tone="light"]) .ag-mini-float-card,
+:host([data-ag-lite-mode="true"][data-panel-tone="light"]) .ag-status-pill-shell,
+:host([data-ag-lite-mode="true"][data-panel-tone="light"]) .ag-tooltip,
+:host([data-ag-lite-mode="true"][data-panel-tone="light"]) .ctx-popover,
+:host([data-ag-lite-mode="true"][data-panel-tone="light"]) .ag-context-menu,
+:host([data-ag-lite-mode="true"][data-panel-tone="light"]) [role="dialog"],
+:host([data-ag-lite-mode="true"][data-panel-tone="light"]) [role="menu"],
+:host-context(html[data-ag-lite-mode="true"]):host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-bar,
+:host-context(html[data-ag-lite-mode="true"]):host([data-theme="light"]:not([data-panel-tone="dark"])) .panel,
+:host-context(html[data-ag-lite-mode="true"]):host([data-theme="light"]:not([data-panel-tone="dark"])) .ctx-radial-orb,
+:host-context(html[data-ag-lite-mode="true"]):host([data-panel-tone="light"]) .ag-bar,
+:host-context(html[data-ag-lite-mode="true"]):host([data-panel-tone="light"]) .panel,
+:host-context(html[data-ag-lite-mode="true"]):host([data-panel-tone="light"]) .ctx-radial-orb {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-color: var(--ag-panel-card, var(--ag-host-card, #fcfcfd)) !important;
+  border-color: var(--ag-host-control-border, rgba(15, 23, 42, 0.14)) !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.1) !important;
+}
+
+:host([data-ag-lite-mode="true"]) *:not([data-ag-code-collapse-bar]):not(.ag-cc-chevron-btn):not(.ag-cc-chevron-svg):not(.ag-cc-copy-btn):not([data-ag-cc-action]),
+:host-context(html[data-ag-lite-mode="true"]) *:not([data-ag-code-collapse-bar]):not(.ag-cc-chevron-btn):not(.ag-cc-chevron-svg):not(.ag-cc-copy-btn):not([data-ag-cc-action]) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-ag-lite-mode="true"] .ag-om-skeleton,
+html[data-ag-lite-mode="true"] .ag-compact-ring-pulse,
+html[data-ag-lite-mode="true"] .ag-quota-badge-syncing,
+html[data-ag-lite-mode="true"] .ag-quota-cell-scanning,
+html[data-ag-lite-mode="true"] .ag-qb-colon-blink,
+html[data-ag-lite-mode="true"] .ag-cli-dot,
+:host([data-ag-lite-mode="true"]) .ag-om-skeleton,
+:host([data-ag-lite-mode="true"]) .ag-compact-ring-pulse,
+:host([data-ag-lite-mode="true"]) .ag-quota-badge-syncing,
+:host([data-ag-lite-mode="true"]) .ag-quota-cell-scanning,
+:host([data-ag-lite-mode="true"]) .ag-qb-colon-blink,
+:host([data-ag-lite-mode="true"]) .ag-cli-dot,
+:host-context(html[data-ag-lite-mode="true"]) .ag-om-skeleton,
+:host-context(html[data-ag-lite-mode="true"]) .ag-compact-ring-pulse,
+:host-context(html[data-ag-lite-mode="true"]) .ag-quota-badge-syncing,
+:host-context(html[data-ag-lite-mode="true"]) .ag-quota-cell-scanning,
+:host-context(html[data-ag-lite-mode="true"]) .ag-qb-colon-blink,
+:host-context(html[data-ag-lite-mode="true"]) .ag-cli-dot {
+  animation: none !important;
+}
+
+:host([data-ag-lite-mode="true"]) .panel,
+:host([data-ag-lite-mode="true"]) .card,
+:host([data-ag-lite-mode="true"]) .ctx-radial-menu,
+:host([data-ag-lite-mode="true"]) .ag-bar,
+:host-context(html[data-ag-lite-mode="true"]) .panel,
+:host-context(html[data-ag-lite-mode="true"]) .card,
+:host-context(html[data-ag-lite-mode="true"]) .ctx-radial-menu,
+:host-context(html[data-ag-lite-mode="true"]) .ag-bar {
+  animation: none !important;
+  transition-duration: 60ms !important;
+}
+
+html[data-ag-lite-mode="true"] [data-ag-code-collapse-bar="true"] .ag-cc-chevron-svg {
+  transform: rotate(var(--ag-cc-chevron-rot, 0deg));
+}
+
+html[data-ag-lite-mode="true"] [data-ag-code-collapse-bar="true"] button.ag-cc-btn.ag-cc-copy-btn[data-ag-cc-copied="true"] {
+  background: var(--ag-cc-copy-ok-bg, #2E342B);
+  color: var(--ag-cc-copy-ok-fg, #7FB766);
+}
