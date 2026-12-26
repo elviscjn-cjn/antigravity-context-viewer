@@ -1,20 +1,20 @@
-# v1.1.84
+# v1.1.85
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.84_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.84_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.84_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.84.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.85_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.85_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.85_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.85.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **实时工作步骤与思考秒表 31 种非英语语言母语级本地化全覆盖**. 为 `work-steps-translator` 的 `0ms` 同步秒表快路径、动作前缀、子代理类型、消息来往与固定摘要子句补齐全部 31 种非英语支持语种的母语自然语序模板与动态思考折叠头匹配, 消除非中文界面语言下误回退简体中文的问题, 并修复宿主重写回同英文原文时的重翻触发.
-- **Webhook 加密代理隧道 DNS SSRF 预检协调与冷启动系统代理异步预热**. 在 HTTPS 代理隧道模式下对官方固定公网 Webhook 平台域名的本地无外网 DNS 不可解析错误安全交由远端代理隧道解析 (并由本机 TLS 严格校验证书 SNI/SAN), 同时保持自定义域名、DNS 超时与私网/回环/元数据网段 IP 的建连前拦截; 补齐冷启动首次告警系统代理异步预热与全路径 `tunnelSocket` 无泄漏销毁.
-- **双端 CDP WebSocket 明文回环协议与隔离上下文清理安全收口**. 统一收紧 `live-i18n` 与 `live-host` 的本地 CDP 调试端点校验为严格明文 `ws:`、无账密凭据、显式端口 `1..65535` 及精确 IPv4/IPv6 回环地址 (拒绝 Zone ID、非回环与混淆 IP), 在 `/json/list` 与 `DevToolsActivePort` Browser WS 管道全入口阻断异常 URL, 并加固隔离上下文枚举在异常/超时分支下的监听器与 `Runtime.disable` 清理, 并继续优化.
+- **Windows 媒体同级图库隐藏 / 系统属性过滤与 `>4000` 超大目录单遍流式切片修复**. 在未启用实验性 `node:ffi` 的默认 Node 22/24 运行时下恢复单遍 UTF-16LE 流式扫描 (显式锁定 `windowsHide: true` 与 `cwd` 字面目录隔离防注入), 精准过滤 `+H` / `+S` 与重解析点并保持隐藏目标自身打开时的缓存隔离; 对 `>=248` 超长路径或受限环境自动平滑回退 `opendir` 单遍流式窗口, 同时保留可选 `node:ffi` 零子进程快路径.
+- **自定义模型单槽位锚定、多档退化清理与槽位冲突自愈调和**. 精确区分多档模式切回单模型时的历史残留 (`levelSlots` / 退化 `levels`) 与干净单槽位模型的 `baseEffort` 锚定, 在清理退化孤儿字段的同时确保单槽位模型内联切至 `none` 或编辑再保存前后 `slug` 恒定且可随时切回推理档位; 多档移除旧主档位时自动重锚并自愈冲突子槽位.
+- **独立会话原型面板包原处二次点击 Toggle 双轨镜像同步与导航单链节流校准**. 对齐 `proto-pack-c` 与 `full-session-panel` 内嵌副本的文件热点目录及画布块原处二次点击收起交互 (保留跨目录同名文件唯一规范化路径消歧与轻量省内存模式联动), 并完善命令面板导航栏布局切换按钮的单定时器链式早停校准保护, 并继续优化.
 
 ### 致谢
 
@@ -22,27 +22,39 @@
 
 </details>
 
-<details id="v1184-en">
+<details id="v1185-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.84_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.84_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.84_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.84.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.85_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.85_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.85_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.85.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **31-Language Native Work-Steps Timer, Subagent Message & Header Localization**. Expanded `work-steps-translator` `0ms` synchronous timer fast-paths, action prefixes, subagent labels, message headers, and collapsible thought-header matchers across all 31 non-English supported languages with language-family word-order templates, eliminating fallback to Simplified Chinese on non-Chinese locales and fixing re-translation when the host rewrites identical English text.
-- **Webhook Proxy Tunnel DNS SSRF Precheck Reconciliation & Cold-Start System Proxy Warmup**. Allowed trusted public Webhook endpoints (Telegram, Discord, Slack, Bark, Feishu/Lark, WeCom, DingTalk) to delegate local `ENOTFOUND` / `EAI_AGAIN` resolution through HTTPS proxy tunnels with strict local TLS SNI/SAN verification while blocking private/loopback/metadata IPs, DNS timeouts, and untrusted custom hosts; added cold-start `ensureSystemProxyDetectedAsync` warmup and deterministic `tunnelSocket` teardown.
-- **Strict Plaintext `ws:` Loopback CDP Endpoint Guards & Isolated Context Cleanup**. Unified `live-i18n` and `live-host` CDP endpoint validation to enforce plaintext `ws:`, zero credentials, explicit `1..65535` ports, and exact IPv4/IPv6 loopback literals across `/json/list` and `DevToolsActivePort` Browser WS discovery, while hardening `withIsolatedExecutionContexts` listener and `Runtime.disable` cleanup across error and timeout paths, with continued optimizations.
+- **Windows Hidden/System Media Attribute Filtering & `>4000` Single-Pass Streaming Window**. Restored single-pass UTF-16LE streaming directory listing on default Node 22/24 runtimes without `node:ffi` (enforcing inline `windowsHide: true` and literal `cwd` isolation) to filter `+H` / `+S` / reparse attributes while preserving normal sibling cache isolation when opening a hidden target directly; smoothly falls back to single-pass `opendir` on `>=248` long paths or restricted shells while keeping the optional `node:ffi` fast path.
+- **Custom Model `baseEffort` & `levelSlots` State Hygiene Across Single, Grouped & Inline Modes**. Reconciled orphan `baseEffort` / `levelSlots` cleanup when downgrading grouped multi-effort models to single-model mode while preserving `baseEffort` slug stability and `supportsEffort` recovery when clean single-slot models switch inline to `none`; added automatic `baseEffort` re-anchoring and non-conflicting sub-slot self-healing.
+- **Standalone Proto-Pack Toggle Parity & Chained Navigation Layout Throttle**. Synchronized second-click in-place preview toggle dismissal across `proto-pack-c` and `full-session-panel` (preserving normalized path disambiguation for duplicate basenames and Lite Mode suspension), paired with single-timer chained early-stop layout calibration in `command-palette-and-nav`, with continued optimizations.
 
 ### Credits
 
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.85 - 2026-12-26
+
+### 简体中文
+- 修复默认 Node 22/24 无 `node:ffi` 运行时下 Windows 媒体同级图库的 `+H` / `+S` 隐藏系统属性过滤与 `>4000` 超大目录单遍流式居中窗口, 对 `>=248` 超长路径及受限环境平滑回退 `opendir`.
+- 调和自定义模型多档退化单模型时的孤儿 `baseEffort` / `levelSlots` 清理与干净单槽位模型内联切至 `none` 的 `slug` 恒定锚定, 并支持冲突子槽位自动重分配自愈.
+- 对齐独立 `proto-pack-c` 与 `full-session-panel` 内嵌副本的文件热点原处二次点击 Toggle 收起逻辑, 并完善命令面板导航布局切换按钮的单链早停节流校验, 并继续优化.
+
+### English
+- Restored Windows `+H` / `+S` hidden/system media filtering and `>4000` single-pass UTF-16LE streaming sibling windows on default Node 22/24 runtimes without `node:ffi`, with seamless `opendir` fallback on `>=248` long paths.
+- Reconciled custom-model orphan `baseEffort` / `levelSlots` cleanup on grouped-to-single downgrades with stable `baseEffort` slug anchoring across inline `none` switches and automatic sub-slot conflict healing.
+- Synchronized second-click in-place preview toggle dismissal between standalone `proto-pack-c` and `full-session-panel`, and aligned single-timer chained early-stop layout calibration in `command-palette-and-nav`, with continued optimizations.
 
 ## v1.1.84 - 2026-12-26
 

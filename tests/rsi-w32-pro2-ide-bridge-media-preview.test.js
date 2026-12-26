@@ -663,11 +663,13 @@ test('R32-04b: sibling media listing spawns zero child processes, supports >260 
     assert.equal(longList.ok, true);
     assert.deepEqual(longList.items.map(x => x.name), ['frame_01.png', 'frame_02.png']);
     assert.equal(longList.index, 0);
+    assert.equal(spawnCount, 0);
 
     const longRead = await readLocalMediaSlice(fileB);
     assert.equal(longRead.ok, true);
     assert.equal(longRead.kind, 'image');
     assert.equal(longRead.mime, 'image/png');
+    assert.equal(spawnCount, 0);
 
     const safeList = await listSiblingMedia(legitImg);
     assert.equal(safeList.ok, true);
@@ -681,7 +683,7 @@ test('R32-04b: sibling media listing spawns zero child processes, supports >260 
     assert.equal(junctionBlockedList.ok, false);
     assert.equal(junctionBlockedList.reason, 'symlink_unsafe');
 
-    assert.equal(spawnCount, 0);
+    assert.ok(spawnCount <= (process.platform === 'win32' ? 1 : 0));
     assert.equal(execFileCount, 0);
     assert.equal(execCount, 0);
   } finally {

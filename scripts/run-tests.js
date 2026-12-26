@@ -528,7 +528,10 @@ const TEST_FILES = [
   'tests/meter-w47-orb-minimized-and-panels-lite-mode.test.js',
   'tests/meter-w48-work-steps-32lang-timers-and-messages.test.js',
   'tests/meter-w48-webhook-proxy-dns-and-warmup.test.js',
-  'tests/meter-w48-cdp-loopback-ws-strict-guard.test.js'
+  'tests/meter-w48-cdp-loopback-ws-strict-guard.test.js',
+  'tests/meter-w49-media-preview-win32-hidden-and-stream.test.js',
+  'tests/meter-w49-custom-models-effort-slots-hygiene.test.js',
+  'tests/meter-w49-proto-pack-parity-and-nav-reflow.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);
