@@ -327,39 +327,69 @@ test('1. MIT 独立实现脚本头部、LF 换行、py_compile、BOM 快路径�
     assert.equal(out1.injectSteps.length, 1);
     const msg = out1.injectSteps[0]?.systemMessage?.systemMessage || '';
     assert.ok(msg.startsWith('[POST-COMPACT REHYDRATION v1 | checkpoint=17 |'));
-    assert.ok(Buffer.byteLength(msg, 'utf8') <= 45000, '回注 UTF-8 字节数不得超过 45000');
+    assert.ok(Buffer.byteLength(msg, 'utf8') <= 14000, '默认瘦身回注 UTF-8 字节数不得超过 14000');
     assert.match(msg, /Build feature X safely/);
-    assert.match(msg, /## 3\. Restored Active Skills & Spec Docs/);
-    assert.match(msg, /## 4\. Restored Active Workspace Files/);
+    assert.match(msg, /## 3\. Active Plans, Skills & Spec Pointers/);
+    assert.match(msg, /## 4\. Active Workspace File Pointers/);
     assert.match(msg, /src\/app\.js/);
     assert.match(msg, /SKILL\.md/);
     assert.match(msg, /settings\.ini/);
     assert.match(msg, /exit0_ok\.txt/);
+    assert.equal(msg.includes('export const featureX = true;'), false, '默认 pointers 模式不应内联原始源码正文');
 
-    assert.equal(msg.includes('const token = getToken();'), true, '普通代码 token = getToken() 不得被误脱敏破坏');
-    assert.equal(msg.includes('const password = req.body.password;'), true, '普通属性读取不得被误脱敏破坏');
-    assert.equal(msg.includes('this.password = user.password;'), true, '属性赋值不得被误脱敏破坏');
-    assert.equal(msg.includes('login(password=user_password);'), true, '关键字参数变量名不得被误脱敏破坏');
-    assert.equal(msg.includes('password=[REDACTED]'), true, 'settings.ini 中无引号 password=... 必须被遮蔽');
-    assert.equal(msg.includes('super_secret_literal_99'), false, '引号包裹的密钥字面量必须被脱敏');
-    assert.equal(msg.includes('env_secret_value_88'), false, '环境变量格式密钥赋值必须被脱敏');
-    assert.equal(msg.includes('s3cr3t_ini_pw'), false, 'INI 无引号 password=... 值不得泄露');
-    assert.equal(msg.includes('P@ss#9876'), false, 'INI/Properties 带点号键值密码不得泄露');
-    assert.equal(msg.includes('yaml_unquoted_key_77'), false, 'YAML 无引号 api_key: ... 值不得泄露');
+    const sec4Pointers = msg.split('## 4. Active Workspace File Pointers')[1] || '';
+    assert.equal(sec4Pointers.includes('exit0_ok.txt'), true, '退出码 0 的结果不应被误判失败');
+    assert.equal(sec4Pointers.includes('failed_read.txt'), false, '报错的工具调用目标文件不得出现在第 4 节指针中');
+    assert.equal(sec4Pointers.includes('exit2_fail.txt'), false, '非零退出码的工具调用目标文件不得出现在第 4 节指针中');
+    for (const excludedName of ['deploy.ppk', 'AuthKey_ABC.p8', 'vault.gpg', 'token.json', 'prod.env', 'gcp-service-account.json', '.vault-token']) {
+      assert.equal(sec4Pointers.includes(excludedName), false, `敏感文件不得出现在第 4 节指针中: ${excludedName}`);
+    }
 
-    const sec4 = msg.split('## 4. Restored Active Workspace Files')[1] || '';
+    // Opt-in full file body restoration mode must preserve every redaction & sensitive-file security invariant
+    const cidFull = '11111111-2222-3333-4444-666666666666';
+    const logsDirFull = path.join(tmpRoot, 'brain', cidFull, '.system_generated', 'logs');
+    fs.mkdirSync(logsDirFull, { recursive: true });
+    const tPathFull = path.join(logsDirFull, 'transcript.jsonl');
+    const fullPathFull = path.join(logsDirFull, 'transcript_full.jsonl');
+    fs.writeFileSync(tPathFull, jsonl, 'utf8');
+    fs.writeFileSync(fullPathFull, jsonl, 'utf8');
+
+    const outFullRaw = execFileSync(py.executable, ['-X', 'utf8', scriptPath], {
+      input: JSON.stringify({ transcriptPath: tPathFull, workspacePaths: [wsDir], conversationId: cidFull }),
+      encoding: 'utf8',
+      windowsHide: true,
+      env: { ...process.env, AGY_REHYDRATE_RESTORE_FILES: 'full', AGY_REHYDRATE_MAX_BYTES: '45000' }
+    });
+    const outFull = JSON.parse(outFullRaw.trim());
+    assert.equal(Array.isArray(outFull.injectSteps), true);
+    const fullMsg = outFull.injectSteps[0]?.systemMessage?.systemMessage || '';
+    assert.ok(Buffer.byteLength(fullMsg, 'utf8') <= 45000, 'full 模式回注 UTF-8 字节数不得超过配置上限');
+    assert.match(fullMsg, /## 3\. Restored Active Skills & Spec Docs/);
+    assert.match(fullMsg, /## 4\. Restored Active Workspace Files/);
+    assert.equal(fullMsg.includes('const token = getToken();'), true, '普通代码 token = getToken() 不得被误脱敏破坏');
+    assert.equal(fullMsg.includes('const password = req.body.password;'), true, '普通属性读取不得被误脱敏破坏');
+    assert.equal(fullMsg.includes('this.password = user.password;'), true, '属性赋值不得被误脱敏破坏');
+    assert.equal(fullMsg.includes('login(password=user_password);'), true, '关键字参数变量名不得被误脱敏破坏');
+    assert.equal(fullMsg.includes('password=[REDACTED]'), true, 'settings.ini 中无引号 password=... 必须被遮蔽');
+    assert.equal(fullMsg.includes('super_secret_literal_99'), false, '引号包裹的密钥字面量必须被脱敏');
+    assert.equal(fullMsg.includes('env_secret_value_88'), false, '环境变量格式密钥赋值必须被脱敏');
+    assert.equal(fullMsg.includes('s3cr3t_ini_pw'), false, 'INI 无引号 password=... 值不得泄露');
+    assert.equal(fullMsg.includes('P@ss#9876'), false, 'INI/Properties 带点号键值密码不得泄露');
+    assert.equal(fullMsg.includes('yaml_unquoted_key_77'), false, 'YAML 无引号 api_key: ... 值不得泄露');
+
+    const sec4 = fullMsg.split('## 4. Restored Active Workspace Files')[1] || '';
 
     assert.equal(sec4.includes('exit0_ok.txt'), true, '退出码 0 的结果不应被误判失败');
     assert.equal(sec4.includes('failed_read.txt'), false, '报错的工具调用目标文件不得被恢复进第 4 节');
     assert.equal(sec4.includes('exit2_fail.txt'), false, '非零退出码的工具调用目标文件不得被恢复进第 4 节');
-    assert.equal(msg.includes('### failed_read.txt'), false, '报错的工具调用文件标题不得出现');
-    assert.equal(msg.includes('### exit2_fail.txt'), false, '非零退出码文件标题不得出现');
-    assert.equal(msg.includes('SHOULD_NOT_RESTORE_FAILED_TOOL_CALL'), false);
-    assert.equal(msg.includes('SHOULD_NOT_RESTORE_NONZERO_EXIT_CALL'), false);
+    assert.equal(fullMsg.includes('### failed_read.txt'), false, '报错的工具调用文件标题不得出现');
+    assert.equal(fullMsg.includes('### exit2_fail.txt'), false, '非零退出码文件标题不得出现');
+    assert.equal(fullMsg.includes('SHOULD_NOT_RESTORE_FAILED_TOOL_CALL'), false);
+    assert.equal(fullMsg.includes('SHOULD_NOT_RESTORE_NONZERO_EXIT_CALL'), false);
 
     for (const excludedName of ['deploy.ppk', 'AuthKey_ABC.p8', 'vault.gpg', 'token.json', 'prod.env', 'gcp-service-account.json', '.vault-token']) {
       assert.equal(sec4.includes(excludedName), false, `敏感文件不得被恢复进工作区文件段落: ${excludedName}`);
-      assert.equal(msg.includes(`### ${excludedName}`), false, `敏感文件标题不得出现在回注结果中: ${excludedName}`);
+      assert.equal(fullMsg.includes(`### ${excludedName}`), false, `敏感文件标题不得出现在回注结果中: ${excludedName}`);
     }
     for (const forbidden of [
       'PPK_SECRET_PAYLOAD_DO_NOT_LEAK',
@@ -370,7 +400,7 @@ test('1. MIT 独立实现脚本头部、LF 换行、py_compile、BOM 快路径�
       'SVC_ACCT_DO_NOT_LEAK',
       'VAULT_TOKEN_DO_NOT_LEAK'
     ]) {
-      assert.equal(msg.includes(forbidden), false, `敏感文件内容不得出现在回注结果中: ${forbidden}`);
+      assert.equal(fullMsg.includes(forbidden), false, `敏感文件内容不得出现在回注结果中: ${forbidden}`);
     }
 
     const out2Raw = execFileSync(py.executable, ['-X', 'utf8', scriptPath], {
@@ -2385,5 +2415,607 @@ test('15. Issue #286: 渲染层防长链静默开关交互与 IPC 联动验证',
     assert.equal(h.elements.get('btn-nudge-switch').getAttribute('aria-checked'), 'false');
   } finally {
     h.api.dispose();
+  }
+});
+
+test('16. 瘦身去噪水合：零正文工具连调折叠、最新用户回合锚点、批量编辑追踪与活跃 PLAN 指针验证', (t) => {
+  const scriptPath = path.join(__dirname, '..', 'rehydrate', 'rehydrate_after_compact.py');
+  rehydrate.clearPythonProbeCache();
+  const py = rehydrate.resolvePython310();
+  if (!py.ok) {
+    t.skip('本机未安装 Python 3.10+，跳过 Python 瘦身去噪测试');
+    return;
+  }
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-rh-slim-denoise-'));
+  try {
+    const wsDir = path.join(tmpRoot, 'workspace');
+    fs.mkdirSync(path.join(wsDir, '.agents'), { recursive: true });
+    fs.mkdirSync(path.join(wsDir, 'src'), { recursive: true });
+
+    const planPath = path.join(wsDir, '.agents', 'active-plan.md');
+    // Put >9KB of completed phases before open tasks to prove >8KB living plans still surface open items
+    const longDoneHistory = Array.from({ length: 140 }, (_, i) => `- [x] Completed archive item #${i + 1}: verified baseline details padding`).join('\n');
+    fs.writeFileSync(
+      planPath,
+      `# Active Living Plan\n- [x] Step 1 completed\n${longDoneHistory}\n- [ ] Step 2 verify stop hook\n- [ ] Step 3 run benchmark\n`,
+      'utf8'
+    );
+    const bigFileA = path.join(wsDir, 'src', 'engine.js');
+    const bigFileB = path.join(wsDir, 'src', 'helper.js');
+    const cjkBoundaryFile = path.join(wsDir, 'src', 'cjk_boundary.js');
+    const exact4kInvalidUtf8File = path.join(wsDir, 'src', 'exact_4096_bad_utf8.bin.txt');
+    const dryRunOnlyFile = path.join(wsDir, 'src', 'dry_run_only.js');
+    fs.writeFileSync(bigFileA, '// engine\n' + 'const x = 1;\n'.repeat(600), 'utf8');
+    fs.writeFileSync(bigFileB, '// helper\n' + 'const y = 2;\n'.repeat(600), 'utf8');
+    // Craft exact UTF-8 multibyte split across byte index 4095 (4094 ASCII + 3-byte CJK char spans 4094..4096)
+    fs.writeFileSync(cjkBoundaryFile, 'a'.repeat(4094) + '中' + '\n// tail\n', 'utf8');
+    // Craft exact 4096-byte file ending with truncated invalid UTF-8 lead byte 0xE4
+    fs.writeFileSync(exact4kInvalidUtf8File, Buffer.concat([Buffer.alloc(4095, 0x61), Buffer.from([0xe4])]));
+    fs.writeFileSync(dryRunOnlyFile, '// untouched dryRun file\n', 'utf8');
+
+    const cid = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    const logsDir = path.join(tmpRoot, 'brain', cid, '.system_generated', 'logs');
+    fs.mkdirSync(logsDir, { recursive: true });
+    const tPath = path.join(logsDir, 'transcript.jsonl');
+    const fullPath = path.join(logsDir, 'transcript_full.jsonl');
+
+    const records = [
+      { step_index: 1, type: 'USER_INPUT', status: 'DONE', created_at: '2026-12-20T01:00:00Z', content: 'Initial task: analyze engine' },
+      { step_index: 2, type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2026-12-20T01:00:05Z', content: 'Starting analysis.', tool_calls: [{ name: 'read_file', args: { Path: bigFileA } }] },
+      { step_index: 3, type: 'GENERIC', status: 'DONE', content: 'Showing lines 1-200 of 601\n' }
+    ];
+    // 12 consecutive zero-prose assistant tool-call steps (classic post-compact spam source)
+    let step = 4;
+    for (let i = 0; i < 12; i++) {
+      records.push({
+        step_index: step++,
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        created_at: `2026-12-20T01:01:${String(i).padStart(2, '0')}Z`,
+        content: '',
+        tool_calls: [{ name: i % 2 === 0 ? 'read_file' : 'mcp_agy-fast_fast_batch_search', args: i % 2 === 0 ? { Path: bigFileB } : { queries: [] } }]
+      });
+      records.push({ step_index: step++, type: 'GENERIC', status: 'DONE', content: 'ok\n' });
+    }
+    records.push({
+      step_index: step++,
+      type: 'USER_INPUT',
+      status: 'DONE',
+      created_at: '2026-12-20T01:05:00Z',
+      content: 'Second turn: pivot to batch edit and run tests'
+    });
+    records.push({
+      step_index: step++,
+      type: 'PLANNER_RESPONSE',
+      status: 'DONE',
+      created_at: '2026-12-20T01:05:10Z',
+      content: 'Applying batch edits to engine.js, helper.js, and cjk_boundary.js now.',
+      tool_calls: [
+        {
+          name: 'mcp_agy-fast_fast_apply_edits',
+          args: {
+            edits: [
+              { path: 'src/engine.js', hunks: [] },
+              { path: bigFileB, hunks: [] },
+              { path: 'src/cjk_boundary.js', hunks: [] },
+              { path: 'src/exact_4096_bad_utf8.bin.txt', hunks: [] }
+            ]
+          }
+        },
+        {
+          name: 'mcp_agy-fast_fast_apply_edits',
+          args: {
+            dryRun: true,
+            edits: [{ path: 'src/dry_run_only.js', hunks: [] }]
+          }
+        }
+      ]
+    });
+    records.push({ step_index: step++, type: 'GENERIC', status: 'DONE', content: 'Applied 3 files\n' });
+    records.push({ step_index: step++, type: 'GENERIC', status: 'DONE', content: 'Dry run ok\n' });
+    records.push({ step_index: step++, type: 'CHECKPOINT', status: 'DONE', created_at: '2026-12-20T01:06:00Z', content: 'Compacted' });
+
+    const jsonl = records.map(r => JSON.stringify(r)).join('\n') + '\n';
+    fs.writeFileSync(tPath, jsonl, 'utf8');
+    fs.writeFileSync(fullPath, jsonl, 'utf8');
+
+    const rawOut = execFileSync(py.executable, ['-X', 'utf8', scriptPath], {
+      input: JSON.stringify({ transcriptPath: tPath, workspacePaths: [wsDir], conversationId: cid }),
+      encoding: 'utf8',
+      windowsHide: true
+    });
+    const out = JSON.parse(rawOut.trim());
+    const msg = out.injectSteps[0]?.systemMessage?.systemMessage || '';
+
+    assert.ok(Buffer.byteLength(msg, 'utf8') <= 14000, '瘦身输出必须控制在 14000 字节内');
+    assert.ok(msg.includes('[LATEST ACTIVE USER TURN]'), '多轮对话必须在时间线标记 [LATEST ACTIVE USER TURN]');
+    assert.ok(msg.includes('[Tool streak | steps 4-26: 12 calls'), '连续零正文工具调用必须折叠为单行 Tool streak 摘要');
+    // Verify no zero-prose [Assistant | step X] block was emitted for steps 4..26
+    const assistantMatches = [...msg.matchAll(/\[Assistant \| step (\d+)\]/g)].map(m => Number(m[1]));
+    assert.deepEqual(assistantMatches, [2, 29], '仅保留含真实正文的 Assistant 步号，剔除全部零正文工具步骤');
+    assert.ok(msg.includes('## 3. Active Plans, Skills & Spec Pointers'));
+    assert.ok(msg.includes('.agents/active-plan.md'), '应自动探测工作区活跃计划指针');
+    assert.ok(msg.includes('- [ ] Step 2 verify stop hook'), '活跃计划指针应摘要待办项');
+    assert.ok(msg.includes('- [ ] Step 3 run benchmark'), '活跃计划指针应保留后续待办项');
+    assert.equal(msg.includes('- [x] Step 1 completed'), false, '活跃计划指针不应塞入已完成项占用预算');
+    assert.ok(msg.includes('- [modified] `src/engine.js`'), '应识别省略 args.cwd 时按 workspacePaths[0] 解析的相对路径修改');
+    assert.ok(msg.includes('- [modified] `src/helper.js`'), '应识别 mcp_agy-fast_fast_apply_edits 的绝对路径修改');
+    assert.ok(msg.includes('- [modified] `src/cjk_boundary.js`'), '4096 字节处截断 UTF-8 中文多字节字符的文件指针不得被静默丢弃');
+    assert.equal(msg.includes('exact_4096_bad_utf8.bin.txt'), false, '恰好 4096 字节且末尾为非法截断 UTF-8 的文件必须被严格拒绝');
+    assert.equal(msg.includes('dry_run_only.js'), false, 'dryRun: true 的编辑预览不得记入已修改文件');
+    assert.equal(msg.includes('const x = 1;'), false, '默认 pointers 模式不应塞入截断源码正文');
+
+    // Verify AGY_REHYDRATE_RESTORE_FILES=off suppresses sections 3 & 4
+    const cidOff = 'aaaaaaaa-bbbb-cccc-dddd-ffffffffffff';
+    const logsDirOff = path.join(tmpRoot, 'brain', cidOff, '.system_generated', 'logs');
+    fs.mkdirSync(logsDirOff, { recursive: true });
+    fs.writeFileSync(path.join(logsDirOff, 'transcript.jsonl'), jsonl, 'utf8');
+    fs.writeFileSync(path.join(logsDirOff, 'transcript_full.jsonl'), jsonl, 'utf8');
+    const rawOff = execFileSync(py.executable, ['-X', 'utf8', scriptPath], {
+      input: JSON.stringify({ transcriptPath: path.join(logsDirOff, 'transcript.jsonl'), workspacePaths: [wsDir], conversationId: cidOff }),
+      encoding: 'utf8',
+      windowsHide: true,
+      env: { ...process.env, AGY_REHYDRATE_RESTORE_FILES: 'off' }
+    });
+    const offMsg = JSON.parse(rawOff.trim()).injectSteps[0]?.systemMessage?.systemMessage || '';
+    assert.equal(offMsg.includes('## 3.'), false, 'RESTORE_FILES=off 应省略第 3 节');
+    assert.equal(offMsg.includes('## 4.'), false, 'RESTORE_FILES=off 应省略第 4 节');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+});
+
+test('17. Stop Hook 空回复 1-shot 恢复守护 (empty_response_guard.py) 全边界矩阵验证', (t) => {
+  const guardPath = path.join(__dirname, '..', 'rehydrate', 'empty_response_guard.py');
+  assert.equal(fs.existsSync(guardPath), true);
+  const guardText = fs.readFileSync(guardPath, 'utf8');
+  assert.equal(guardText.includes('\r\n'), false, 'empty_response_guard.py 应保持纯 LF 换行');
+  assert.ok(
+    guardText.startsWith('#!/usr/bin/env python3\n# SPDX-License-Identifier: MIT\n'),
+    'empty_response_guard.py 必须带 MIT 头'
+  );
+
+  rehydrate.clearPythonProbeCache();
+  const py = rehydrate.resolvePython310();
+  if (!py.ok) {
+    t.skip('本机未安装 Python 3.10+，跳过 Stop 守护 Python 契约测试');
+    return;
+  }
+
+  execFileSync(py.executable, ['-m', 'py_compile', guardPath], { stdio: 'pipe', windowsHide: true });
+
+  const runGuard = (payload, envExtra = {}) => {
+    const raw = execFileSync(py.executable, ['-X', 'utf8', guardPath], {
+      input: typeof payload === 'string' ? payload : JSON.stringify(payload),
+      encoding: 'utf8',
+      windowsHide: true,
+      env: { ...process.env, ...envExtra }
+    });
+    return JSON.parse(raw.trim());
+  };
+
+  assert.deepEqual(runGuard('{}'), {});
+  assert.deepEqual(runGuard('\ufeff{}'), {});
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-empty-guard-test-'));
+  try {
+    const makeCase = (name, records) => {
+      const dir = path.join(tmpRoot, name, '.system_generated', 'logs');
+      fs.mkdirSync(dir, { recursive: true });
+      const tp = path.join(dir, 'transcript.jsonl');
+      fs.writeFileSync(tp, records.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+      return { dir, tp };
+    };
+
+    // Case A: trailing newline-only DONE response -> 1-shot continue, then anti-loop yield on same step & same turn
+    const c1 = makeCase('case-newline', [
+      { step_index: 1, type: 'USER_INPUT', status: 'DONE', created_at: '2026-12-20T02:00:00Z', content: 'Summarize status' },
+      { step_index: 2, type: 'CHECKPOINT', status: 'DONE', created_at: '2026-12-20T02:00:10Z', content: 'Compacted' },
+      { step_index: 3, type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2026-12-20T02:00:15Z', content: '\n', tool_calls: [] }
+    ]);
+    const r1 = runGuard({ terminationReason: 'NO_TOOL_CALL', transcriptPath: c1.tp, conversationId: 'cid-a' });
+    assert.equal(r1.decision, 'continue', '末尾空换行 DONE 无工具调用必须触发 1-shot continue');
+    assert.match(r1.reason, /EMPTY-RESPONSE RECOVERY GUARD/);
+
+    // Repeat same step -> must yield {}
+    const r1Repeat = runGuard({ terminationReason: 'NO_TOOL_CALL', transcriptPath: c1.tp, conversationId: 'cid-a' });
+    assert.deepEqual(r1Repeat, {}, '同一步号重复触发必须放行以防死循环');
+
+    // New empty step in the SAME user turn -> must yield {} (max 1 retry per turn by default)
+    fs.appendFileSync(
+      c1.tp,
+      JSON.stringify({ step_index: 4, type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2026-12-20T02:00:25Z', content: '   \t\n', tool_calls: [] }) + '\n',
+      'utf8'
+    );
+    const r1SameTurn = runGuard({ terminationReason: 'NO_TOOL_CALL', transcriptPath: c1.tp, conversationId: 'cid-a' });
+    assert.deepEqual(r1SameTurn, {}, '同一用户回合再次空回复必须停止重试');
+
+    // New USER_INPUT turn followed by empty thinking-only response -> allowed 1-shot recovery again
+    fs.appendFileSync(
+      c1.tp,
+      [
+        JSON.stringify({ step_index: 5, type: 'USER_INPUT', status: 'DONE', created_at: '2026-12-20T02:01:00Z', content: 'Next question' }),
+        JSON.stringify({
+          step_index: 6,
+          type: 'PLANNER_RESPONSE',
+          status: 'DONE',
+          created_at: '2026-12-20T02:01:05Z',
+          content: [{ type: 'thinking', text: 'internal thought only' }],
+          tool_calls: []
+        })
+      ].join('\n') + '\n',
+      'utf8'
+    );
+    const r1NewTurn = runGuard({ terminationReason: 'NO_TOOL_CALL', transcriptPath: c1.tp, conversationId: 'cid-a' });
+    assert.equal(r1NewTurn.decision, 'continue', '新用户回合出现仅 thinking 无可见文本空回复应恢复 1 次');
+
+    // Case B: Non-trigger conditions must all yield {}
+    const cEmpty = makeCase('case-nontrigger', [
+      { step_index: 1, type: 'USER_INPUT', status: 'DONE', content: 'Hi' },
+      { step_index: 2, type: 'PLANNER_RESPONSE', status: 'DONE', content: '', tool_calls: [] }
+    ]);
+    assert.deepEqual(runGuard({ terminationReason: 'USER_CANCELED', transcriptPath: cEmpty.tp }), {}, 'USER_CANCELED 不得触发');
+    assert.deepEqual(runGuard({ terminationReason: 'ERROR', transcriptPath: cEmpty.tp }), {}, 'ERROR 不得触发');
+    assert.deepEqual(runGuard({ transcriptPath: cEmpty.tp }), {}, '缺失 terminationReason 不得触发');
+    assert.deepEqual(runGuard({ terminationReason: 'NO_TOOL_CALL', fullyIdle: false, transcriptPath: cEmpty.tp }), {}, 'fullyIdle=false 不得触发');
+    assert.deepEqual(runGuard({ terminationReason: 'NO_TOOL_CALL', continuationActive: true, transcriptPath: cEmpty.tp }), {}, 'continuationActive=true 不得触发');
+    assert.deepEqual(runGuard({ terminationReason: 'NO_TOOL_CALL', transcriptPath: cEmpty.tp }, { AGY_EMPTY_GUARD_DISABLED: '1' }), {}, '环境变量禁用时不得触发');
+    assert.deepEqual(runGuard({ terminationReason: 'NO_TOOL_CALL', transcriptPath: '../escape/transcript.jsonl' }), {}, '非法相对路径不得触发');
+
+    const cNormal = makeCase('case-normal', [
+      { step_index: 1, type: 'USER_INPUT', status: 'DONE', content: 'Hi' },
+      { step_index: 2, type: 'PLANNER_RESPONSE', status: 'DONE', content: 'All done!', tool_calls: [] }
+    ]);
+    assert.deepEqual(runGuard({ terminationReason: 'NO_TOOL_CALL', transcriptPath: cNormal.tp }), {}, '正常非空回复不得触发');
+
+    const cWithTools = makeCase('case-tools', [
+      { step_index: 1, type: 'USER_INPUT', status: 'DONE', content: 'Hi' },
+      { step_index: 2, type: 'PLANNER_RESPONSE', status: 'DONE', content: '', tool_calls: [{ name: 'read_file', args: {} }] }
+    ]);
+    assert.deepEqual(runGuard({ terminationReason: 'NO_TOOL_CALL', transcriptPath: cWithTools.tp }), {}, '含 tool_calls 的步骤不得触发');
+
+    const cNotDone = makeCase('case-not-done', [
+      { step_index: 1, type: 'USER_INPUT', status: 'DONE', content: 'Hi' },
+      { step_index: 2, type: 'PLANNER_RESPONSE', status: 'ERROR', content: '', tool_calls: [] }
+    ]);
+    assert.deepEqual(runGuard({ terminationReason: 'NO_TOOL_CALL', transcriptPath: cNotDone.tp }), {}, '非 DONE 状态不得触发');
+
+    const cTrailingUser = makeCase('case-trailing-user', [
+      { step_index: 1, type: 'PLANNER_RESPONSE', status: 'DONE', content: '', tool_calls: [] },
+      { step_index: 2, type: 'USER_INPUT', status: 'DONE', content: 'Wait' }
+    ]);
+    assert.deepEqual(runGuard({ terminationReason: 'NO_TOOL_CALL', transcriptPath: cTrailingUser.tp }), {}, '末尾为 USER_INPUT 不得触发');
+
+    // Subagent / workflow agent that already reported via send_message or finish -> normal silent exit, must yield {}
+    const cSubagentSend = makeCase('case-subagent-send', [
+      { step_index: 1, type: 'USER_INPUT', status: 'DONE', content: 'Review PR' },
+      { step_index: 2, type: 'PLANNER_RESPONSE', status: 'DONE', content: '', tool_calls: [{ name: 'send_message', args: { Recipient: 'parent', Message: 'done' } }] },
+      { step_index: 3, type: 'GENERIC', status: 'DONE', content: 'Message sent.' },
+      { step_index: 4, type: 'PLANNER_RESPONSE', status: 'DONE', content: '\n', tool_calls: [] }
+    ]);
+    assert.deepEqual(runGuard({ terminationReason: 'NO_TOOL_CALL', transcriptPath: cSubagentSend.tp }), {}, '同回合已调用 send_message 的子代理静默收尾不得误触');
+
+    const cWorkflowFinish = makeCase('case-workflow-finish', [
+      { step_index: 1, type: 'USER_INPUT', status: 'DONE', content: 'Execute stage' },
+      { step_index: 2, type: 'PLANNER_RESPONSE', status: 'DONE', content: '', tool_calls: [{ name: 'finish', args: { summary: 'ok' } }] },
+      { step_index: 3, type: 'GENERIC', status: 'DONE', content: 'Finished.' },
+      { step_index: 4, type: 'PLANNER_RESPONSE', status: 'DONE', content: '', tool_calls: [] }
+    ]);
+    assert.deepEqual(runGuard({ terminationReason: 'NO_TOOL_CALL', transcriptPath: cWorkflowFinish.tp }), {}, '同回合已调用 finish 的工作流代理静默收尾不得误触');
+
+    const cTruncContent = makeCase('case-trunc-content', [
+      { step_index: 1, type: 'USER_INPUT', status: 'DONE', content: 'Report' },
+      { step_index: 2, type: 'PLANNER_RESPONSE', status: 'DONE', content: '', truncated_fields: ['content'], tool_calls: [] }
+    ]);
+    assert.deepEqual(runGuard({ terminationReason: 'NO_TOOL_CALL', transcriptPath: cTruncContent.tp }), {}, 'truncated_fields 含 content 时不得误判为空回复');
+    assert.deepEqual(runGuard({ hookEventName: 'PreInvocation', terminationReason: 'NO_TOOL_CALL', transcriptPath: cEmpty.tp }), {}, '非 Stop 事件不得触发');
+
+    // Case C: Symlinked state path must fail-closed without overwriting target
+    const cSym = makeCase('case-symlink', [
+      { step_index: 1, type: 'USER_INPUT', status: 'DONE', content: 'Hi' },
+      { step_index: 2, type: 'PLANNER_RESPONSE', status: 'DONE', content: '\n', tool_calls: [] }
+    ]);
+    const victim = path.join(tmpRoot, 'victim.json');
+    fs.writeFileSync(victim, '{"keep":true}\n', 'utf8');
+    const stateFile = path.join(cSym.dir, 'empty_response_guard_state.json');
+    let linked = false;
+    try {
+      fs.symlinkSync(victim, stateFile, 'file');
+      linked = true;
+    } catch {}
+    if (linked) {
+      assert.deepEqual(runGuard({ terminationReason: 'NO_TOOL_CALL', transcriptPath: cSym.tp }), {});
+      assert.equal(fs.readFileSync(victim, 'utf8'), '{"keep":true}\n');
+    } else {
+      const jDir = path.join(tmpRoot, 'j-target');
+      fs.mkdirSync(jDir, { recursive: true });
+      fs.symlinkSync(jDir, stateFile, 'junction');
+      assert.deepEqual(runGuard({ terminationReason: 'NO_TOOL_CALL', transcriptPath: cSym.tp }), {});
+      assert.deepEqual(fs.readdirSync(jDir), []);
+    }
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+});
+
+test('18. 插件级 Stop 守护注册/清理生命周期与 syncManagedRehydrateUpgrade 平滑升级验证', () => {
+  const env = createTmpIsolatedEnv('ag-rh-stop-upgrade-');
+  const prevStateDir = process.env.AG_METER_STATE_DIR;
+  process.env.AG_METER_STATE_DIR = env.stateDir;
+  try {
+    const hooksDir = path.join(env.configDir, 'hooks');
+    const hooksJsonPath = path.join(env.configDir, 'hooks.json');
+    const mainScript = path.join(hooksDir, rehydrate.SCRIPT_FILENAME);
+    const guardScript = path.join(hooksDir, rehydrate.EMPTY_GUARD_SCRIPT_FILENAME);
+    fs.mkdirSync(hooksDir, { recursive: true });
+
+    const siblingHooks = {
+      herdr: { PreInvocation: [{ type: 'command', command: 'herdr-check', timeout: 5 }] }
+    };
+    fs.writeFileSync(hooksJsonPath, JSON.stringify(siblingHooks, null, 2) + '\n', 'utf8');
+
+    const mockPy = () => ({ ok: true, command: 'python', executable: 'python', version: '3.12' });
+    const opts = { configDir: env.configDir, stateDir: env.stateDir, _pythonProbe: mockPy };
+
+    // 1. Apply deploys both rehydrate_after_compact.py and empty_response_guard.py and registers PreInvocation + Stop
+    const applyRes = rehydrate.applyRehydrate(opts);
+    assert.equal(applyRes.ok, true);
+    assert.equal(applyRes.status.emptyGuardRegistered, true);
+    assert.equal(applyRes.status.emptyGuardInstalled, true);
+    assert.equal(applyRes.status.emptyGuardMatchesBundled, true);
+    assert.equal(fs.existsSync(guardScript), true);
+
+    const hooksAfterApply = JSON.parse(fs.readFileSync(hooksJsonPath, 'utf8'));
+    assert.equal(hooksAfterApply['post-compact-rehydrate'].PreInvocation.length, 1);
+    assert.equal(hooksAfterApply['post-compact-rehydrate'].Stop.length, 1);
+    assert.ok(hooksAfterApply['post-compact-rehydrate'].Stop[0].command.includes('empty_response_guard.py'));
+    assert.deepEqual(hooksAfterApply.herdr, siblingHooks.herdr);
+
+    // 2. Simulate legacy managed plugin user (official older bundled script + missing Stop entry + orphaned native bin)
+    const legacyOfficialContent = Buffer.from('#!/usr/bin/env python3\n# official legacy v1.1.69 script\nprint("{}")\n', 'utf8');
+    const legacyOfficialSha = crypto.createHash('sha256').update(legacyOfficialContent).digest('hex');
+    const orphanNativeBin = path.join(hooksDir, `acv-rehydrate-abcdef012345${process.platform === 'win32' ? '.exe' : ''}`);
+    fs.writeFileSync(orphanNativeBin, 'stale-native-binary', 'utf8');
+    fs.writeFileSync(mainScript, legacyOfficialContent);
+    fs.rmSync(guardScript, { force: true });
+    delete hooksAfterApply['post-compact-rehydrate'].Stop;
+    fs.writeFileSync(hooksJsonPath, JSON.stringify(hooksAfterApply, null, 2) + '\n', 'utf8');
+
+    const stBeforeUpgrade = rehydrate.getRehydrateStatus(opts);
+    assert.equal(stBeforeUpgrade.scriptMatchesBundled, false);
+    assert.equal(stBeforeUpgrade.emptyGuardRegistered, false);
+    assert.equal(stBeforeUpgrade.emptyGuardInstalled, false);
+
+    // 2a. If user manually edited rehydrate_after_compact.py (unrecognized SHA), startup auto-upgrade MUST NOT silently overwrite it!
+    fs.writeFileSync(mainScript, '#!/usr/bin/env python3\n# user custom local tweaks\n', 'utf8');
+    const upgSkipUserEdited = rehydrate.syncManagedRehydrateUpgrade({ ...opts, _legacyBundledSha256s: [legacyOfficialSha] });
+    assert.equal(upgSkipUserEdited.ok, true);
+    assert.equal(upgSkipUserEdited.upgraded, false, '用户手工改过的 rehydrate 脚本不得在启动时被静默覆写');
+    assert.equal(fs.readFileSync(mainScript, 'utf8'), '#!/usr/bin/env python3\n# user custom local tweaks\n');
+
+    // 2b. Recognized official legacy bundled script upgrades seamlessly without false external or .bak backup and cleans orphaned native binary
+    fs.writeFileSync(mainScript, legacyOfficialContent);
+    const upg1 = rehydrate.syncManagedRehydrateUpgrade({ ...opts, _legacyBundledSha256s: [legacyOfficialSha] });
+    assert.equal(upg1.ok, true);
+    assert.equal(upg1.upgraded, true);
+    assert.equal(upg1.backupPath, null, '已托管旧版官方脚本自动升级不应创建冗余 .bak 备份');
+    assert.equal(fs.existsSync(`${mainScript}.bak`), false, '官方托管脚本自动升级不得生成多余 .bak 文件');
+    assert.equal(upg1.adoptedExternalBackup, false, '已托管旧版官方脚本自动升级不应误报外部第三方脚本接管');
+    assert.equal(upg1.status.scriptMatchesBundled, true);
+    assert.equal(upg1.status.emptyGuardRegistered, true);
+    assert.equal(upg1.status.emptyGuardInstalled, true);
+    assert.equal(upg1.status.emptyGuardMatchesBundled, true);
+    assert.equal(fs.existsSync(orphanNativeBin), false, '从原生降级/升级到 Python 后必须清理残留 acv-rehydrate-* 二进制');
+
+    // 2c. If user manually edited empty_response_guard.py, startup auto-upgrade MUST NOT overwrite it either
+    fs.writeFileSync(guardScript, '#!/usr/bin/env python3\n# user custom stop guard\n', 'utf8');
+    const upgSkipCustomGuard = rehydrate.syncManagedRehydrateUpgrade(opts);
+    assert.equal(upgSkipCustomGuard.ok, true);
+    assert.equal(upgSkipCustomGuard.upgraded, false, '用户手工改过的 empty_response_guard.py 不得在启动时被静默覆写');
+    assert.equal(fs.readFileSync(guardScript, 'utf8'), '#!/usr/bin/env python3\n# user custom stop guard\n');
+    // Restore bundled guard for remaining checks
+    const applyRestoreGuard = rehydrate.applyRehydrate(opts);
+    assert.equal(applyRestoreGuard.ok, true);
+    assert.equal(fs.existsSync(guardScript + rehydrate.EXTERNAL_BAK_SUFFIX), true, '手动重新应用覆盖自定义守护脚本时应保留 .external.bak');
+
+    // Idempotent second call
+    const upg2 = rehydrate.syncManagedRehydrateUpgrade(opts);
+    assert.equal(upg2.ok, true);
+    assert.equal(upg2.upgraded, false);
+
+    // 3. If user customizes post-compact-rehydrate with extra event keys, auto-upgrade must skip politely
+    const customHooks = JSON.parse(fs.readFileSync(hooksJsonPath, 'utf8'));
+    customHooks['post-compact-rehydrate'].PreToolUse = [{ type: 'command', command: 'custom-tool', timeout: 5 }];
+    fs.writeFileSync(hooksJsonPath, JSON.stringify(customHooks, null, 2) + '\n', 'utf8');
+    fs.writeFileSync(mainScript, '# user tweaked while custom hook active\n', 'utf8');
+    const upgSkipCustom = rehydrate.syncManagedRehydrateUpgrade(opts);
+    assert.equal(upgSkipCustom.ok, true);
+    assert.equal(upgSkipCustom.upgraded, false, '非纯插件托管结构必须跳过自动升级');
+    assert.equal(fs.readFileSync(mainScript, 'utf8'), '# user tweaked while custom hook active\n');
+
+    // Restore managed hooks.json entry and verify disable skips upgrade, then restore cleans up guard script
+    delete customHooks['post-compact-rehydrate'].PreToolUse;
+    fs.writeFileSync(hooksJsonPath, JSON.stringify(customHooks, null, 2) + '\n', 'utf8');
+    rehydrate.disableRehydrate(opts);
+    const upgSkipDisabled = rehydrate.syncManagedRehydrateUpgrade(opts);
+    assert.equal(upgSkipDisabled.ok, true);
+    assert.equal(upgSkipDisabled.upgraded, false, '停用状态下必须跳过自动升级');
+
+    fs.writeFileSync(guardScript, '# custom modified guard\n', 'utf8');
+    const restoreRes = rehydrate.restoreRehydrate({ ...opts, force: true });
+    assert.equal(restoreRes.ok, true);
+    assert.equal(fs.existsSync(guardScript), false, '卸载必须移除 empty_response_guard.py');
+    assert.equal(fs.readFileSync(`${guardScript}.bak`, 'utf8'), '# custom modified guard\n', '用户修改过的守护脚本卸载前应备份 .bak');
+    const finalHooks = JSON.parse(fs.readFileSync(hooksJsonPath, 'utf8'));
+    assert.deepEqual(finalHooks, siblingHooks);
+  } finally {
+    if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir;
+    else delete process.env.AG_METER_STATE_DIR;
+    env.cleanup();
+  }
+});
+
+test('19. Symlink configDir + 无 configRootId 的旧版官方用户可无损升级且仍拦截陌生脚本', () => {
+  const env = createTmpIsolatedEnv('ag-rh-symlink-legacy-upg-');
+  const prevStateDir = process.env.AG_METER_STATE_DIR;
+  process.env.AG_METER_STATE_DIR = env.stateDir;
+  try {
+    const realTarget = path.join(env.root, 'real-gemini-config');
+    const linkConfig = path.join(env.root, 'linked-gemini-config');
+    fs.mkdirSync(path.join(realTarget, 'hooks'), { recursive: true });
+    fs.symlinkSync(realTarget, linkConfig, process.platform === 'win32' ? 'junction' : 'dir');
+
+    const mockPy = () => ({ ok: true, command: 'python', executable: 'python', version: '3.12' });
+    const baseOpts = { configDir: linkConfig, stateDir: env.stateDir, _pythonProbe: mockPy };
+    assert.equal(rehydrate.applyRehydrate(baseOpts).ok, true);
+
+    // Downgrade to simulate a pre-configRootId official installation (v1.0.3–v1.1.69) on a symlinked configDir
+    const hooksJsonPath = path.join(linkConfig, 'hooks.json');
+    const mainScript = path.join(linkConfig, 'hooks', rehydrate.SCRIPT_FILENAME);
+    const guardScript = path.join(linkConfig, 'hooks', rehydrate.EMPTY_GUARD_SCRIPT_FILENAME);
+    const legacyContent = Buffer.from('#!/usr/bin/env python3\n# simulated legacy official bundled script\nprint("{}")\n', 'utf8');
+    const legacySha = crypto.createHash('sha256').update(legacyContent).digest('hex');
+
+    fs.writeFileSync(mainScript, legacyContent);
+    fs.rmSync(guardScript, { force: true });
+    const hooksData = JSON.parse(fs.readFileSync(hooksJsonPath, 'utf8'));
+    delete hooksData['post-compact-rehydrate'].Stop;
+    fs.writeFileSync(hooksJsonPath, JSON.stringify(hooksData, null, 2) + '\n', 'utf8');
+
+    const cfg = modulesCfg.loadModulesConfig({ stateDir: env.stateDir });
+    delete cfg.modules.rehydrate.configRootId;
+    modulesCfg.saveModulesConfig(cfg, { stateDir: env.stateDir });
+
+    // Unknown/tampered script: startup auto-upgrade politely skips without overwriting,
+    // AND explicit applyRehydrate still strictly blocks with symlinkBlocked when configRootId is absent!
+    fs.writeFileSync(mainScript, '# unknown tampered script\n', 'utf8');
+    const skipTampered = rehydrate.syncManagedRehydrateUpgrade({ ...baseOpts, _legacyBundledSha256s: [legacySha] });
+    assert.equal(skipTampered.ok, true);
+    assert.equal(skipTampered.upgraded, false);
+    const blockedRes = rehydrate.applyRehydrate({ ...baseOpts, _legacyBundledSha256s: [legacySha] });
+    assert.equal(blockedRes.ok, false);
+    assert.equal(blockedRes.errorKey, 'rehydrate.err.symlinkBlocked');
+
+    // Recognized official legacy script upgrades cleanly, deploys Stop guard, and records configRootId
+    fs.writeFileSync(mainScript, legacyContent);
+    const okRes = rehydrate.syncManagedRehydrateUpgrade({ ...baseOpts, _legacyBundledSha256s: [legacySha] });
+    assert.equal(okRes.ok, true);
+    assert.equal(okRes.upgraded, true);
+    assert.equal(okRes.status.scriptMatchesBundled, true);
+    assert.equal(okRes.status.emptyGuardRegistered, true);
+    assert.equal(okRes.status.emptyGuardInstalled, true);
+    const updatedCfg = modulesCfg.loadModulesConfig({ stateDir: env.stateDir });
+    assert.ok(updatedCfg.modules.rehydrate.configRootId, '升级后必须补齐 configRootId 绑定');
+  } finally {
+    if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir;
+    else delete process.env.AG_METER_STATE_DIR;
+    env.cleanup();
+  }
+});
+
+test('20. Windows CRLF 旧版官方脚本 (v1.0.3–v1.1.69) 内置 SHA-256 自动无损升级且不创建 .external.bak', (t) => {
+  const LEGACY_LF_SHA = 'd4b73dabc56900b2f235f35411d4fc944bde625893762c3bbe318add7ca59ab8';
+  const LEGACY_CRLF_SHA = '30d84cd97126dd99df5053c2d9a5eb9c4389f5c666aab43e231c5c9044ae6f2e';
+  assert.equal(Array.isArray(rehydrate.LEGACY_BUNDLED_REHYDRATE_SHA256S), true);
+  assert.equal(rehydrate.LEGACY_BUNDLED_REHYDRATE_SHA256S.includes(LEGACY_LF_SHA), true, '内置列表必须包含旧版 LF SHA-256');
+  assert.equal(rehydrate.LEGACY_BUNDLED_REHYDRATE_SHA256S.includes(LEGACY_CRLF_SHA), true, '内置列表必须包含旧版 Windows CRLF SHA-256');
+
+  // Retrieve authentic historical v1.0.3–v1.1.69 script blob from git if available
+  const repoRoot = path.join(__dirname, '..');
+  let rawLegacy = null;
+  for (const spec of ['origin/main:rehydrate/rehydrate_after_compact.py', '58d8ff0124580e214dd91daca1b97df969ff07b0:rehydrate/rehydrate_after_compact.py']) {
+    try {
+      rawLegacy = execFileSync('git', ['show', spec], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+      if (rawLegacy && rawLegacy.length > 0) break;
+    } catch {}
+  }
+  if (!rawLegacy) {
+    t.skip('当前环境缺少历史 git 对象，跳过真实 CRLF 历史脚本升级端到端断言');
+    return;
+  }
+
+  const legacyLf = Buffer.from(rawLegacy.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
+  const legacyCrlf = Buffer.from(legacyLf.toString('utf8').replace(/\n/g, '\r\n'), 'utf8');
+  assert.equal(crypto.createHash('sha256').update(legacyLf).digest('hex'), LEGACY_LF_SHA);
+  assert.equal(crypto.createHash('sha256').update(legacyCrlf).digest('hex'), LEGACY_CRLF_SHA);
+
+  for (const useSymlink of [false, true]) {
+    const env = createTmpIsolatedEnv(`ag-rh-crlf-legacy-${useSymlink ? 'sym' : 'dir'}-`);
+    const prevStateDir = process.env.AG_METER_STATE_DIR;
+    process.env.AG_METER_STATE_DIR = env.stateDir;
+    try {
+      let targetConfigDir = env.configDir;
+      if (useSymlink) {
+        const realTarget = path.join(env.root, 'real-gemini-config');
+        const linkConfig = path.join(env.root, 'linked-gemini-config');
+        fs.mkdirSync(path.join(realTarget, 'hooks'), { recursive: true });
+        fs.symlinkSync(realTarget, linkConfig, process.platform === 'win32' ? 'junction' : 'dir');
+        targetConfigDir = linkConfig;
+      }
+
+      const mockPy = () => ({ ok: true, command: 'python', executable: 'python', version: '3.12' });
+      const opts = { configDir: targetConfigDir, stateDir: env.stateDir, _pythonProbe: mockPy };
+      assert.equal(rehydrate.applyRehydrate(opts).ok, true);
+
+      // Downgrade into a genuine legacy Windows CRLF managed install (no deployedScriptSha256, no Stop hook, and optionally no configRootId)
+      const hooksJsonPath = path.join(targetConfigDir, 'hooks.json');
+      const mainScript = path.join(targetConfigDir, 'hooks', rehydrate.SCRIPT_FILENAME);
+      const guardScript = path.join(targetConfigDir, 'hooks', rehydrate.EMPTY_GUARD_SCRIPT_FILENAME);
+      fs.writeFileSync(mainScript, legacyCrlf);
+      fs.rmSync(guardScript, { force: true });
+      fs.rmSync(mainScript + rehydrate.EXTERNAL_BAK_SUFFIX, { force: true });
+
+      const hooksData = JSON.parse(fs.readFileSync(hooksJsonPath, 'utf8'));
+      delete hooksData['post-compact-rehydrate'].Stop;
+      fs.writeFileSync(hooksJsonPath, JSON.stringify(hooksData, null, 2) + '\n', 'utf8');
+
+      const cfg = modulesCfg.loadModulesConfig({ stateDir: env.stateDir });
+      delete cfg.modules.rehydrate.deployedScriptSha256;
+      delete cfg.modules.rehydrate.deployedEmptyGuardSha256;
+      if (useSymlink) delete cfg.modules.rehydrate.configRootId;
+      modulesCfg.saveModulesConfig(cfg, { stateDir: env.stateDir });
+
+      // Seed a pre-existing user .bak to prove official CRLF auto-upgrade leaves user backups untouched
+      const userBakContent = '# preserved user manual backup\n';
+      fs.writeFileSync(`${mainScript}.bak`, userBakContent, 'utf8');
+
+      // When no runtime (neither Python 3.10+ nor compatible native engine) is available, auto-upgrade must skip cleanly
+      const noRuntimeRes = rehydrate.syncManagedRehydrateUpgrade({
+        configDir: targetConfigDir,
+        stateDir: env.stateDir,
+        _pythonProbe: () => ({ ok: false, command: null, executable: null, version: null }),
+        _nativeProbe: () => ({ ok: false, reason: 'not_installed' })
+      });
+      assert.equal(noRuntimeRes.ok, true);
+      assert.equal(noRuntimeRes.upgraded, false, '无可用运行时时应礼貌跳过自动升级而非报错');
+
+      // Must upgrade via built-in LEGACY_BUNDLED_REHYDRATE_SHA256S (no _legacyBundledSha256s override)
+      const upgRes = rehydrate.syncManagedRehydrateUpgrade(opts);
+      assert.equal(upgRes.ok, true, `CRLF 旧版升级失败 (symlink=${useSymlink}): ${upgRes.error || ''}`);
+      assert.equal(upgRes.upgraded, true, `CRLF 旧版脚本应触发自动升级 (symlink=${useSymlink})`);
+      assert.equal(upgRes.backupPath, null, 'CRLF 旧版官方脚本升级不得创建新的 .bak 归档');
+      assert.equal(upgRes.adoptedExternalBackup, false, 'CRLF 旧版官方脚本升级不得误判为外部脚本');
+      assert.equal(upgRes.externalBackupPath, null, 'CRLF 旧版官方脚本升级不得返回 externalBackupPath');
+      assert.equal(
+        fs.existsSync(mainScript + rehydrate.EXTERNAL_BAK_SUFFIX),
+        false,
+        'CRLF 旧版官方脚本升级不得创建多余的 .external.bak'
+      );
+      assert.equal(fs.readFileSync(`${mainScript}.bak`, 'utf8'), userBakContent, 'CRLF 旧版官方脚本升级不得覆盖用户原有 .bak');
+      assert.deepEqual(
+        fs.readdirSync(path.dirname(mainScript)).filter((f) => f.startsWith(`${rehydrate.SCRIPT_FILENAME}.bak.`)),
+        [],
+        'CRLF 旧版官方脚本升级不得把用户原有 .bak 挤成 .bak.<sha8>'
+      );
+      assert.equal(upgRes.status.scriptMatchesBundled, true);
+      assert.equal(upgRes.status.emptyGuardRegistered, true);
+      assert.equal(upgRes.status.emptyGuardInstalled, true);
+      assert.equal(upgRes.status.emptyGuardMatchesBundled, true);
+    } finally {
+      if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir;
+      else delete process.env.AG_METER_STATE_DIR;
+      env.cleanup();
+    }
   }
 });
