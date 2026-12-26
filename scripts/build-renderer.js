@@ -449,6 +449,73 @@ function slimIdeHtmlSource(html) {
     .trim();
 }
 
+function escapeSparseNonLatin1Json(jsonStr) {
+  const len = jsonStr.length;
+  if (len === 0) return jsonStr;
+  let hiCount = 0;
+  const maxHi = Math.floor(len * 0.035);
+  for (let i = 0; i < len; i++) {
+    if (jsonStr.charCodeAt(i) > 0xff) {
+      hiCount += 1;
+      if (hiCount > maxHi) return jsonStr;
+    }
+  }
+  if (hiCount === 0) return jsonStr;
+  return jsonStr.replace(/[^\x00-\xff]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
+
+function packRendererLocaleBundles(localeBundlesObj) {
+  if (!localeBundlesObj || typeof localeBundlesObj !== 'object' || Array.isArray(localeBundlesObj)) {
+    return {};
+  }
+  const langCodes = Object.keys(localeBundlesObj)
+    .filter((code) => {
+      if (code === '__proto__' || code === 'constructor' || code === 'prototype') return false;
+      const pack = localeBundlesObj[code];
+      return Boolean(pack && typeof pack === 'object' && !Array.isArray(pack));
+    })
+    .sort();
+  if (langCodes.length === 0) {
+    return {};
+  }
+  const sharedKeySet = new Set();
+  for (let i = 0; i < langCodes.length; i++) {
+    const pack = localeBundlesObj[langCodes[i]];
+    const packKeys = Object.keys(pack);
+    for (let j = 0; j < packKeys.length; j++) {
+      const k = packKeys[j];
+      if (k === '__phrases__' || k === '__version__') continue;
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      sharedKeySet.add(k);
+    }
+  }
+  const sharedKeys = Array.from(sharedKeySet).sort();
+  const payloads = {};
+  for (let i = 0; i < langCodes.length; i++) {
+    const langCode = langCodes[i];
+    const pack = localeBundlesObj[langCode];
+    const values = new Array(sharedKeys.length);
+    for (let j = 0; j < sharedKeys.length; j++) {
+      const k = sharedKeys[j];
+      values[j] = (Object.prototype.hasOwnProperty.call(pack, k) && pack[k] !== undefined && pack[k] !== null)
+        ? String(pack[k])
+        : null;
+    }
+    const phrases = (pack.__phrases__ && typeof pack.__phrases__ === 'object' && !Array.isArray(pack.__phrases__))
+      ? pack.__phrases__
+      : null;
+    const ver = (Object.prototype.hasOwnProperty.call(pack, '__version__') && pack.__version__ !== undefined)
+      ? pack.__version__
+      : null;
+    payloads[langCode] = escapeSparseNonLatin1Json(JSON.stringify([values, phrases, ver]));
+  }
+  return {
+    __agPackedLocalesV1__: 1,
+    keysJson: escapeSparseNonLatin1Json(JSON.stringify(sharedKeys)),
+    payloads
+  };
+}
+
 function buildRenderer(options = {}) {
   const isIdeTarget = options.target === 'ide';
   const effRootDir = options.rootDir ? path.resolve(options.rootDir) : rootDir;
@@ -498,7 +565,8 @@ function buildRenderer(options = {}) {
       localeBundlesObj[langCode] = JSON.parse(rawLocale);
     }
   }
-  const localeBundlesJson = isIdeTarget ? '{}' : JSON.stringify(localeBundlesObj);
+  const packedLocaleBundles = isIdeTarget ? {} : packRendererLocaleBundles(localeBundlesObj);
+  const localeBundlesJson = isIdeTarget ? '{}' : JSON.stringify(packedLocaleBundles);
   i18n = i18n.replace('/* @INSERT_PANEL_LOCALES */ {}', () => localeBundlesJson);
   const budgetEngine = readVerifiedRendererSource(effSrcDir, 'context-budget-engine.js').trim();
   const dropdown = readVerifiedRendererSource(effSrcDir, 'dropdown.js').trim();
@@ -815,4 +883,4 @@ if (require.main === module) {
   buildRenderer(isIdeArg ? { target: 'ide' } : {});
 }
 
-module.exports = { buildRenderer, assertNoTruncationMarker, IDE_EXCLUDED_RENDERER_MODULES, slimIdeJsSource, slimIdeHtmlSource };
+module.exports = { buildRenderer, packRendererLocaleBundles, assertNoTruncationMarker, IDE_EXCLUDED_RENDERER_MODULES, slimIdeJsSource, slimIdeHtmlSource };
