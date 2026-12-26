@@ -1,50 +1,60 @@
-# v1.1.87
+# v1.1.88
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.1.87_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.87_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.1.87_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.1.87.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.1.88_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.1.88_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用. 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.1.88_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.1.88.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **外部自定义模型与「防失绑自动重连」自解绑循环修复及状态机加固 (`#582`)**. 修复启用外部模型时 `post_load_code_assist` 与静默兜底重绑重复调用 `GetUserStatus({ forceRefresh: true })` 引发的二次解绑循环; 确保无论 `autoRebind` 是否开启, 首次目录刷新 `GetUserStatus` 后均在同一绑定事务内无条件补发 `SetCloudCodeURL` 并携带 `bindGeneration` 与存活守卫阻断停用期死端口反绑; 识别绑定冷却期内的回声流量以保护 `1x -> 2x -> 4x -> 8x` 指数退避生效, 并按纯上下文代理 (`7min`) 与外部模型 (`3min`) 差异化收敛静默巡检阈值以减少对原生语音输入的影响.
-- **代码块折叠栏居中小箭头轻量省内存模式联动、窄栏防碰撞居中与双主题对比度精修**. 为折叠栏居中小箭头手柄接入轻量省内存模式 (`data-ag-lite-mode="true"`), 开启时即时关闭渐隐遮罩、阴影与过渡合成开销并完整保留点击展开收起、按住垂直拖拽高度调节、键盘步进与右侧复制确认胶囊; 升级防碰撞三列 Grid 轨道与 `40x24px` 拖拽热区, 保障 `320px` 极窄分屏与长译文语种下零重叠、复制右锚点零漂移、深浅双主题高对比度 (`> 7.0:1`) 及拖拽防误选文本保护.
-- **CloudCode 双窗配额模型分池契约对齐与 `acv-native` 原生编译零警告加固**. 对齐 CloudCode `snake_case` 双窗配额下 `Orchestrator (Neon)` 自动合成与 `is_internal` 双向过滤回归校验, 并收紧 `acv-native` 附件扫描测试辅助入口的条件编译边界以达成 Release 全目标零警告构建, 并继续优化.
+- **主窗口四大常驻壳层与三大全屏浮层全面接入「轻量省内存模式」(`#572` 深化)**. 为左上角三态主题开关、顶栏状态胶囊、顶栏形态指示器、侧边栏账号配额浮卡及命令导航面板、存储清理中心、媒体预览灯箱共 7 大模块统一接入 `data-ag-lite-mode="true"` 双通道联动与对称解绑, 开启轻量模式时即时卸载全部 69 处 `backdrop-filter` 毛玻璃合成层与微过渡动画并切换为深浅双主题高对比度实色面板, 关闭轻量模式无损恢复; 同时对齐 32 语国旗 3D 滚轮无障碍焦点环与桌面指针失焦拖拽保护.
+- **存储清理中心搜索框焦点保护与媒体灯箱缩放拖拽交互加固**. 加固存储清理中心在后台扫描与回收回包期间对搜索框同一 DOM 实例、光标选区、IME 组词及分类图例按钮焦点的原地保留, 并补齐容器焦点正向 Tab 闭环; 修复媒体灯箱双指捏合光标锚点缩放与拖拽松手多路径 `grabbing` 光标恢复.
+- **热力图写缓存口径闭合、双分屏流式打字特效隔离与批量翻译锚点防串污染**. 将活跃热力图 `dailyMap` 签名升级为零分配 64 位键序无关对称累加器并完整闭合 `cacheWrite` 悬停明细与顶部总 Token; 恢复双分屏 60 层深层流式子树缓存动态刷新以确保右分栏流式生成期不干扰左栏输入; 加固实时步骤翻译 Single-Flight 占位锚点丢失时的 `originCacheKey` 隔离与 64 层 `WeakMap` 禁用容器缓存, 并继续优化.
 
 ### 致谢
 
-- 感谢社区贡献者 `@Yevunye` 提交 PR `#582`.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1187-en">
+<details id="v1188-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.1.87_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.87_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.1.87_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.1.87.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.1.88_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.1.88_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.1.88_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.1.88.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Custom-Model & `autoRebind` Self-Unbind Loop Fix and Proxy State-Machine Hardening (`#582`)**. Prevented `post_load_code_assist` and stale-traffic fallback rebinds from re-invoking `GetUserStatus({ forceRefresh: true })`; ensured initial catalog refreshes always re-assert `SetCloudCodeURL` regardless of `autoRebind` state while guarding against concurrent `stop()` dead-port rebinds via `bindGeneration` and server-liveness checks; exempted bind-echo traffic within the cooldown window so `1x -> 2x -> 4x -> 8x` exponential backoff holds on real Language Servers with differentiated idle thresholds (`7min` context-only / `3min` custom models).
-- **Code-Block Collapse Center Chevron Lite-Mode Sync, Narrow-Pane Collision-Free Grid & Dual-Theme Contrast Polish**. Linked the center chevron handle to Lite Low-Memory Mode (`data-ag-lite-mode="true"`), disabling fade masks and transition compositing overhead while preserving instant click toggle, vertical drag resizing, keyboard stepping, and right-anchored copy feedback; upgraded the bar to a collision-free three-track Grid with a `40x24px` hit target, `> 7.0:1` WCAG stroke contrast across dark/light themes, zero overlap down to `320px` narrow panes across all 32 locales, and drag text-selection guards.
-- **CloudCode Dual-Window Quota Pool Contract Alignment & Zero-Warning `acv-native` Release Build**. Aligned CloudCode `snake_case` dual-window quota pool verification with `Orchestrator (Neon)` synthesis and `is_internal` filtering, and gated test-only attachment helpers in `acv-native` under `#[cfg(test)]` for a clean zero-warning release build, with continued optimizations.
+- **Full-Window Lite Low-Memory Mode Compositor Unload Across 4 Persistent Shell Widgets & 3 Overlays (`#572` Follow-Up)**. Extended `data-ag-lite-mode="true"` dual-channel synchronization and symmetric teardown across the tri-state theme switch, topbar status pill, morph indicator toolbar, sidebar account/quota popovers, command palette & nav, session storage modal, and media lightbox—unloading all 69 remaining `backdrop-filter` blur passes into high-contrast opaque surfaces in dark/light themes while aligning 32-locale flag-wheel accessibility and lost-focus pointer drag cancellation.
+- **Storage Center Search Focus/IME Preservation & Media Lightbox Pinch-Zoom Polish**. Preserved search input DOM identity, selection ranges, IME composition, and category-legend button focus across background storage scans with a complete forward/reverse Tab focus trap; restored multi-path pointer-release cursor recovery and cursor-anchored pinch-zoom clamping in the media lightbox.
+- **Order-Independent Heatmap `cacheWrite` Closure, Split-Pane Streaming FX Isolation & Single-Flight Translation Anchor Guard**. Upgraded heatmap `dailyMap` fingerprinting to a zero-allocation 64-bit order-independent accumulator with strict `cacheWrite` tooltip-to-header token closure; restored dynamic 60-layer split-pane streaming subtree cache refreshes in typing FX; hardened `meter-step-translator` Single-Flight `originCacheKey` isolation on corrupted mask anchors and expanded `WeakMap` forbidden-ancestor caching to 64 levels, with continued optimizations.
 
 ### Credits
 
-- Thanks to `@Yevunye` for contributing PR `#582`.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.1.88 - 2026-12-26
+
+### 简体中文
+- 为左上角三态主题开关、状态胶囊、形态工具栏、侧栏账号浮卡及命令导航、存储清理中心、媒体灯箱共 7 大模块全面接入轻量省内存模式 (`#572`), 即时卸载 69 处毛玻璃合成层并切换为双主题高对比实色底板, 同时对齐 32 语国旗滚轮无障碍与指针失焦保护.
+- 加固存储清理中心后台回包时的搜索框实例/选区/IME 组词与分类图例焦点原地保护及 Tab 闭环, 并修复媒体灯箱双指捏合锚点缩放与松手光标恢复.
+- 升级热力图零分配键序无关对称哈希与 `cacheWrite` 总分闭合, 恢复双分屏 60 层流式子树打字特效隔离, 并加固批量翻译 Single-Flight 锚点异常防串污染与 64 层 `WeakMap` 祖先缓存, 并继续优化.
+
+### English
+- Linked 4 persistent shell widgets (tri-state theme switch, status pill, morph toolbar, sidebar account popovers) and 3 fullscreen overlays (command palette, storage center, media lightbox) to Lite Low-Memory Mode (`#572`), unloading 69 `backdrop-filter` layers into high-contrast opaque surfaces and aligning 32-locale wheel accessibility.
+- Preserved storage-center search input DOM identity, selection, IME state, and legend focus across background refreshes, and fixed media-lightbox cursor-anchored pinch zoom and drag-release cursor recovery.
+- Upgraded heatmap fingerprinting to a zero-allocation order-independent accumulator with `cacheWrite` total closure, restored 60-layer split-pane streaming typing-FX isolation, and hardened Single-Flight translation anchor isolation with 64-level `WeakMap` ancestor caching, with continued optimizations.
 
 ## v1.1.87 - 2026-12-26
 

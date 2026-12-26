@@ -536,7 +536,10 @@ const TEST_FILES = [
   'tests/meter-w50-pr581-audit-fixes.test.js',
   'tests/meter-w51-pr582-audit-fixes.test.js',
   'tests/meter-w51-accounts-quota-models-and-native-clean.test.js',
-  'tests/meter-w51-code-collapse-lite-and-chevron-polish.test.js'
+  'tests/meter-w51-code-collapse-lite-and-chevron-polish.test.js',
+  'tests/meter-w52-shell-lite-mode-and-wheel-a11y.test.js',
+  'tests/meter-w52-overlays-lite-focus-and-lightbox.test.js',
+  'tests/meter-w52-heatmap-splitfx-translator-parity.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);
