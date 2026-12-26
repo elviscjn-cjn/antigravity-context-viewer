@@ -12,8 +12,15 @@
   const CODE_COLLAPSE_IGNORE_ATTR = 'data-ag-code-collapse-ignore';
   const CODE_COLLAPSE_COPIED_ATTR = 'data-ag-cc-copied';
   const CODE_COLLAPSE_COPY_ERROR_ATTR = 'data-ag-cc-copy-error';
+  const CODE_COLLAPSE_DRAGGING_ATTR = 'data-ag-code-dragging';
+  const CODE_COLLAPSE_PARTIAL_ATTR = 'data-ag-code-partial';
+  const CODE_COLLAPSE_MASKED_ATTR = 'data-ag-code-masked';
+  const CODE_COLLAPSE_PROGRESS_ATTR = 'data-ag-code-progress';
   const CODE_COLLAPSE_STORAGE_KEY = 'ag_code_collapse_prefs_v1';
   const COPY_FEEDBACK_HOLD_MS = 1500;
+  const DRAG_START_THRESHOLD_PX = 5;
+  const DRAG_SNAP_COLLAPSE_RATIO = 0.14;
+  const DRAG_SNAP_EXPAND_RATIO = 0.86;
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   const DEFAULT_THRESHOLD_LINES = 12;
@@ -1096,24 +1103,37 @@
     const existing = doc.getElementById(CODE_COLLAPSE_STYLE_ID);
     const maxHeightRem = Math.max(4, Number(previewLines || DEFAULT_PREVIEW_LINES) * 1.45);
     const cssText = `
-      pre[${CODE_COLLAPSE_STATE_ATTR}="true"] .code-block[${CODE_COLLAPSE_TARGET_ATTR}="true"] {
+      pre[${CODE_COLLAPSE_STATE_ATTR}="true"]:not([${CODE_COLLAPSE_DRAGGING_ATTR}="true"]):not([${CODE_COLLAPSE_PARTIAL_ATTR}="true"]) .code-block[${CODE_COLLAPSE_TARGET_ATTR}="true"] {
         max-height: ${maxHeightRem.toFixed(2)}rem !important;
         overflow-y: hidden !important;
         position: relative !important;
         mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
         -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
       }
-      pre[${CODE_COLLAPSE_STATE_ATTR}="true"][${CODE_COLLAPSE_PLAIN_ATTR}="true"] {
+      pre[${CODE_COLLAPSE_STATE_ATTR}="true"][${CODE_COLLAPSE_PLAIN_ATTR}="true"]:not([${CODE_COLLAPSE_DRAGGING_ATTR}="true"]):not([${CODE_COLLAPSE_PARTIAL_ATTR}="true"]) {
         max-height: ${maxHeightRem.toFixed(2)}rem !important;
         overflow-y: hidden !important;
         position: relative !important;
         mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
         -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
+      }
+      pre[${CODE_COLLAPSE_DRAGGING_ATTR}="true"] .code-block[${CODE_COLLAPSE_TARGET_ATTR}],
+      pre[${CODE_COLLAPSE_PARTIAL_ATTR}="true"] .code-block[${CODE_COLLAPSE_TARGET_ATTR}],
+      pre[${CODE_COLLAPSE_DRAGGING_ATTR}="true"][${CODE_COLLAPSE_PLAIN_ATTR}="true"],
+      pre[${CODE_COLLAPSE_PARTIAL_ATTR}="true"][${CODE_COLLAPSE_PLAIN_ATTR}="true"] {
+        max-height: var(--ag-cc-dynamic-max-h, ${maxHeightRem.toFixed(2)}rem) !important;
+        overflow-y: hidden !important;
+        position: relative !important;
+      }
+      pre[${CODE_COLLAPSE_MASKED_ATTR}="true"] .code-block[${CODE_COLLAPSE_TARGET_ATTR}],
+      pre[${CODE_COLLAPSE_MASKED_ATTR}="true"][${CODE_COLLAPSE_PLAIN_ATTR}="true"] {
+        mask-image: linear-gradient(to bottom, #000 66%, transparent 100%);
+        -webkit-mask-image: linear-gradient(to bottom, #000 66%, transparent 100%);
       }
       [${CODE_COLLAPSE_BAR_ATTR}="true"] {
-        display: flex;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
         align-items: center;
-        justify-content: space-between;
         gap: 8px;
         position: relative;
         z-index: 1;
@@ -1129,12 +1149,19 @@
         color: inherit;
         user-select: none;
         box-sizing: border-box;
+        --ag-cc-chevron-fg: #C8CCD4;
+        --ag-cc-chevron-hover-fg: #F3F4F6;
+        --ag-cc-chevron-hover-bg: rgba(255, 255, 255, 0.08);
+        --ag-cc-chevron-drag-bg: rgba(255, 255, 255, 0.13);
         --ag-cc-copy-fg: #D2D2D7;
         --ag-cc-copy-ok-bg: #2E342B;
         --ag-cc-copy-ok-fg: #7FB766;
         --ag-cc-copy-err-bg: rgba(217, 138, 130, 0.12);
         --ag-cc-copy-err-fg: #D98A82;
         --ag-cc-copy-focus-ring: rgba(127, 183, 102, 0.55);
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"][data-ag-cc-dragging="true"] {
+        cursor: ns-resize;
       }
       html[data-theme="light"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
       html[data-agy-theme="light"] [${CODE_COLLAPSE_BAR_ATTR}="true"],
@@ -1152,6 +1179,10 @@
       body.light-theme [${CODE_COLLAPSE_BAR_ATTR}="true"],
       body.vscode-light [${CODE_COLLAPSE_BAR_ATTR}="true"],
       [${CODE_COLLAPSE_BAR_ATTR}="true"][data-ag-theme="light"] {
+        --ag-cc-chevron-fg: #4B5260;
+        --ag-cc-chevron-hover-fg: #1E293B;
+        --ag-cc-chevron-hover-bg: rgba(15, 23, 42, 0.07);
+        --ag-cc-chevron-drag-bg: rgba(15, 23, 42, 0.12);
         --ag-cc-copy-fg: #4E5561;
         --ag-cc-copy-ok-bg: rgba(63, 125, 56, 0.13);
         --ag-cc-copy-ok-fg: #3B7A36;
@@ -1164,6 +1195,9 @@
         text-align: right;
       }
       [${CODE_COLLAPSE_BAR_ATTR}="true"] .ag-cc-meta {
+        justify-self: start;
+        min-width: 0;
+        max-width: 100%;
         opacity: 0.78;
         font-size: 11.5px;
         overflow: hidden;
@@ -1171,10 +1205,25 @@
         white-space: nowrap;
       }
       [${CODE_COLLAPSE_BAR_ATTR}="true"] .ag-cc-actions {
+        justify-self: end;
         display: inline-flex;
         align-items: center;
+        justify-content: flex-end;
         gap: 6px;
         flex-shrink: 0;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] .ag-cc-sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+        border: 0;
+        pointer-events: none;
       }
       [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn {
         display: inline-flex;
@@ -1203,6 +1252,73 @@
       [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn:active {
         transform: translateZ(0) scale(0.96);
         opacity: 0.9;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-chevron-btn {
+        position: relative;
+        justify-self: center;
+        width: 36px;
+        height: 24px;
+        padding: 0;
+        margin: 0;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        box-shadow: none;
+        outline: none;
+        color: var(--ag-cc-chevron-fg);
+        cursor: pointer;
+        touch-action: none;
+        user-select: none;
+        transform: none;
+        will-change: auto;
+        transition: background-color 140ms ease, color 140ms ease;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-chevron-btn:hover,
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-chevron-btn:focus-visible {
+        background: var(--ag-cc-chevron-hover-bg);
+        border: none;
+        border-color: transparent;
+        color: var(--ag-cc-chevron-hover-fg);
+        transform: none;
+        opacity: 1;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-chevron-btn:focus-visible {
+        outline: 1.5px solid var(--ag-cc-copy-focus-ring);
+        outline-offset: 1px;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-chevron-btn:active {
+        transform: none;
+        opacity: 1;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"][data-ag-cc-dragging="true"] button.ag-cc-btn.ag-cc-chevron-btn {
+        background: var(--ag-cc-chevron-drag-bg);
+        color: var(--ag-cc-chevron-hover-fg);
+        cursor: ns-resize;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] .ag-cc-chevron-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 16px;
+        height: 16px;
+        pointer-events: none;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"] .ag-cc-chevron-svg {
+        width: 16px;
+        height: 16px;
+        display: block;
+        transform: rotate(var(--ag-cc-chevron-rot, 0deg));
+        transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"]:not([data-ag-cc-dragging="true"]) button.ag-cc-btn.ag-cc-chevron-btn[aria-expanded="false"]:hover .ag-cc-chevron-svg {
+        transform: translateY(1.2px) rotate(var(--ag-cc-chevron-rot, 0deg));
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"]:not([data-ag-cc-dragging="true"]) button.ag-cc-btn.ag-cc-chevron-btn[aria-expanded="true"]:hover .ag-cc-chevron-svg {
+        transform: translateY(-1.2px) rotate(var(--ag-cc-chevron-rot, 180deg));
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"][data-ag-cc-dragging="true"] .ag-cc-chevron-svg {
+        transition: none !important;
+        transform: rotate(var(--ag-cc-chevron-rot, 0deg)) !important;
       }
       [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-copy-btn {
         justify-content: flex-end;
@@ -1318,6 +1434,10 @@
       }
       @media (prefers-reduced-motion: reduce) {
         [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn,
+        [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-chevron-btn,
+        [${CODE_COLLAPSE_BAR_ATTR}="true"] .ag-cc-chevron-svg,
+        [${CODE_COLLAPSE_BAR_ATTR}="true"]:not([data-ag-cc-dragging="true"]) button.ag-cc-btn.ag-cc-chevron-btn[aria-expanded="false"]:hover .ag-cc-chevron-svg,
+        [${CODE_COLLAPSE_BAR_ATTR}="true"]:not([data-ag-cc-dragging="true"]) button.ag-cc-btn.ag-cc-chevron-btn[aria-expanded="true"]:hover .ag-cc-chevron-svg,
         [${CODE_COLLAPSE_BAR_ATTR}="true"] .ag-cc-copy-pill,
         [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-copy-btn[${CODE_COLLAPSE_COPIED_ATTR}="true"] .ag-cc-copy-pill,
         [${CODE_COLLAPSE_BAR_ATTR}="true"] button.ag-cc-btn.ag-cc-copy-btn[${CODE_COLLAPSE_COPY_ERROR_ATTR}="true"] .ag-cc-copy-pill,
@@ -1608,8 +1728,11 @@
     const copyFeedbackTimers = new Map();
     const copyActionSeqMap = new WeakMap();
     const copyBtnPartsMap = new WeakMap();
+    const toggleBtnPartsMap = new WeakMap();
+    const suppressToggleClickUntilMap = new WeakMap();
     const preFingerprintMap = new WeakMap();
     const copySlotWidthCache = new Map();
+    let activeDragSession = null;
     let measureCanvasCtx = undefined;
     let cachedUiFontFamily = '';
     const dirtyPres = new Set();
@@ -1795,6 +1918,178 @@
         copyBtn.removeAttribute('data-ag-cc-fade');
       }
       applyCopySlotWidth(copyBtn);
+    }
+
+    function ensureToggleButtonParts(toggleBtn) {
+      let parts = toggleBtnPartsMap.get(toggleBtn);
+      if (!parts) {
+        const iconWrapEl = doc.createElement('span');
+        iconWrapEl.className = 'ag-cc-chevron-icon';
+        iconWrapEl.setAttribute('aria-hidden', 'true');
+
+        const chevronSvg = createSvgNode(doc, 'svg', {
+          class: 'ag-cc-chevron-svg',
+          viewBox: '0 0 18 18',
+          width: '16',
+          height: '16',
+          fill: 'none',
+          'aria-hidden': 'true',
+          focusable: 'false'
+        });
+        chevronSvg.appendChild(createSvgNode(doc, 'path', {
+          d: 'M4.25 6.75L9 11.5L13.75 6.75',
+          fill: 'none',
+          stroke: 'currentColor',
+          'stroke-width': '1.95',
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round'
+        }));
+        iconWrapEl.appendChild(chevronSvg);
+
+        const srLabelEl = doc.createElement('span');
+        srLabelEl.className = 'ag-cc-sr-only';
+
+        const ownTextDesc = Object.getOwnPropertyDescriptor(toggleBtn, 'textContent');
+        const isPlainValueTextMock = Boolean(ownTextDesc && Object.prototype.hasOwnProperty.call(ownTextDesc, 'value'));
+
+        parts = { iconWrapEl, chevronSvg, srLabelEl, isPlainValueTextMock };
+        toggleBtnPartsMap.set(toggleBtn, parts);
+      }
+      if (parts.iconWrapEl.parentNode !== toggleBtn) {
+        if (!parts.isPlainValueTextMock) {
+          toggleBtn.textContent = '';
+        }
+        toggleBtn.appendChild(parts.iconWrapEl);
+        toggleBtn.appendChild(parts.srLabelEl);
+      }
+      return parts;
+    }
+
+    function setToggleButtonVisual(toggleBtn, isExpanded, labelText, customRotDeg) {
+      if (!toggleBtn) return;
+      const parts = ensureToggleButtonParts(toggleBtn);
+      const nextText = String(labelText ?? '');
+      parts.srLabelEl.textContent = nextText;
+      if (parts.isPlainValueTextMock) {
+        toggleBtn.textContent = nextText;
+      }
+      toggleBtn.setAttribute('aria-label', nextText);
+      toggleBtn.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+      const deg = Number.isFinite(customRotDeg) ? customRotDeg : (isExpanded ? 180 : 0);
+      if (toggleBtn.style) {
+        if (typeof toggleBtn.style.setProperty === 'function') {
+          toggleBtn.style.setProperty('--ag-cc-chevron-rot', `${deg.toFixed(1)}deg`);
+        } else {
+          toggleBtn.style['--ag-cc-chevron-rot'] = `${deg.toFixed(1)}deg`;
+        }
+      }
+    }
+
+    function setPreDynamicMaxHeightPx(preEl, heightPx) {
+      if (!preEl || !preEl.style) return;
+      const val = `${Math.max(24, Math.round(heightPx))}px`;
+      if (typeof preEl.style.setProperty === 'function') {
+        preEl.style.setProperty('--ag-cc-dynamic-max-h', val);
+      } else {
+        preEl.style['--ag-cc-dynamic-max-h'] = val;
+      }
+    }
+
+    function clearPreDynamicDragStyles(preEl, barEl) {
+      if (preEl) {
+        if (typeof preEl.removeAttribute === 'function') {
+          preEl.removeAttribute(CODE_COLLAPSE_DRAGGING_ATTR);
+          preEl.removeAttribute(CODE_COLLAPSE_PARTIAL_ATTR);
+          preEl.removeAttribute(CODE_COLLAPSE_MASKED_ATTR);
+          preEl.removeAttribute(CODE_COLLAPSE_PROGRESS_ATTR);
+        }
+        if (preEl.style) {
+          if (typeof preEl.style.removeProperty === 'function') {
+            preEl.style.removeProperty('--ag-cc-dynamic-max-h');
+          } else {
+            delete preEl.style['--ag-cc-dynamic-max-h'];
+          }
+        }
+      }
+      if (barEl && typeof barEl.removeAttribute === 'function') {
+        barEl.removeAttribute('data-ag-cc-dragging');
+      }
+    }
+
+    function cancelActiveDragSession(preFilter) {
+      if (!activeDragSession) return;
+      if (preFilter && activeDragSession.preEl !== preFilter) return;
+      const sess = activeDragSession;
+      activeDragSession = null;
+      try { sess.cleanupListeners(); } catch { }
+      ownDomMutationDepth += 1;
+      try {
+        if (sess.preEl && typeof sess.preEl.removeAttribute === 'function') {
+          sess.preEl.removeAttribute(CODE_COLLAPSE_DRAGGING_ATTR);
+        }
+        if (sess.barEl && typeof sess.barEl.removeAttribute === 'function') {
+          sess.barEl.removeAttribute('data-ag-cc-dragging');
+        }
+      } finally {
+        ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
+      }
+    }
+
+    function resolvePrimaryCollapsibleBox(preEl) {
+      if (!preEl) return null;
+      if (preEl.getAttribute(CODE_COLLAPSE_PLAIN_ATTR) === 'true') return preEl;
+      const blocks = getOwnCodeBlocks(preEl);
+      if (blocks.length > 0 && blocks[0]) return blocks[0];
+      return preEl;
+    }
+
+    function resolveRootFontSizePx() {
+      try {
+        if (win && typeof win.getComputedStyle === 'function' && doc && doc.documentElement) {
+          const fsPx = parseFloat(win.getComputedStyle(doc.documentElement)?.fontSize || '');
+          if (Number.isFinite(fsPx) && fsPx > 4) return fsPx;
+        }
+      } catch { }
+      return 16;
+    }
+
+    function measureCollapsibleDragBounds(preEl, startIsCollapsed, startIsPartial) {
+      const boxEl = resolvePrimaryCollapsibleBox(preEl);
+      const idealMinPx = Math.max(48, Math.round(Math.max(4, Number(prefs.previewLines || DEFAULT_PREVIEW_LINES) * 1.45) * resolveRootFontSizePx()));
+      let currentHeightPx = idealMinPx;
+      let measuredLive = false;
+      if (boxEl && typeof boxEl.getBoundingClientRect === 'function') {
+        try {
+          const rect = boxEl.getBoundingClientRect();
+          const h = Number(rect && rect.height);
+          if (Number.isFinite(h) && h > 16) {
+            currentHeightPx = h;
+            measuredLive = true;
+          }
+        } catch { }
+      }
+      if (!measuredLive && boxEl && Number.isFinite(Number(boxEl.clientHeight)) && Number(boxEl.clientHeight) > 16) {
+        currentHeightPx = Number(boxEl.clientHeight);
+        measuredLive = true;
+      }
+      const minPx = (startIsCollapsed && !startIsPartial)
+        ? Math.max(40, Math.round(currentHeightPx))
+        : Math.min(idealMinPx, Math.max(40, Math.round(currentHeightPx)));
+      let rawScrollH = 0;
+      if (boxEl) {
+        rawScrollH = Math.max(Number(boxEl.scrollHeight || 0), Number(preEl.scrollHeight || 0));
+      }
+      const fullPx = Math.max(rawScrollH, Math.round(currentHeightPx), minPx + 64);
+      const fallbackStart = startIsCollapsed
+        ? (startIsPartial ? Math.round(minPx + (fullPx - minPx) * Math.min(1, Math.max(0, Number(preEl.getAttribute(CODE_COLLAPSE_PROGRESS_ATTR) || 0.5)))) : minPx)
+        : fullPx;
+      const effectiveStart = measuredLive ? currentHeightPx : fallbackStart;
+      return {
+        boxEl,
+        minPx,
+        fullPx,
+        startHeightPx: Math.min(fullPx, Math.max(minPx, effectiveStart))
+      };
     }
 
     function isCopyTargetConnected(copyBtn, barEl, preEl) {
@@ -2024,7 +2319,13 @@
 
     function updateBarView(preEl, barEl, totalLines) {
       const isCollapsed = preEl.getAttribute(CODE_COLLAPSE_STATE_ATTR) === 'true';
-      const hiddenLines = Math.max(0, totalLines - prefs.previewLines);
+      const isPartial = isCollapsed && preEl.getAttribute(CODE_COLLAPSE_PARTIAL_ATTR) === 'true';
+      const rawProgress = isPartial ? Number(preEl.getAttribute(CODE_COLLAPSE_PROGRESS_ATTR)) : (isCollapsed ? 0 : 1);
+      const progress = Number.isFinite(rawProgress) ? Math.min(1, Math.max(0, rawProgress)) : (isCollapsed ? 0 : 1);
+      const maxHiddenLines = Math.max(0, totalLines - prefs.previewLines);
+      const hiddenLines = isPartial
+        ? Math.max(1, Math.round(maxHiddenLines * (1 - progress)))
+        : maxHiddenLines;
       const rtl = isRtlLang(currentLang);
       if (typeof barEl.setAttribute === 'function') {
         barEl.setAttribute('dir', rtl ? 'rtl' : 'ltr');
@@ -2039,8 +2340,14 @@
           : translateKey('expandedSummary', { total: totalLines });
       }
       if (toggleBtn) {
-        toggleBtn.textContent = isCollapsed ? translateKey('expand') : translateKey('collapse');
-        toggleBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+        const isExpandedForToggle = !isCollapsed;
+        const rotDeg = isPartial ? (progress * 180) : (isExpandedForToggle ? 180 : 0);
+        setToggleButtonVisual(
+          toggleBtn,
+          isExpandedForToggle,
+          isExpandedForToggle ? translateKey('collapse') : translateKey('expand'),
+          rotDeg
+        );
       }
       if (copyBtn) {
         if (copyBtn.getAttribute(CODE_COLLAPSE_COPIED_ATTR) === 'true') {
@@ -2054,6 +2361,7 @@
     }
 
     function detachBar(preEl, knownBar, knownOwnBlocks) {
+      cancelActiveDragSession(preEl);
       clearCopyFeedbackTimer(preEl);
       try { copyActionSeqMap.delete(preEl); } catch { }
       const bar = knownBar !== undefined ? knownBar : findExistingBar(preEl);
@@ -2079,6 +2387,7 @@
           bar.parentNode.removeChild(bar);
         }
         barMap.delete(preEl);
+        clearPreDynamicDragStyles(preEl, bar);
         if (preEl && typeof preEl.removeAttribute === 'function') {
           preEl.removeAttribute(CODE_COLLAPSE_ENHANCED_ATTR);
           preEl.removeAttribute(CODE_COLLAPSE_STATE_ATTR);
@@ -2113,15 +2422,195 @@
 
           const toggleBtn = doc.createElement('button');
           toggleBtn.type = 'button';
-          toggleBtn.className = 'ag-cc-btn';
+          toggleBtn.className = 'ag-cc-btn ag-cc-chevron-btn';
           toggleBtn.setAttribute('data-ag-cc-action', 'toggle');
+          ensureToggleButtonParts(toggleBtn);
+
+          const startToggleDrag = (downEv, eventKind) => {
+            if (!downEv) return;
+            if (downEv.button !== undefined && downEv.button !== 0) return;
+            const startY = Number(downEv.clientY);
+            if (!Number.isFinite(startY)) return;
+            if (activeDragSession) {
+              cancelActiveDragSession();
+            }
+            const eventTarget = (win && typeof win.addEventListener === 'function')
+              ? win
+              : ((doc && typeof doc.addEventListener === 'function') ? doc : null);
+            if (!eventTarget) return;
+
+            const startIsCollapsed = preEl.getAttribute(CODE_COLLAPSE_STATE_ATTR) === 'true';
+            const startIsPartial = startIsCollapsed && preEl.getAttribute(CODE_COLLAPSE_PARTIAL_ATTR) === 'true';
+            const pointerId = downEv.pointerId;
+            let bounds = null;
+            let isDragging = false;
+            let lastProgress = startIsCollapsed ? (startIsPartial ? Number(preEl.getAttribute(CODE_COLLAPSE_PROGRESS_ATTR) || 0) : 0) : 1;
+            let lastClampedH = 0;
+
+            const moveEventName = eventKind === 'pointer' ? 'pointermove' : 'mousemove';
+            const upEventName = eventKind === 'pointer' ? 'pointerup' : 'mouseup';
+            const cancelEventName = eventKind === 'pointer' ? 'pointercancel' : 'mouseleave';
+
+            const applyDragFrame = (clientY) => {
+              const deltaY = clientY - startY;
+              const clampedH = Math.min(bounds.fullPx, Math.max(bounds.minPx, Math.round(bounds.startHeightPx + deltaY)));
+              const span = Math.max(1, bounds.fullPx - bounds.minPx);
+              const progress = Math.min(1, Math.max(0, (clampedH - bounds.minPx) / span));
+              lastProgress = progress;
+              lastClampedH = clampedH;
+
+              ownDomMutationDepth += 1;
+              try {
+                setPreDynamicMaxHeightPx(preEl, clampedH);
+                if (progress < 0.96) {
+                  preEl.setAttribute(CODE_COLLAPSE_MASKED_ATTR, 'true');
+                } else {
+                  preEl.removeAttribute(CODE_COLLAPSE_MASKED_ATTR);
+                }
+                preEl.setAttribute(CODE_COLLAPSE_PROGRESS_ATTR, progress.toFixed(4));
+                const curTotal = countCodeLines(preEl);
+                const maxHidden = Math.max(0, curTotal - prefs.previewLines);
+                const curHidden = Math.max(0, Math.round(maxHidden * (1 - progress)));
+                const metaEl = bar.querySelector('.ag-cc-meta');
+                if (metaEl) {
+                  metaEl.textContent = (progress >= 0.96 || curHidden <= 0)
+                    ? translateKey('expandedSummary', { total: curTotal })
+                    : translateKey('collapsedSummary', { total: curTotal, hidden: Math.max(1, curHidden) });
+                }
+                const nearExpanded = progress >= DRAG_SNAP_EXPAND_RATIO;
+                setToggleButtonVisual(
+                  toggleBtn,
+                  nearExpanded,
+                  nearExpanded ? translateKey('collapse') : translateKey('expand'),
+                  progress * 180
+                );
+              } finally {
+                ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
+              }
+            };
+
+            const onMove = (moveEv) => {
+              if (!moveEv) return;
+              if (eventKind === 'pointer' && pointerId !== undefined && moveEv.pointerId !== undefined && moveEv.pointerId !== pointerId) {
+                return;
+              }
+              const curY = Number(moveEv.clientY);
+              if (!Number.isFinite(curY)) return;
+              if (!isDragging) {
+                if (Math.abs(curY - startY) < DRAG_START_THRESHOLD_PX) return;
+                bounds = measureCollapsibleDragBounds(preEl, startIsCollapsed, startIsPartial);
+                isDragging = true;
+                ownDomMutationDepth += 1;
+                try {
+                  setPreDynamicMaxHeightPx(preEl, bounds.startHeightPx);
+                  preEl.setAttribute(CODE_COLLAPSE_DRAGGING_ATTR, 'true');
+                  bar.setAttribute('data-ag-cc-dragging', 'true');
+                  syncOwnCodeBlockTargets(preEl, 'true');
+                } finally {
+                  ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
+                }
+                if (eventKind === 'pointer' && pointerId !== undefined && typeof toggleBtn.setPointerCapture === 'function') {
+                  try { toggleBtn.setPointerCapture(pointerId); } catch { }
+                }
+              }
+              if (typeof moveEv.preventDefault === 'function') moveEv.preventDefault();
+              applyDragFrame(curY);
+            };
+
+            const cleanupListeners = () => {
+              if (typeof eventTarget.removeEventListener === 'function') {
+                eventTarget.removeEventListener(moveEventName, onMove);
+                eventTarget.removeEventListener(upEventName, onEnd);
+                if (eventKind === 'pointer') {
+                  eventTarget.removeEventListener(cancelEventName, onEnd);
+                }
+              }
+              if (eventKind === 'pointer' && pointerId !== undefined && typeof toggleBtn.releasePointerCapture === 'function') {
+                try { toggleBtn.releasePointerCapture(pointerId); } catch { }
+              }
+            };
+
+            const onEnd = (endEv) => {
+              if (eventKind === 'pointer' && endEv && pointerId !== undefined && endEv.pointerId !== undefined && endEv.pointerId !== pointerId) {
+                return;
+              }
+              if (activeDragSession && activeDragSession.preEl === preEl) {
+                activeDragSession = null;
+              }
+              cleanupListeners();
+              if (!isDragging) return;
+
+              suppressToggleClickUntilMap.set(toggleBtn, nowPerfMs() + 360);
+              ownDomMutationDepth += 1;
+              try {
+                preEl.removeAttribute(CODE_COLLAPSE_DRAGGING_ATTR);
+                bar.removeAttribute('data-ag-cc-dragging');
+                if (lastProgress >= DRAG_SNAP_EXPAND_RATIO) {
+                  clearPreDynamicDragStyles(preEl, bar);
+                  preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, 'false');
+                  preEl.setAttribute(CODE_COLLAPSE_USER_ATTR, 'expanded');
+                  syncOwnCodeBlockTargets(preEl, 'false');
+                  updateBarView(preEl, bar, countCodeLines(preEl));
+                } else if (lastProgress <= DRAG_SNAP_COLLAPSE_RATIO) {
+                  const settleCollapse = () => {
+                    clearPreDynamicDragStyles(preEl, bar);
+                    preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, 'true');
+                    preEl.setAttribute(CODE_COLLAPSE_USER_ATTR, 'collapsed');
+                    syncOwnCodeBlockTargets(preEl, 'true');
+                    updateBarView(preEl, bar, countCodeLines(preEl));
+                  };
+                  if (!startIsCollapsed) {
+                    anchorViewportOnCollapse(preEl, bar, settleCollapse, win, doc);
+                  } else {
+                    settleCollapse();
+                  }
+                } else {
+                  preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, 'true');
+                  preEl.setAttribute(CODE_COLLAPSE_PARTIAL_ATTR, 'true');
+                  preEl.setAttribute(CODE_COLLAPSE_MASKED_ATTR, 'true');
+                  preEl.setAttribute(CODE_COLLAPSE_USER_ATTR, 'partial');
+                  preEl.setAttribute(CODE_COLLAPSE_PROGRESS_ATTR, lastProgress.toFixed(4));
+                  if (lastClampedH > 0) {
+                    setPreDynamicMaxHeightPx(preEl, lastClampedH);
+                  }
+                  syncOwnCodeBlockTargets(preEl, 'true');
+                  updateBarView(preEl, bar, countCodeLines(preEl));
+                }
+              } finally {
+                ownDomMutationDepth = Math.max(0, ownDomMutationDepth - 1);
+              }
+            };
+
+            activeDragSession = { preEl, barEl: bar, cleanupListeners };
+            eventTarget.addEventListener(moveEventName, onMove, { passive: false });
+            eventTarget.addEventListener(upEventName, onEnd);
+            if (eventKind === 'pointer') {
+              eventTarget.addEventListener(cancelEventName, onEnd);
+            }
+          };
+
+          toggleBtn.addEventListener('pointerdown', (ev) => {
+            startToggleDrag(ev, 'pointer');
+          });
+          toggleBtn.addEventListener('mousedown', (ev) => {
+            if (win && typeof win.PointerEvent === 'function') return;
+            startToggleDrag(ev, 'mouse');
+          });
+
           toggleBtn.addEventListener('click', (ev) => {
             if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+            const suppressUntil = suppressToggleClickUntilMap.get(toggleBtn) || 0;
+            if (suppressUntil > nowPerfMs()) {
+              suppressToggleClickUntilMap.delete(toggleBtn);
+              if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+              return;
+            }
             const curCollapsed = preEl.getAttribute(CODE_COLLAPSE_STATE_ATTR) === 'true';
             const nextCollapsed = !curCollapsed;
             const applyToggle = () => {
               ownDomMutationDepth += 1;
               try {
+                clearPreDynamicDragStyles(preEl, bar);
                 const nextStateStr = nextCollapsed ? 'true' : 'false';
                 preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, nextStateStr);
                 preEl.setAttribute(CODE_COLLAPSE_USER_ATTR, nextCollapsed ? 'collapsed' : 'expanded');
@@ -2189,9 +2678,9 @@
             customCopy.then(handleCopyOutcome, () => handleCopyOutcome(false));
           });
 
-          actions.appendChild(toggleBtn);
           actions.appendChild(copyBtn);
           bar.appendChild(meta);
+          bar.appendChild(toggleBtn);
           bar.appendChild(actions);
 
           const existingExternalCbBar = findImmediateExternalCbBar(preEl);
@@ -2200,8 +2689,8 @@
             if (typeof existingExternalCbBar.setAttribute === 'function') {
               existingExternalCbBar.setAttribute('data-ag-cb-placement', 'collapse-bar');
             }
-            if (typeof actions.insertBefore === 'function' && toggleBtn.parentNode === actions) {
-              actions.insertBefore(existingExternalCbBar, toggleBtn);
+            if (typeof actions.insertBefore === 'function' && copyBtn.parentNode === actions) {
+              actions.insertBefore(existingExternalCbBar, copyBtn);
             } else {
               actions.appendChild(existingExternalCbBar);
             }
@@ -3061,6 +3550,7 @@
       }
       windowFocusListener = null;
       focusListenerTarget = null;
+      cancelActiveDragSession();
       clearAllCopyFeedbackTimers();
       for (const preEl of Array.from(barMap.keys())) {
         detachBar(preEl);
@@ -3110,9 +3600,16 @@
     CODE_COLLAPSE_USER_ATTR,
     CODE_COLLAPSE_COPIED_ATTR,
     CODE_COLLAPSE_COPY_ERROR_ATTR,
+    CODE_COLLAPSE_DRAGGING_ATTR,
+    CODE_COLLAPSE_PARTIAL_ATTR,
+    CODE_COLLAPSE_MASKED_ATTR,
+    CODE_COLLAPSE_PROGRESS_ATTR,
     CODE_COLLAPSE_STORAGE_KEY,
     CODE_COLLAPSE_I18N,
     COPY_FEEDBACK_HOLD_MS,
+    DRAG_START_THRESHOLD_PX,
+    DRAG_SNAP_COLLAPSE_RATIO,
+    DRAG_SNAP_EXPAND_RATIO,
     DEFAULT_THRESHOLD_LINES,
     DEFAULT_PREVIEW_LINES,
     MAX_BAR_MAP_ENTRIES,
