@@ -29,7 +29,7 @@
 <p align="center">在 Antigravity 会话里查看原文和缓存命中情况. 从本地账本追踪用量、额度和模型速度.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>最新版本 v1.1.86 (2026-12-26)</b> · 侧边栏「最近会话」原生单流布局、字号与徽标对齐及「最近发送」防跳排序 (#578, #579)；14KB 指针式瘦身压缩水合 (Python + Rust acv-native 双端同步)、防死循环 Stop 空输出守护与托管无损升级 (#580, #581) · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
+<p align="center"><b>最新版本 v1.1.87 (2026-12-26)</b> · 外部自定义模型与防失绑自动重连自解绑循环修复及状态机加固 (#582)；代码折叠栏居中小箭头轻量省内存模式联动与 320px 窄栏防碰撞精修；CloudCode 双窗配额模型契约对齐与 acv-native 零警告构建 · <a href="../../docs/RELEASE_NOTES.md">完整更新说明</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="#contributing">参与共建</a> &nbsp; · &nbsp; <a href="https://github.com/elvisc06/antigravity-context-viewer/releases">下载发行包</a></b></p>
