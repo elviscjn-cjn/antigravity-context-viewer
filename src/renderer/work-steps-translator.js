@@ -4574,6 +4574,60 @@
       armScanTimer();
     }
 
+    const INSTANT_LOCAL_TEXT_MAX_LEN = 80;
+    const INSTANT_LOCAL_SUBTREE_TEXT_CAP = 64;
+
+    function isInstantLocalText(raw) {
+      const trimmed = String(raw ?? '').trim();
+      if (!trimmed || trimmed.length > INSTANT_LOCAL_TEXT_MAX_LEN) return false;
+      return THOUGHT_FOR_RE.test(trimmed)
+        || THOUGHT_BARE_RE.test(trimmed)
+        || WORKING_RE.test(trimmed)
+        || WORKED_FOR_RE.test(trimmed)
+        || STANDALONE_DURATION_RE.test(trimmed);
+    }
+
+    function processInstantLocalSubtree(rootNode, budget = INSTANT_LOCAL_SUBTREE_TEXT_CAP) {
+      if (!rootNode || budget <= 0 || !isActivelyEnabled() || isDocumentHidden() || isTypingBurstActive()) return 0;
+      if (rootNode.nodeType === 3) {
+        if (isInstantLocalText(rootNode.nodeValue)) {
+          const p = rootNode.parentElement
+            || (rootNode.parentNode && rootNode.parentNode.nodeType === 1 ? rootNode.parentNode : null);
+          if (p && !isElementForbiddenCached(p)) processTextNode(rootNode);
+        }
+        return 1;
+      }
+      if (rootNode.nodeType !== 1 && rootNode.nodeType !== 11) return 0;
+      if (rootNode.nodeType === 1 && (isPluginOwnedSubtree(rootNode) || isElementForbiddenCached(rootNode))) return 0;
+      let count = 0;
+      const stack = [rootNode];
+      while (stack.length > 0 && count < budget) {
+        const cur = stack.pop();
+        if (!cur) continue;
+        if (cur.nodeType === 3) {
+          count++;
+          if (isInstantLocalText(cur.nodeValue)) {
+            const p = cur.parentElement
+              || (cur.parentNode && cur.parentNode.nodeType === 1 ? cur.parentNode : null);
+            if (p && !isElementForbiddenCached(p)) processTextNode(cur);
+          }
+          continue;
+        }
+        if (cur.nodeType === 1) {
+          const tag = cur.tagName ? String(cur.tagName).toUpperCase() : '';
+          if (FORBIDDEN_TAGS.has(tag)) continue;
+          if (cur !== rootNode && (isPluginOwnedSubtree(cur) || isElementForbiddenCached(cur))) continue;
+        }
+        const kids = cur.childNodes;
+        if (kids && kids.length > 0) {
+          for (let i = kids.length - 1; i >= 0; i--) {
+            stack.push(kids[i]);
+          }
+        }
+      }
+      return count;
+    }
+
     function handleCharacterDataMutation(textNode) {
       if (!isActivelyEnabled() || !textNode || textNode.nodeType !== 3) return;
       if (isDocumentHidden()) {
@@ -4637,7 +4691,22 @@
       }
 
       const oldTimer = streamDebounceTimers.get(textNode);
-      if (oldTimer) clearTimeout(oldTimer);
+      if (oldTimer) {
+        clearTimeout(oldTimer);
+        streamDebounceTimers.delete(textNode);
+      }
+      if (isInstantLocalText(curVal)) {
+        if (isTypingBurstActive()) {
+          enqueueRootForScanDirect(textNode);
+          armScanTimer();
+          return;
+        }
+        processTextNode(textNode);
+        if (thoughtQuietStates.size > 0 && COMPLETED_THOUGHT_HEADER_RE.test(curVal.trim())) {
+          checkAndFlushCompletedThoughtStreams();
+        }
+        return;
+      }
       const tmr = setTimeout(() => {
         streamDebounceTimers.delete(textNode);
         if (!isActivelyEnabled() || textNode.isConnected === false) return;
@@ -4858,6 +4927,7 @@
         }
         const routeSync = syncRouteStateOnChange();
         let hasChildAdditions = false;
+        let instantBatchVisited = 0;
         for (let i = 0; i < mutations.length; i++) {
           const mut = mutations[i];
           const mutTarget = mut && mut.target;
@@ -4944,6 +5014,14 @@
                     }
                   }
                 }
+              }
+              if (added.nodeType === 3) {
+                if (!isTypingBurstActive() && isInstantLocalText(added.nodeValue)) {
+                  processTextNode(added);
+                  continue;
+                }
+              } else if (added.nodeType === 1 && !isTypingBurstActive() && instantBatchVisited < INSTANT_LOCAL_SUBTREE_TEXT_CAP) {
+                instantBatchVisited += processInstantLocalSubtree(added, INSTANT_LOCAL_SUBTREE_TEXT_CAP - instantBatchVisited);
               }
               if (enqueueRootForScanDirect(added)) {
                 hasChildAdditions = true;
