@@ -29,7 +29,7 @@
 <p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
 <!-- BEGIN_LATEST_RELEASE_MID -->
-<p align="center"><b>Latest v1.1.87 (2026-12-26)</b> · Custom-model &amp; autoRebind self-unbind loop fix and state-machine hardening (#582); code-collapse center chevron Lite Mode sync &amp; 320px collision-free Grid; CloudCode dual-window quota model parity &amp; zero-warning acv-native build · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
+<p align="center"><b>Latest v1.1.88 (2026-12-26)</b> · Full-window Lite Low-Memory Mode unloading 69 backdrop-filter layers across 4 shell widgets &amp; 3 overlays (#572); Storage Center focus/IME preservation &amp; Media Lightbox pinch-zoom fix; 64-bit heatmap cacheWrite closure, split-pane FX isolation &amp; Single-Flight translation anchor guard · <a href="docs/RELEASE_NOTES.md">Release Notes</a></p>
 <!-- END_LATEST_RELEASE_MID -->
 
 <p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="#contributing">Contributing</a> &nbsp; · &nbsp; <a href="https://github.com/elvisc06/antigravity-context-viewer/releases">Releases</a></b></p>
