@@ -536,6 +536,52 @@
     return String(rec.callId || `${resolveRecordSource(rec)}:${rec.cascadeId || ''}:${rec.stepIndex ?? ''}:${rec.timestamp || idx}`);
   }
 
+  function rtHashInt(hash, num) {
+    let h = hash >>> 0;
+    const n = Number(num);
+    if (!Number.isFinite(n)) {
+      h ^= 0x7fffffff;
+      return Math.imul(h, 16777619) >>> 0;
+    }
+    const scaled = Math.trunc(n * 1000);
+    h ^= scaled & 0xffffffff;
+    h = Math.imul(h, 16777619) >>> 0;
+    const hi = Math.floor(scaled / 4294967296);
+    if (hi !== 0) {
+      h ^= hi & 0xffffffff;
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h;
+  }
+
+  function rtHashStr(hash, str) {
+    let h = hash >>> 0;
+    if (str == null || str === '') {
+      h ^= 1;
+      return Math.imul(h, 16777619) >>> 0;
+    }
+    const s = String(str);
+    const len = s.length;
+    h ^= len;
+    h = Math.imul(h, 16777619) >>> 0;
+    if (len <= 64) {
+      for (let i = 0; i < len; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+      }
+      return h;
+    }
+    for (let i = 0; i < 40; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    for (let i = len - 24; i < len; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h;
+  }
+
   const REQUESTS_TABLE_CSS = `
     :host {
       display: block !important;
@@ -1201,6 +1247,7 @@
       theme: options.theme || 'dark',
       maxRows: Math.min(MAX_RECORDS, Math.max(1, Number(options.maxRows) || MAX_RECORDS)),
       virtualize: options.virtualize === true,
+      pendingRenderOnVisible: false,
       disposed: false
     };
 
@@ -1218,11 +1265,15 @@
     let latestVirtualRangeKey = '';
     let filterSortCache = { sig: '', result: null };
     const rowNodeCache = new Map();
+    const renderedRecordMap = new Map();
+    let activeExpandedTr = null;
+    let activeDetailTr = null;
     const perfStats = {
       sortCount: 0,
       sortCacheHits: 0,
       domRebuildCount: 0,
       renderSkipCount: 0,
+      hiddenSkipCount: 0,
       incrementalPrependCount: 0,
       rowReuseCount: 0,
       rowCreateCount: 0,
@@ -1553,12 +1604,81 @@
       return hidden;
     }
 
-    function measureWidth() {
+    function measureWidth(allowDomRead = true) {
       const extW = typeof options.getResponsiveWidth === 'function' ? Number(options.getResponsiveWidth() || 0) : 0;
+      if (extW > 0) {
+        applyResponsiveWidth(extW);
+        return;
+      }
+      if (!allowDomRead && resizeObserver && state.width > 0) return;
       const rectW = typeof hostEl.getBoundingClientRect === 'function' ? Number(hostEl.getBoundingClientRect().width || 0) : 0;
-      const w = extW || rectW || Number(hostEl.clientWidth || 0) || Number(container.clientWidth || 0) || state.width;
+      const w = rectW || Number(hostEl.clientWidth || 0) || Number(container.clientWidth || 0) || state.width;
       if (w > 0) applyResponsiveWidth(w);
     }
+
+    let lastObservedZeroSize = false;
+    let hasMeasuredNonZero = false;
+
+    function isTableHiddenOrZeroSize() {
+      if (doc.hidden === true || doc.visibilityState === 'hidden') return true;
+      let cur = hostEl;
+      let depth = 0;
+      while (cur && cur.nodeType === 1 && depth < 32) {
+        if (cur.hidden === true || (typeof cur.hasAttribute === 'function' && cur.hasAttribute('hidden'))) return true;
+        if (cur.getAttribute?.('aria-hidden') === 'true') return true;
+        const disp = cur.style?.display;
+        const vis = cur.style?.visibility;
+        if (disp === 'none' || vis === 'hidden') return true;
+        if (typeof win?.getComputedStyle === 'function') {
+          try {
+            const cs = win.getComputedStyle(cur);
+            if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+          } catch { }
+        }
+        cur = cur.parentElement || cur.parentNode || cur.host || null;
+        depth += 1;
+      }
+      if (resizeObserver && hasMeasuredNonZero && !lastObservedZeroSize && !state.pendingRenderOnVisible) {
+        return false;
+      }
+      if (typeof hostEl.getBoundingClientRect === 'function') {
+        const rect = hostEl.getBoundingClientRect();
+        if (rect) {
+          if (Number(rect.width) <= 0 && Number(rect.height) <= 0) {
+            lastObservedZeroSize = true;
+            return true;
+          }
+          lastObservedZeroSize = false;
+          hasMeasuredNonZero = true;
+        }
+      }
+      if (typeof container.getBoundingClientRect === 'function') {
+        const cRect = container.getBoundingClientRect();
+        if (cRect) {
+          if (Number(cRect.width) <= 0 && Number(cRect.height) <= 0) {
+            lastObservedZeroSize = true;
+            return true;
+          }
+          lastObservedZeroSize = false;
+          hasMeasuredNonZero = true;
+        }
+      }
+      return false;
+    }
+
+    function flushPendingRenderIfVisible() {
+      if (state.disposed || !state.pendingRenderOnVisible) return;
+      if (isTableHiddenOrZeroSize()) return;
+      state.pendingRenderOnVisible = false;
+      render({ force: true, preserveScroll: true, skipHiddenCheck: true });
+    }
+
+    function onVisibilityChange() {
+      if (state.disposed) return;
+      if (doc.hidden === true || doc.visibilityState === 'hidden') return;
+      flushPendingRenderIfVisible();
+    }
+    doc.addEventListener?.('visibilitychange', onVisibilityChange);
 
     let resizeObserver = null;
     const RO = (win && win.ResizeObserver) || (typeof ResizeObserver !== 'undefined' ? ResizeObserver : null);
@@ -1567,15 +1687,30 @@
         resizeObserver = new RO((entries) => {
           if (state.disposed) return;
           const extW = typeof options.getResponsiveWidth === 'function' ? Number(options.getResponsiveWidth() || 0) : 0;
-          const entryW = entries?.[0]?.contentRect?.width;
+          const rawW = entries?.[0]?.contentRect?.width;
+          const rawH = entries?.[0]?.contentRect?.height;
+          const entryW = Number(rawW || 0);
+          const entryH = Number(rawH || 0);
+          if (rawW !== undefined || rawH !== undefined) {
+            if (entryW <= 0 && entryH <= 0) {
+              lastObservedZeroSize = true;
+            } else {
+              lastObservedZeroSize = false;
+              hasMeasuredNonZero = true;
+            }
+          }
           if (extW > 0) applyResponsiveWidth(extW);
-          else if (Number(entryW) > 0) applyResponsiveWidth(entryW);
-          else measureWidth();
+          else if (entryW > 0) applyResponsiveWidth(entryW);
+          else measureWidth(true);
+          if (state.pendingRenderOnVisible && (entryW > 0 || entryH > 0 || !isTableHiddenOrZeroSize())) {
+            state.pendingRenderOnVisible = false;
+            render({ force: true, preserveScroll: true, skipHiddenCheck: true });
+          }
         });
         resizeObserver.observe(hostEl);
       } catch { }
     }
-    measureWidth();
+    measureWidth(true);
 
     function getAccountInfo(rec) {
       if (typeof options.resolveAccount === 'function') {
@@ -1622,18 +1757,80 @@
 
     function computeRecordsSignature(records) {
       if (!Array.isArray(records) || records.length === 0) return '0';
-      const parts = new Array(records.length + 1);
-      parts[0] = String(records.length);
-      for (let i = 0; i < records.length; i++) {
+      const len = records.length;
+      let h = 2166136261;
+      let tokSum = 0;
+      let firstKey = '';
+      let lastKey = '';
+      let firstTs = 0;
+      let lastTs = 0;
+      for (let i = 0; i < len; i++) {
         const r = records[i];
         if (!r || typeof r !== 'object') {
-          parts[i + 1] = '-';
+          h = Math.imul(h ^ -1, 16777619) >>> 0;
           continue;
         }
-        const cw = r.cacheCreationInputTokens ?? r.cache_creation_input_tokens ?? r.cache_creation_tokens ?? r.cacheWriteTokens ?? r.cacheWriteInputTokens ?? r.cacheCreationTokens ?? r.cacheWrite ?? '';
-        parts[i + 1] = `${getRecordKey(r, i)}|${resolveRecordSource(r)}|${r.timestamp ?? r.tsMs ?? r.timestampMs ?? ''}|${r.status || ''}|${r.outcomeStatus || ''}|${r.inputTokens ?? r.input_tokens ?? ''}|${r.uncachedInputTokens ?? ''}|${r.inputIncludesCache ? 1 : 0}|${r.cacheCreationTokensIncluded ?? ''}|${r.freshInputIncludesCacheWrite ? 1 : 0}|${r.cacheReadTokens ?? r.cache_read_tokens ?? r.cacheTokens ?? ''}|${cw}|${r.outputTokens ?? r.output_tokens ?? ''}|${r.thinkingTokens ?? r.thinking_tokens ?? ''}|${r.durationSec ?? ''}|${r.ttftSec ?? ''}|${r.costUSD ?? ''}|${r.isPriced ? 1 : 0}|${r.error || ''}|${r.modelKey || r.model || ''}|${r.sessionTitle || ''}|${r.accountScopeKey || ''}`;
+        const keyPart = r.callId || r.cascadeId || '';
+        const ts = Number(r.timestamp ?? r.tsMs ?? r.timestampMs ?? 0) || 0;
+        const inp = Number(r.inputTokens ?? r.input_tokens ?? 0) || 0;
+        const cr = Number(r.cacheReadTokens ?? r.cache_read_tokens ?? r.cacheTokens ?? 0) || 0;
+        const cw = Number(r.cacheCreationInputTokens ?? r.cache_creation_input_tokens ?? r.cache_creation_tokens ?? r.cacheWriteTokens ?? r.cacheWriteInputTokens ?? r.cacheCreationTokens ?? r.cacheWrite ?? 0) || 0;
+        const out = Number(r.outputTokens ?? r.output_tokens ?? 0) || 0;
+        const think = Number(r.thinkingTokens ?? r.thinking_tokens ?? 0) || 0;
+        tokSum += inp + cr + cw + out;
+        if (i === 0) {
+          firstKey = String(keyPart || i);
+          firstTs = ts;
+        }
+        if (i === len - 1) {
+          lastKey = String(keyPart || i);
+          lastTs = ts;
+        }
+        if (keyPart) {
+          const ks = String(keyPart);
+          const kl = ks.length;
+          h = Math.imul(h ^ kl ^ ks.charCodeAt(0) ^ (ks.charCodeAt(kl - 1) << 8), 16777619) >>> 0;
+        }
+        const src = r.source;
+        if (src) h = Math.imul(h ^ src.charCodeAt(0) ^ (src.length << 8), 16777619) >>> 0;
+        const st = r.status;
+        if (st) h = Math.imul(h ^ st.charCodeAt(0) ^ (st.charCodeAt(st.length - 1) << 8), 16777619) >>> 0;
+        const ost = r.outcomeStatus;
+        if (ost) h = Math.imul(h ^ ost.charCodeAt(0) ^ (ost.charCodeAt(ost.length - 1) << 8), 16777619) >>> 0;
+        const flags = (r.inputIncludesCache ? 1 : 0) | (r.freshInputIncludesCacheWrite ? 2 : 0) | (r.isPriced ? 4 : 0) | (r.cacheCreationTokensIncluded === true ? 8 : 0);
+        const ccNum = typeof r.cacheCreationTokensIncluded === 'number' ? (r.cacheCreationTokensIncluded | 0) : 0;
+        const uncached = r.uncachedInputTokens != null ? ((Number(r.uncachedInputTokens) || 0) | 0) : -1;
+        const dur = Math.round((Number(r.durationSec) || 0) * 1000) | 0;
+        const ttft = Math.round((Number(r.ttftSec) || 0) * 1000) | 0;
+        const cost = r.costUSD != null ? (Math.round(Number(r.costUSD) * 100000) | 0) : -1;
+        h = Math.imul(h ^ ((r.stepIndex || 0) | 0), 16777619) >>> 0;
+        h = Math.imul(h ^ (ts | 0), 16777619) >>> 0;
+        h = Math.imul(h ^ (inp | 0) ^ ((cr | 0) << 1), 16777619) >>> 0;
+        h = Math.imul(h ^ (cw | 0) ^ ((out | 0) << 1) ^ (think | 0), 16777619) >>> 0;
+        h = Math.imul(h ^ uncached ^ flags ^ ccNum, 16777619) >>> 0;
+        h = Math.imul(h ^ dur ^ (ttft << 1) ^ cost, 16777619) >>> 0;
+        const err = r.error;
+        if (err) {
+          const es = String(err);
+          h = Math.imul(h ^ es.length ^ es.charCodeAt(0) ^ (es.charCodeAt(es.length - 1) << 8), 16777619) >>> 0;
+        }
+        const mk = r.modelKey || r.model;
+        if (mk) {
+          const ms = String(mk);
+          h = Math.imul(h ^ ms.length ^ ms.charCodeAt(0) ^ (ms.charCodeAt(ms.length - 1) << 8), 16777619) >>> 0;
+        }
+        const ttl = r.sessionTitle;
+        if (ttl) {
+          const tls = String(ttl);
+          h = Math.imul(h ^ tls.length ^ tls.charCodeAt(0) ^ (tls.charCodeAt(tls.length - 1) << 8), 16777619) >>> 0;
+        }
+        const ask = r.accountScopeKey;
+        if (ask) {
+          const as = String(ask);
+          h = Math.imul(h ^ as.length ^ as.charCodeAt(0) ^ (as.charCodeAt(as.length - 1) << 8), 16777619) >>> 0;
+        }
       }
-      return parts.join('\x1e');
+      return `${len}|${firstKey}|${lastKey}|${firstTs}|${lastTs}|${Math.round(tokSum)}|${h.toString(36)}`;
     }
 
     function filterAndSort(records, cacheSig = '', allowCache = true) {
@@ -1739,11 +1936,19 @@
         totalSaved
       };
 
+      const topRows = sorted.slice(0, state.maxRows);
+      const boundedCostCache = new Map();
+      for (let i = 0; i < topRows.length; i++) {
+        const rec = topRows[i];
+        boundedCostCache.set(rec, getCachedCost(rec));
+      }
+      costCache.clear();
+
       const out = {
-        rows: sorted.slice(0, state.maxRows),
+        rows: topRows,
         totalMatchCount: sorted.length,
         summaryStats,
-        costCache
+        costCache: boundedCostCache
       };
       if (cacheSig) {
         filterSortCache = { sig: cacheSig, result: out };
@@ -1855,27 +2060,6 @@
         copyBtn.className = 'rt-copy-btn';
         copyBtn.setAttribute('data-rt-copy-id', reqIdStr);
         copyBtn.textContent = rtT('reqTable.copy');
-        copyBtn.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          const doCopy = typeof options.copyText === 'function'
-            ? () => options.copyText(reqIdStr)
-            : () => (win?.navigator?.clipboard?.writeText ? win.navigator.clipboard.writeText(reqIdStr) : Promise.resolve());
-          Promise.resolve(doCopy()).then(() => {
-            copyBtn.textContent = rtT('reqTable.copied');
-            if (copyBtn._rtCopyTimer) {
-              clearTimeout(copyBtn._rtCopyTimer);
-              copyResetTimers.delete(copyBtn._rtCopyTimer);
-              copyBtn._rtCopyTimer = null;
-            }
-            const copyBtnTimer = setTimeout(() => {
-              copyResetTimers.delete(copyBtnTimer);
-              if (copyBtn._rtCopyTimer === copyBtnTimer) copyBtn._rtCopyTimer = null;
-              if (!state.disposed) copyBtn.textContent = rtT('reqTable.copy');
-            }, 1500);
-            copyBtn._rtCopyTimer = copyBtnTimer;
-            copyResetTimers.add(copyBtnTimer);
-          }).catch(() => { });
-        });
         idWrap.appendChild(copyBtn);
       }
       idRow.appendChild(idK);
@@ -1966,17 +2150,8 @@
         jumpBtn.type = 'button';
         jumpBtn.className = 'rt-btn';
         jumpBtn.setAttribute('data-rt-jump-session', String(rec.cascadeId));
+        jumpBtn.setAttribute('data-rt-session-title', getSessionTitle(rec));
         jumpBtn.textContent = rtT('reqTable.jumpSession');
-        jumpBtn.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          if (typeof options.onOpenSession === 'function') {
-            options.onOpenSession({
-              cascadeId: rec.cascadeId,
-              sessionId: rec.cascadeId,
-              title: getSessionTitle(rec)
-            });
-          }
-        });
         detailFooter.appendChild(jumpBtn);
       }
 
@@ -1989,25 +2164,142 @@
     let latestCostCache = new Map();
     let latestFilterSortSig = '';
 
+    function findAncestorInTbody(startEl, pred) {
+      let cur = startEl;
+      while (cur && cur !== tbodyEl) {
+        if (pred(cur)) return cur;
+        cur = cur.parentNode || cur.parentElement || null;
+      }
+      return null;
+    }
+
+    function handleCopyBtnClick(copyBtn) {
+      const reqIdStr = copyBtn.getAttribute?.('data-rt-copy-id') || '';
+      if (!reqIdStr) return;
+      const doCopy = typeof options.copyText === 'function'
+        ? () => options.copyText(reqIdStr)
+        : () => (win?.navigator?.clipboard?.writeText ? win.navigator.clipboard.writeText(reqIdStr) : Promise.resolve());
+      Promise.resolve(doCopy()).then(() => {
+        copyBtn.textContent = rtT('reqTable.copied');
+        if (copyBtn._rtCopyTimer) {
+          clearTimeout(copyBtn._rtCopyTimer);
+          copyResetTimers.delete(copyBtn._rtCopyTimer);
+          copyBtn._rtCopyTimer = null;
+        }
+        const copyBtnTimer = setTimeout(() => {
+          copyResetTimers.delete(copyBtnTimer);
+          if (copyBtn._rtCopyTimer === copyBtnTimer) copyBtn._rtCopyTimer = null;
+          if (!state.disposed) copyBtn.textContent = rtT('reqTable.copy');
+        }, 1500);
+        copyBtn._rtCopyTimer = copyBtnTimer;
+        copyResetTimers.add(copyBtnTimer);
+      }).catch(() => { });
+    }
+
+    function onTbodyClick(ev) {
+      if (state.disposed || !ev) return;
+      const target = ev.target;
+      if (!target) return;
+      const copyBtn = findAncestorInTbody(target, (el) => el.getAttribute?.('data-rt-copy-id') != null);
+      if (copyBtn) {
+        ev.stopPropagation?.();
+        handleCopyBtnClick(copyBtn);
+        return;
+      }
+      const jumpBtn = findAncestorInTbody(target, (el) => el.getAttribute?.('data-rt-jump-session') != null);
+      if (jumpBtn) {
+        ev.stopPropagation?.();
+        const cid = jumpBtn.getAttribute('data-rt-jump-session');
+        if (cid && typeof options.onOpenSession === 'function') {
+          options.onOpenSession({
+            cascadeId: cid,
+            sessionId: cid,
+            title: jumpBtn.getAttribute('data-rt-session-title') || jumpBtn.title || ''
+          });
+        }
+        return;
+      }
+      const sessLink = findAncestorInTbody(target, (el) => el.getAttribute?.('data-rt-session-link') != null);
+      if (sessLink) {
+        ev.stopPropagation?.();
+        const cid = sessLink.getAttribute('data-rt-session-link');
+        if (cid && typeof options.onOpenSession === 'function') {
+          options.onOpenSession({
+            cascadeId: cid,
+            sessionId: cid,
+            title: sessLink.title || sessLink.textContent || ''
+          });
+        }
+        return;
+      }
+      const rowEl = findAncestorInTbody(target, (el) => el.getAttribute?.('data-rt-row-key') != null);
+      if (rowEl) {
+        const rowKey = rowEl.getAttribute('data-rt-row-key');
+        const nextKey = state.expandedCallId === rowKey ? null : rowKey;
+        toggleExpandedRowInPlace(nextKey);
+      }
+    }
+
+    function onTbodyKeyDown(ev) {
+      if (state.disposed || !ev || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      const target = ev.target;
+      if (!target) return;
+      const rowEl = findAncestorInTbody(target, (el) => el.getAttribute?.('data-rt-row-key') != null);
+      if (!rowEl) return;
+      if (target !== rowEl) {
+        const interactive = findAncestorInTbody(target, (el) => {
+          if (el === rowEl) return false;
+          const tg = String(el.tagName || '').toUpperCase();
+          return tg === 'BUTTON' || tg === 'A' || tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT';
+        });
+        if (interactive) return;
+      }
+      ev.preventDefault?.();
+      const rowKey = rowEl.getAttribute('data-rt-row-key');
+      const nextKey = state.expandedCallId === rowKey ? null : rowKey;
+      toggleExpandedRowInPlace(nextKey);
+    }
+
+    tbodyEl.addEventListener('click', onTbodyClick);
+    tbodyEl.addEventListener('keydown', onTbodyKeyDown);
+
     function toggleExpandedRowInPlace(nextRowKey) {
       const targetKey = nextRowKey || null;
       const savedScrollTop = scrollWrap.scrollTop;
       state.expandedCallId = targetKey;
 
-      const oldDetails = tbodyEl.querySelectorAll ? Array.from(tbodyEl.querySelectorAll('tr.rt-detail-row')) : [];
-      for (const oldDet of oldDetails) oldDet.remove();
-      const oldExpandedRows = tbodyEl.querySelectorAll ? Array.from(tbodyEl.querySelectorAll('tr.rt-row.is-expanded')) : [];
-      for (const oldRow of oldExpandedRows) {
-        oldRow.classList?.remove?.('is-expanded');
-        oldRow.setAttribute?.('aria-expanded', 'false');
+      if (activeDetailTr) {
+        activeDetailTr.remove();
+        activeDetailTr = null;
+      } else {
+        const oldDetails = tbodyEl.querySelectorAll ? Array.from(tbodyEl.querySelectorAll('tr.rt-detail-row')) : [];
+        for (const oldDet of oldDetails) oldDet.remove();
+      }
+      if (activeExpandedTr) {
+        activeExpandedTr.classList?.remove?.('is-expanded');
+        activeExpandedTr.setAttribute?.('aria-expanded', 'false');
+        activeExpandedTr = null;
+      } else {
+        const oldExpandedRows = tbodyEl.querySelectorAll ? Array.from(tbodyEl.querySelectorAll('tr.rt-row.is-expanded')) : [];
+        for (const oldRow of oldExpandedRows) {
+          oldRow.classList?.remove?.('is-expanded');
+          oldRow.setAttribute?.('aria-expanded', 'false');
+        }
       }
 
       let inserted = false;
       if (targetKey) {
-        const allDataRows = tbodyEl.querySelectorAll ? Array.from(tbodyEl.querySelectorAll('tr.rt-row')) : [];
-        const targetTr = allDataRows.find((r) => r.getAttribute?.('data-rt-row-key') === targetKey) || null;
-        const recIdx = latestVisibleKeys.indexOf(targetKey);
-        const rec = recIdx >= 0 ? latestRenderedRows[recIdx] : null;
+        let targetTr = rowNodeCache.get(targetKey)?.tr || null;
+        if (!targetTr || targetTr.parentNode !== tbodyEl) {
+          const allDataRows = tbodyEl.querySelectorAll ? Array.from(tbodyEl.querySelectorAll('tr.rt-row')) : [];
+          targetTr = allDataRows.find((r) => r.getAttribute?.('data-rt-row-key') === targetKey) || null;
+        }
+        let rec = renderedRecordMap.get(targetKey) || null;
+        if (!rec) {
+          const recIdx = latestVisibleKeys.indexOf(targetKey);
+          rec = recIdx >= 0 ? latestRenderedRows[recIdx] : null;
+        }
         if (targetTr && rec) {
           targetTr.classList?.add?.('is-expanded');
           targetTr.setAttribute?.('aria-expanded', 'true');
@@ -2020,6 +2312,8 @@
           const detailTr = buildDetailRow(rec, costDetail, speedPair, timeInfo, acctInfo, pricingMeta);
           if (targetTr.nextSibling) tbodyEl.insertBefore(detailTr, targetTr.nextSibling);
           else tbodyEl.appendChild(detailTr);
+          activeExpandedTr = targetTr;
+          activeDetailTr = detailTr;
           inserted = true;
         }
       }
@@ -2029,11 +2323,11 @@
         return;
       }
 
-      latestRenderedMetaSig = `${state.lang}|${state.statusFilter}|${state.sortBy}|${state.sourceFilter}|${state.accountScope}|${state.expandedCallId || ''}|${state.hiddenCols.join(',')}`;
+      latestRenderedMetaSig = `${state.lang}|${state.theme}|${state.statusFilter}|${state.sortBy}|${state.sourceFilter}|${state.accountScope}|${state.expandedCallId || ''}|${state.hiddenCols.join(',')}`;
       if (latestFilterSortSig) {
-        latestRenderSig = `${latestFilterSortSig}\x1f${state.loadedCount}\x1f${state.expandedCallId || ''}\x1f${state.hiddenCols.join(',')}`;
+        latestRenderSig = `${latestFilterSortSig}\x1f${state.theme}\x1f${state.loadedCount}\x1f${state.expandedCallId || ''}\x1f${state.hiddenCols.join(',')}`;
       }
-      scrollWrap.scrollTop = savedScrollTop;
+      if (scrollWrap.scrollTop !== savedScrollTop) scrollWrap.scrollTop = savedScrollTop;
       state.scrollTop = savedScrollTop;
     }
 
@@ -2078,18 +2372,9 @@
         const link = doc.createElement('button');
         link.type = 'button';
         link.className = 'rt-session-link';
+        link.setAttribute('data-rt-session-link', String(rec.cascadeId));
         link.textContent = sessionTitle;
         link.title = sessionTitle;
-        link.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          if (typeof options.onOpenSession === 'function') {
-            options.onOpenSession({
-              cascadeId: rec.cascadeId,
-              sessionId: rec.cascadeId,
-              title: sessionTitle
-            });
-          }
-        });
         tdSession.appendChild(link);
       } else {
         tdSession.className = 'rt-muted';
@@ -2205,20 +2490,6 @@
       tdDur.appendChild(durStack);
       tr.appendChild(tdDur);
 
-      tr.addEventListener('click', () => {
-        const nextKey = state.expandedCallId === rowKey ? null : rowKey;
-        toggleExpandedRowInPlace(nextKey);
-      });
-      tr.addEventListener('keydown', (ev) => {
-        if (!ev || ev.altKey || ev.ctrlKey || ev.metaKey) return;
-        if (ev.target && ev.target !== tr && ev.target.closest?.('button, a, input, textarea, select')) return;
-        if (ev.key === 'Enter' || ev.key === ' ') {
-          ev.preventDefault?.();
-          const nextKey = state.expandedCallId === rowKey ? null : rowKey;
-          toggleExpandedRowInPlace(nextKey);
-        }
-      });
-
       const detailTr = isExpanded
         ? buildDetailRow(rec, costDetail, speedPair, timeInfo, acctInfo, pricingMeta)
         : null;
@@ -2257,6 +2528,7 @@
       const acctInfo = getAccountInfo(rec);
       return [
         state.lang,
+        state.theme,
         todayYmd,
         Number.isFinite(ts) ? ts : 0,
         isProv ? 1 : 0,
@@ -2308,7 +2580,7 @@
     }
 
     function pruneRowNodeCache(activeKeysSet) {
-      const limit = Math.max(state.maxRows + 64, 364);
+      const limit = Math.max(state.maxRows + 32, 332);
       if (rowNodeCache.size <= limit) return;
       for (const k of rowNodeCache.keys()) {
         if (!activeKeysSet.has(k)) {
@@ -2329,31 +2601,52 @@
       return tr;
     }
 
-    function computeVirtualRange(totalCount) {
-      const viewportH = Math.max(240, Number(scrollWrap.clientHeight || 580));
-      const top = Math.max(0, Number(scrollWrap.scrollTop || 0));
+    function computeVirtualRange(totalCount, preReadViewportH = null, preReadScrollTop = null) {
+      const viewportH = Math.max(240, Number(preReadViewportH != null ? preReadViewportH : (scrollWrap.clientHeight || 580)));
+      const top = Math.max(0, Number(preReadScrollTop != null ? preReadScrollTop : (scrollWrap.scrollTop || 0)));
       const start = Math.max(0, Math.floor(top / VIRTUAL_ROW_HEIGHT) - VIRTUAL_OVERSCAN);
       const visibleCnt = Math.ceil(viewportH / VIRTUAL_ROW_HEIGHT) + VIRTUAL_OVERSCAN * 2;
       const end = Math.min(totalCount, start + Math.max(visibleCnt, 24));
       return { start, end };
     }
 
+    function syncRenderedRecordMap(visible, visibleKeys) {
+      renderedRecordMap.clear();
+      for (let i = 0; i < visible.length; i++) {
+        renderedRecordMap.set(visibleKeys[i], visible[i]);
+      }
+    }
+
+    function restoreScrollIfChanged(savedScrollTop) {
+      if (scrollWrap.scrollTop !== savedScrollTop) scrollWrap.scrollTop = savedScrollTop;
+      state.scrollTop = savedScrollTop;
+    }
+
     function render(opts = {}) {
       if (state.disposed) return;
-      const savedScrollTop = opts.preserveScroll !== false ? scrollWrap.scrollTop : 0;
-      syncFilterButtons();
+      if (!opts.force && !opts.skipHiddenCheck && isTableHiddenOrZeroSize()) {
+        state.pendingRenderOnVisible = true;
+        perfStats.hiddenSkipCount += 1;
+        return;
+      }
+      state.pendingRenderOnVisible = false;
+
+      const savedScrollTop = opts.preserveScroll !== false ? (scrollWrap.scrollTop || 0) : 0;
+      const preReadViewportH = state.virtualize ? (scrollWrap.clientHeight || 580) : 580;
 
       const raw = getRawRecords();
       const pricingMeta = getPricingCatalogMeta();
       const recordsSig = computeRecordsSignature(raw);
       const filterSortSig = `${recordsSig}\x1f${state.sourceFilter}\x1f${state.accountScope}\x1f${state.statusFilter}\x1f${state.sortBy}\x1f${state.maxRows}\x1f${pricingMeta.sig}\x1f${state.lang}`;
-      const metaSig = `${state.lang}|${state.statusFilter}|${state.sortBy}|${state.sourceFilter}|${state.accountScope}|${state.expandedCallId || ''}|${state.hiddenCols.join(',')}`;
-      const renderSig = `${filterSortSig}\x1f${state.loadedCount}\x1f${state.expandedCallId || ''}\x1f${state.hiddenCols.join(',')}`;
+      const metaSig = `${state.lang}|${state.theme}|${state.statusFilter}|${state.sortBy}|${state.sourceFilter}|${state.accountScope}|${state.expandedCallId || ''}|${state.hiddenCols.join(',')}`;
+      const renderSig = `${filterSortSig}\x1f${state.theme}\x1f${state.loadedCount}\x1f${state.expandedCallId || ''}\x1f${state.hiddenCols.join(',')}`;
 
       if (!opts.force && !opts.virtualWindowRefresh && latestRenderSig && renderSig === latestRenderSig) {
         perfStats.renderSkipCount += 1;
         return;
       }
+
+      syncFilterButtons();
 
       const allowSortCache = !opts.force || Boolean(opts.reuseSortCache);
       const { rows, totalMatchCount, summaryStats, costCache } = filterAndSort(raw, filterSortSig, allowSortCache);
@@ -2383,6 +2676,9 @@
           return;
         }
         tbodyEl.replaceChildren();
+        renderedRecordMap.clear();
+        activeExpandedTr = null;
+        activeDetailTr = null;
         emptyEl.style.display = 'block';
         latestVisibleKeys = [];
         latestRenderedMetaSig = metaSig;
@@ -2395,6 +2691,7 @@
         return;
       }
       emptyEl.style.display = 'none';
+      syncRenderedRecordMap(visible, visibleKeys);
 
       const nowDate = new Date();
       const todayYmd = getLocalYmd(nowDate);
@@ -2402,7 +2699,7 @@
       perfStats.virtualWindowActive = useVirtualWindow;
 
       if (useVirtualWindow) {
-        const { start, end } = computeVirtualRange(visible.length);
+        const { start, end } = computeVirtualRange(visible.length, preReadViewportH, savedScrollTop);
         const rangeKey = `${start}:${end}:${visible.length}`;
         if (!opts.force && opts.virtualWindowRefresh && rangeKey === latestVirtualRangeKey && renderSig === latestRenderSig) {
           perfStats.renderSkipCount += 1;
@@ -2411,13 +2708,19 @@
         const frag = doc.createDocumentFragment ? doc.createDocumentFragment() : null;
         const targetParent = frag || tbodyEl;
         if (!frag) tbodyEl.replaceChildren();
+        activeExpandedTr = null;
+        activeDetailTr = null;
         if (start > 0) targetParent.appendChild(buildVirtualSpacerRow(start * VIRTUAL_ROW_HEIGHT, 'is-top'));
         for (let i = start; i < end; i++) {
           const rec = visible[i];
           const costDetail = costCache.get(rec) || computeRecordCostDetail(rec, options);
           const built = acquireDataRow(rec, i, costDetail, pricingMeta, nowDate, todayYmd);
           targetParent.appendChild(built.tr);
-          if (built.detailTr) targetParent.appendChild(built.detailTr);
+          if (built.detailTr) {
+            targetParent.appendChild(built.detailTr);
+            activeExpandedTr = built.tr;
+            activeDetailTr = built.detailTr;
+          }
         }
         const tailRemaining = visible.length - end;
         if (tailRemaining > 0) targetParent.appendChild(buildVirtualSpacerRow(tailRemaining * VIRTUAL_ROW_HEIGHT, 'is-bottom'));
@@ -2430,8 +2733,7 @@
         perfStats.virtualWindowRange = [start, end];
         perfStats.domRebuildCount += 1;
         pruneRowNodeCache(new Set(visibleKeys));
-        scrollWrap.scrollTop = savedScrollTop;
-        state.scrollTop = savedScrollTop;
+        restoreScrollIfChanged(savedScrollTop);
         return;
       }
 
@@ -2451,14 +2753,17 @@
           const costDetail = costCache.get(rec) || computeRecordCostDetail(rec, options);
           const built = acquireDataRow(rec, i, costDetail, pricingMeta, nowDate, todayYmd);
           targetParent.appendChild(built.tr);
-          if (built.detailTr) targetParent.appendChild(built.detailTr);
+          if (built.detailTr) {
+            targetParent.appendChild(built.detailTr);
+            activeExpandedTr = built.tr;
+            activeDetailTr = built.detailTr;
+          }
         }
         if (frag) tbodyEl.appendChild(frag);
         latestVisibleKeys = visibleKeys;
         latestRenderSig = renderSig;
         pruneRowNodeCache(new Set(visibleKeys));
-        scrollWrap.scrollTop = savedScrollTop;
-        state.scrollTop = savedScrollTop;
+        restoreScrollIfChanged(savedScrollTop);
         return;
       }
 
@@ -2488,11 +2793,17 @@
               tbodyEl.insertBefore(built.tr, oldTr);
               oldTr.remove();
               if (built.detailTr) {
-                const detailRows = tbodyEl.querySelectorAll ? Array.from(tbodyEl.querySelectorAll('tr.rt-detail-row')) : [];
-                const oldDetail = detailRows.find((d) => d.getAttribute?.('data-rt-detail-for') === rowKey) || null;
-                if (oldDetail) oldDetail.remove();
+                if (activeDetailTr && activeDetailTr.getAttribute?.('data-rt-detail-for') === rowKey) {
+                  activeDetailTr.remove();
+                } else {
+                  const detailRows = tbodyEl.querySelectorAll ? Array.from(tbodyEl.querySelectorAll('tr.rt-detail-row')) : [];
+                  const oldDetail = detailRows.find((d) => d.getAttribute?.('data-rt-detail-for') === rowKey) || null;
+                  if (oldDetail) oldDetail.remove();
+                }
                 if (built.tr.nextSibling) tbodyEl.insertBefore(built.detailTr, built.tr.nextSibling);
                 else tbodyEl.appendChild(built.detailTr);
+                activeExpandedTr = built.tr;
+                activeDetailTr = built.detailTr;
               }
             }
             patchedAny = true;
@@ -2501,8 +2812,7 @@
           else perfStats.renderSkipCount += 1;
           latestPricingSig = pricingMeta.sig;
           latestRenderSig = renderSig;
-          scrollWrap.scrollTop = savedScrollTop;
-          state.scrollTop = savedScrollTop;
+          restoreScrollIfChanged(savedScrollTop);
           return;
         }
       }
@@ -2533,18 +2843,27 @@
               const costDetail = costCache.get(rec) || computeRecordCostDetail(rec, options);
               const built = acquireDataRow(rec, i, costDetail, pricingMeta, nowDate, todayYmd);
               tbodyEl.insertBefore(built.tr, firstExisting);
-              if (built.detailTr) tbodyEl.insertBefore(built.detailTr, firstExisting);
+              if (built.detailTr) {
+                tbodyEl.insertBefore(built.detailTr, firstExisting);
+                activeExpandedTr = built.tr;
+                activeDetailTr = built.detailTr;
+              }
             }
-            while (tbodyEl.querySelectorAll('tr.rt-row').length > visible.length) {
+            let currentDataRowCount = latestVisibleKeys.length + shiftIdx;
+            while (currentDataRowCount > visible.length) {
               const last = tbodyEl.lastElementChild;
               if (!last) break;
+              const isDataRow = last.getAttribute?.('data-rt-row-key') != null;
+              if (last === activeDetailTr) activeDetailTr = null;
+              if (last === activeExpandedTr) activeExpandedTr = null;
               last.remove();
+              if (isDataRow) currentDataRowCount -= 1;
             }
             latestVisibleKeys = visibleKeys;
             latestRenderSig = renderSig;
             perfStats.incrementalPrependCount += 1;
             pruneRowNodeCache(new Set(visibleKeys));
-            scrollWrap.scrollTop = savedScrollTop;
+            restoreScrollIfChanged(savedScrollTop);
             return;
           }
         }
@@ -2553,13 +2872,19 @@
       const frag = doc.createDocumentFragment ? doc.createDocumentFragment() : null;
       const targetParent = frag || tbodyEl;
       if (!frag) tbodyEl.replaceChildren();
+      activeExpandedTr = null;
+      activeDetailTr = null;
 
       for (let i = 0; i < visible.length; i++) {
         const rec = visible[i];
         const costDetail = costCache.get(rec) || computeRecordCostDetail(rec, options);
         const built = acquireDataRow(rec, i, costDetail, pricingMeta, nowDate, todayYmd);
         targetParent.appendChild(built.tr);
-        if (built.detailTr) targetParent.appendChild(built.detailTr);
+        if (built.detailTr) {
+          targetParent.appendChild(built.detailTr);
+          activeExpandedTr = built.tr;
+          activeDetailTr = built.detailTr;
+        }
       }
 
       if (frag) {
@@ -2572,8 +2897,7 @@
       latestRenderSig = renderSig;
       perfStats.domRebuildCount += 1;
       pruneRowNodeCache(new Set(visibleKeys));
-      scrollWrap.scrollTop = savedScrollTop;
-      state.scrollTop = savedScrollTop;
+      restoreScrollIfChanged(savedScrollTop);
     }
 
     let scrollRafId = null;
@@ -2957,8 +3281,20 @@
       try { resizeObserver?.disconnect?.(); } catch { }
       try { doc.removeEventListener?.('keydown', onKeyDown, true); } catch { }
       try { doc.removeEventListener?.('pointerdown', onDocumentPointerDown, true); } catch { }
+      try { doc.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
       try { scrollWrap.removeEventListener?.('scroll', onTableScroll); } catch { }
+      try { tbodyEl.removeEventListener?.('click', onTbodyClick); } catch { }
+      try { tbodyEl.removeEventListener?.('keydown', onTbodyKeyDown); } catch { }
       try { sortCtrl?.destroy?.(); } catch { }
+      latestRecords = [];
+      latestRenderedRows = [];
+      latestVisibleKeys = [];
+      latestPricingMeta = null;
+      filterSortCache = { sig: '', result: null };
+      activeExpandedTr = null;
+      activeDetailTr = null;
+      try { latestCostCache.clear(); } catch { }
+      try { renderedRecordMap.clear(); } catch { }
       try { rowNodeCache.clear(); } catch { }
       try { hostEl.remove?.(); } catch { }
     }
@@ -2992,7 +3328,12 @@
       latestRecords = options.initialRecords.slice();
     }
     applyStaticLang();
-    render({ force: true, preserveScroll: false });
+    if (isTableHiddenOrZeroSize()) {
+      state.pendingRenderOnVisible = true;
+      perfStats.hiddenSkipCount += 1;
+    } else {
+      render({ force: true, preserveScroll: false, skipHiddenCheck: true });
+    }
 
     return {
       host: hostEl,
@@ -3004,7 +3345,12 @@
           state.lang = nextLang;
           sortCtrl?.setLang?.(state.lang);
           applyStaticLang();
-          render({ force: true, preserveScroll: true });
+          if (isTableHiddenOrZeroSize()) {
+            state.pendingRenderOnVisible = true;
+            perfStats.hiddenSkipCount += 1;
+            return;
+          }
+          render({ force: true, preserveScroll: true, skipHiddenCheck: true });
         }
       },
       update(next = {}) {
@@ -3012,10 +3358,12 @@
         if (Array.isArray(next.records)) latestRecords = next.records.slice();
         if (next.source !== undefined) state.sourceFilter = normalizeSourceFilter(next.source);
         if (next.accountScope !== undefined) state.accountScope = String(next.accountScope || 'all');
-        if (next.theme) {
+        let themeChanged = false;
+        if (next.theme && next.theme !== state.theme) {
           state.theme = next.theme;
           hostEl.setAttribute('data-theme', state.theme);
           rootEl.setAttribute('data-theme', state.theme);
+          themeChanged = true;
         }
         let langChanged = false;
         if (next.lang && next.lang !== state.lang) {
@@ -3024,8 +3372,14 @@
           applyStaticLang();
           langChanged = true;
         }
-        measureWidth();
-        render({ force: Boolean(next.force) || langChanged, preserveScroll: true });
+        if (!next.force && isTableHiddenOrZeroSize()) {
+          state.pendingRenderOnVisible = true;
+          perfStats.hiddenSkipCount += 1;
+          return;
+        }
+        const needFlushPending = state.pendingRenderOnVisible;
+        measureWidth(false);
+        render({ force: Boolean(next.force) || langChanged || themeChanged || needFlushPending, preserveScroll: true, skipHiddenCheck: true });
       },
       setScope({ source, accountScope } = {}) {
         if (state.disposed) return;
@@ -3043,11 +3397,15 @@
         }
         if (changed) {
           state.loadedCount = PAGE_STEP;
-          render({ force: true, preserveScroll: false });
+          render({ force: !isTableHiddenOrZeroSize(), preserveScroll: false });
         }
       },
       setWidth(w) {
-        return applyResponsiveWidth(w);
+        const res = applyResponsiveWidth(w);
+        if (Number(w) > 0 && state.pendingRenderOnVisible) {
+          flushPendingRenderIfVisible();
+        }
+        return res;
       },
       setVirtualize(enabled) {
         if (state.disposed) return;

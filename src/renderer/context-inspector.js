@@ -814,27 +814,244 @@ function omCtxComputeTurnCacheHitRate(rec) {
   };
 }
 
+function omCtxHashNum(hash, num) {
+  let h = hash >>> 0;
+  const n = Number(num);
+  if (!Number.isFinite(n)) {
+    h ^= 0x7fffffff;
+    return Math.imul(h, 16777619) >>> 0;
+  }
+  const scaled = Math.trunc(n * 1000);
+  h ^= scaled & 0xffffffff;
+  h = Math.imul(h, 16777619) >>> 0;
+  const hi = Math.floor(scaled / 4294967296);
+  if (hi !== 0) {
+    h ^= hi & 0xffffffff;
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h;
+}
+
+function omCtxHashStr(hash, val) {
+  let h = hash >>> 0;
+  if (val == null || val === '') {
+    h ^= 1;
+    return Math.imul(h, 16777619) >>> 0;
+  }
+  const s = String(val);
+  const len = s.length;
+  h ^= len;
+  h = Math.imul(h, 16777619) >>> 0;
+  if (len <= 64) {
+    for (let i = 0; i < len; i += 1) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h;
+  }
+  for (let i = 0; i < 40; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  for (let i = len - 24; i < len; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h;
+}
+
+const OM_CTX_SNAPSHOT_CACHE_MAX = 12;
+const OM_CTX_SNAPSHOT_CACHE = new Map();
+
+function omCtxSetBoundedCache(cacheMap, key, val, limit) {
+  if (cacheMap.has(key)) {
+    cacheMap.delete(key);
+  }
+  cacheMap.set(key, val);
+  while (cacheMap.size > limit) {
+    const oldestKey = cacheMap.keys().next().value;
+    if (oldestKey === undefined) break;
+    cacheMap.delete(oldestKey);
+  }
+}
+
+function omCtxBuildRawSignature(data, opts = {}, lang = 'zh-CN') {
+  const src = data && typeof data === 'object' ? data : {};
+  const tl = src.timeline || src.tl || src;
+  const latest = src.latest || tl?.latest || null;
+  const breakdown = src.breakdown || tl?.breakdown || null;
+  const dbCtx = src.dbContext || tl?.contextFromDb || tl?.dbContext || null;
+  const totals = tl?.sessionTokenTotals || src.sessionTokenTotals || null;
+  let h = 2166136261;
+
+  h = omCtxHashStr(h, lang);
+  h = omCtxHashStr(h, opts?.theme || 'dark');
+  h = Math.imul(h ^ (opts?.stream ? 1 : 0), 16777619) >>> 0;
+  h = omCtxHashStr(h, src.route || src.cascadeId || src.sessionId || '');
+  h = omCtxHashStr(h, opts?.version || src.version || '');
+  h = omCtxHashStr(h, opts?.modelLabel || src.modelLabel || latest?.modelLabel || '');
+  h = Math.imul(h ^ ((src.contextUsed ?? -1) | 0) ^ (((src.contextBudget ?? -1) | 0) << 1) ^ ((src.windowTokens ?? -1) | 0) ^ (src.isPostCompactEstimate ? 1 : 0), 16777619) >>> 0;
+
+  if (latest) {
+    h = Math.imul(h ^ ((latest.actual ?? -1) | 0) ^ (((latest.estimate ?? -1) | 0) << 1) ^ ((latest.postCompactEstimate ?? -1) | 0), 16777619) >>> 0;
+    h = Math.imul(h ^ (latest.compacted ? 1 : 0) ^ ((latest.budget ?? latest.serviceLimit ?? -1) | 0) ^ ((Math.round((latest.cacheHitPct ?? -1) * 10)) | 0) ^ ((Math.round((latest.streamingTps ?? latest.tps ?? -1) * 10)) | 0), 16777619) >>> 0;
+    if (latest.timestamp != null) h = Math.imul(h ^ (typeof latest.timestamp === 'number' ? (latest.timestamp | 0) : omCtxHashStr(h, latest.timestamp)), 16777619) >>> 0;
+  }
+
+  if (totals) {
+    h = Math.imul(h ^ ((totals.totalTokens ?? -1) | 0) ^ (((totals.inputTokens ?? -1) | 0) << 1) ^ ((totals.freshInputTokens ?? -1) | 0) ^ ((totals.uncachedInputTokens ?? -1) | 0), 16777619) >>> 0;
+    const tcw = totals.cacheWriteTokens ?? totals.cacheCreationTokens ?? totals.cacheCreationInputTokens ?? -1;
+    h = Math.imul(h ^ (tcw | 0) ^ (((totals.cacheReadTokens ?? -1) | 0) << 1) ^ ((totals.outputTokens ?? -1) | 0) ^ ((totals.inputIncludesCache ? 1 : 0) | (totals.freshInputIncludesCacheWrite ? 2 : 0) | (totals.cacheCreationTokensIncluded ? 4 : 0)), 16777619) >>> 0;
+  }
+
+  const turns = Array.isArray(tl?.turns) ? tl.turns : [];
+  let callCount = 0;
+  let lastStepIdx = -1;
+  let lastCallTok = 0;
+  if (turns.length > 0) {
+    h = Math.imul(h ^ turns.length, 16777619) >>> 0;
+    for (let t = 0; t < turns.length; t += 1) {
+      const tr = turns[t];
+      if (!tr) continue;
+      const calls = Array.isArray(tr.calls) ? tr.calls : [];
+      h = Math.imul(h ^ ((tr.turnIndex ?? t) | 0) ^ (calls.length << 8), 16777619) >>> 0;
+      const pv = tr.preview;
+      if (pv) h = Math.imul(h ^ pv.length ^ pv.charCodeAt(0) ^ (pv.charCodeAt(pv.length - 1) << 8), 16777619) >>> 0;
+      for (let c = 0; c < calls.length; c += 1) {
+        const call = calls[c];
+        if (!call) continue;
+        callCount += 1;
+        const inp = (call.inputTokens ?? call.freshInputTokens ?? 0) | 0;
+        const cw = (call.cacheWriteTokens ?? call.cacheCreationTokens ?? call.cacheCreationInputTokens ?? call.cacheWrite ?? 0) | 0;
+        const cr = (call.cacheReadTokens ?? call.cacheTokens ?? 0) | 0;
+        const out = (call.outputTokens ?? 0) | 0;
+        lastStepIdx = (call.stepIndex ?? callCount) | 0;
+        lastCallTok = inp + cw + cr + out;
+        h = Math.imul(h ^ lastStepIdx ^ inp ^ (cw << 1), 16777619) >>> 0;
+        h = Math.imul(h ^ cr ^ (out << 1) ^ ((Math.round((call.durationSec ?? call.durationMs ?? 0) * 100)) | 0), 16777619) >>> 0;
+        const role = call.agentRole;
+        if (role) h = Math.imul(h ^ role.charCodeAt(0), 16777619) >>> 0;
+      }
+    }
+  } else if (Array.isArray(src.calls)) {
+    const calls = src.calls;
+    callCount = calls.length;
+    h = Math.imul(h ^ callCount, 16777619) >>> 0;
+    for (let c = 0; c < callCount; c += 1) {
+      const call = calls[c];
+      if (!call) continue;
+      const inp = (call.inputTokens ?? call.freshInputTokens ?? 0) | 0;
+      const cw = (call.cacheWriteTokens ?? call.cacheCreationTokens ?? call.cacheCreationInputTokens ?? call.cacheWrite ?? 0) | 0;
+      const cr = (call.cacheReadTokens ?? call.cacheTokens ?? 0) | 0;
+      const out = (call.outputTokens ?? 0) | 0;
+      lastStepIdx = (call.stepIndex ?? c) | 0;
+      lastCallTok = inp + cw + cr + out;
+      h = Math.imul(h ^ lastStepIdx ^ inp ^ (cw << 1) ^ cr ^ (out << 2), 16777619) >>> 0;
+    }
+  }
+
+  const rawItems = Array.isArray(breakdown?.items) ? breakdown.items : [];
+  h = Math.imul(h ^ rawItems.length, 16777619) >>> 0;
+  for (let i = 0; i < rawItems.length; i += 1) {
+    const it = rawItems[i];
+    if (!it) continue;
+    const ik = it.key;
+    if (ik) h = Math.imul(h ^ ik.charCodeAt(0) ^ (ik.length << 8), 16777619) >>> 0;
+    const cnt = it.count ?? (Array.isArray(it.entries) ? it.entries.length : 0);
+    h = Math.imul(h ^ ((it.median ?? it.tokens ?? 0) | 0) ^ ((cnt | 0) << 1) ^ ((it.deltaTokens ?? 0) | 0), 16777619) >>> 0;
+  }
+
+  if (dbCtx) {
+    h = Math.imul(h ^ ((dbCtx.usedTokens ?? dbCtx.used ?? -1) | 0) ^ (((dbCtx.maxTokens ?? dbCtx.max ?? -1) | 0) << 1), 16777619) >>> 0;
+    const dGroups = Array.isArray(dbCtx.groups) ? dbCtx.groups : [];
+    h = Math.imul(h ^ dGroups.length, 16777619) >>> 0;
+    for (let i = 0; i < dGroups.length; i += 1) {
+      const g = dGroups[i];
+      if (!g) continue;
+      const gk = g.key || g.label;
+      if (gk) h = Math.imul(h ^ gk.charCodeAt(0) ^ (gk.length << 8), 16777619) >>> 0;
+      h = Math.imul(h ^ ((g.tokens ?? 0) | 0) ^ ((Array.isArray(g.children) ? g.children.length : 0) << 8), 16777619) >>> 0;
+    }
+  }
+
+  const events = Array.isArray(tl?.contextChangeEvents) ? tl.contextChangeEvents : (Array.isArray(src.contextChangeEvents) ? src.contextChangeEvents : []);
+  const files = Array.isArray(tl?.fileActivities) ? tl.fileActivities : (Array.isArray(src.fileActivities) ? src.fileActivities : []);
+  const commands = Array.isArray(tl?.commandExecutions) ? tl.commandExecutions : (Array.isArray(src.commandExecutions) ? src.commandExecutions : []);
+  const traceNodes = Array.isArray(tl?.executionTrace?.nodes) ? tl.executionTrace.nodes : [];
+  const ctxByStep = Array.isArray(src.contextByStep) ? src.contextByStep : (Array.isArray(tl?.contextByStep) ? tl.contextByStep : []);
+
+  h = Math.imul(h ^ events.length ^ (files.length << 8) ^ (commands.length << 16), 16777619) >>> 0;
+  if (events.length > 0) {
+    const le = events[events.length - 1];
+    if (le?.type) h = Math.imul(h ^ le.type.charCodeAt(0) ^ ((le.stepIndex ?? -1) | 0), 16777619) >>> 0;
+  }
+  h = Math.imul(h ^ traceNodes.length ^ (ctxByStep.length << 12), 16777619) >>> 0;
+
+  return `${lang}|${opts?.theme || 'dark'}|${opts?.stream ? 1 : 0}|${turns.length}|${callCount}|${lastStepIdx}|${lastCallTok}|${rawItems.length}|${events.length}|${files.length}|${commands.length}|${h.toString(36)}`;
+}
+
 function omCtxAggregateTurnSeries(stepPoints, events = []) {
   const list = Array.isArray(stepPoints) ? stepPoints : [];
   const evList = Array.isArray(events) ? events : [];
+  const compactSteps = new Set();
+  for (let i = 0; i < evList.length; i += 1) {
+    const e = evList[i];
+    if (e && e.type === 'compact' && e.stepIndex != null) compactSteps.add(e.stepIndex);
+  }
   const byTurn = new Map();
-  for (const p of list) {
+  for (let i = 0; i < list.length; i += 1) {
+    const p = list[i];
     const prev = byTurn.get(p.turnIndex);
-    const entry = { ...p };
-    for (const key of ['durationSec', 'outputTokens', 'inputTokens', 'cacheWriteTokens', 'cacheReadTokens', 'tools', 'deltaTokens']) {
-      entry[key] = (prev?.[key] || 0) + (p[key] || 0);
+    const pStreamSec = p.tps > 0 ? p.outputTokens / p.tps : 0;
+    const pMeasuredOut = p.tps > 0 ? p.outputTokens : 0;
+    const isComp = Boolean(p.compacted || compactSteps.has(p.stepIndex));
+    if (!prev) {
+      const entry = {
+        ...p,
+        durationSec: p.durationSec || 0,
+        outputTokens: p.outputTokens || 0,
+        inputTokens: p.inputTokens || 0,
+        cacheWriteTokens: p.cacheWriteTokens || 0,
+        cacheReadTokens: p.cacheReadTokens || 0,
+        tools: p.tools || 0,
+        deltaTokens: p.deltaTokens || 0,
+        streamSec: pStreamSec,
+        measuredOut: pMeasuredOut,
+        tps: pStreamSec ? pMeasuredOut / pStreamSec : null,
+        compacted: isComp
+      };
+      entry.cacheHitPct = omCtxComputeTurnCacheHitRate({
+        inputTokens: entry.inputTokens,
+        cacheWriteTokens: entry.cacheWriteTokens,
+        cacheReadTokens: entry.cacheReadTokens
+      }).hitPct;
+      byTurn.set(p.turnIndex, entry);
+    } else {
+      prev.idx = p.idx;
+      prev.stepIndex = p.stepIndex;
+      prev.actualTokens = p.actualTokens;
+      prev.timestamp = p.timestamp;
+      prev.userSummary = p.userSummary;
+      prev.replySummary = p.replySummary;
+      prev.ttftSec = p.ttftSec;
+      prev.durationSec += p.durationSec || 0;
+      prev.outputTokens += p.outputTokens || 0;
+      prev.inputTokens += p.inputTokens || 0;
+      prev.cacheWriteTokens += p.cacheWriteTokens || 0;
+      prev.cacheReadTokens += p.cacheReadTokens || 0;
+      prev.tools += p.tools || 0;
+      prev.deltaTokens += p.deltaTokens || 0;
+      prev.streamSec += pStreamSec;
+      prev.measuredOut += pMeasuredOut;
+      prev.tps = prev.streamSec ? prev.measuredOut / prev.streamSec : null;
+      prev.cacheHitPct = omCtxComputeTurnCacheHitRate({
+        inputTokens: prev.inputTokens,
+        cacheWriteTokens: prev.cacheWriteTokens,
+        cacheReadTokens: prev.cacheReadTokens
+      }).hitPct;
+      prev.compacted = prev.compacted || isComp;
+      if (p.cacheBreakReason) prev.cacheBreakReason = p.cacheBreakReason;
     }
-    entry.streamSec = (prev?.streamSec || 0) + (p.tps > 0 ? p.outputTokens / p.tps : 0);
-    entry.measuredOut = (prev?.measuredOut || 0) + (p.tps > 0 ? p.outputTokens : 0);
-    entry.tps = entry.streamSec ? entry.measuredOut / entry.streamSec : null;
-    entry.cacheHitPct = omCtxComputeTurnCacheHitRate({
-      inputTokens: entry.inputTokens,
-      cacheWriteTokens: entry.cacheWriteTokens,
-      cacheReadTokens: entry.cacheReadTokens
-    }).hitPct;
-    entry.compacted = p.compacted || prev?.compacted || evList.some(e => e.type === 'compact' && e.stepIndex === p.stepIndex);
-    entry.cacheBreakReason ||= prev?.cacheBreakReason;
-    byTurn.set(p.turnIndex, entry);
   }
   return Array.from(byTurn.values());
 }
@@ -1270,8 +1487,19 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     timer: null,
     updateTimerFn: null,
     pointerRafId: null,
-    pendingRenderOnVisible: false
+    resizeObserver: null,
+    pendingRenderOnVisible: false,
+    _skipCount: 0,
+    _hiddenSkipCount: 0,
+    _lastRawSig: '',
+    _lastUpdateSig: '',
+    _lastSnap: null
   };
+
+  const supportsBubbling = Boolean(
+    doc?.__omBubbles === true
+    || (typeof Element === 'function' && containerEl instanceof Element)
+  );
 
   const scrollRoot = doc.createElement('div');
   scrollRoot.className = 'om-ctx-scroll';
@@ -1368,9 +1596,19 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     }
   };
 
+  const isContainerHiddenOrZeroSize = () => {
+    if (isHostHidden()) return true;
+    if (!isInspectorContainerVisible()) return true;
+    if (typeof containerEl.getBoundingClientRect === 'function') {
+      const rect = containerEl.getBoundingClientRect();
+      if (rect && Number(rect.width) <= 0 && Number(rect.height) <= 0) return true;
+    }
+    return false;
+  };
+
   const onVisibilityChange = () => {
     if (st.disposed) return;
-    if (isHostHidden()) {
+    if (isContainerHiddenOrZeroSize()) {
       pauseForHiddenHost();
       return;
     }
@@ -1388,6 +1626,27 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
   try { win?.addEventListener?.('focus', onVisibilityChange); } catch { }
   try { win?.addEventListener?.('blur', onVisibilityChange); } catch { }
   try { win?.addEventListener?.('resize', onVisibilityChange); } catch { }
+
+  const ResizeObsCtor = win?.ResizeObserver || (typeof ResizeObserver !== 'undefined' ? ResizeObserver : null);
+  if (typeof ResizeObsCtor === 'function') {
+    try {
+      st.resizeObserver = new ResizeObsCtor((entries) => {
+        if (st.disposed) return;
+        const entryW = Number(entries?.[0]?.contentRect?.width || 0);
+        const entryH = Number(entries?.[0]?.contentRect?.height || 0);
+        if (st.pendingRenderOnVisible && st.active && !isHostHidden() && (entryW > 0 || entryH > 0 || !isContainerHiddenOrZeroSize())) {
+          if (scrollRoot.getAttribute('data-om-motion-paused') === 'true') {
+            scrollRoot.removeAttribute('data-om-motion-paused');
+          }
+          st.pendingRenderOnVisible = false;
+          renderAll();
+        }
+      });
+      st.resizeObserver.observe(containerEl);
+    } catch {
+      st.resizeObserver = null;
+    }
+  }
 
   function captureFocusSnapshot() {
     if (st._pendingFocusSeg) {
@@ -1520,7 +1779,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     ].join('|');
   }
 
-  function renderAll(prebuiltSnap = null) {
+  function renderAll(prebuiltSnap = null, prebuiltRawSig = '') {
     if (st.disposed) return;
     const focusSnap = captureFocusSnapshot();
     scrollRoot.setAttribute('data-theme', st.opts.theme || 'dark');
@@ -1529,7 +1788,21 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       headroom: t('deck.headroom'), ballast: t('deck.ballast'), live: t('deck.live'),
       ledger: t('deck.ledger'), lens: t('deck.lens'), stream: t('deck.stream')
     });
-    const snap = prebuiltSnap || omCtxBuildSnapshot(st.data, st.opts);
+    const rawSig = prebuiltRawSig || omCtxBuildRawSignature(st.data, st.opts, st.lang);
+    let snap = prebuiltSnap;
+    if (!snap) {
+      const cachedSnap = OM_CTX_SNAPSHOT_CACHE.get(rawSig);
+      if (cachedSnap) {
+        snap = cachedSnap;
+      } else {
+        snap = omCtxBuildSnapshot(st.data, st.opts);
+        omCtxSetBoundedCache(OM_CTX_SNAPSHOT_CACHE, rawSig, snap, OM_CTX_SNAPSHOT_CACHE_MAX);
+      }
+    } else {
+      omCtxSetBoundedCache(OM_CTX_SNAPSHOT_CACHE, rawSig, snap, OM_CTX_SNAPSHOT_CACHE_MAX);
+    }
+    st._lastSnap = snap;
+    st._lastRawSig = rawSig;
     st._lastUpdateSig = buildUpdateSignature(snap);
     st._renderCount = (st._renderCount || 0) + 1;
     const prevScrollTop = scrollRoot.scrollTop;
@@ -1686,7 +1959,12 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     const sourceOf = e => e?.fullSnippet || e?.content || e?.text || e?.preview || e?.snippet || '';
     const nameOf = e => e?.label || e?.name || e?.path || e?.filePath || '';
     const lookup = new Map();
-    for (const e of entries) if (nameOf(e) && sourceOf(e)) lookup.set(nameOf(e), e);
+    const LOOKUP_CAP = 600;
+    for (let ei = 0; ei < entries.length && lookup.size < LOOKUP_CAP; ei += 1) {
+      const e = entries[ei];
+      const nm = nameOf(e);
+      if (nm && !lookup.has(nm) && sourceOf(e)) lookup.set(nm, e);
+    }
     const renderEmptyLens = () => {
       lens.replaceChildren();
       node('div','om-ctx-card-title',copy.lens,lens);
@@ -2072,8 +2350,36 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     matrix.append(tlCard,stepCard);
     const values = series.map(p => st.timelineValueMetric === 'duration' ? p.durationSec :
       st.timelineValueMetric === 'tps' ? p.tps : st.timelineMetric === 'delta' ? p.deltaTokens : p.actualTokens);
-    const peak = values.reduce((a,b) => Math.max(a,Math.abs(b || 0)),1);
-    const compact = new Set(snap.events.filter(e => /compact/i.test(e.type)).map(e => Number(e.stepIndex)));
+    let peak = 1;
+    for (let vi = 0; vi < values.length; vi += 1) {
+      const av = Math.abs(values[vi] || 0);
+      if (av > peak) peak = av;
+    }
+    const compact = new Set();
+    for (let ei = 0; ei < snap.events.length; ei += 1) {
+      const ev = snap.events[ei];
+      if (ev && /compact/i.test(ev.type)) compact.add(Number(ev.stepIndex));
+    }
+    const TIMELINE_WINDOW_THRESHOLD = 240;
+    const TIMELINE_WINDOW_SIZE = 160;
+    let winStart = 0;
+    let winEnd = series.length;
+    const isTimelineWindowed = series.length > TIMELINE_WINDOW_THRESHOLD;
+    if (isTimelineWindowed) {
+      let focusPos = series.length - 1;
+      if (st.selectedStepIdx != null) {
+        const foundPos = series.findIndex((p) => p.stepIndex === st.selectedStepIdx);
+        if (foundPos >= 0) focusPos = foundPos;
+      }
+      winStart = Math.max(0, Math.min(series.length - TIMELINE_WINDOW_SIZE, focusPos - Math.floor(TIMELINE_WINDOW_SIZE * 0.75)));
+      winEnd = Math.min(series.length, winStart + TIMELINE_WINDOW_SIZE);
+      chart.setAttribute('data-om-timeline-windowed', 'true');
+      chart.setAttribute('data-om-timeline-total', String(series.length));
+      chart.setAttribute('data-om-timeline-window', `${winStart}:${winEnd}`);
+    } else {
+      chart.removeAttribute?.('data-om-timeline-windowed');
+      chart.setAttribute('data-om-timeline-total', String(series.length));
+    }
     let anchor = null;
     let dragged = false;
     let wasSingleBeforePointerDown = false;
@@ -2082,7 +2388,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       st.selectedRange = null;
       st.stepSelectionDismissed = true;
       keyRangeAnchor = null;
-      for (const b of barEntries) b.setAttribute('aria-pressed', 'false');
+      for (let bi = 0; bi < barEntries.length; bi += 1) barEntries[bi].setAttribute('aria-pressed', 'false');
       range.textContent = '';
       renderStepCardInPlace(null);
     };
@@ -2091,47 +2397,92 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       st.selectedStepIdx = series[end]?.stepIndex;
       st.selectedRange = [lo, hi];
       st.stepSelectionDismissed = false;
-      for (const [i,b] of barEntries.entries()) b.setAttribute('aria-pressed',String(i >= lo && i <= hi));
+      for (let bi = 0; bi < barEntries.length; bi += 1) {
+        const globalIdx = winStart + bi;
+        barEntries[bi].setAttribute('aria-pressed', String(globalIdx >= lo && globalIdx <= hi));
+      }
       const selected = series.slice(lo,hi+1);
       range.textContent = selected.length > 1 ? 'S' + selected[0].stepIndex + ' – S' + selected.at(-1).stepIndex +
         '   /   ' + copy.outputTok + ' ' + exact(selected.reduce((n,p) => n+p.outputTokens,0)) +
         '   /   ' + omCtxDur(selected.reduce((n,p) => n+(p.durationSec || 0),0)) : '';
       renderStepCardInPlace(series[end]);
     };
-    series.forEach((pt,i) => {
-      const col = button(chart,'om-pulse',null,() => {
-        if (dragged) {
-          dragged = false;
-          wasSingleBeforePointerDown = false;
-          return;
-        }
-        const isAlreadySingle = wasSingleBeforePointerDown
-          || (Array.isArray(st.selectedRange) && st.selectedRange[0] === i && st.selectedRange[1] === i);
+    const resolveBarGlobalIdx = (el) => {
+      let cur = el;
+      while (cur && cur !== chart) {
+        const raw = cur.getAttribute?.('data-om-bar-gidx');
+        if (raw != null) return Number(raw);
+        cur = cur.parentElement || cur.parentNode || null;
+      }
+      return -1;
+    };
+    const onBarClickShared = (ev) => {
+      if (!ev || ev.__omPulseHandled) return;
+      const gIdx = resolveBarGlobalIdx(ev.target);
+      if (gIdx < 0) return;
+      ev.__omPulseHandled = true;
+      if (dragged) {
+        dragged = false;
         wasSingleBeforePointerDown = false;
-        if (isAlreadySingle && omCtxSecondClickDismissEnabled()) {
-          clearSelection();
-          return;
+        return;
+      }
+      const isAlreadySingle = wasSingleBeforePointerDown
+        || (Array.isArray(st.selectedRange) && st.selectedRange[0] === gIdx && st.selectedRange[1] === gIdx);
+      wasSingleBeforePointerDown = false;
+      if (isAlreadySingle && omCtxSecondClickDismissEnabled()) {
+        clearSelection();
+        return;
+      }
+      select(gIdx, gIdx);
+    };
+    const onBarKeyDownFromChild = (ev) => {
+      if (!ev || ev.__omPulseKeyHandled) return;
+      const key = String(ev?.key || '');
+      if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown' || key === 'Home' || key === 'End') {
+        if (navigateTimelineByKey(key, true, Boolean(ev?.shiftKey))) {
+          ev.__omPulseKeyHandled = true;
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
         }
-        select(i,i);
-      });
-      col.addEventListener('keydown', (ev) => {
-        const key = String(ev?.key || '');
-        if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown' || key === 'Home' || key === 'End') {
-          if (navigateTimelineByKey(key, true, Boolean(ev?.shiftKey))) {
-            ev.preventDefault?.();
-            ev.stopPropagation?.();
-          }
-        } else if (key === 'Escape' && st.selectedRange && st.selectedRange[0] !== st.selectedRange[1]) {
-          if (navigateTimelineByKey('Escape', true, false)) {
-            ev.preventDefault?.();
-            ev.stopPropagation?.();
-          }
+      } else if (key === 'Escape' && st.selectedRange && st.selectedRange[0] !== st.selectedRange[1]) {
+        if (navigateTimelineByKey('Escape', true, false)) {
+          ev.__omPulseKeyHandled = true;
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
         }
-      });
+      }
+    };
+    const onBarKeyDownShared = (ev) => {
+      if (!ev || ev.__omPulseKeyHandled) return;
+      const gIdx = resolveBarGlobalIdx(ev.target);
+      if (gIdx < 0) return;
+      onBarKeyDownFromChild(ev);
+    };
+    const onBarPointerDownShared = (ev) => {
+      if (!ev || ev.button !== 0 || ev.__omPulsePdHandled) return;
+      const gIdx = resolveBarGlobalIdx(ev.target);
+      if (gIdx < 0) return;
+      ev.__omPulsePdHandled = true;
+      wasSingleBeforePointerDown = Array.isArray(st.selectedRange) && st.selectedRange[0] === gIdx && st.selectedRange[1] === gIdx;
+      anchor = gIdx;
+      dragged = false;
+      keyRangeAnchor = gIdx;
+      chart.classList.add('is-dragging');
+      chart.setPointerCapture?.(ev.pointerId);
+    };
+    chart.addEventListener('click', onBarClickShared);
+    chart.addEventListener('keydown', onBarKeyDownShared);
+    chart.addEventListener('pointerdown', onBarPointerDownShared);
+
+    for (let i = winStart; i < winEnd; i += 1) {
+      const pt = series[i];
+      const col = node('button', 'om-pulse', null, chart);
+      col.type = 'button';
       barEntries.push(col);
       col.setAttribute('data-om-timeline-bar','true');
       col.setAttribute('data-step-index',String(pt.stepIndex));
       col.setAttribute('data-om-step-idx',String(pt.stepIndex));
+      col.setAttribute('data-om-bar-gidx',String(i));
       node('span','',st.timelineGroup === 'turn' ? 'T' + pt.turnIndex : 'T' + pt.turnIndex + ' / S' + pt.stepIndex,col);
       const rail = node('span','om-ctx-tbar-stack',null,col);
       const v = values[i];
@@ -2145,16 +2496,12 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
         st.timelineValueMetric === 'tps' ? v.toFixed(1) : exact(v),col);
       col.title = [pt.userSummary, pt.tools ? copy.toolsTitle + ' ' + pt.tools : copy.mainAgent,
         copy.cacheHit + ' ' + (pt.cacheHitPct != null ? pt.cacheHitPct + '%' : '—')].join(' · ');
-      col.addEventListener('pointerdown',ev => {
-        if (ev.button !== 0) return;
-        wasSingleBeforePointerDown = Array.isArray(st.selectedRange) && st.selectedRange[0] === i && st.selectedRange[1] === i;
-        anchor = i;
-        dragged = false;
-        keyRangeAnchor = i;
-        chart.classList.add('is-dragging');
-        chart.setPointerCapture?.(ev.pointerId);
-      });
-    });
+      if (!supportsBubbling) {
+        col.addEventListener('click', onBarClickShared);
+        col.addEventListener('keydown', onBarKeyDownFromChild);
+        col.addEventListener('pointerdown', onBarPointerDownShared);
+      }
+    }
     let keyRangeAnchor = null;
     let pendingPointerCoords = null;
     const flushPointerSelect = () => {
@@ -2167,8 +2514,10 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
         ? rootNode.elementFromPoint(x, y)
         : null) || doc.elementFromPoint?.(x, y);
       const hit = rawHit?.closest?.('[data-step-index]');
-      const pos = barEntries.indexOf(hit);
-      if (pos < 0 || series[pos].stepIndex === st.selectedStepIdx) return;
+      const localPos = barEntries.indexOf(hit);
+      if (localPos < 0) return;
+      const pos = winStart + localPos;
+      if (!series[pos] || series[pos].stepIndex === st.selectedStepIdx) return;
       dragged = true;
       select(anchor, pos);
     };
@@ -2194,11 +2543,12 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     });
     navigateTimelineByKey = (key, moveFocus, extendRange = false) => {
       if (!barEntries.length || !series.length) return false;
-      let curIdx = series.findIndex((pt) => pt.stepIndex === st.selectedStepIdx);
-      if (curIdx < 0) curIdx = barEntries.length - 1;
+      let globalCurIdx = series.findIndex((pt) => pt.stepIndex === st.selectedStepIdx);
+      if (globalCurIdx < 0) globalCurIdx = winEnd - 1;
+      let curIdx = Math.max(0, Math.min(barEntries.length - 1, globalCurIdx - winStart));
       if (key === 'Escape') {
         keyRangeAnchor = null;
-        select(curIdx, curIdx);
+        select(winStart + curIdx, winStart + curIdx);
         return true;
       }
       let nextIdx = curIdx;
@@ -2208,16 +2558,18 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       else if (key === 'End') nextIdx = barEntries.length - 1;
       const target = barEntries[nextIdx];
       if (!target) return false;
+      const nextGlobalIdx = winStart + nextIdx;
+      const curGlobalIdx = winStart + curIdx;
       if (extendRange) {
         if (keyRangeAnchor === null) {
           keyRangeAnchor = Array.isArray(st.selectedRange) && st.selectedRange.length === 2
-            ? (curIdx === st.selectedRange[1] ? st.selectedRange[0] : st.selectedRange[1])
-            : curIdx;
+            ? (curGlobalIdx === st.selectedRange[1] ? st.selectedRange[0] : st.selectedRange[1])
+            : curGlobalIdx;
         }
-        select(keyRangeAnchor, nextIdx);
+        select(keyRangeAnchor, nextGlobalIdx);
       } else {
         keyRangeAnchor = null;
-        select(nextIdx, nextIdx);
+        select(nextGlobalIdx, nextGlobalIdx);
       }
       try { target.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); } catch { }
       if (moveFocus) {
@@ -2490,7 +2842,11 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     progTitle.textContent = copy.cmdPrograms;
     cmdLeft.appendChild(progTitle);
 
-    const maxProg = Math.max(1, ...snap.topPrograms.map(p => Number(p.count || 0)));
+    let maxProg = 1;
+    for (let pi = 0; pi < snap.topPrograms.length; pi += 1) {
+      const cnt = Number(snap.topPrograms[pi]?.count || 0);
+      if (cnt > maxProg) maxProg = cnt;
+    }
     for (const pr of snap.topPrograms.slice(0, 8)) {
       const prRow = doc.createElement('div');
       prRow.className = 'om-ctx-prog-row';
@@ -2573,9 +2929,10 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     if (!active) stopCacheTimer();
     st.active = Boolean(active);
     if (st.active && !st.disposed) {
-      if (isHostHidden()) {
+      if (isContainerHiddenOrZeroSize()) {
         pauseForHiddenHost();
         st.pendingRenderOnVisible = true;
+        st._hiddenSkipCount += 1;
         return;
       }
       if (scrollRoot.getAttribute('data-om-motion-paused') === 'true') {
@@ -2589,9 +2946,10 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
   function setLang(nextLang) {
     st.lang = omCtxResolveLang(nextLang);
     if (!st.disposed) {
-      if (isHostHidden()) {
+      if (isContainerHiddenOrZeroSize()) {
         pauseForHiddenHost();
         st.pendingRenderOnVisible = true;
+        st._hiddenSkipCount += 1;
         return;
       }
       if (scrollRoot.getAttribute('data-om-motion-paused') === 'true') {
@@ -2613,6 +2971,9 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       st.selectedStepIdx = null;
       st.stepSelectionDismissed = false;
       st.brChildCap = 40;
+      st._lastRawSig = '';
+      st._lastUpdateSig = '';
+      st._lastSnap = null;
       scrollRoot.scrollTop = 0;
     }
     st.data = nextData;
@@ -2622,21 +2983,34 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       if (typeof nextOpts.active === 'boolean') st.active = nextOpts.active;
     }
     if (!st.active) return;
-    if (isHostHidden() && nextOpts?.force !== true) {
+    if (nextOpts?.force !== true && isContainerHiddenOrZeroSize()) {
       pauseForHiddenHost();
       st.pendingRenderOnVisible = true;
+      st._hiddenSkipCount += 1;
       return;
     }
     if (!isHostHidden() && scrollRoot.getAttribute('data-om-motion-paused') === 'true') {
       scrollRoot.removeAttribute('data-om-motion-paused');
     }
+    const needFlushPending = st.pendingRenderOnVisible;
     st.pendingRenderOnVisible = false;
-    const nextSnap = omCtxBuildSnapshot(st.data, st.opts);
-    const nextSig = buildUpdateSignature(nextSnap);
-    if (prevActive && nextOpts?.force !== true && st._lastUpdateSig === nextSig) {
+    const nextRawSig = omCtxBuildRawSignature(st.data, st.opts, st.lang);
+    if (prevActive && nextOpts?.force !== true && !needFlushPending && st._lastRawSig === nextRawSig && st._lastUpdateSig) {
+      st._skipCount += 1;
       return;
     }
-    renderAll(nextSnap);
+    let nextSnap = OM_CTX_SNAPSHOT_CACHE.get(nextRawSig) || null;
+    if (!nextSnap) {
+      nextSnap = omCtxBuildSnapshot(st.data, st.opts);
+      omCtxSetBoundedCache(OM_CTX_SNAPSHOT_CACHE, nextRawSig, nextSnap, OM_CTX_SNAPSHOT_CACHE_MAX);
+    }
+    const nextSig = buildUpdateSignature(nextSnap);
+    if (prevActive && nextOpts?.force !== true && !needFlushPending && st._lastUpdateSig === nextSig) {
+      st._lastRawSig = nextRawSig;
+      st._skipCount += 1;
+      return;
+    }
+    renderAll(nextSnap, nextRawSig);
   }
 
   function cleanup() {
@@ -2646,12 +3020,21 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       win?.cancelAnimationFrame?.(st.pointerRafId);
       st.pointerRafId = null;
     }
+    if (st.resizeObserver) {
+      try { st.resizeObserver.disconnect(); } catch { }
+      st.resizeObserver = null;
+    }
     try { doc.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
     try { win?.removeEventListener?.('focus', onVisibilityChange); } catch { }
     try { win?.removeEventListener?.('blur', onVisibilityChange); } catch { }
     try { win?.removeEventListener?.('resize', onVisibilityChange); } catch { }
     st.disposed = true;
     st.active = false;
+    st.data = null;
+    st._lastSnap = null;
+    st.updateTimerFn = null;
+    st.syncSelectedStepInPlace = null;
+    st.expandedCats.clear();
     if (containerEl.__omCtxCtrl === handle) {
       delete containerEl.__omCtxCtrl;
     }
@@ -2662,8 +3045,21 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     setActive,
     setTheme(theme) {
       if (st.disposed) return;
+      const prevTheme = st.opts?.theme || 'dark';
       st.opts = { ...st.opts, theme };
       scrollRoot.setAttribute('data-theme', theme);
+      if (theme !== prevTheme) {
+        st._lastRawSig = '';
+        st._lastUpdateSig = '';
+        if (st.active) {
+          if (isContainerHiddenOrZeroSize()) {
+            st.pendingRenderOnVisible = true;
+            st._hiddenSkipCount += 1;
+          } else {
+            renderAll();
+          }
+        }
+      }
     },
     setLang,
     cleanup,
@@ -2688,6 +3084,9 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       cmdFilter: st.cmdFilter,
       expandedCats: Array.from(st.expandedCats),
       renderCount: st._renderCount || 0,
+      skipCount: st._skipCount || 0,
+      hiddenSkipCount: st._hiddenSkipCount || 0,
+      snapshotCacheSize: OM_CTX_SNAPSHOT_CACHE.size,
       pendingRenderOnVisible: Boolean(st.pendingRenderOnVisible),
       motionPaused: scrollRoot.getAttribute('data-om-motion-paused') === 'true',
       timerActive: Boolean(st.timer)
@@ -2695,7 +3094,13 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
   };
 
   containerEl.__omCtxCtrl = handle;
-  renderAll();
+  if (st.active && opts.force !== true && isContainerHiddenOrZeroSize()) {
+    pauseForHiddenHost();
+    st.pendingRenderOnVisible = true;
+    st._hiddenSkipCount += 1;
+  } else {
+    renderAll();
+  }
   return handle;
 }
 
@@ -2781,6 +3186,25 @@ function filterAndSortInspectorEntries(entries, { query = '', sortBy = 'size', a
   return sorted;
 }
 
+function omCtxIsPanelElementHidden(nodeEl) {
+  if (!nodeEl) return false;
+  if (typeof document !== 'undefined' && (document.hidden === true || document.visibilityState === 'hidden')) return true;
+  let cur = nodeEl;
+  let depth = 0;
+  while (cur && depth < 16) {
+    if (cur.hidden === true) return true;
+    if (cur.getAttribute?.('aria-hidden') === 'true') return true;
+    if (cur.style?.display === 'none' || cur.style?.visibility === 'hidden') return true;
+    cur = cur.parentElement || cur.parentNode || null;
+    depth += 1;
+  }
+  if (typeof nodeEl.getBoundingClientRect === 'function') {
+    const r = nodeEl.getBoundingClientRect();
+    if (r && Number(r.width) <= 0 && Number(r.height) <= 0) return true;
+  }
+  return false;
+}
+
 function renderContextInspectorView(breakdown, ctxInfo = {}) {
   const { tl, unaccTok = 0, usedDenom = 1, targetStepIndex = null } = ctxInfo;
   const viewMode = state.inspectorViewMode === 'slices' ? 'slices' : 'tree';
@@ -2788,6 +3212,8 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
   const sortBy = state.inspectorSortBy || 'size';
   const asstSub = state.inspectorAsstSubFilter || 'all';
   const previewMode = state.inspectorPreviewMode === 'rendered' ? 'rendered' : 'raw';
+  const activeLang = typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN';
+  const activeTheme = (typeof document !== 'undefined' && document.documentElement?.getAttribute?.('data-theme')) || 'dark';
 
   setPillActive(el('btn-inspector-view-tree'), viewMode !== 'slices');
   setPillActive(el('btn-inspector-view-slices'), viewMode === 'slices');
@@ -2835,6 +3261,11 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
   if (treeListEl) treeListEl.hidden = viewMode === 'slices';
   if (slicesListEl) slicesListEl.hidden = viewMode !== 'slices';
 
+  const activeListEl = viewMode === 'slices' ? slicesListEl : treeListEl;
+  if (activeListEl && omCtxIsPanelElementHidden(activeListEl)) {
+    return;
+  }
+
   const rawItems = Array.isArray(breakdown?.items) ? breakdown.items : [];
   const filteredItems = rawItems
     .map(it => {
@@ -2859,24 +3290,45 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
     filteredItems.sort((a, b) => Number(b.median || 0) - Number(a.median || 0));
   }
 
-  let treeSig = '';
-  try {
-    treeSig = JSON.stringify([
-      t('session.tree.noEntries'),
-      state.ctxTreeMode || '',
-      state.ctxFocusedTreeCat || '',
-      state.inspectorSelectedEntryKey || '',
-      state.expandedTreeCats && typeof state.expandedTreeCats.size === 'number' ? Array.from(state.expandedTreeCats).sort() : [],
-      unaccTok, usedDenom, targetStepIndex ?? null,
-      !searchQuery.trim() && asstSub === 'all',
-      filteredItems.map(it => [
-        it.key, it.median, it.count, it.pctOfUsed ?? it.pct, it.deltaTokens ?? null,
-        state.expandedTreeCats?.has?.(it.key)
-          ? (it.filteredEntries || []).slice(0, 24).map(e => [e.stepIndex ?? null, e.tokens || 0, e.sourceTag || '', e.label || '', e.preview || ''])
-          : (it.filteredEntries || []).length
-      ])
-    ]);
-  } catch { treeSig = ''; }
+  let treeHash = 2166136261;
+  treeHash = omCtxHashStr(treeHash, activeLang);
+  treeHash = omCtxHashStr(treeHash, activeTheme);
+  treeHash = omCtxHashStr(treeHash, t('session.tree.noEntries'));
+  treeHash = omCtxHashStr(treeHash, state.ctxTreeMode || '');
+  treeHash = omCtxHashStr(treeHash, state.ctxFocusedTreeCat || '');
+  treeHash = omCtxHashStr(treeHash, state.inspectorSelectedEntryKey || '');
+  treeHash = omCtxHashStr(treeHash, sortBy);
+  treeHash = omCtxHashStr(treeHash, asstSub);
+  treeHash = omCtxHashStr(treeHash, searchQuery);
+  treeHash = omCtxHashNum(treeHash, unaccTok);
+  treeHash = omCtxHashNum(treeHash, usedDenom);
+  treeHash = omCtxHashNum(treeHash, targetStepIndex ?? -1);
+  if (state.expandedTreeCats && typeof state.expandedTreeCats.size === 'number') {
+    const expSorted = Array.from(state.expandedTreeCats).sort();
+    for (let i = 0; i < expSorted.length; i += 1) treeHash = omCtxHashStr(treeHash, expSorted[i]);
+  }
+  for (let i = 0; i < filteredItems.length; i += 1) {
+    const it = filteredItems[i];
+    treeHash = omCtxHashStr(treeHash, it.key);
+    treeHash = omCtxHashNum(treeHash, it.median ?? 0);
+    treeHash = omCtxHashNum(treeHash, it.count ?? 0);
+    treeHash = omCtxHashNum(treeHash, it.pctOfUsed ?? it.pct ?? 0);
+    treeHash = omCtxHashNum(treeHash, it.deltaTokens ?? -1);
+    const ents = it.filteredEntries || [];
+    treeHash = omCtxHashNum(treeHash, ents.length);
+    if (state.expandedTreeCats?.has?.(it.key)) {
+      const cap = Math.min(24, ents.length);
+      for (let j = 0; j < cap; j += 1) {
+        const e = ents[j];
+        treeHash = omCtxHashNum(treeHash, e.stepIndex ?? -1);
+        treeHash = omCtxHashNum(treeHash, e.tokens || 0);
+        treeHash = omCtxHashStr(treeHash, e.sourceTag || '');
+        treeHash = omCtxHashStr(treeHash, e.label || '');
+        treeHash = omCtxHashStr(treeHash, e.preview || '');
+      }
+    }
+  }
+  const treeSig = `${filteredItems.length}:${treeHash.toString(36)}`;
   const treeUnchanged = Boolean(treeSig) && treeListEl && treeListEl.__agTreeSig === treeSig;
   if (treeListEl && viewMode !== 'slices' && !treeUnchanged) {
     treeListEl.__agTreeSig = treeSig;
@@ -3072,96 +3524,115 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
     displaySlices = displaySlices.slice().reverse();
   }
   if (slicesListEl && viewMode === 'slices') {
-    slicesListEl.replaceChildren();
-    if (!displaySlices.length) {
-      const emptySl = document.createElement('div');
-      emptySl.className = 'timeline-turn-meta';
-      emptySl.textContent = t('session.tree.noEntries');
-      slicesListEl.appendChild(emptySl);
-    } else {
-      for (let i = 0; i < Math.min(80, displaySlices.length); i++) {
-        const sl = displaySlices[i];
-        const sliceId = sl.id || `slice-${i}`;
-        const card = document.createElement('div');
-        const isSel = state.inspectorSelectedSliceId === sliceId;
-        card.className = `ctx-slice-card${isSel ? ' is-selected' : ''}`;
-        card.setAttribute('data-slice-id', sliceId);
-        card.setAttribute('role', 'button');
-        card.setAttribute('tabindex', '0');
-        card.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+    let sliceHash = 2166136261;
+    sliceHash = omCtxHashStr(sliceHash, activeLang);
+    sliceHash = omCtxHashStr(sliceHash, activeTheme);
+    sliceHash = omCtxHashStr(sliceHash, state.inspectorSelectedSliceId || '');
+    sliceHash = omCtxHashStr(sliceHash, sortBy);
+    sliceHash = omCtxHashStr(sliceHash, asstSub);
+    sliceHash = omCtxHashStr(sliceHash, searchQuery);
+    const sliceCap = Math.min(80, displaySlices.length);
+    for (let i = 0; i < sliceCap; i += 1) {
+      const sl = displaySlices[i];
+      sliceHash = omCtxHashStr(sliceHash, sl.id || i);
+      sliceHash = omCtxHashNum(sliceHash, sl.tokens || 0);
+      sliceHash = omCtxHashStr(sliceHash, sl.label || '');
+      sliceHash = omCtxHashStr(sliceHash, sl.preview || '');
+    }
+    const sliceSig = `${displaySlices.length}:${sliceHash.toString(36)}`;
+    if (slicesListEl.__agSlicesSig !== sliceSig) {
+      slicesListEl.__agSlicesSig = sliceSig;
+      slicesListEl.replaceChildren();
+      if (!displaySlices.length) {
+        const emptySl = document.createElement('div');
+        emptySl.className = 'timeline-turn-meta';
+        emptySl.textContent = t('session.tree.noEntries');
+        slicesListEl.appendChild(emptySl);
+      } else {
+        for (let i = 0; i < sliceCap; i++) {
+          const sl = displaySlices[i];
+          const sliceId = sl.id || `slice-${i}`;
+          const card = document.createElement('div');
+          const isSel = state.inspectorSelectedSliceId === sliceId;
+          card.className = `ctx-slice-card${isSel ? ' is-selected' : ''}`;
+          card.setAttribute('data-slice-id', sliceId);
+          card.setAttribute('role', 'button');
+          card.setAttribute('tabindex', '0');
+          card.setAttribute('aria-pressed', isSel ? 'true' : 'false');
 
-        const top = document.createElement('div');
-        top.className = 'ctx-slice-top';
-        const leftWrap = document.createElement('span');
-        leftWrap.style.cssText = 'display:inline-flex;align-items:center;gap:5px;min-width:0;';
-        const seqTag = document.createElement('span');
-        seqTag.className = 'ctx-ov-meta-pill';
-        seqTag.textContent = `#${sl.seqOrder || i + 1}`;
-        const catDot = document.createElement('i');
-        catDot.className = 'key-seg-swatch';
-        catDot.style.background = CTX_COMP_COLOR_MAP[sl.category] || 'var(--ag-viz-system-mid, #8693A8)';
-        const nameEl = document.createElement('span');
-        nameEl.style.cssText = 'font-weight:450;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
-        nameEl.textContent = sl.label || t(`session.comp.cat.${sl.category}`);
-        leftWrap.appendChild(seqTag);
-        leftWrap.appendChild(catDot);
-        leftWrap.appendChild(nameEl);
+          const top = document.createElement('div');
+          top.className = 'ctx-slice-top';
+          const leftWrap = document.createElement('span');
+          leftWrap.style.cssText = 'display:inline-flex;align-items:center;gap:5px;min-width:0;';
+          const seqTag = document.createElement('span');
+          seqTag.className = 'ctx-ov-meta-pill';
+          seqTag.textContent = `#${sl.seqOrder || i + 1}`;
+          const catDot = document.createElement('i');
+          catDot.className = 'key-seg-swatch';
+          catDot.style.background = CTX_COMP_COLOR_MAP[sl.category] || 'var(--ag-viz-system-mid, #8693A8)';
+          const nameEl = document.createElement('span');
+          nameEl.style.cssText = 'font-weight:450;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+          nameEl.textContent = sl.label || t(`session.comp.cat.${sl.category}`);
+          leftWrap.appendChild(seqTag);
+          leftWrap.appendChild(catDot);
+          leftWrap.appendChild(nameEl);
 
-        const rightWrap = document.createElement('span');
-        rightWrap.style.cssText = 'display:inline-flex;align-items:center;gap:5px;flex-shrink:0;';
-        const srcTxt = resolveInspectorSourceLabel(sl.sourceTag);
-        if (srcTxt) {
-          const srcSp = document.createElement('span');
-          srcSp.className = 'ctx-ov-meta-pill';
-          srcSp.textContent = srcTxt;
-          rightWrap.appendChild(srcSp);
-        }
-        const tokSp = document.createElement('span');
-        tokSp.textContent = `≈${short(sl.tokens || 0)}`;
-        rightWrap.appendChild(tokSp);
-
-        top.appendChild(leftWrap);
-        top.appendChild(rightWrap);
-        const sub = document.createElement('div');
-        sub.style.cssText = 'font-size:10.5px;color:var(--ctx-ck-subtext);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
-        sub.textContent = sl.preview || '—';
-
-        card.appendChild(top);
-        card.appendChild(sub);
-        card.addEventListener('keydown', (ev) => {
-          if (!ev || ev.altKey || ev.ctrlKey || ev.metaKey) return;
-          if (ev.key === 'Enter' || ev.key === ' ') {
-            ev.preventDefault();
-            card.click();
-            return;
+          const rightWrap = document.createElement('span');
+          rightWrap.style.cssText = 'display:inline-flex;align-items:center;gap:5px;flex-shrink:0;';
+          const srcTxt = resolveInspectorSourceLabel(sl.sourceTag);
+          if (srcTxt) {
+            const srcSp = document.createElement('span');
+            srcSp.className = 'ctx-ov-meta-pill';
+            srcSp.textContent = srcTxt;
+            rightWrap.appendChild(srcSp);
           }
-          if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) {
-            const cards = slicesListEl.querySelectorAll ? Array.from(slicesListEl.querySelectorAll('.ctx-slice-card[tabindex="0"]')) : [];
-            const cIdx = cards.indexOf(card);
-            if (cIdx >= 0 && cards.length > 1) {
+          const tokSp = document.createElement('span');
+          tokSp.textContent = `≈${short(sl.tokens || 0)}`;
+          rightWrap.appendChild(tokSp);
+
+          top.appendChild(leftWrap);
+          top.appendChild(rightWrap);
+          const sub = document.createElement('div');
+          sub.style.cssText = 'font-size:10.5px;color:var(--ctx-ck-subtext);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+          sub.textContent = sl.preview || '—';
+
+          card.appendChild(top);
+          card.appendChild(sub);
+          card.addEventListener('keydown', (ev) => {
+            if (!ev || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+            if (ev.key === 'Enter' || ev.key === ' ') {
               ev.preventDefault();
-              const nextIdx = ev.key === 'Home'
-                ? 0
-                : (ev.key === 'End'
-                  ? cards.length - 1
-                  : (cIdx + (ev.key === 'ArrowDown' ? 1 : -1) + cards.length) % cards.length);
-              cards[nextIdx]?.focus?.({ preventScroll: true });
+              card.click();
+              return;
             }
-          }
-        });
-        card.addEventListener('click', () => {
-          if (state.inspectorSelectedSliceId === sliceId && omCtxSecondClickDismissEnabled()) {
-            state.inspectorSelectedSliceId = '__none__';
-            state.inspectorSelectedEntry = null;
-            state.inspectorSelectedEntryKey = null;
-          } else {
-            state.inspectorSelectedSliceId = sliceId;
-            state.inspectorSelectedEntry = sl;
-            state.ctxFocusedTreeCat = sl.category || state.ctxFocusedTreeCat;
-          }
-          renderSessionBentoSections();
-        });
-        slicesListEl.appendChild(card);
+            if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) {
+              const cards = slicesListEl.querySelectorAll ? Array.from(slicesListEl.querySelectorAll('.ctx-slice-card[tabindex="0"]')) : [];
+              const cIdx = cards.indexOf(card);
+              if (cIdx >= 0 && cards.length > 1) {
+                ev.preventDefault();
+                const nextIdx = ev.key === 'Home'
+                  ? 0
+                  : (ev.key === 'End'
+                    ? cards.length - 1
+                    : (cIdx + (ev.key === 'ArrowDown' ? 1 : -1) + cards.length) % cards.length);
+                cards[nextIdx]?.focus?.({ preventScroll: true });
+              }
+            }
+          });
+          card.addEventListener('click', () => {
+            if (state.inspectorSelectedSliceId === sliceId && omCtxSecondClickDismissEnabled()) {
+              state.inspectorSelectedSliceId = '__none__';
+              state.inspectorSelectedEntry = null;
+              state.inspectorSelectedEntryKey = null;
+            } else {
+              state.inspectorSelectedSliceId = sliceId;
+              state.inspectorSelectedEntry = sl;
+              state.ctxFocusedTreeCat = sl.category || state.ctxFocusedTreeCat;
+            }
+            renderSessionBentoSections();
+          });
+          slicesListEl.appendChild(card);
+        }
       }
     }
   }
