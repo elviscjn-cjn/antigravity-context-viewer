@@ -25,7 +25,12 @@ const resolvePluginModule = (filename) => {
 const { getStateDir, isIsolatedTestPath } = require(resolvePluginModule('asar-engine.js'));
 const { PROJECT_VERSION, loadModulesConfig } = require(resolvePluginModule('modules-config.js'));
 const { getHostGuardOverview, enableHostGuard, disableHostGuard, readActiveDesktopAsarInstallation } = require(resolvePluginModule('host-guard.js'));
-const { getPluginSettings, savePluginSettings } = require(resolvePluginModule('meter-collector.js'));
+const {
+  getPluginSettings,
+  savePluginSettings,
+  trimCollectorIdleMemory,
+  isCollectorLiteModeActive
+} = require(resolvePluginModule('meter-collector.js'));
 const liveHostMod = require(resolvePluginModule('live-host.js'));
 const {
   startEmbeddedLiveHost,
@@ -42,7 +47,8 @@ const {
   resolveRuntimeChineseConfig,
   buildConfigSignature,
   isAllowedPluginIframeUrl,
-  sanitizeTargetUrl
+  sanitizeTargetUrl,
+  trimRuntimeI18nCaches
 } = require(resolvePluginModule('live-i18n.js'));
 const { tryHotDispose } = require(resolvePluginModule('restore.js'));
 const {
@@ -63,6 +69,8 @@ const SNAPSHOT_TTL_FAST_MS = 15000;
 const SNAPSHOT_TTL_MEDIUM_MS = 30000;
 const SNAPSHOT_TTL_SLOW_MS = 60000;
 const READ_SINGLE_FLIGHT_WINDOW_MS = 350;
+const IDLE_MEMORY_MAINTENANCE_INTERVAL_MS = 60000;
+const IDLE_CLIENT_QUIET_MS = 15000;
 const HOST_LIVENESS_INTERVAL_MS = 4000;
 const HOST_LIVENESS_MAX_MISSES = 4;
 const HOST_LIVENESS_PROBE_TIMEOUT_MS = 1500;
@@ -800,11 +808,111 @@ export function createSingleFlightReadCache({
   maxEntries = READ_CACHE_DEFAULT_MAX_ENTRIES,
   now = () => Date.now()
 } = {}) {
-  return createSharedSingleFlightReadCache({
+  const parsedMaxEntries = Number(maxEntries);
+  const safeMaxEntries = Number.isFinite(parsedMaxEntries)
+    ? Math.max(0, Math.floor(parsedMaxEntries))
+    : READ_CACHE_DEFAULT_MAX_ENTRIES;
+  let overrideNowMs = null;
+  const effectiveNow = () => (overrideNowMs !== null ? overrideNowMs : Number(now()));
+  const base = createSharedSingleFlightReadCache({
     defaultWindowMs,
-    maxEntries,
-    now
+    maxEntries: safeMaxEntries,
+    now: effectiveNow
   });
+  const trackedMeta = new Map();
+  let pruneExecAdjust = 0;
+  let prunedExpired = 0;
+  let wrapperEpoch = 0;
+
+  const recordMeta = (key, entryMeta) => {
+    if (safeMaxEntries <= 0) return;
+    if (trackedMeta.has(key)) trackedMeta.delete(key);
+    trackedMeta.set(key, entryMeta);
+    while (trackedMeta.size > safeMaxEntries) {
+      const oldestKey = trackedMeta.keys().next().value;
+      if (oldestKey === undefined) break;
+      trackedMeta.delete(oldestKey);
+    }
+  };
+
+  const run = async (key, loader, runOpts = {}) => {
+    const safeTtlMs = Math.max(0, Number(runOpts?.ttlMs ?? defaultWindowMs) || 0);
+    const bypassCache = Boolean(runOpts?.bypassCache);
+    const callEpoch = wrapperEpoch;
+    if (!bypassCache && safeTtlMs > 0) {
+      const existingMeta = trackedMeta.get(key);
+      const entryNow = effectiveNow();
+      if (existingMeta) {
+        if ((entryNow - existingMeta.storedAt) < existingMeta.ttlMs) {
+          trackedMeta.delete(key);
+          trackedMeta.set(key, existingMeta);
+        } else {
+          trackedMeta.delete(key);
+        }
+      }
+    }
+    const p = base.run(key, loader, runOpts);
+    if (!bypassCache && safeTtlMs > 0) {
+      p.then((val) => {
+        const allowStore = typeof runOpts?.shouldCache === 'function' ? Boolean(runOpts.shouldCache(val)) : true;
+        if (callEpoch === wrapperEpoch && allowStore && !trackedMeta.has(key)) {
+          recordMeta(key, { storedAt: effectiveNow(), ttlMs: safeTtlMs });
+        }
+      }, () => {});
+    }
+    return p;
+  };
+
+  const invalidate = () => {
+    wrapperEpoch += 1;
+    trackedMeta.clear();
+    base.invalidate();
+  };
+
+  const pruneExpired = (customNowMs) => {
+    const hasCustomNow = customNowMs !== undefined && Number.isFinite(Number(customNowMs));
+    const prevOverride = overrideNowMs;
+    if (hasCustomNow) overrideNowMs = Number(customNowMs);
+    try {
+      const currentNow = effectiveNow();
+      let prunedThisRun = 0;
+      for (const [key, meta] of Array.from(trackedMeta.entries())) {
+        if (!meta || (currentNow - meta.storedAt) < meta.ttlMs) continue;
+        trackedMeta.delete(key);
+        const beforeStats = base.getStats();
+        void base.run(key, () => null, {
+          ttlMs: meta.ttlMs,
+          bypassCache: false,
+          coalesceInFlight: false,
+          shouldCache: () => false
+        });
+        const afterStats = base.getStats();
+        const execDelta = Math.max(0, afterStats.executions - beforeStats.executions);
+        pruneExecAdjust += execDelta;
+        if (afterStats.cacheSize < beforeStats.cacheSize) {
+          prunedThisRun += (beforeStats.cacheSize - afterStats.cacheSize);
+        }
+      }
+      prunedExpired += prunedThisRun;
+      return prunedThisRun;
+    } finally {
+      overrideNowMs = prevOverride;
+    }
+  };
+
+  return {
+    run,
+    invalidate,
+    pruneExpired,
+    getStats: () => {
+      const raw = base.getStats();
+      return {
+        ...raw,
+        executions: Math.max(0, raw.executions - pruneExecAdjust),
+        prunedExpired
+      };
+    }
+  };
 }
 
 export function isParentPipeStdin(stdinStream = process.stdin) {
@@ -1331,12 +1439,21 @@ export async function bootNativeSidecarRuntime(options = {}) {
   const standaloneToken = String(options.standaloneToken || process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN || crypto.randomBytes(24).toString('hex'));
   let pollTimer = null;
   let leaseTimer = null;
+  let idleMaintenanceTimer = null;
   let hostLivenessWatcher = null;
   let bootRestoreTask = null;
   let pollBusy = false;
   let rescheduleDualPollAfterBusy = false;
   let mountModeEpoch = 0;
   let lastResolvedConvProbeAt = 0;
+  let lastPanelApiActivityAt = Date.now();
+  let lastIdleMemoryMaintenanceAt = 0;
+  const idleMaintenanceIntervalMs = Number.isFinite(Number(options.idleMemoryMaintenanceIntervalMs))
+    ? Math.max(20, Number(options.idleMemoryMaintenanceIntervalMs))
+    : IDLE_MEMORY_MAINTENANCE_INTERVAL_MS;
+  const idleClientQuietMs = Number.isFinite(Number(options.idleClientQuietMs))
+    ? Math.max(0, Number(options.idleClientQuietMs))
+    : IDLE_CLIENT_QUIET_MS;
   let shuttingDown = false;
   let shutdownPromise = null;
   let lastChineseSig = '';
@@ -1376,6 +1493,87 @@ export async function bootNativeSidecarRuntime(options = {}) {
     stateDir: effectiveStateDir,
     ...(options.homeDir ? { homeDir: options.homeDir } : {})
   });
+
+  const resolveLoadedMeterMainTrimFn = () => {
+    try {
+      const meterMainPath = resolvePluginModule('meter-main.js');
+      const cachedMod = require.cache?.[meterMainPath];
+      const fn = cachedMod?.exports?.trimMeterSourceCache;
+      return typeof fn === 'function' ? fn : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const runIdleMemoryMaintenance = (maintOpts = {}) => {
+    if (shuttingDown) {
+      return { ok: false, skipped: true, reason: 'shutting_down' };
+    }
+    const mOpts = (maintOpts && typeof maintOpts === 'object') ? maintOpts : {};
+    const nowMs = Number.isFinite(Number(mOpts.nowMs)) ? Number(mOpts.nowMs) : Date.now();
+    const force = mOpts.force === true;
+    if (!force && lastIdleMemoryMaintenanceAt > 0 && (nowMs - lastIdleMemoryMaintenanceAt) < idleMaintenanceIntervalMs) {
+      return { ok: true, skipped: true, reason: 'throttled' };
+    }
+    const prunedReadCacheEntries = typeof readCache.pruneExpired === 'function'
+      ? readCache.pruneExpired(nowMs)
+      : 0;
+    if (geminiResetFallbackCache.value && nowMs >= geminiResetFallbackCache.expiresAtMs && !geminiResetFallbackInFlight) {
+      geminiResetFallbackCache = { value: null, expiresAtMs: 0, negative: false };
+    }
+    const clientQuietElapsed = Math.max(0, nowMs - lastPanelApiActivityAt);
+    if (!force && (pollBusy || readCache.getStats().inFlightSize > 0 || clientQuietElapsed < idleClientQuietMs)) {
+      return {
+        ok: true,
+        skipped: false,
+        prunedOnly: true,
+        prunedReadCacheEntries
+      };
+    }
+    lastIdleMemoryMaintenanceAt = nowMs;
+    const liteMode = typeof mOpts.liteMode === 'boolean'
+      ? mOpts.liteMode
+      : (typeof isCollectorLiteModeActive === 'function' ? Boolean(isCollectorLiteModeActive()) : false);
+    const activeCascadeId = typeof mOpts.activeCascadeId === 'string'
+      ? mOpts.activeCascadeId
+      : String(runtimeState.lastConversationId || '');
+    let collectorTrim = null;
+    if (typeof trimCollectorIdleMemory === 'function') {
+      try {
+        collectorTrim = trimCollectorIdleMemory({
+          activeCascadeId,
+          liteMode,
+          aggressive: mOpts.aggressive === true,
+          ...(mOpts.maxIdleMs !== undefined ? { maxIdleMs: mOpts.maxIdleMs } : {}),
+          nowMs
+        });
+      } catch { }
+    }
+    let runtimeI18nTrimmed = 0;
+    if (typeof trimRuntimeI18nCaches === 'function') {
+      try {
+        runtimeI18nTrimmed = trimRuntimeI18nCaches();
+      } catch { }
+    }
+    let meterSourceTrimmed = null;
+    const trimMeterSourceFn = resolveLoadedMeterMainTrimFn();
+    if (trimMeterSourceFn) {
+      try {
+        meterSourceTrimmed = trimMeterSourceFn();
+      } catch { }
+    }
+    return {
+      ok: true,
+      skipped: false,
+      prunedOnly: false,
+      liteMode,
+      activeCascadeId,
+      prunedReadCacheEntries,
+      collectorTrim,
+      runtimeI18nTrimmed,
+      meterSourceTrimmed
+    };
+  };
 
   const syncLauncherConfig = async ({ cdpEnabled, cdpMode, proxySpec } = {}) => {
     const resolvedCdpMode = (cdpMode === 'preserve' || cdpMode === 'enable' || cdpMode === 'disable')
@@ -1519,6 +1717,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       try { cloudCodeProxy.cancelBootRestore?.(); } catch { }
       if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
       if (leaseTimer) { clearInterval(leaseTimer); leaseTimer = null; }
+      if (idleMaintenanceTimer) { clearInterval(idleMaintenanceTimer); idleMaintenanceTimer = null; }
       clearSnapshotSubCache();
       verifiedPageMap.clear();
       resetChineseSyncState();
@@ -1560,6 +1759,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
       getNativeBridgeState,
       getReadCacheStats: () => readCache.getStats(),
       invalidateReadCache: clearSnapshotSubCache,
+      pruneExpiredReadCache: (nowMs) => readCache.pruneExpired(nowMs),
+      runIdleMemoryMaintenance,
       setNativeMountMode,
       dispatchPanelApi,
       runDualModePollCycle,
@@ -2171,6 +2372,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
         nativeBridgeState: getNativeBridgeState()
       };
     }
+    lastPanelApiActivityAt = Date.now();
     if (pathname === '/api/snapshot') {
       return await buildSidecarSnapshot(payload || {});
     }
@@ -2792,6 +2994,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       leaseTimer = setInterval(() => {
         if (!shuttingDown && !isBootCancelled()) {
           writeSidecarLease({ instanceId, webPort: boundWebPort, embeddedPort: embeddedHost.port }, effectiveStateDir);
+          try { runIdleMemoryMaintenance(); } catch { }
         }
       }, LEASE_HEARTBEAT_MS);
       leaseTimer.unref?.();
@@ -2813,11 +3016,21 @@ export async function bootNativeSidecarRuntime(options = {}) {
         pollTimer = setTimeout(async () => {
           pollTimer = null;
           await runDualModePollCycle();
+          if (isStableMounted) {
+            try { runIdleMemoryMaintenance(); } catch { }
+          }
           scheduleNextDualPoll();
         }, nextDelayMs);
         pollTimer.unref?.();
       };
       void runDualModePollCycle().finally(scheduleNextDualPoll);
+    } else if (options.enableIdleMaintenanceTimerForTest === true) {
+      idleMaintenanceTimer = setInterval(() => {
+        if (!shuttingDown && !isBootCancelled()) {
+          try { runIdleMemoryMaintenance(); } catch { }
+        }
+      }, idleMaintenanceIntervalMs);
+      idleMaintenanceTimer.unref?.();
     }
 
     if (isBootCancelled()) return await abortBootAndCleanup();
@@ -2858,6 +3071,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
       getNativeBridgeState,
       getReadCacheStats: () => readCache.getStats(),
       invalidateReadCache: clearSnapshotSubCache,
+      pruneExpiredReadCache: (nowMs) => readCache.pruneExpired(nowMs),
+      runIdleMemoryMaintenance,
       setNativeMountMode,
       dispatchPanelApi,
       runDualModePollCycle,
