@@ -6358,8 +6358,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Automaticky odsunout starší relace nad tento limit, výchozí 5 (rozsah 1 až 30)",
   "settingsExtra.sidebarRecentLimitUnit": "položek",
   "settingsExtra.sidebarRecentSortByTitle": "Řazení nedávných relací",
-  "settingsExtra.sidebarRecentSortByDesc": "Řadit podle času poslední aktivity, času vytvoření nebo priority stavu (Blokováno > V revizi > Probíhá)",
-  "settingsExtra.sidebarRecentSortLastActive": "Poslední aktivita",
+  "settingsExtra.sidebarRecentSortByDesc": "Řadit podle poslední zprávy (stabilní při přepínání), poslední aktualizace, času vytvoření nebo priority stavu",
+  "settingsExtra.sidebarRecentSortLastActive": "Naposledy aktualizováno",
   "settingsExtra.sidebarRecentSortCreatedAt": "Nejnověji vytvořené",
   "settingsExtra.sidebarRecentSortStatusPriority": "Priorita stavu",
   "settingsExtra.sidebarRecentScopeTitle": "Rozsah nedávných relací",
@@ -7393,7 +7393,7 @@
   "sidebarRecent.limitDecreaseAria": "Snížit max. počet relací",
   "sidebarRecent.limitIncreaseAria": "Zvýšit max. počet relací",
   "sidebarRecent.sortSectionLabel": "Řadit podle",
-  "sidebarRecent.sortLastActive": "Poslední aktivita",
+  "sidebarRecent.sortLastActive": "Naposledy aktualizováno",
   "sidebarRecent.sortCreatedAt": "Nejnověji vytvořené",
   "sidebarRecent.sortStatusPriority": "Priorita stavu",
   "sidebarRecent.sortStatusPriorityHint": "Blokováno > V revizi > Probíhá",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Tato záložní transakce již byla obnovena",
     "Backup restore transaction was not found": "Záložní transakce pro obnovu nebyla nalezena",
     "Local storage cleanup service is unavailable; please retry": "Místní služba čištění úložiště není dostupná; zkuste to prosím znovu"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Připnuto v sekci Připnuté (neopakuje se pod Projekty)",
+  "sidebarRecent.backToRecentLabel": "Zpět na nedávné relace",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Poslední zpráva",
+  "sidebarRecent.sortLastUserPrompt": "Poslední zpráva",
+  "sidebarRecent.sortLastUserPromptHint": "Stabilní při přepínání",
+  "sidebarRecent.sortLastActiveHint": "Včetně kroků na pozadí",
+  "sidebarRecent.orderFreezePendingTitle": "Pořadí je během interakce pozastaveno; obnoví se po opuštění"
 }

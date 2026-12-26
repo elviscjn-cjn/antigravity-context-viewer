@@ -7918,8 +7918,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Fjerner automatisk eldre økter over denne grensen, standard 5 (område 1 til 30)",
   "settingsExtra.sidebarRecentLimitUnit": "stk.",
   "settingsExtra.sidebarRecentSortByTitle": "Sortering av nylige økter",
-  "settingsExtra.sidebarRecentSortByDesc": "Sorter etter siste aktivitet, opprettelsestid eller statusprioritet (Blokkert > Til gjennomgang > Pågår)",
-  "settingsExtra.sidebarRecentSortLastActive": "Sist aktiv",
+  "settingsExtra.sidebarRecentSortByDesc": "Sorter etter siste melding (stabil ved bytte), sist oppdatert, opprettelsestidspunkt eller statusprioritet",
+  "settingsExtra.sidebarRecentSortLastActive": "Sist oppdatert",
   "settingsExtra.sidebarRecentSortCreatedAt": "Nyeste opprettet",
   "settingsExtra.sidebarRecentSortStatusPriority": "Statusprioritet",
   "settingsExtra.sidebarRecentScopeTitle": "Omfang for nylige økter",
@@ -7945,7 +7945,7 @@
   "sidebarRecent.limitDecreaseAria": "Reduser maks antall",
   "sidebarRecent.limitIncreaseAria": "Øk maks antall",
   "sidebarRecent.sortSectionLabel": "Sorter etter",
-  "sidebarRecent.sortLastActive": "Sist aktiv",
+  "sidebarRecent.sortLastActive": "Sist oppdatert",
   "sidebarRecent.sortCreatedAt": "Nyeste opprettet",
   "sidebarRecent.sortStatusPriority": "Statusprioritet",
   "sidebarRecent.sortStatusPriorityHint": "Blokkert > Til gjennomgang > Pågår",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Denne sikkerhetskopitransaksjonen er allerede gjenopprettet",
     "Backup restore transaction was not found": "Fant ikke sikkerhetskopitransaksjonen for gjenoppretting",
     "Local storage cleanup service is unavailable; please retry": "Lokal lagringsoppryddingstjeneste er utilgjengelig; prøv igjen"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Festet i Festet-seksjonen (dupliseres ikke under Prosjekter)",
+  "sidebarRecent.backToRecentLabel": "Tilbake til nylige økter",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Siste melding",
+  "sidebarRecent.sortLastUserPrompt": "Siste melding",
+  "sidebarRecent.sortLastUserPromptHint": "Stabil ved bytte",
+  "sidebarRecent.sortLastActiveHint": "Inkluderer bakgrunnstrinn",
+  "sidebarRecent.orderFreezePendingTitle": "Rekkefølgen er satt på pause under interaksjon og oppdateres når du forlater"
 }

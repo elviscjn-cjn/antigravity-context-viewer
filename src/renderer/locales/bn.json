@@ -6358,8 +6358,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "এই সীমার বাইরের পুরনো সেশন স্বয়ংক্রিয়ভাবে সরিয়ে দিন, ডিফল্ট ৫ (পরিসর ১ থেকে ৩০)",
   "settingsExtra.sidebarRecentLimitUnit": "আইটেম",
   "settingsExtra.sidebarRecentSortByTitle": "সাম্প্রতিক সেশন সাজানোর ক্রম",
-  "settingsExtra.sidebarRecentSortByDesc": "শেষ সক্রিয় সময়, তৈরির সময় বা স্ট্যাটাস অগ্রাধিকার (অবরুদ্ধ > পর্যালোচনায় > চলমান) অনুযায়ী সাজান",
-  "settingsExtra.sidebarRecentSortLastActive": "সর্বশেষ সক্রিয়",
+  "settingsExtra.sidebarRecentSortByDesc": "সর্বশেষ বার্তা (সেশন বদলালে স্থির), সর্বশেষ আপডেট, তৈরির সময় বা স্ট্যাটাস অগ্রাধিকার অনুযায়ী সাজান",
+  "settingsExtra.sidebarRecentSortLastActive": "সর্বশেষ আপডেট",
   "settingsExtra.sidebarRecentSortCreatedAt": "নবীনতম তৈরি",
   "settingsExtra.sidebarRecentSortStatusPriority": "স্ট্যাটাস অগ্রাধিকার",
   "settingsExtra.sidebarRecentScopeTitle": "সাম্প্রতিক সেশনের পরিসর",
@@ -7393,7 +7393,7 @@
   "sidebarRecent.limitDecreaseAria": "সর্বোচ্চ সেশন কমান",
   "sidebarRecent.limitIncreaseAria": "সর্বোচ্চ সেশন বাড়ান",
   "sidebarRecent.sortSectionLabel": "সাজানোর ভিত্তি",
-  "sidebarRecent.sortLastActive": "সর্বশেষ সক্রিয়",
+  "sidebarRecent.sortLastActive": "সর্বশেষ আপডেট",
   "sidebarRecent.sortCreatedAt": "নবীনতম তৈরি",
   "sidebarRecent.sortStatusPriority": "স্ট্যাটাস অগ্রাধিকার",
   "sidebarRecent.sortStatusPriorityHint": "অবরুদ্ধ > পর্যালোচনায় > চলমান",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "এই ব্যাকআপ লেনদেনটি ইতিমধ্যেই রিস্টোর করা হয়েছে",
     "Backup restore transaction was not found": "সংশ্লিষ্ট ব্যাকআপ রিস্টোর লেনদেন পাওয়া যায়নি",
     "Local storage cleanup service is unavailable; please retry": "লোকাল স্টোরেজ পরিষ্কার পরিষেবা অনুপলব্ধ; অনুগ্রহ করে আবার চেষ্টা করুন"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "পিন করা বিভাগে পিন করা আছে (প্রজেক্টের নিচে পুনরাবৃত্তি হয় না)",
+  "sidebarRecent.backToRecentLabel": "সাম্প্রতিক সেশনে ফিরে যান",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "সর্বশেষ বার্তা",
+  "sidebarRecent.sortLastUserPrompt": "সর্বশেষ বার্তা",
+  "sidebarRecent.sortLastUserPromptHint": "সেশন বদলালে স্থির",
+  "sidebarRecent.sortLastActiveHint": "পটভূমি ধাপসহ",
+  "sidebarRecent.orderFreezePendingTitle": "ব্যবহারের সময় ক্রম সাময়িক স্থির আছে; সরে গেলে আপডেট হবে"
 }

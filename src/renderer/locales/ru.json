@@ -7918,8 +7918,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Автоматически скрывает более старые сессии сверх лимита, по умолчанию 5 (от 1 до 30)",
   "settingsExtra.sidebarRecentLimitUnit": "шт.",
   "settingsExtra.sidebarRecentSortByTitle": "Сортировка недавних сессий",
-  "settingsExtra.sidebarRecentSortByDesc": "Сортировка по последней активности, дате создания или приоритету статуса (Заблокировано > На проверке > В работе)",
-  "settingsExtra.sidebarRecentSortLastActive": "По активности",
+  "settingsExtra.sidebarRecentSortByDesc": "Сортировка по последнему запросу (стабильно при переключении), последнему обновлению, времени создания или приоритету статуса",
+  "settingsExtra.sidebarRecentSortLastActive": "Последнее обновление",
   "settingsExtra.sidebarRecentSortCreatedAt": "Новые сначала",
   "settingsExtra.sidebarRecentSortStatusPriority": "Приоритет статуса",
   "settingsExtra.sidebarRecentScopeTitle": "Область недавних сессий",
@@ -7945,7 +7945,7 @@
   "sidebarRecent.limitDecreaseAria": "Уменьшить количество",
   "sidebarRecent.limitIncreaseAria": "Увеличить количество",
   "sidebarRecent.sortSectionLabel": "Сортировка",
-  "sidebarRecent.sortLastActive": "По активности",
+  "sidebarRecent.sortLastActive": "Последнее обновление",
   "sidebarRecent.sortCreatedAt": "Новые сначала",
   "sidebarRecent.sortStatusPriority": "Приоритет статуса",
   "sidebarRecent.sortStatusPriorityHint": "Заблокировано > На проверке > В работе",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Эта транзакция резервного копирования уже восстановлена",
     "Backup restore transaction was not found": "Запись транзакции для восстановления не найдена",
     "Local storage cleanup service is unavailable; please retry": "Локальная служба очистки хранилища недоступна; повторите попытку"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Закреплено в разделе «Закреплённые» (не дублируется в разделе «Проекты»)",
+  "sidebarRecent.backToRecentLabel": "Вернуться к недавним сессиям",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Последний запрос",
+  "sidebarRecent.sortLastUserPrompt": "Последний запрос",
+  "sidebarRecent.sortLastUserPromptHint": "Не прыгает при переключении",
+  "sidebarRecent.sortLastActiveHint": "Включая фоновые шаги",
+  "sidebarRecent.orderFreezePendingTitle": "Порядок временно закреплён при взаимодействии и обновится после ухода курсора"
 }

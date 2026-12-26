@@ -7918,8 +7918,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Автоматично витісняє старіші сесії понад ліміт, типово 5 (від 1 до 30)",
   "settingsExtra.sidebarRecentLimitUnit": "шт.",
   "settingsExtra.sidebarRecentSortByTitle": "Сортування нещодавніх сесій",
-  "settingsExtra.sidebarRecentSortByDesc": "Сортування за останньою активністю, датою створення або пріоритетом статусу (Заблоковано > На перевірці > В роботі)",
-  "settingsExtra.sidebarRecentSortLastActive": "За активністю",
+  "settingsExtra.sidebarRecentSortByDesc": "Сортування за останнім запитом (стабільно при перемиканні), останнім оновленням, часом створення або пріоритетом статусу",
+  "settingsExtra.sidebarRecentSortLastActive": "Останнє оновлення",
   "settingsExtra.sidebarRecentSortCreatedAt": "Найновіші",
   "settingsExtra.sidebarRecentSortStatusPriority": "Пріоритет статусу",
   "settingsExtra.sidebarRecentScopeTitle": "Область нещодавніх сесій",
@@ -7945,7 +7945,7 @@
   "sidebarRecent.limitDecreaseAria": "Зменшити кількість",
   "sidebarRecent.limitIncreaseAria": "Збільшити кількість",
   "sidebarRecent.sortSectionLabel": "Сортувати за",
-  "sidebarRecent.sortLastActive": "За активністю",
+  "sidebarRecent.sortLastActive": "Останнє оновлення",
   "sidebarRecent.sortCreatedAt": "Найновіші",
   "sidebarRecent.sortStatusPriority": "Пріоритет статусу",
   "sidebarRecent.sortStatusPriorityHint": "Заблоковано > На перевірці > В роботі",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Цю транзакцію резервного копіювання вже відновлено",
     "Backup restore transaction was not found": "Запис транзакції для відновлення не знайдено",
     "Local storage cleanup service is unavailable; please retry": "Локальна служба очищення сховища недоступна; повторіть спробу"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Закріплено в розділі «Закріплені» (не дублюється в розділі «Проєкти»)",
+  "sidebarRecent.backToRecentLabel": "Повернутися до недавніх сесій",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Останній запит",
+  "sidebarRecent.sortLastUserPrompt": "Останній запит",
+  "sidebarRecent.sortLastUserPromptHint": "Стабільно під час перемикання",
+  "sidebarRecent.sortLastActiveHint": "Включно з фоновими кроками",
+  "sidebarRecent.orderFreezePendingTitle": "Порядок призупинено під час взаємодії; оновиться після виходу"
 }

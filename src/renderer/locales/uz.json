@@ -6358,8 +6358,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Ushbu chegaradan oshgan eski sessiyalarni avtomatik chiqarish, standart 5 (oraliq 1 dan 30 gacha)",
   "settingsExtra.sidebarRecentLimitUnit": "band",
   "settingsExtra.sidebarRecentSortByTitle": "So‘nggi sessiyalar saralash tartibi",
-  "settingsExtra.sidebarRecentSortByDesc": "So‘nggi faol vaqt, yaratilgan vaqt yoki holat ustuvorligi (Bloklangan > Tekshiruvda > Jarayonda) bo‘yicha saralash",
-  "settingsExtra.sidebarRecentSortLastActive": "So‘nggi faol",
+  "settingsExtra.sidebarRecentSortByDesc": "Oxirgi xabar (almashtirishda barqaror), oxirgi yangilanish, yaratilgan vaqt yoki holat ustuvorligi bo‘yicha saralang",
+  "settingsExtra.sidebarRecentSortLastActive": "Oxirgi yangilanish",
   "settingsExtra.sidebarRecentSortCreatedAt": "Eng yangi yaratilgan",
   "settingsExtra.sidebarRecentSortStatusPriority": "Holat ustuvorligi",
   "settingsExtra.sidebarRecentScopeTitle": "So‘nggi sessiyalar qamrovi",
@@ -7393,7 +7393,7 @@
   "sidebarRecent.limitDecreaseAria": "Maks. sessiyalarni kamaytirish",
   "sidebarRecent.limitIncreaseAria": "Maks. sessiyalarni oshirish",
   "sidebarRecent.sortSectionLabel": "Saralash",
-  "sidebarRecent.sortLastActive": "So‘nggi faol",
+  "sidebarRecent.sortLastActive": "Oxirgi yangilanish",
   "sidebarRecent.sortCreatedAt": "Eng yangi yaratilgan",
   "sidebarRecent.sortStatusPriority": "Holat ustuvorligi",
   "sidebarRecent.sortStatusPriorityHint": "Bloklangan > Tekshiruvda > Jarayonda",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Ushbu zaxira tranzaksiyasi allaqachon tiklangan",
     "Backup restore transaction was not found": "Zaxirani tiklash tranzaksiyasi topilmadi",
     "Local storage cleanup service is unavailable; please retry": "Mahalliy xotira tozalash xizmati mavjud emas; qayta urinib ko‘ring"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Qadalganlar bo‘limida qadalgan (Loyihalar ostida takrorlanmaydi)",
+  "sidebarRecent.backToRecentLabel": "So'nggi seanslarga qaytish",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Oxirgi xabar",
+  "sidebarRecent.sortLastUserPrompt": "Oxirgi xabar",
+  "sidebarRecent.sortLastUserPromptHint": "Almashtirishda barqaror",
+  "sidebarRecent.sortLastActiveHint": "Fon bosqichlari bilan",
+  "sidebarRecent.orderFreezePendingTitle": "Amal bajarilayotganda tartib vaqtincha to‘xtatildi; chiqqach yangilanadi"
 }

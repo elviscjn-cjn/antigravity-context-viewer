@@ -6358,8 +6358,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Elimină automat sesiunile mai vechi peste acest plafon, implicit 5 (interval 1–30)",
   "settingsExtra.sidebarRecentLimitUnit": "elemente",
   "settingsExtra.sidebarRecentSortByTitle": "Ordine sortare Sesiuni recente",
-  "settingsExtra.sidebarRecentSortByDesc": "Ordonează după ultima activitate, data creării sau prioritatea stării (Blocat > În revizuire > În progres)",
-  "settingsExtra.sidebarRecentSortLastActive": "Ultima activitate",
+  "settingsExtra.sidebarRecentSortByDesc": "Sortează după ultimul mesaj (stabil la comutare), ultima actualizare, data creării sau prioritatea stării",
+  "settingsExtra.sidebarRecentSortLastActive": "Ultima actualizare",
   "settingsExtra.sidebarRecentSortCreatedAt": "Cele mai noi create",
   "settingsExtra.sidebarRecentSortStatusPriority": "Prioritate stare",
   "settingsExtra.sidebarRecentScopeTitle": "Arie Sesiuni recente",
@@ -7393,7 +7393,7 @@
   "sidebarRecent.limitDecreaseAria": "Scade numărul maxim de sesiuni",
   "sidebarRecent.limitIncreaseAria": "Crește numărul maxim de sesiuni",
   "sidebarRecent.sortSectionLabel": "Sortează după",
-  "sidebarRecent.sortLastActive": "Ultima activitate",
+  "sidebarRecent.sortLastActive": "Ultima actualizare",
   "sidebarRecent.sortCreatedAt": "Cele mai noi create",
   "sidebarRecent.sortStatusPriority": "Prioritate stare",
   "sidebarRecent.sortStatusPriorityHint": "Blocat > În revizuire > În progres",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Această tranzacție de backup a fost deja restabilită",
     "Backup restore transaction was not found": "Tranzacția de restabilire backup nu a fost găsită",
     "Local storage cleanup service is unavailable; please retry": "Serviciul local de curățare a stocării este indisponibil; reîncearcă"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Fixat în secțiunea Fixate (nu este duplicat sub Proiecte)",
+  "sidebarRecent.backToRecentLabel": "Înapoi la sesiunile recente",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Ultimul mesaj",
+  "sidebarRecent.sortLastUserPrompt": "Ultimul mesaj",
+  "sidebarRecent.sortLastUserPromptHint": "Stabil la comutare",
+  "sidebarRecent.sortLastActiveHint": "Include pașii din fundal",
+  "sidebarRecent.orderFreezePendingTitle": "Ordinea este pusă pe pauză în timpul interacțiunii; se actualizează la ieșire"
 }

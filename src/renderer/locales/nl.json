@@ -7918,8 +7918,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Verwijdert oudere sessies boven deze limiet automatisch, standaard 5 (bereik 1 tot 30)",
   "settingsExtra.sidebarRecentLimitUnit": "items",
   "settingsExtra.sidebarRecentSortByTitle": "Volgorde van recente sessies",
-  "settingsExtra.sidebarRecentSortByDesc": "Sorteer op laatste activiteit, aanmaaktijd of statusprioriteit (Geblokkeerd > In beoordeling > Bezig)",
-  "settingsExtra.sidebarRecentSortLastActive": "Laatste activiteit",
+  "settingsExtra.sidebarRecentSortByDesc": "Sorteer op laatste bericht (stabiel bij wisselen), laatst bijgewerkt, aanmaaktijd of statusprioriteit",
+  "settingsExtra.sidebarRecentSortLastActive": "Laatst bijgewerkt",
   "settingsExtra.sidebarRecentSortCreatedAt": "Nieuwste eerst",
   "settingsExtra.sidebarRecentSortStatusPriority": "Statusprioriteit",
   "settingsExtra.sidebarRecentScopeTitle": "Bereik van recente sessies",
@@ -7945,7 +7945,7 @@
   "sidebarRecent.limitDecreaseAria": "Maximumaantal verlagen",
   "sidebarRecent.limitIncreaseAria": "Maximumaantal verhogen",
   "sidebarRecent.sortSectionLabel": "Sorteren op",
-  "sidebarRecent.sortLastActive": "Laatste activiteit",
+  "sidebarRecent.sortLastActive": "Laatst bijgewerkt",
   "sidebarRecent.sortCreatedAt": "Nieuwste eerst",
   "sidebarRecent.sortStatusPriority": "Statusprioriteit",
   "sidebarRecent.sortStatusPriorityHint": "Geblokkeerd > In beoordeling > Bezig",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Deze back-uptransactie is al hersteld",
     "Backup restore transaction was not found": "Back-uphersteltransactie niet gevonden",
     "Local storage cleanup service is unavailable; please retry": "Lokale opslagopruimservice is niet beschikbaar; probeer het opnieuw"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Vastgezet in het gedeelte Vastgezet (niet gedupliceerd onder Projecten)",
+  "sidebarRecent.backToRecentLabel": "Terug naar recente sessies",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Laatste bericht",
+  "sidebarRecent.sortLastUserPrompt": "Laatste bericht",
+  "sidebarRecent.sortLastUserPromptHint": "Stabiel bij wisselen",
+  "sidebarRecent.sortLastActiveHint": "Incl. achtergrondstappen",
+  "sidebarRecent.orderFreezePendingTitle": "Volgorde gepauzeerd tijdens interactie; wordt bijgewerkt na vertrek"
 }

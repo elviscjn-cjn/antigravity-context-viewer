@@ -2323,8 +2323,9 @@ const {
       sidebarRecentLimitDesc: '超出该数量的较早会话自动滑出窗口，默认 5 条（范围 1 至 30 条）',
       sidebarRecentLimitUnit: '条',
       sidebarRecentSortByTitle: '最近会话排序口径',
-      sidebarRecentSortByDesc: '按最近活跃、最新创建或状态优先级（阻塞 > 待审 > 进行中）动态排序',
-      sidebarRecentSortLastActive: '最近活跃',
+      sidebarRecentSortByDesc: '按最近发送（仅发新消息上浮，切换不跳）、最近更新（含后台步骤变动）、最新创建或状态优先级排序',
+      sidebarRecentSortLastUserPrompt: '最近发送',
+      sidebarRecentSortLastActive: '最近更新',
       sidebarRecentSortCreatedAt: '最新创建',
       sidebarRecentSortStatusPriority: '状态优先',
       sidebarRecentScopeTitle: '最近会话覆盖范围',
@@ -2537,8 +2538,9 @@ const {
       sidebarRecentLimitDesc: '超出此數量的較早工作階段自動滑出視窗，預設 5 條（範圍 1 至 30 條）',
       sidebarRecentLimitUnit: '條',
       sidebarRecentSortByTitle: '最近工作階段排序口徑',
-      sidebarRecentSortByDesc: '依最近活躍、最新建立或狀態優先級（阻塞 > 待審 > 進行中）動態排序',
-      sidebarRecentSortLastActive: '最近活躍',
+      sidebarRecentSortByDesc: '依最近發送（僅發新訊息上浮，切換不跳）、最近更新（含背景步驟變動）、最新建立或狀態優先級排序',
+      sidebarRecentSortLastUserPrompt: '最近發送',
+      sidebarRecentSortLastActive: '最近更新',
       sidebarRecentSortCreatedAt: '最新建立',
       sidebarRecentSortStatusPriority: '狀態優先',
       sidebarRecentScopeTitle: '最近工作階段涵蓋範圍',
@@ -2751,8 +2753,9 @@ const {
       sidebarRecentLimitDesc: 'Automatically evict older sessions beyond this cap, default 5 (range 1 to 30)',
       sidebarRecentLimitUnit: 'items',
       sidebarRecentSortByTitle: 'Recent Sessions sort order',
-      sidebarRecentSortByDesc: 'Order by last active time, creation time, or status priority (Blocked > In review > In progress)',
-      sidebarRecentSortLastActive: 'Last active',
+      sidebarRecentSortByDesc: 'Order by last prompt (stable when switching), last updated, creation time, or status priority',
+      sidebarRecentSortLastUserPrompt: 'Last prompt',
+      sidebarRecentSortLastActive: 'Last updated',
       sidebarRecentSortCreatedAt: 'Newest created',
       sidebarRecentSortStatusPriority: 'Status priority',
       sidebarRecentScopeTitle: 'Recent Sessions scope',
@@ -8286,11 +8289,12 @@ svg[hidden] {
       <div id="ag-ns-row-sidebar-recent-sort-by" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-sidebarRecentSortBy" class="ag-ns-row-title">最近会话排序口径</div>
-          <div id="ag-ns-desc-sidebarRecentSortBy" class="ag-ns-row-desc">按最近活跃、最新创建或状态优先级动态排序</div>
+          <div id="ag-ns-desc-sidebarRecentSortBy" class="ag-ns-row-desc">按最近发送（仅发新消息上浮，切换不跳）、最近更新、最新创建或状态优先级排序</div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-sidebarRecentSortBy" aria-describedby="ag-ns-desc-sidebarRecentSortBy" data-ag-ns-seg="sidebarRecentSortBy">
-            <button type="button" id="ag-ns-btn-recent-sort-last-active" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="last_active" data-value="last_active">最近活跃</button>
+            <button type="button" id="ag-ns-btn-recent-sort-last-user-prompt" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="last_user_prompt" data-value="last_user_prompt">最近发送</button>
+            <button type="button" id="ag-ns-btn-recent-sort-last-active" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="last_active" data-value="last_active">最近更新</button>
             <button type="button" id="ag-ns-btn-recent-sort-created-at" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="created_at" data-value="created_at">最新创建</button>
             <button type="button" id="ag-ns-btn-recent-sort-status-priority" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="status_priority" data-value="status_priority">状态优先</button>
           </div>
@@ -15085,6 +15089,7 @@ svg[hidden] {
     setTextById('ag-ns-unit-sidebarRecentLimit', extraCopy.sidebarRecentLimitUnit);
     setTextById('ag-ns-title-sidebarRecentSortBy', extraCopy.sidebarRecentSortByTitle);
     setTextById('ag-ns-desc-sidebarRecentSortBy', extraCopy.sidebarRecentSortByDesc);
+    setTextById('ag-ns-btn-recent-sort-last-user-prompt', extraCopy.sidebarRecentSortLastUserPrompt);
     setTextById('ag-ns-btn-recent-sort-last-active', extraCopy.sidebarRecentSortLastActive);
     setTextById('ag-ns-btn-recent-sort-created-at', extraCopy.sidebarRecentSortCreatedAt);
     setTextById('ag-ns-btn-recent-sort-status-priority', extraCopy.sidebarRecentSortStatusPriority);
@@ -23529,7 +23534,7 @@ svg[hidden] {
       description: extra.sidebarRecentSortByDesc,
       subpage: 'session',
       targetId: 'ag-ns-row-sidebar-recent-sort-by',
-      keywords: ['sidebar', 'recent sort', 'last active', 'created', 'status priority', '最近活跃', '最新创建', '状态优先']
+      keywords: ['sidebar', 'recent sort', 'last prompt', 'last updated', 'last active', 'created', 'status priority', '最近发送', '最近更新', '最近活跃', '最新创建', '状态优先', '防跳动']
     });
     add({
       id: 'cvSession.sidebarRecentScope',

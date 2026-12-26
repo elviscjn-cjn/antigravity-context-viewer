@@ -6358,8 +6358,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "මෙම සීමාවට ඔබ්බෙන් පැරණි සැසි ස්වයංක්‍රීයව ඉවත් කරන්න, පෙරනිමිය 5 (පරාසය 1 සිට 30)",
   "settingsExtra.sidebarRecentLimitUnit": "අයිතම",
   "settingsExtra.sidebarRecentSortByTitle": "මෑත සැසි පෙළගැස්වීමේ අනුපිළිවෙළ",
-  "settingsExtra.sidebarRecentSortByDesc": "අවසන් සක්‍රිය කාලය, නිර්මාණය කළ කාලය හෝ තත්ත්ව ප්‍රමුඛතාව අනුව පෙළගස්වන්න (අවහිර > සමාලෝචනයේ > ක්‍රියාත්මක)",
-  "settingsExtra.sidebarRecentSortLastActive": "අවසන් සක්‍රිය",
+  "settingsExtra.sidebarRecentSortByDesc": "අවසන් පණිවිඩය (මාරු වන විට ස්ථාවරයි), අවසන් යාවත්කාලීනය, නිර්මාණය කළ වේලාව හෝ තත්ව ප්‍රමුඛතාව අනුව පෙළගස්වන්න",
+  "settingsExtra.sidebarRecentSortLastActive": "අවසන් යාවත්කාලීනය",
   "settingsExtra.sidebarRecentSortCreatedAt": "නවතම නිර්මාණය",
   "settingsExtra.sidebarRecentSortStatusPriority": "තත්ත්ව ප්‍රමුඛතාව",
   "settingsExtra.sidebarRecentScopeTitle": "මෑත සැසි විෂය පථය",
@@ -7393,7 +7393,7 @@
   "sidebarRecent.limitDecreaseAria": "උපරිම සැසි අඩු කරන්න",
   "sidebarRecent.limitIncreaseAria": "උපරිම සැසි වැඩි කරන්න",
   "sidebarRecent.sortSectionLabel": "පෙළගස්වන්න",
-  "sidebarRecent.sortLastActive": "අවසන් සක්‍රිය",
+  "sidebarRecent.sortLastActive": "අවසන් යාවත්කාලීනය",
   "sidebarRecent.sortCreatedAt": "නවතම නිර්මාණය",
   "sidebarRecent.sortStatusPriority": "තත්ත්ව ප්‍රමුඛතාව",
   "sidebarRecent.sortStatusPriorityHint": "අවහිර > සමාලෝචනයේ > ක්‍රියාත්මක",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "මෙම උපස්ථ ගනුදෙනුව දැනටමත් ප්‍රතිසාධනය කර ඇත",
     "Backup restore transaction was not found": "අදාළ උපස්ථ ප්‍රතිසාධන වාර්තාව හමු නොවීය",
     "Local storage cleanup service is unavailable; please retry": "දේශීය ගබඩා පිරිසිදු කිරීමේ සේවාව ලබාගත නොහැක; කරුණාකර නැවත උත්සාහ කරන්න"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "ඇමුණූ කොටසෙහි අමුණා ඇත (ව්‍යාපෘති යටතේ අනුපිටපත් නොවේ)",
+  "sidebarRecent.backToRecentLabel": "මෑත සැසි වෙත ආපසු යන්න",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "අවසන් පණිවිඩය",
+  "sidebarRecent.sortLastUserPrompt": "අවසන් පණිවිඩය",
+  "sidebarRecent.sortLastUserPromptHint": "මාරු වන විට ස්ථාවරයි",
+  "sidebarRecent.sortLastActiveHint": "පසුබිම් පියවර ඇතුළුව",
+  "sidebarRecent.orderFreezePendingTitle": "භාවිතය අතරතුර පිළිවෙළ තාවකාලිකව නවතා ඇත; ඉවත් වූ පසු යාවත්කාලීන වේ"
 }

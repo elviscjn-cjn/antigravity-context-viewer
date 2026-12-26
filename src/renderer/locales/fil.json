@@ -6358,8 +6358,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Awtomatikong alisin ang mas lumang sesyon lampas sa limitasyong ito, default 5 (saklaw 1 hanggang 30)",
   "settingsExtra.sidebarRecentLimitUnit": "item",
   "settingsExtra.sidebarRecentSortByTitle": "Ayos ng pagkakasunod ng Mga Kamakailang Sesyon",
-  "settingsExtra.sidebarRecentSortByDesc": "Ayusin ayon sa huling aktibong oras, oras ng paglikha, o prayoridad ng katayuan (Na-block > Sinusuri > Kasalukuyan)",
-  "settingsExtra.sidebarRecentSortLastActive": "Huling aktibo",
+  "settingsExtra.sidebarRecentSortByDesc": "Ayusin ayon sa huling mensahe (matatag kapag naglipat), huling na-update, oras ng paglikha, o prayoridad ng katayuan",
+  "settingsExtra.sidebarRecentSortLastActive": "Huling na-update",
   "settingsExtra.sidebarRecentSortCreatedAt": "Pinakabagong ginawa",
   "settingsExtra.sidebarRecentSortStatusPriority": "Prayoridad ng katayuan",
   "settingsExtra.sidebarRecentScopeTitle": "Saklaw ng Mga Kamakailang Sesyon",
@@ -7393,7 +7393,7 @@
   "sidebarRecent.limitDecreaseAria": "Bawasan ang pinakamataas na sesyon",
   "sidebarRecent.limitIncreaseAria": "Dagdagan ang pinakamataas na sesyon",
   "sidebarRecent.sortSectionLabel": "Ayusin ayon sa",
-  "sidebarRecent.sortLastActive": "Huling aktibo",
+  "sidebarRecent.sortLastActive": "Huling na-update",
   "sidebarRecent.sortCreatedAt": "Pinakabagong ginawa",
   "sidebarRecent.sortStatusPriority": "Prayoridad ng katayuan",
   "sidebarRecent.sortStatusPriorityHint": "Na-block > Sinusuri > Kasalukuyan",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Naibalik na ang transaksyon ng backup na ito",
     "Backup restore transaction was not found": "Hindi nahanap ang transaksyon ng pag-restore ng backup",
     "Local storage cleanup service is unavailable; please retry": "Hindi magagamit ang lokal na serbisyo sa paglilinis ng imbakan; pakisubukan muli"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Naka-pin sa seksyong Naka-pin (hindi inuulit sa ilalim ng Mga Proyekto)",
+  "sidebarRecent.backToRecentLabel": "Bumalik sa mga kamakailang session",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Huling mensahe",
+  "sidebarRecent.sortLastUserPrompt": "Huling mensahe",
+  "sidebarRecent.sortLastUserPromptHint": "Hindi gumagalaw kapag naglipat",
+  "sidebarRecent.sortLastActiveHint": "Kasama ang mga hakbang sa background",
+  "sidebarRecent.orderFreezePendingTitle": "Naka-pause ang pagkakasunod habang nakikipag-ugnayan; magre-refresh pag-alis"
 }

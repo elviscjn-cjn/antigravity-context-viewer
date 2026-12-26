@@ -177,20 +177,24 @@
 
   function normalizeRecentSortBySafe(raw) {
     const s = String(raw || '').trim().toLowerCase();
-    return (s === 'created_at' || s === 'status_priority') ? s : 'last_active';
+    return (s === 'last_user_prompt' || s === 'last_active' || s === 'created_at' || s === 'status_priority')
+      ? s
+      : 'last_user_prompt';
   }
 
   function parseTimestampMs(raw) {
     if (raw === null || raw === undefined || raw === '') return 0;
     if (typeof raw === 'number') {
       if (!Number.isFinite(raw) || raw <= 0) return 0;
-      return raw < 1e11 ? Math.round(raw * 1000) : Math.round(raw);
+      const ms = raw < 1e11 ? Math.round(raw * 1000) : Math.round(raw);
+      return ms >= 86400000 ? ms : 0;
     }
     if (typeof raw === 'object') {
       const sec = Number(raw.seconds ?? raw.secs);
       if (Number.isFinite(sec) && sec > 0) {
         const nanos = Number(raw.nanos ?? raw.nanoseconds ?? 0);
-        return Math.round(sec * 1000 + (Number.isFinite(nanos) ? nanos / 1e6 : 0));
+        const ms = Math.round(sec * 1000 + (Number.isFinite(nanos) ? nanos / 1e6 : 0));
+        return ms >= 86400000 ? ms : 0;
       }
       return 0;
     }
@@ -199,10 +203,20 @@
     if (/^\d+(?:\.\d+)?$/.test(str)) {
       const n = Number(str);
       if (!Number.isFinite(n) || n <= 0) return 0;
-      return n < 1e11 ? Math.round(n * 1000) : Math.round(n);
+      const ms = n < 1e11 ? Math.round(n * 1000) : Math.round(n);
+      return ms >= 86400000 ? ms : 0;
     }
-    const parsed = Date.parse(str);
-    return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : 0;
+    if (/^000[01]-/.test(str)) return 0;
+    let parsed = Date.parse(str);
+    if (!Number.isFinite(parsed)) {
+      const m = str.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.(\d+))?([Zz]|[+-]\d{2}:?\d{2})?$/);
+      if (m) {
+        const frac = m[3] ? `.${m[3].slice(0, 3).padEnd(3, '0')}` : '';
+        const tz = m[4] ? (m[4] === 'z' ? 'Z' : m[4]) : 'Z';
+        parsed = Date.parse(`${m[1]}T${m[2]}${frac}${tz}`);
+      }
+    }
+    return Number.isFinite(parsed) && parsed >= 86400000 ? Math.round(parsed) : 0;
   }
 
   const RELATIVE_TIME_NOW_RE = /^(?:now|just\s+now|刚刚|剛剛|刚才|剛才)$/i;
@@ -1041,6 +1055,7 @@
             workspaceUri: '',
             workspaceUris: [],
             lastActiveMs: 0,
+            lastUserPromptMs: 0,
             createdAtMs: 0,
             pinned: false,
             isSubagent: false,
@@ -1098,6 +1113,16 @@
                   ?? info.annotations?.lastModifiedTime
                   ?? info.annotations?.updatedAt
                 );
+                const lastUserPrompt = parseTimestampMs(
+                  info.lastUserInputTime
+                  ?? info.last_user_input_time
+                  ?? info.lastUserPromptTime
+                  ?? info.lastUserPromptAt
+                  ?? info.lastUserMessageTime
+                  ?? info.lastUserInputAt
+                  ?? info.annotations?.lastUserInputTime
+                  ?? info.annotations?.last_user_input_time
+                );
                 const created = parseTimestampMs(
                   info.createdTime
                   ?? info.creationTime
@@ -1107,6 +1132,7 @@
                   ?? info.annotations?.createdAt
                 );
                 if (lastActive > rec.lastActiveMs) rec.lastActiveMs = lastActive;
+                if (lastUserPrompt > rec.lastUserPromptMs) rec.lastUserPromptMs = lastUserPrompt;
                 if (created > 0 && (rec.createdAtMs === 0 || created < rec.createdAtMs)) rec.createdAtMs = created;
                 if (info.annotations?.pinned === true || info.pinned === true) {
                   rec.pinned = true;
@@ -1241,8 +1267,16 @@
           }
           if (rec) {
             const lastActive = parseTimestampMs(it.lastModifiedTime ?? it.lastActivityTime ?? it.updatedAt ?? it.lastActiveAt);
+            const lastUserPrompt = parseTimestampMs(
+              it.lastUserInputTime
+              ?? it.last_user_input_time
+              ?? it.lastUserPromptTime
+              ?? it.lastUserPromptAt
+              ?? it.lastUserMessageTime
+            );
             const created = parseTimestampMs(it.createdTime ?? it.creationTime ?? it.createdAt);
             if (lastActive > rec.lastActiveMs) rec.lastActiveMs = lastActive;
+            if (lastUserPrompt > rec.lastUserPromptMs) rec.lastUserPromptMs = lastUserPrompt;
             if (created > 0 && (rec.createdAtMs === 0 || created < rec.createdAtMs)) rec.createdAtMs = created;
           }
         }
@@ -1267,10 +1301,22 @@
             rec.pinned = true;
             pinnedSet.add(norm);
           }
+          if (!rec.lastUserPromptMs) {
+            const domPromptAttr = parseTimestampMs(
+              row.getAttribute?.('data-last-user-input-time')
+              || row.getAttribute?.('data-last-user-prompt-ms')
+            );
+            if (domPromptAttr > 0) rec.lastUserPromptMs = domPromptAttr;
+          }
           if (!rec.lastActiveMs) {
             const timeEl = row.querySelector?.('[data-ag-row-time="true"], .agy-row-status, time');
             const approxTs = parseRelativeTimeToMs(timeEl?.textContent || '', nowMs);
-            if (approxTs > 0) rec.lastActiveMs = approxTs;
+            if (approxTs > 0) {
+              rec.lastActiveMs = approxTs;
+              if (!cachedSummariesRef && !rec.lastUserPromptMs) {
+                rec.lastUserPromptMs = approxTs;
+              }
+            }
           }
         }
       }
@@ -1326,6 +1372,8 @@
     return `
       ${tokenCss}
       ${animCss}
+      /* 左侧会话标题正左侧 14px 常驻动态状态图标（独立 GPU 合成层隔离，避免与思考极光毛玻璃层冲突频闪） */
+      /* 同时保护右侧原生 .agy-row-status（相对时间）与 .agy-row-shortcut-badge（Ctrl+1~5）不被左侧标题压缩 */
       ${ROW_SELECTOR} .agy-row-status,
       ${ROW_SELECTOR} .agy-row-shortcut-badge,
       ${ROW_SELECTOR} [data-testid="sidebar-row-shortcut-badge"] {
@@ -1354,6 +1402,7 @@
         transform: translateZ(0);
         shape-rendering: geometricPrecision;
       }
+      /* 全窗口动态背景激活期取消虚拟滚动行内部冗余 GPU 层提升，避免与外层透明侧栏滚动叠加产生残影 */
       html.ag-dynbg-active.ag-dynbg-full-immersive .ag-sb-status-icon,
       html.ag-dynbg-active.ag-dynbg-full-immersive .ag-sb-status-icon .ag-status-pill-svg {
         transform: none;
@@ -1368,10 +1417,12 @@
         flex-shrink: 0;
         pointer-events: none;
       }
+      /* 传统非虚拟分组 DOM 的筛选隐藏规则 */
       ${ROW_SELECTOR}[data-ag-sb-filtered-out="true"],
       [data-ag-sb-group-empty="true"] {
         display: none !important;
       }
+      /* 宿主虚拟列表容器隔离布局：筛选条置顶固定，原虚拟滚动列表保持原有尺寸结构不被压缩或重测 */
       [data-ag-sb-host-wrap="true"] {
         display: flex !important;
         flex-direction: column !important;
@@ -1395,6 +1446,7 @@
       [data-ag-sb-covered-child="true"] {
         display: none !important;
       }
+      /* 独立筛选结果面板（不修改宿主虚拟列表，避免虚拟项尺寸坍塌或吸顶索引越界崩溃） */
       .ag-sb-filter-results {
         flex: 1 1 0%;
         min-height: 0;
@@ -1496,6 +1548,7 @@
       .ag-sb-filter-results[data-theme="light"] .ag-sb-result-group {
         color: var(--muted-foreground, rgba(82, 82, 91, 0.78));
       }
+      /* 侧栏状态筛选胶囊条（位于「已置顶」上方，紧凑原生风，横向平滑滚动不折行） */
       .ag-sb-filter-wrap {
         padding: 4px 8px 6px;
         display: flex;
@@ -1598,6 +1651,7 @@
         box-shadow: 0 0 0 1px var(--ag-status-pill-accent, #60a5fa);
         font-weight: 450;
       }
+      /* 思考极光毛玻璃期间：纯 CSS 稳定透明毛玻璃并保留各状态原色微光，避免动态属性增删引起的乒乓频闪 */
       html.ag-dynbg-active.ag-dynbg-thinking .ag-sb-filter-chip {
         background-color: color-mix(in srgb, var(--ag-status-pill-bg, rgba(255, 255, 255, 0.08)) 48%, rgba(255, 255, 255, 0.06)) !important;
         border-color: color-mix(in srgb, var(--ag-status-pill-border, rgba(255, 255, 255, 0.14)) 68%, rgba(255, 255, 255, 0.16)) !important;
@@ -1813,7 +1867,7 @@
       ) || null;
       return { parent: sidebarList, beforeNode: firstReal, sidebarList, externalToScroll: false };
     }
-    const explicit = doc.querySelector?.('[data-testid="pinned-section-header"], [data-testid="sidebar-pinned-section"], [data-testid="pinned-conversations-section"]');
+    const explicit = doc.querySelector?.('[data-testid="pinned-section-header"], [data-testid="section-header"][data-section-id="pinned"], [data-testid="sidebar-pinned-section"], [data-testid="pinned-conversations-section"]');
     if (explicit && explicit.parentElement) {
       return { parent: explicit.parentElement, beforeNode: explicit, sidebarList: null, externalToScroll: false };
     }
@@ -2056,7 +2110,11 @@
     function hasVisibleRecentSectionInParent(parentEl) {
       if (!parentEl || typeof parentEl.querySelector !== 'function') return false;
       const recentEl = parentEl.querySelector('[data-testid="ag-sidebar-recent-section"]');
-      return Boolean(recentEl && recentEl.isConnected !== false && recentEl.hidden !== true);
+      if (recentEl && recentEl.isConnected !== false && (recentEl.hidden !== true || recentEl.getAttribute?.('data-yielded-by-filter') === 'true')) return true;
+      const scrollSlotEl = parentEl.querySelector('[data-testid="ag-sidebar-recent-scroll-slot"]');
+      if (scrollSlotEl && scrollSlotEl.isConnected !== false && scrollSlotEl.hidden !== true) return true;
+      const stickyEl = parentEl.querySelector('[data-testid="ag-sidebar-recent-sticky-bar"]');
+      return Boolean(stickyEl && stickyEl.isConnected !== false && stickyEl.hidden !== true);
     }
 
     function clearHostOverlayLayoutMarks() {
@@ -2204,18 +2262,25 @@
           || colMeta?.title
           || cand.rawId.slice(0, 8);
         const groupLabel = hostCtx?.groupLabelById?.get?.(cand.normId) || colMeta?.projectName || colMeta?.project || colMeta?.workspaceTag || '';
-        const lastActiveMs = Math.max(
-          Number(hostMeta?.lastActiveMs || 0),
-          parseTimestampMs(colMeta?.updatedAt || colMeta?.lastActiveMs || 0),
-          Number(entry.updatedAt || 0)
-        );
-        const createdAtMs = parseTimestampMs(hostMeta?.createdAtMs || colMeta?.createdAt || colMeta?.firstTimestamp || 0) || lastActiveMs;
+        const hostLastActiveMs = Number(hostMeta?.lastActiveMs || 0);
+        const lastActiveMs = hostLastActiveMs > 0
+          ? hostLastActiveMs
+          : Math.max(
+            parseTimestampMs(colMeta?.updatedAt || colMeta?.lastActiveMs || 0),
+            Number(entry.updatedAt || 0)
+          );
+        const hostLastUserPromptMs = Number(hostMeta?.lastUserPromptMs || 0);
+        const lastUserPromptMs = hostLastUserPromptMs > 0
+          ? hostLastUserPromptMs
+          : parseTimestampMs(colMeta?.lastUserPromptMs || colMeta?.lastUserInputTime || 0);
+        const createdAtMs = parseTimestampMs(hostMeta?.createdAtMs || colMeta?.createdAt || colMeta?.firstTimestamp || 0);
         matchedItems.push({
           id: cand.rawId,
           normId: cand.normId,
           status: entry.status,
           updatedAt: entry.updatedAt || 0,
           lastActiveMs,
+          lastUserPromptMs,
           createdAtMs,
           orderIndex: ci,
           title,
@@ -2228,13 +2293,26 @@
           if (recentSortBy === 'status_priority') {
             const pDiff = statusPriorityRank(b.status) - statusPriorityRank(a.status);
             if (pDiff !== 0) return pDiff;
-          }
-          if (recentSortBy === 'created_at') {
+            const uDiff = Number(b.lastUserPromptMs || 0) - Number(a.lastUserPromptMs || 0);
+            if (uDiff !== 0) return uDiff;
+            const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
+            if (cDiff !== 0) return cDiff;
+          } else if (recentSortBy === 'created_at') {
+            const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
+            if (cDiff !== 0) return cDiff;
+            const uDiff = Number(b.lastUserPromptMs || 0) - Number(a.lastUserPromptMs || 0);
+            if (uDiff !== 0) return uDiff;
+          } else if (recentSortBy === 'last_active') {
+            const tDiff = Number(b.lastActiveMs || 0) - Number(a.lastActiveMs || 0);
+            if (tDiff !== 0) return tDiff;
+            const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
+            if (cDiff !== 0) return cDiff;
+          } else {
+            const uDiff = Number(b.lastUserPromptMs || 0) - Number(a.lastUserPromptMs || 0);
+            if (uDiff !== 0) return uDiff;
             const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
             if (cDiff !== 0) return cDiff;
           }
-          const tDiff = Number(b.lastActiveMs || 0) - Number(a.lastActiveMs || 0);
-          if (tDiff !== 0) return tDiff;
           return a.orderIndex - b.orderIndex;
         });
       } else {
@@ -2621,19 +2699,26 @@
           : (collectorMetaMap && typeof collectorMetaMap === 'object' ? collectorMetaMap[normSid] : null);
         const timeEl = m.row.querySelector?.('[data-ag-row-time="true"], .agy-row-status, time');
         const domRelTs = parseRelativeTimeToMs(timeEl?.textContent || '', nowMs);
-        const lastActiveMs = Math.max(
-          Number(hostMeta?.lastActiveMs || 0),
-          parseTimestampMs(colMeta?.updatedAt || colMeta?.lastActiveMs || 0),
-          domRelTs,
-          Number(m.entry.updatedAt || 0)
-        );
-        const createdAtMs = parseTimestampMs(hostMeta?.createdAtMs || colMeta?.createdAt || colMeta?.firstTimestamp || 0) || lastActiveMs;
+        const hostLastActiveMs = Number(hostMeta?.lastActiveMs || 0);
+        const lastActiveMs = hostLastActiveMs > 0
+          ? hostLastActiveMs
+          : Math.max(
+            parseTimestampMs(colMeta?.updatedAt || colMeta?.lastActiveMs || 0),
+            domRelTs,
+            Number(m.entry.updatedAt || 0)
+          );
+        const hostLastUserPromptMs = Number(hostMeta?.lastUserPromptMs || 0);
+        const lastUserPromptMs = hostLastUserPromptMs > 0
+          ? hostLastUserPromptMs
+          : parseTimestampMs(colMeta?.lastUserPromptMs || colMeta?.lastUserInputTime || 0);
+        const createdAtMs = parseTimestampMs(hostMeta?.createdAtMs || colMeta?.createdAt || colMeta?.firstTimestamp || 0);
         return {
           row: m.row,
           sid: m.sid,
           status: m.entry.status,
           updatedAt: m.entry.updatedAt || 0,
           lastActiveMs,
+          lastUserPromptMs,
           createdAtMs,
           idx: m.idx
         };
@@ -2644,13 +2729,26 @@
         if (recentSortBy === 'status_priority') {
           const pDiff = statusPriorityRank(b.status) - statusPriorityRank(a.status);
           if (pDiff !== 0) return pDiff;
-        }
-        if (recentSortBy === 'created_at') {
+          const uDiff = Number(b.lastUserPromptMs || 0) - Number(a.lastUserPromptMs || 0);
+          if (uDiff !== 0) return uDiff;
+          const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
+          if (cDiff !== 0) return cDiff;
+        } else if (recentSortBy === 'created_at') {
+          const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
+          if (cDiff !== 0) return cDiff;
+          const uDiff = Number(b.lastUserPromptMs || 0) - Number(a.lastUserPromptMs || 0);
+          if (uDiff !== 0) return uDiff;
+        } else if (recentSortBy === 'last_active') {
+          const tDiff = Number(b.lastActiveMs || 0) - Number(a.lastActiveMs || 0);
+          if (tDiff !== 0) return tDiff;
+          const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
+          if (cDiff !== 0) return cDiff;
+        } else {
+          const uDiff = Number(b.lastUserPromptMs || 0) - Number(a.lastUserPromptMs || 0);
+          if (uDiff !== 0) return uDiff;
           const cDiff = Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0);
           if (cDiff !== 0) return cDiff;
         }
-        const tDiff = Number(b.lastActiveMs || 0) - Number(a.lastActiveMs || 0);
-        if (tDiff !== 0) return tDiff;
         return a.idx - b.idx;
       });
       const allowedRows = new Set(sortedMatched.slice(0, recentLimit).map((m) => m.row));
@@ -2846,11 +2944,17 @@
       }
 
       const recentSectionEl = doc.querySelector?.('[data-testid="ag-sidebar-recent-section"]') || null;
+      const recentStickyEl = doc.querySelector?.('[data-testid="ag-sidebar-recent-sticky-bar"]') || null;
+      const recentScrollSlotEl = doc.querySelector?.('[data-testid="ag-sidebar-recent-scroll-slot"]') || null;
       const targetBefore = (recentSectionEl && recentSectionEl.parentElement === anchor.parent)
         ? recentSectionEl
-        : ((resultsPanelEl && resultsPanelEl.parentElement === anchor.parent)
-          ? resultsPanelEl
-          : anchor.beforeNode);
+        : ((recentStickyEl && recentStickyEl.parentElement === anchor.parent)
+          ? recentStickyEl
+          : ((recentScrollSlotEl && recentScrollSlotEl.parentElement === anchor.parent)
+            ? recentScrollSlotEl
+            : ((resultsPanelEl && resultsPanelEl.parentElement === anchor.parent)
+              ? resultsPanelEl
+              : anchor.beforeNode)));
       if (!filterWrapEl || !filterWrapEl.isConnected) {
         filterWrapEl = doc.createElement('div');
         filterWrapEl.className = 'ag-sb-filter-wrap';

@@ -7918,8 +7918,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "इस सीमा से अधिक पुराने सत्र स्वचालित रूप से हट जाते हैं, डिफ़ॉल्ट 5 (सीमा 1 से 30)",
   "settingsExtra.sidebarRecentLimitUnit": "आइटम",
   "settingsExtra.sidebarRecentSortByTitle": "हाल के सत्रों का क्रम",
-  "settingsExtra.sidebarRecentSortByDesc": "अंतिम गतिविधि, निर्माण समय या स्थिति प्राथमिकता (अवरुद्ध > समीक्षा में > प्रगति पर) के अनुसार क्रमबद्ध करें",
-  "settingsExtra.sidebarRecentSortLastActive": "अंतिम गतिविधि",
+  "settingsExtra.sidebarRecentSortByDesc": "अंतिम संदेश (स्विच करने पर स्थिर), अंतिम अपडेट, निर्माण समय या स्थिति प्राथमिकता के अनुसार क्रमबद्ध करें",
+  "settingsExtra.sidebarRecentSortLastActive": "अंतिम अपडेट",
   "settingsExtra.sidebarRecentSortCreatedAt": "नवीनतम निर्मित",
   "settingsExtra.sidebarRecentSortStatusPriority": "स्थिति प्राथमिकता",
   "settingsExtra.sidebarRecentScopeTitle": "हाल के सत्रों का दायरा",
@@ -7945,7 +7945,7 @@
   "sidebarRecent.limitDecreaseAria": "अधिकतम सत्र घटाएँ",
   "sidebarRecent.limitIncreaseAria": "अधिकतम सत्र बढ़ाएँ",
   "sidebarRecent.sortSectionLabel": "क्रमबद्ध करें",
-  "sidebarRecent.sortLastActive": "अंतिम गतिविधि",
+  "sidebarRecent.sortLastActive": "अंतिम अपडेट",
   "sidebarRecent.sortCreatedAt": "नवीनतम निर्मित",
   "sidebarRecent.sortStatusPriority": "स्थिति प्राथमिकता",
   "sidebarRecent.sortStatusPriorityHint": "अवरुद्ध > समीक्षा में > प्रगति पर",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "यह बैकअप लेन-देन पहले ही पुनर्स्थापित किया जा चुका है",
     "Backup restore transaction was not found": "संबंधित बैकअप पुनर्स्थापना रिकॉर्ड नहीं मिला",
     "Local storage cleanup service is unavailable; please retry": "स्थानीय स्टोरेज सफ़ाई सेवा अभी उपलब्ध नहीं है; कृपया फिर प्रयास करें"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "पिन किया गया अनुभाग में पिन है (प्रोजेक्ट के अंतर्गत दोहराया नहीं जाता)",
+  "sidebarRecent.backToRecentLabel": "हाल के सत्रों पर वापस जाएं",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "अंतिम संदेश",
+  "sidebarRecent.sortLastUserPrompt": "अंतिम संदेश",
+  "sidebarRecent.sortLastUserPromptHint": "स्विच करने पर स्थिर",
+  "sidebarRecent.sortLastActiveHint": "पृष्ठभूमि चरण शामिल",
+  "sidebarRecent.orderFreezePendingTitle": "इंटरैक्शन के दौरान क्रम अस्थायी रूप से रुका है; बाहर जाने पर अपडेट होगा"
 }

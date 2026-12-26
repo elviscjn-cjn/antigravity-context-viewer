@@ -6358,8 +6358,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Poista tämän rajan ylittävät vanhemmat istunnot automaattisesti, oletus 5 (väli 1–30)",
   "settingsExtra.sidebarRecentLimitUnit": "kohdetta",
   "settingsExtra.sidebarRecentSortByTitle": "Viimeisimpien istuntojen järjestys",
-  "settingsExtra.sidebarRecentSortByDesc": "Järjestä viimeisimmän aktiivisuuden, luomisajan tai tilaprioriteetin mukaan (Estetty > Tarkistuksessa > Käynnissä)",
-  "settingsExtra.sidebarRecentSortLastActive": "Viimeksi aktiivinen",
+  "settingsExtra.sidebarRecentSortByDesc": "Järjestä viimeisimmän viestin (vakaa vaihdettaessa), viimeisimmän päivityksen, luomisajan tai tilaprioriteetin mukaan",
+  "settingsExtra.sidebarRecentSortLastActive": "Viimeksi päivitetty",
   "settingsExtra.sidebarRecentSortCreatedAt": "Uusin luotu",
   "settingsExtra.sidebarRecentSortStatusPriority": "Tilaprioriteetti",
   "settingsExtra.sidebarRecentScopeTitle": "Viimeisimpien istuntojen laajuus",
@@ -7393,7 +7393,7 @@
   "sidebarRecent.limitDecreaseAria": "Vähennä enimmäisistuntoja",
   "sidebarRecent.limitIncreaseAria": "Lisää enimmäisistuntoja",
   "sidebarRecent.sortSectionLabel": "Järjestys",
-  "sidebarRecent.sortLastActive": "Viimeksi aktiivinen",
+  "sidebarRecent.sortLastActive": "Viimeksi päivitetty",
   "sidebarRecent.sortCreatedAt": "Uusin luotu",
   "sidebarRecent.sortStatusPriority": "Tilaprioriteetti",
   "sidebarRecent.sortStatusPriorityHint": "Estetty > Tarkistuksessa > Käynnissä",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Tämä varmuuskopiotapahtuma on jo palautettu",
     "Backup restore transaction was not found": "Varmuuskopion palautustapahtumaa ei löytynyt",
     "Local storage cleanup service is unavailable; please retry": "Paikallinen tallennustilan puhdistuspalvelu ei ole käytettävissä; yritä uudelleen"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Kiinnitetty Kiinnitetyt-osioon (ei näy kahteen kertaan Projektit-osiossa)",
+  "sidebarRecent.backToRecentLabel": "Takaisin viimeisimpiin istuntoihin",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Viimeisin viesti",
+  "sidebarRecent.sortLastUserPrompt": "Viimeisin viesti",
+  "sidebarRecent.sortLastUserPromptHint": "Vakaa vaihdettaessa",
+  "sidebarRecent.sortLastActiveHint": "Sisältää taustavaiheet",
+  "sidebarRecent.orderFreezePendingTitle": "Järjestys on tauolla käytön aikana; päivittyy poistuttaessa"
 }

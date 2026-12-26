@@ -6358,8 +6358,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Descarta automáticamente sesiones antiguas que superen este límite, por defecto 5 (rango de 1 a 30)",
   "settingsExtra.sidebarRecentLimitUnit": "elem.",
   "settingsExtra.sidebarRecentSortByTitle": "Orden de sesiones recientes",
-  "settingsExtra.sidebarRecentSortByDesc": "Ordena por actividad reciente, fecha de creación o prioridad de estado (Bloqueada > En revisión > En curso)",
-  "settingsExtra.sidebarRecentSortLastActive": "Última actividad",
+  "settingsExtra.sidebarRecentSortByDesc": "Ordena por último mensaje (estable al cambiar), última actualización, fecha de creación o prioridad de estado",
+  "settingsExtra.sidebarRecentSortLastActive": "Última actualización",
   "settingsExtra.sidebarRecentSortCreatedAt": "Más recientes",
   "settingsExtra.sidebarRecentSortStatusPriority": "Prioridad de estado",
   "settingsExtra.sidebarRecentScopeTitle": "Alcance de sesiones recientes",
@@ -7393,7 +7393,7 @@
   "sidebarRecent.limitDecreaseAria": "Reducir máximo de sesiones",
   "sidebarRecent.limitIncreaseAria": "Aumentar máximo de sesiones",
   "sidebarRecent.sortSectionLabel": "Ordenar por",
-  "sidebarRecent.sortLastActive": "Última actividad",
+  "sidebarRecent.sortLastActive": "Última actualización",
   "sidebarRecent.sortCreatedAt": "Más recientes",
   "sidebarRecent.sortStatusPriority": "Prioridad de estado",
   "sidebarRecent.sortStatusPriorityHint": "Bloqueada > En revisión > En curso",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Esta transacción de respaldo ya se restauró",
     "Backup restore transaction was not found": "No se encontró la transacción de restauración solicitada",
     "Local storage cleanup service is unavailable; please retry": "El servicio local de limpieza de almacenamiento no está disponible; vuelve a intentarlo"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Fijado en la sección Fijadas (no se duplica en Proyectos)",
+  "sidebarRecent.backToRecentLabel": "Volver a sesiones recientes",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Último mensaje",
+  "sidebarRecent.sortLastUserPrompt": "Último mensaje",
+  "sidebarRecent.sortLastUserPromptHint": "Estable al cambiar",
+  "sidebarRecent.sortLastActiveHint": "Incluye pasos en segundo plano",
+  "sidebarRecent.orderFreezePendingTitle": "Orden en pausa al interactuar; se actualiza al salir"
 }

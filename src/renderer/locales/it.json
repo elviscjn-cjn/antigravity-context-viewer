@@ -7918,8 +7918,8 @@
   "settingsExtra.sidebarRecentLimitDesc": "Esclude automaticamente le sessioni oltre questo limite, predefinito 5 (intervallo da 1 a 30)",
   "settingsExtra.sidebarRecentLimitUnit": "elem.",
   "settingsExtra.sidebarRecentSortByTitle": "Ordine delle sessioni recenti",
-  "settingsExtra.sidebarRecentSortByDesc": "Ordina per ultima attività, data di creazione o priorità di stato (Bloccata > In revisione > In corso)",
-  "settingsExtra.sidebarRecentSortLastActive": "Ultima attività",
+  "settingsExtra.sidebarRecentSortByDesc": "Ordina per ultimo invio (stabile al cambio), ultimo aggiornamento, data di creazione o priorità di stato",
+  "settingsExtra.sidebarRecentSortLastActive": "Ultimo aggiornamento",
   "settingsExtra.sidebarRecentSortCreatedAt": "Più recenti",
   "settingsExtra.sidebarRecentSortStatusPriority": "Priorità di stato",
   "settingsExtra.sidebarRecentScopeTitle": "Ambito delle sessioni recenti",
@@ -7945,7 +7945,7 @@
   "sidebarRecent.limitDecreaseAria": "Riduci numero massimo",
   "sidebarRecent.limitIncreaseAria": "Aumenta numero massimo",
   "sidebarRecent.sortSectionLabel": "Ordina per",
-  "sidebarRecent.sortLastActive": "Ultima attività",
+  "sidebarRecent.sortLastActive": "Ultimo aggiornamento",
   "sidebarRecent.sortCreatedAt": "Più recenti",
   "sidebarRecent.sortStatusPriority": "Priorità di stato",
   "sidebarRecent.sortStatusPriorityHint": "Bloccata > In revisione > In corso",
@@ -8406,5 +8406,12 @@
     "This backup transaction has already been restored": "Questa transazione di backup è già stata ripristinata",
     "Backup restore transaction was not found": "Transazione di ripristino backup non trovata",
     "Local storage cleanup service is unavailable; please retry": "Servizio locale di pulizia archiviazione non disponibile; riprova"
-  }
+  },
+  "sidebarRecent.pinnedBadgeTitle": "Fissato nella sezione Fissate (non duplicato sotto Progetti)",
+  "sidebarRecent.backToRecentLabel": "Torna alle sessioni recenti",
+  "settingsExtra.sidebarRecentSortLastUserPrompt": "Ultimo invio",
+  "sidebarRecent.sortLastUserPrompt": "Ultimo invio",
+  "sidebarRecent.sortLastUserPromptHint": "Stabile al cambio",
+  "sidebarRecent.sortLastActiveHint": "Include passaggi in background",
+  "sidebarRecent.orderFreezePendingTitle": "Ordine in pausa durante l’interazione; si aggiorna all’uscita"
 }

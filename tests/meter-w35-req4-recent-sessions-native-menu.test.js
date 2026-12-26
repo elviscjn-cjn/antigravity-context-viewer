@@ -635,6 +635,7 @@ function buildSidebarHostFixture(env, options = {}) {
     summaries[s.id] = {
       summary: s.title,
       lastModifiedTime: s.lastModifiedTime,
+      lastUserInputTime: s.lastUserInputTime ?? s.lastModifiedTime,
       createdTime: s.createdTime,
       workspaceUris: s.workspaceUri ? [s.workspaceUri] : [],
       projectName: s.projectName || '',
@@ -818,6 +819,7 @@ function buildSidebarHostFixture(env, options = {}) {
         pinned: s.pinned,
         workspaceUri: s.workspaceUri,
         lastModifiedTime: s.lastModifiedTime,
+        lastUserInputTime: s.lastUserInputTime ?? s.lastModifiedTime,
         createdTime: s.createdTime
       }))
     },
