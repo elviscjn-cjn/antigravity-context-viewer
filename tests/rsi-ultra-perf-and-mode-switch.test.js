@@ -28,7 +28,7 @@ test('RSI Ultra: main.js skips legacy #ctx-bento-grid double render in real brow
   assert.match(mainSrc, /MAX_MEMO_COMPOSITION_LRU = 16/);
   assert.match(mainSrc, /if \(!state\.enableLegacyBentoDomForTest && !isTest && isRealBrowserDomRuntime\(\)\)\s*\{\s*lastRenderedContextSessionUiSig = computeContextSessionUiSignature\(\);\s*return;\s*\}/);
   assert.match(mainSrc, /data-ag-drag-locked-w/);
-  assert.match(mainSrc, /ag-fsp-drag-freeze-style/);
+  assert.match(mainSrc, /fsp-no-card-anim/);
   assert.match(mainSrc, /if \(opts\?\.syncTopbar === true && !opts\?\.skipTopbarSync && !state\.disposed/);
   assert.match(mainSrc, /revealObsRafPending = true/);
   assert.match(mainSrc, /const runStage3 = \(\) =>[\s\S]*const runStage2 = \(\) =>[\s\S]*const runStage1 = \(\) =>/);
@@ -58,6 +58,7 @@ test('RSI Ultra: main.js skips legacy #ctx-bento-grid double render in real brow
     'context-meter:session-storage-reclaim',
     'context-meter:session-search-query',
     'context-meter:session-tags-action',
+    'context-meter:session-bookmarks-action',
     'context-meter:code-snippet-open-editor'
   ]) {
     assert.ok(installerSrc.includes(ch), `modular-installer.js missing preload bridge for ${ch}`);

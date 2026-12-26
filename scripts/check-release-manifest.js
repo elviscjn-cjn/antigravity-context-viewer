@@ -56,6 +56,7 @@ const mandatoryRuntimeModules = [
   'meter-community-submit.js',
   'meter-metrics-spec.js',
   'meter-session-batch.js',
+  'meter-session-bookmarks.js',
   'meter-session-export.js',
   'meter-ledger-export.js',
   'meter-session-storage-stats.js',

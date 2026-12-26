@@ -1317,7 +1317,7 @@ test('backup-first vault crash safety, relative draftsHome restore guard, opt-ou
   const cidB = 'sess-edge-b';
   await writeAgedFile(path.join(appDataDir, 'brain', cidA, 'transcript.jsonl'), '{"msg":"a"}\n', nowMs);
   await writeAgedFile(path.join(appDataDir, 'brain', cidB, 'transcript.jsonl'), '{"msg":"b"}\n', nowMs);
-  collector.handleComposerDraftsAction({ action: 'save', scopeKey: cidA, text: '绝不能在写保险箱失败时丢失的草稿 A', updatedAt: nowMs - 1000 }, { agDir: appDataDir, nowMs });
+  collector.handleComposerDraftsAction({ action: 'save', scopeKey: cidA, text: '不可在写保险箱失败时丢失的草稿 A', updatedAt: nowMs - 1000 }, { agDir: appDataDir, nowMs });
   collector.handleComposerDraftsAction({ action: 'save', scopeKey: cidB, text: '会话 B 的草稿', updatedAt: nowMs - 1000 }, { agDir: appDataDir, nowMs });
 
   const failingVaultFs = {
@@ -1346,7 +1346,7 @@ test('backup-first vault crash safety, relative draftsHome restore guard, opt-ou
   );
   assert.equal(
     collector.loadComposerDraftsStore(appDataDir, nowMs).entries[cidA]?.text,
-    '绝不能在写保险箱失败时丢失的草稿 A',
+    '不可在写保险箱失败时丢失的草稿 A',
     'Backup-First must leave original draft completely intact if vault write fails'
   );
   const vaultRoot = path.join(stateDir, storageStats.VAULT_DIRNAME);
@@ -2237,7 +2237,7 @@ test('late-write suppression: backend reclaim watermark rejects late >1200ms sav
   const restoreIso1Only = await scanner.restoreReclaimedStorage(recIso1.txId);
   assert.equal(restoreIso1Only.ok, true);
   const zombieIso2 = collector.handleComposerDraftsAction(
-    { action: 'save', scopeKey: cidIso2, text: '绝不能因还原其他会话而复活的草稿 2', updatedAt: staleInFlightTs },
+    { action: 'save', scopeKey: cidIso2, text: '不可因还原其他会话而复活的草稿 2', updatedAt: staleInFlightTs },
     { agDir: appDataDir }
   );
   assert.equal(zombieIso2.saved, false);

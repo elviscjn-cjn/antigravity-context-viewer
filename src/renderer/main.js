@@ -68297,7 +68297,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     syncSessionTabsUiSelection();
     scheduleSessionViewsPosition();
-    try { cmdPaletteNavUiCtrl?.syncSessionScope?.(nextRouteKey); } catch { }
+    try { cmdPaletteNavUiCtrl?.syncSessionScope?.(); } catch { }
   }
 
   function unmountSessionFourViews() {
@@ -82145,8 +82145,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         try { (turnBranchCtrl?.scheduleSyncToolbars || turnBranchCtrl?.syncToolbars)?.(); } catch { }
         try { auxFileTabsCtrl?.syncConversationScope?.(id || resolveActiveConversationIdForStatusPill?.() || '__draft__'); } catch { }
         try { composerDraftsCtrl?.syncScope?.(); } catch { }
-        if (id !== prevRoute) {
-          try { cmdPaletteNavUiCtrl?.syncSessionScope?.(id || resolveActiveConversationIdForStatusPill?.() || ''); } catch { }
+        if (id !== prevRoute || layoutChanged || paneCountChanged) {
+          try { cmdPaletteNavUiCtrl?.syncSessionScope?.(); } catch { }
         }
         if (nextLayout && Array.isArray(nextLayout.panes) && nextLayout.panes.length > 1) {
           syncBackgroundSplitPaneSessions(nextLayout);
@@ -85248,6 +85248,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       '/session-storage-reclaim': 'reclaimSessionStorage',
       '/session-search-query': 'querySessionSearch',
       '/session-tags-action': 'sessionTagsAction',
+      '/session-bookmarks-action': 'sessionBookmarksAction',
       '/code-snippet-open-editor': 'openCodeSnippetInEditor'
     });
     const invokePluginBackendRoute = async (route, body = {}) => {
@@ -85452,6 +85453,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
           disposeRsiNavSuiteResources = null;
           const USER_MSG_SEL = '[data-testid="user-message"], [data-testid="user-input-step"], [data-message-author-role="user"]';
           let lastNavTurnIdx = null;
+          let lastNavSessionId = '';
           let navAnchor = null;
           let navLoadingOlder = false;
           let navFlashTimer = null;
@@ -85521,35 +85523,123 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
           const getActiveConvRoot = () => {
             if (typeof document?.querySelectorAll !== 'function') return document || null;
             const views = Array.from(document.querySelectorAll('[data-testid="conversation-view"]'));
-            const visible = views.find((v) => {
+            const visibleViews = views.filter((v) => {
               if (!v || v.hidden) return false;
               const r = typeof v.getBoundingClientRect === 'function' ? v.getBoundingClientRect() : null;
               return Boolean(r && r.width > 80 && r.height > 80);
             });
-            return visible || views[0] || document;
+            const focusedVisible = visibleViews.find((v) => v.getAttribute?.('data-focused') === 'true');
+            return focusedVisible || visibleViews[0] || views[0] || document;
+          };
+
+          const CMD_PALETTE_PSEUDO_SESSION_IDS = new Set(['default', '_new', 'new', 'home', 'null', 'undefined', '.', '..']);
+          const CMD_PALETTE_PANE_SLOT_RE = /^(?:main[-_:]?pane|pane[-_:]?\d+|split[-_:]?pane[-_:]?\d*)$/i;
+          const normalizeCmdPaletteSessionId = (raw) => {
+            const val = String(raw == null ? '' : raw).trim();
+            if (!val) return '';
+            const lower = val.toLowerCase();
+            if (CMD_PALETTE_PSEUDO_SESSION_IDS.has(lower) || CMD_PALETTE_PANE_SLOT_RE.test(val)) return '';
+            if (val.includes('+') || val.includes('..') || /[/?#\\\s]/.test(val)) return '';
+            if (UUID_STRICT_RE.test(val)) return lower;
+            return val.length <= 160 ? val : '';
           };
 
           const resolveCmdPaletteSessionId = () => {
             try {
-              if (typeof resolveActiveConversationIdForStatusPill === 'function') {
-                const activeId = String(resolveActiveConversationIdForStatusPill() || '').trim();
-                if (activeId && activeId !== 'default') return activeId;
+              if (typeof isHostHomePageVisible === 'function' && isHostHomePageVisible() && !(typeof findVisibleFocusedConversationView === 'function' && findVisibleFocusedConversationView())) {
+                return '';
               }
             } catch { }
-            const routeId = String(state.route || '').trim();
-            if (routeId && routeId !== 'default') return routeId;
+            let liveLayout = null;
             try {
-              const m = String(window?.location?.pathname || '').match(/\/c\/([^/?#]+)/);
-              if (m && m[1]) {
-                const decoded = decodeURIComponent(m[1]).trim();
-                if (decoded && decoded !== 'default') return decoded;
+              liveLayout = typeof parseConversationLayout === 'function' ? parseConversationLayout() : null;
+            } catch { liveLayout = null; }
+            if (liveLayout && liveLayout.focusedIsBlankPane === true) {
+              return '';
+            }
+            try {
+              const focusedConv = typeof findVisibleFocusedConversationView === 'function'
+                ? findVisibleFocusedConversationView()
+                : null;
+              const convEl = focusedConv || (typeof findSessionFourViewsAnchor === 'function' ? findSessionFourViewsAnchor()?.convView : null);
+              if (convEl) {
+                const rawNative = String(
+                  convEl.getAttribute?.('data-cascade-id')
+                  || convEl.getAttribute?.('data-session-id')
+                  || convEl.getAttribute?.('data-conversation-id')
+                  || ''
+                ).trim();
+                if (rawNative.toLowerCase() === '_new') return '';
+                const rawExplicit = rawNative || String(convEl.getAttribute?.('data-ag-cascade-id') || '').trim();
+                if (rawExplicit.toLowerCase() === '_new') return '';
+                const convDomId = normalizeCmdPaletteSessionId(
+                  rawNative || (typeof readExplicitDomSessionId === 'function' ? readExplicitDomSessionId(convEl) : rawExplicit)
+                );
+                if (convDomId) return convDomId;
               }
             } catch { }
+            const focusedPaneId = normalizeCmdPaletteSessionId(liveLayout?.focusedPaneId || '');
+            if (focusedPaneId) return focusedPaneId;
+            if (!liveLayout || !liveLayout.isMultiSession) {
+              try {
+                const activeNavItem = document.querySelector?.('.left-nav-item.active[data-session-id]');
+                const navId = normalizeCmdPaletteSessionId(activeNavItem?.getAttribute?.('data-session-id') || '');
+                if (navId) return navId;
+              } catch { }
+            }
+            const sideChatId = normalizeCmdPaletteSessionId(liveLayout?.sideChat?.id || '');
+            if (sideChatId) return sideChatId;
+            if (!state.lockedSessionId && !state.pinnedViewRoute) {
+              const routeId = normalizeCmdPaletteSessionId(state.route || '');
+              if (routeId) return routeId;
+            }
             return '';
           };
 
-          const collectNativeDomUserMessages = () => {
-            const root = getActiveConvRoot();
+          let lastConfirmedConvDomSnapshot = {
+            sessionId: '',
+            firstEl: null,
+            lastEl: null,
+            count: 0,
+            sig: ''
+          };
+
+          const readExplicitNativeConvRootSessionId = (root) => {
+            if (!root || root === document || typeof root.getAttribute !== 'function') return '';
+            const raw = String(
+              root.getAttribute('data-cascade-id')
+              || root.getAttribute('data-session-id')
+              || root.getAttribute('data-conversation-id')
+              || ''
+            ).trim();
+            if (!raw || raw.toLowerCase() === '_new' || raw.includes('+')) return '';
+            return normalizeCmdPaletteSessionId(raw);
+          };
+
+          const extractCleanDomUserMsgText = (node, depth = 0) => {
+            if (!node || depth > 12) return '';
+            if (node.nodeType === 3) return String(node.nodeValue != null ? node.nodeValue : (node.textContent || ''));
+            if (node.nodeType === 1) {
+              if (
+                node.classList?.contains?.('ag-msg-star')
+                || node.classList?.contains?.('ag-star-guide-popover')
+                || node.classList?.contains?.('ag-cb-bar')
+                || node.getAttribute?.('data-ag-star-action') != null
+                || node.getAttribute?.('data-ag-meter-ui') === 'true'
+              ) return '';
+            }
+            if (node.childNodes && node.childNodes.length > 0) {
+              let acc = '';
+              for (let i = 0; i < node.childNodes.length; i += 1) {
+                acc += extractCleanDomUserMsgText(node.childNodes[i], depth + 1);
+                if (acc.length >= 304) break;
+              }
+              if (acc) return acc;
+            }
+            return typeof node.textContent === 'string' ? node.textContent : '';
+          };
+
+          const queryTopLevelVisibleUserMsgNodes = (root) => {
             if (!root || typeof root.querySelectorAll !== 'function') return [];
             const rawNodes = Array.from(root.querySelectorAll(USER_MSG_SEL));
             const topLevel = [];
@@ -85564,21 +85654,98 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
               }
               topLevel.push(elNode);
             }
+            return topLevel;
+          };
+
+          const buildDomTurnSnapshotSig = (nodes) => {
+            if (!Array.isArray(nodes) || nodes.length === 0) return '';
+            const firstTxt = extractCleanDomUserMsgText(nodes[0], 0).replace(/\s+/g, ' ').trim().slice(0, 80);
+            const lastTxt = extractCleanDomUserMsgText(nodes[nodes.length - 1], 0).replace(/\s+/g, ' ').trim().slice(0, 80);
+            return `${nodes.length}|${firstTxt}|${lastTxt}`;
+          };
+
+          const isConvDomStaleUnmountedForTarget = (root, topLevel, targetCid) => {
+            const normTarget = normalizeCmdPaletteSessionId(targetCid || '');
+            if (!normTarget || !Array.isArray(topLevel) || topLevel.length === 0) return false;
+            const explicitRootCid = readExplicitNativeConvRootSessionId(root);
+            if (explicitRootCid) {
+              return !sameRouteId(explicitRootCid, normTarget);
+            }
+            const curSig = buildDomTurnSnapshotSig(topLevel);
+            if (
+              lastConfirmedConvDomSnapshot.sessionId
+              && !sameRouteId(lastConfirmedConvDomSnapshot.sessionId, normTarget)
+              && lastConfirmedConvDomSnapshot.count === topLevel.length
+              && lastConfirmedConvDomSnapshot.firstEl === topLevel[0]
+              && lastConfirmedConvDomSnapshot.lastEl === topLevel[topLevel.length - 1]
+              && lastConfirmedConvDomSnapshot.sig === curSig
+            ) {
+              return true;
+            }
+            const firstNode = topLevel[0];
+            const boundCid = normalizeCmdPaletteSessionId(firstNode?.getAttribute?.('data-ag-bound-cid') || '');
+            const boundSig = firstNode?.getAttribute?.('data-ag-bound-sig');
+            if (boundCid && !sameRouteId(boundCid, normTarget) && boundSig != null) {
+              const firstPreview = extractCleanDomUserMsgText(firstNode, 0).replace(/\s+/g, ' ').trim().slice(0, 80);
+              if (firstPreview === boundSig) {
+                return true;
+              }
+            }
+            return false;
+          };
+
+          const collectNativeDomUserMessages = () => {
+            const root = getActiveConvRoot();
+            const topLevel = queryTopLevelVisibleUserMsgNodes(root);
+            if (topLevel.length === 0) return [];
+            const activeDomCid = resolveCmdPaletteSessionId();
+            if (activeDomCid && isConvDomStaleUnmountedForTarget(root, topLevel, activeDomCid)) {
+              return [];
+            }
+            if (activeDomCid) {
+              lastConfirmedConvDomSnapshot = {
+                sessionId: activeDomCid,
+                firstEl: topLevel[0],
+                lastEl: topLevel[topLevel.length - 1],
+                count: topLevel.length,
+                sig: buildDomTurnSnapshotSig(topLevel)
+              };
+            }
             return topLevel.map((elNode, idx) => {
               const attrStep = elNode.getAttribute?.('data-ag-step-index') ?? elNode.getAttribute?.('data-step-index');
               const parsedStep = attrStep != null && attrStep !== '' && Number.isFinite(Number(attrStep)) ? Math.trunc(Number(attrStep)) : idx;
               return {
+                ...(activeDomCid ? { cascadeId: activeDomCid } : {}),
                 role: 'user',
                 stepIndex: parsedStep,
                 turnIndex: idx + 1,
-                text: String(elNode.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 240),
+                text: extractCleanDomUserMsgText(elNode, 0).replace(/\s+/g, ' ').trim().slice(0, 240),
                 _domEl: elNode
               };
             });
           };
 
+          const getScopedSessionTimelineTurns = (targetCid) => {
+            const normTarget = normalizeCmdPaletteSessionId(targetCid || '');
+            if (!normTarget) return [];
+            const tl = state.sessionTimeline;
+            if (!tl || !Array.isArray(tl.turns) || tl.turns.length === 0) return [];
+            const tlCid = normalizeCmdPaletteSessionId(
+              tl.cascadeId || tl.sessionId || (!state.lockedSessionId && !state.pinnedViewRoute ? state.route : '')
+            );
+            if (!tlCid || !sameRouteId(tlCid, normTarget)) return [];
+            return tl.turns;
+          };
+
           const resolveViewportCurrentStepIndex = () => {
-            if (lastNavTurnIdx != null && Number.isFinite(Number(lastNavTurnIdx))) {
+            const activeCid = resolveCmdPaletteSessionId();
+            if (
+              lastNavTurnIdx != null
+              && Number.isFinite(Number(lastNavTurnIdx))
+              && activeCid
+              && lastNavSessionId
+              && sameRouteId(lastNavSessionId, activeCid)
+            ) {
               return Math.trunc(Number(lastNavTurnIdx));
             }
             const domTurns = collectNativeDomUserMessages();
@@ -85603,7 +85770,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
               }
               return domTurns[domTurns.length - 1].stepIndex;
             }
-            const tlTurns = Array.isArray(state.sessionTimeline?.turns) ? state.sessionTimeline.turns : [];
+            const tlTurns = getScopedSessionTimelineTurns(activeCid);
             if (tlTurns.length > 0) {
               const last = tlTurns[tlTurns.length - 1];
               const idx = Number(last?.userStepIndex ?? last?.startStepIndex ?? (tlTurns.length - 1));
@@ -85729,13 +85896,14 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
 
             flashNavTargetEl(el);
             navAnchor = {
-              sessionId: String(cid || state.route || ''),
+              sessionId: String(cid || resolveCmdPaletteSessionId() || ''),
               el,
               textSig,
               index: idx,
               ts: Date.now()
             };
             lastNavTurnIdx = idx;
+            lastNavSessionId = normalizeCmdPaletteSessionId(cid || resolveCmdPaletteSessionId() || '');
             return true;
           };
 
@@ -85758,10 +85926,13 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             getCurrentSessionId: resolveCmdPaletteSessionId,
             getCurrentStepIndex: resolveViewportCurrentStepIndex,
             getCurrentSessionMessages: () => {
+              const activeCid = resolveCmdPaletteSessionId();
+              if (!activeCid) return [];
               const domTurns = collectNativeDomUserMessages();
               if (domTurns.length > 0) return domTurns;
-              const tlTurns = Array.isArray(state.sessionTimeline?.turns) ? state.sessionTimeline.turns : [];
+              const tlTurns = getScopedSessionTimelineTurns(activeCid);
               return tlTurns.map((tItem, idx) => ({
+                cascadeId: activeCid,
                 role: 'user',
                 stepIndex: Number(tItem?.userStepIndex ?? tItem?.startStepIndex ?? idx),
                 turnIndex: idx + 1,
@@ -85772,6 +85943,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
               if (!res || !res.ok) return;
               if (res.bookmark && res.bookmark.stepIndex != null && Number.isFinite(Number(res.bookmark.stepIndex))) {
                 lastNavTurnIdx = Math.trunc(Number(res.bookmark.stepIndex));
+                lastNavSessionId = normalizeCmdPaletteSessionId(res.bookmark.cascadeId || resolveCmdPaletteSessionId() || '');
               }
             },
             resolveNavigationTarget: (direction, turns, session, helpers = {}) => {
@@ -85873,19 +86045,58 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             },
             onJumpToMessage: (targetInfo = {}) => {
               const activeCid = resolveCmdPaletteSessionId();
-              const targetCid = String(targetInfo?.cascadeId || activeCid || '').trim();
+              const targetCid = normalizeCmdPaletteSessionId(targetInfo?.cascadeId || activeCid || '');
               const rawStep = targetInfo?.stepIndex;
               const stepIdx = rawStep != null && rawStep !== '' && Number.isFinite(Number(rawStep)) ? Math.trunc(Number(rawStep)) : null;
               const rawTurn = targetInfo?.turnIndex;
               const turnIdx = rawTurn != null && rawTurn !== '' && Number.isFinite(Number(rawTurn)) ? Math.trunc(Number(rawTurn)) : null;
-              if (stepIdx != null) lastNavTurnIdx = stepIdx;
+              const needsSessionSwitch = Boolean(targetCid && (!activeCid || !sameRouteId(targetCid, activeCid)));
+              if (!needsSessionSwitch && stepIdx != null && targetCid) {
+                lastNavTurnIdx = stepIdx;
+                lastNavSessionId = targetCid;
+              }
+              const findSidebarSessionLinkSafe = (cid) => {
+                if (!cid || typeof document?.querySelectorAll !== 'function') return null;
+                try {
+                  const rows = document.querySelectorAll('[data-testid="conversation-row-sidebar"]');
+                  for (const row of rows) {
+                    const rowCid = normalizeCmdPaletteSessionId(row?.getAttribute?.('data-cascade-id') || row?.getAttribute?.('data-session-id') || '');
+                    if (rowCid && sameRouteId(rowCid, cid)) {
+                      return row.querySelector?.('a') || row;
+                    }
+                  }
+                  const links = document.querySelectorAll('a[href*="/c/"]');
+                  const lowerCid = cid.toLowerCase();
+                  const prefix = `/c/${lowerCid}`;
+                  for (const link of links) {
+                    const href = String(link?.getAttribute?.('href') || '').toLowerCase();
+                    const pos = href.indexOf(prefix);
+                    if (pos < 0) continue;
+                    const nextCh = href.charAt(pos + prefix.length);
+                    if (!nextCh || nextCh === '/' || nextCh === '?' || nextCh === '#' || nextCh === '+') {
+                      return link;
+                    }
+                  }
+                } catch { }
+                return null;
+              };
               const performLocalScroll = () => {
+                const liveCid = resolveCmdPaletteSessionId();
+                if (targetCid && (!liveCid || !sameRouteId(liveCid, targetCid))) {
+                  return false;
+                }
+                const convRoot = getActiveConvRoot() || document;
+                const liveTopNodes = queryTopLevelVisibleUserMsgNodes(convRoot);
+                if (targetCid && liveTopNodes.length > 0 && isConvDomStaleUnmountedForTarget(convRoot, liveTopNodes, targetCid)) {
+                  return false;
+                }
                 if (targetInfo?._domEl && targetInfo._domEl.isConnected !== false) {
-                  return scrollElementIntoViewport(targetInfo._domEl, targetCid, stepIdx != null ? stepIdx : 0);
+                  if (!convRoot || convRoot === document || typeof convRoot.contains !== 'function' || convRoot.contains(targetInfo._domEl)) {
+                    return scrollElementIntoViewport(targetInfo._domEl, targetCid, stepIdx != null ? stepIdx : 0);
+                  }
                 }
                 if (stepIdx != null && typeof document?.querySelectorAll === 'function') {
                   try {
-                    const convRoot = getActiveConvRoot() || document;
                     const directMatches = Array.from(convRoot.querySelectorAll(`[data-ag-step-index="${stepIdx}"], [data-step-index="${stepIdx}"]`));
                     const directMsg = directMatches.find((n) => n && !n.classList?.contains?.('ag-msg-star') && n.getAttribute?.('data-ag-star-action') == null);
                     if (directMsg) {
@@ -85899,8 +86110,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
                 }
                 const domTurns = collectNativeDomUserMessages();
                 const hit = (stepIdx != null ? domTurns.find(x => x.stepIndex === stepIdx) : null)
-                  || (turnIdx != null ? domTurns.find(x => x.turnIndex === turnIdx) : null)
-                  || (stepIdx != null && stepIdx >= 0 && stepIdx < domTurns.length ? domTurns[stepIdx] : null);
+                  || (turnIdx != null ? domTurns.find(x => x.turnIndex === turnIdx) : null);
                 if (hit?._domEl) {
                   return scrollElementIntoViewport(hit._domEl, targetCid, hit.stepIndex);
                 }
@@ -85916,20 +86126,55 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
                 } catch { }
                 return false;
               };
-              if (targetCid && activeCid && !sameRouteId(targetCid, activeCid)) {
-                const rowLink = document.querySelector?.(`[data-testid="conversation-row-sidebar"][data-cascade-id="${targetCid}"] a, [data-testid="conversation-row-sidebar"][data-cascade-id="${targetCid}"], a[href*="/c/${targetCid}"]`);
-                if (rowLink && typeof rowLink.click === 'function') {
-                  cancelActiveNavScroll();
-                  navAnchor = null;
-                  rowLink.click();
-                  if (navCrossSessionScrollTimer) { clearTimeout(navCrossSessionScrollTimer); navCrossSessionScrollTimer = null; }
-                  navCrossSessionScrollTimer = setTimeout(() => {
-                    navCrossSessionScrollTimer = null;
-                    if (navResourcesCleaned || state.disposed) return;
-                    performLocalScroll();
-                  }, 240);
-                  return { ok: true, switchedSession: true };
+              if (needsSessionSwitch) {
+                const rowLink = findSidebarSessionLinkSafe(targetCid);
+                if (!rowLink || typeof rowLink.click !== 'function') {
+                  return { ok: false, error: 'SESSION_SWITCH_LINK_NOT_FOUND' };
                 }
+                const preSwitchRoot = getActiveConvRoot();
+                const preSwitchNodes = queryTopLevelVisibleUserMsgNodes(preSwitchRoot);
+                const preSwitchSig = buildDomTurnSnapshotSig(preSwitchNodes);
+                if (activeCid && preSwitchNodes.length > 0) {
+                  lastConfirmedConvDomSnapshot = {
+                    sessionId: activeCid,
+                    firstEl: preSwitchNodes[0],
+                    lastEl: preSwitchNodes[preSwitchNodes.length - 1],
+                    count: preSwitchNodes.length,
+                    sig: preSwitchSig
+                  };
+                }
+                cancelActiveNavScroll();
+                navAnchor = null;
+                rowLink.click();
+                if (navCrossSessionScrollTimer) { clearTimeout(navCrossSessionScrollTimer); navCrossSessionScrollTimer = null; }
+                let attempts = 0;
+                const tryScrollAfterSwitch = () => {
+                  navCrossSessionScrollTimer = null;
+                  if (navResourcesCleaned || state.disposed) return;
+                  attempts += 1;
+                  const switchedCid = resolveCmdPaletteSessionId();
+                  if (switchedCid && sameRouteId(switchedCid, targetCid)) {
+                    const postRoot = getActiveConvRoot();
+                    const postNodes = queryTopLevelVisibleUserMsgNodes(postRoot);
+                    const explicitPostCid = readExplicitNativeConvRootSessionId(postRoot);
+                    const stillShowingPreSwitchDom = Boolean(
+                      !explicitPostCid
+                      && preSwitchNodes.length > 0
+                      && postNodes.length === preSwitchNodes.length
+                      && postNodes[0] === preSwitchNodes[0]
+                      && postNodes[postNodes.length - 1] === preSwitchNodes[preSwitchNodes.length - 1]
+                      && buildDomTurnSnapshotSig(postNodes) === preSwitchSig
+                    );
+                    if (!stillShowingPreSwitchDom && (performLocalScroll() || attempts >= 8)) {
+                      return;
+                    }
+                  }
+                  if (attempts < 8) {
+                    navCrossSessionScrollTimer = setTimeout(tryScrollAfterSwitch, 180);
+                  }
+                };
+                navCrossSessionScrollTimer = setTimeout(tryScrollAfterSwitch, 220);
+                return { ok: true, switchedSession: true };
               }
               return { ok: performLocalScroll() };
             },
@@ -85997,6 +86242,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             onOpenContextInsights: () => { try { window.__agContextMeterViews?.openContextInsights?.(); } catch { } },
             searchBackend: (payload) => invokePluginBackendRoute('/session-search-query', payload),
             tagsBackend: (payload) => invokePluginBackendRoute('/session-tags-action', payload),
+            bookmarksBackend: (payload) => invokePluginBackendRoute('/session-bookmarks-action', payload),
             openSnippetInEditor: (payload) => invokePluginBackendRoute('/code-snippet-open-editor', payload),
             codeBlockActionsEnabled: codeBlockQuickActionsEnabled !== false
           });
@@ -86004,6 +86250,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             const origSyncScope = cmdPaletteNavUiCtrl.syncSessionScope;
             cmdPaletteNavUiCtrl.syncSessionScope = (nextRouteKey) => {
               lastNavTurnIdx = null;
+              lastNavSessionId = '';
               navAnchor = null;
               cancelActiveNavScroll();
               return origSyncScope(nextRouteKey);

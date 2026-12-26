@@ -489,6 +489,8 @@ const TEST_FILES = [
   'tests/rsi-w9-pro2-nav-isolation-anim-and-star-guide.test.js',
   'tests/rsi-w9-pro1-batch-sweep-and-storage-checkbox.test.js',
   'tests/meter-message-bookmarks-star-fix.test.js',
+  'tests/meter-session-bookmarks-persistence-and-gc.test.js',
+  'tests/meter-composer-drafts-storage-management.test.js',
   'tests/meter-snapshot-retention-and-temp-cleanup.test.js',
   'tests/meter-w36-dynbg-gpu-memory-typing.test.js',
   'tests/meter-w36-composer-glow-perf.test.js',

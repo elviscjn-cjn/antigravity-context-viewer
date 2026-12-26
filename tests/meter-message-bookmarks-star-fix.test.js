@@ -588,10 +588,48 @@ test('真实 Chromium 浏览器 E2E：阻断冒泡的气泡点击星标（含内
   await clickCenter('[data-ag-nav-action="bookmarks"]');
   const drawerInfo = await cdp.evaluate(`(() => {
     const d = document.querySelector('[data-ag-bookmarks-panel]');
-    return { open: Boolean(d && !d.hidden), rows: d ? d.querySelectorAll('.ag-cp-bookmark-row').length : 0 };
+    const row = d ? d.querySelector('.ag-cp-bookmark-row') : null;
+    const jump = d ? d.querySelector('.ag-cp-bookmark-jump') : null;
+    const rm = d ? d.querySelector('.ag-cp-bookmark-remove') : null;
+    const add = d ? d.querySelector('.ag-cp-bookmark-add') : null;
+    const measureBtn = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      return {
+        w: Math.round(r.width),
+        h: Math.round(r.height),
+        bottom: Math.round(r.bottom),
+        left: Math.round(r.left),
+        right: Math.round(r.right),
+        scrollW: el.scrollWidth,
+        clientW: el.clientWidth,
+        scrollH: el.scrollHeight,
+        clientH: el.clientHeight,
+        whiteSpace: cs.whiteSpace,
+        flexShrink: cs.flexShrink
+      };
+    };
+    return {
+      open: Boolean(d && !d.hidden),
+      rows: d ? d.querySelectorAll('.ag-cp-bookmark-row').length : 0,
+      rowBottom: row ? Math.round(row.getBoundingClientRect().bottom) : 0,
+      jumpRight: jump ? Math.round(jump.getBoundingClientRect().right) : 0,
+      rm: measureBtn(rm),
+      add: measureBtn(add)
+    };
   })()`);
   assert.equal(drawerInfo.open, true);
   assert.equal(drawerInfo.rows, 1);
+  assert.ok(drawerInfo.rm && drawerInfo.add);
+  assert.equal(drawerInfo.rm.whiteSpace, 'nowrap', '移除书签按钮必须禁止折行');
+  assert.equal(drawerInfo.rm.flexShrink, '0', '移除书签按钮必须 flex-shrink: 0 防止被长标题挤窄');
+  assert.ok(drawerInfo.rm.scrollH <= drawerInfo.rm.clientH + 1, `移除书签按钮文字不得垂直溢出 (scrollH=${drawerInfo.rm.scrollH}, clientH=${drawerInfo.rm.clientH})`);
+  assert.ok(drawerInfo.rm.scrollW <= drawerInfo.rm.clientW + 1, `移除书签按钮文字不得水平裁切 (scrollW=${drawerInfo.rm.scrollW}, clientW=${drawerInfo.rm.clientW})`);
+  assert.ok(drawerInfo.rm.h <= 26 && drawerInfo.rm.bottom <= drawerInfo.rowBottom, '移除书签按钮不得超出单行高度或压过行底分割线');
+  assert.ok(drawerInfo.jumpRight <= drawerInfo.rm.left + 1, '左侧书签标题不得与右侧移除书签按钮重叠');
+  assert.equal(drawerInfo.add.whiteSpace, 'nowrap', '添加书签按钮必须禁止折行');
+  assert.ok(drawerInfo.add.scrollH <= drawerInfo.add.clientH + 1, '添加书签按钮文字不得垂直溢出');
 
   await clickCenter('[data-ag-bookmarks-panel] .ag-cp-bookmark-jump');
   assert.equal(await cdp.evaluate('window.__jumps.length'), 1, '点击书签条目应触发跳转');
@@ -612,6 +650,50 @@ test('真实 Chromium 浏览器 E2E：阻断冒泡的气泡点击星标（含内
   })`);
   assert.equal(afterDrawerAdd.count, 1, '书签抽屉内一键“添加书签”应自动定位当前楼层并收藏');
   assert.equal(afterDrawerAdd.activeStars, 1);
+
+  const longBookmarkCheck = await cdp.evaluate(`(() => {
+    const added = window.__ctrl.toggleBookmarkAt({
+      cascadeId: 'e2e-sess-1',
+      stepIndex: 99,
+      preview: '您说允许提交issue和pr，注意附带真实前后对比图，验证超长书签预览下移除书签按钮单行不折行且不会向下溢出圆角边框'
+    });
+    window.__ctrl.openBookmarksPanel();
+    const d = document.querySelector('[data-ag-bookmarks-panel]');
+    const rows = d ? Array.from(d.querySelectorAll('.ag-cp-bookmark-row')) : [];
+    const targetRow = rows.find((r) => (r.textContent || '').includes('#99'));
+    const jump = targetRow ? targetRow.querySelector('.ag-cp-bookmark-jump') : null;
+    const rm = targetRow ? targetRow.querySelector('.ag-cp-bookmark-remove') : null;
+    const rowR = targetRow ? targetRow.getBoundingClientRect() : null;
+    const jumpR = jump ? jump.getBoundingClientRect() : null;
+    const rmR = rm ? rm.getBoundingClientRect() : null;
+    const cs = rm ? getComputedStyle(rm) : null;
+    const res = {
+      found: Boolean(targetRow && jump && rm),
+      jumpTruncated: Boolean(jump && jump.scrollWidth > jump.clientWidth),
+      jumpRight: jumpR ? Math.round(jumpR.right) : 0,
+      rmLeft: rmR ? Math.round(rmR.left) : 0,
+      rmW: rmR ? Math.round(rmR.width) : 0,
+      rmH: rmR ? Math.round(rmR.height) : 0,
+      rmBottom: rmR ? Math.round(rmR.bottom) : 0,
+      rowBottom: rowR ? Math.round(rowR.bottom) : 0,
+      rmScrollW: rm ? rm.scrollWidth : 0,
+      rmClientW: rm ? rm.clientWidth : 0,
+      rmScrollH: rm ? rm.scrollHeight : 0,
+      rmClientH: rm ? rm.clientHeight : 0,
+      whiteSpace: cs ? cs.whiteSpace : '',
+      flexShrink: cs ? cs.flexShrink : ''
+    };
+    if (added && added.bookmark) window.__ctrl.removeBookmark(added.bookmark.id);
+    return res;
+  })()`);
+  assert.equal(longBookmarkCheck.found, true);
+  assert.equal(longBookmarkCheck.jumpTruncated, true, '超长书签预览应触发左侧标题文本省略截断');
+  assert.equal(longBookmarkCheck.whiteSpace, 'nowrap');
+  assert.equal(longBookmarkCheck.flexShrink, '0');
+  assert.ok(longBookmarkCheck.rmScrollH <= longBookmarkCheck.rmClientH + 1, `超长预览挤压下移除书签按钮文字不得垂直溢出 (${longBookmarkCheck.rmScrollH}/${longBookmarkCheck.rmClientH})`);
+  assert.ok(longBookmarkCheck.rmScrollW <= longBookmarkCheck.rmClientW + 1, `超长预览挤压下移除书签按钮文字不得水平裁切 (${longBookmarkCheck.rmScrollW}/${longBookmarkCheck.rmClientW})`);
+  assert.ok(longBookmarkCheck.rmH <= 26 && longBookmarkCheck.rmBottom <= longBookmarkCheck.rowBottom, '移除书签按钮高度不得超过单行或压出底部分割线');
+  assert.ok(longBookmarkCheck.jumpRight <= longBookmarkCheck.rmLeft + 1, '超长预览不得覆盖到移除书签按钮区域');
 });
 
 test('完整打包产物 lib/meter-renderer.js 真实 Chromium E2E：星标收藏、Alt+B、书签跳转与会话切换同步', async (t) => {
