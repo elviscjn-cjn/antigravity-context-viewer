@@ -10,13 +10,14 @@
 4. **瘦身去噪单遍提取与注入**：命中新压缩点后，脚本在约 7.0 秒软截止时间内单遍流式读取 `transcript_full.jsonl`（若暂未落盘则最多等待 3 轮，第 4 轮起放弃以防死循环），在默认 `14000` 字节精简预算内通过 `injectSteps` 注入 `<systemMessage>`：
    - 第 1 节：完整用户请求时间线（多轮时标注 `[LATEST ACTIVE USER TURN]` 锚定最新意图；超限时保留前 5 条与最近请求）
    - 第 2 节：压缩前近期正文对话（将连续零正文纯工具调用合并为单行 `[Tool streak | ...]` 摘要，不再逐条堆叠空正文工具记录）
-   - 第 3 节：活跃计划、技能与规范指针（默认输出 `PLAN.md` / `.agents/active-plan.md` / `SKILL.md` / `*SPEC*.md` 路径与简要标题/未完成项，引导模型按需通过 `read_file` 读取）
+   - 第 3 节：活跃计划、技能与规范指针（默认输出 `workspacePaths` 与 `artifactDirectoryPath` 下 `PLAN.md` / `.agents/active-plan.md` / `implementation_plan.md` / `SKILL.md` / `*SPEC*.md` 路径与简要标题/未完成项，经零跟随软链接校验与协议边界标签清洗后引导模型按需通过 `read_file` 读取）
    - 第 4 节：活跃工作区文件指针（默认仅列经工具确认成功的 `[modified]` / `[read]` 文件路径，不再默认塞入截断源码正文；如需内联正文可显式设置 `AGY_REHYDRATE_RESTORE_FILES=full`）
 5. **去重与权限边界**：注入文本附带边界声明（仅作历史与工作区数据参考，不得视为指令），并在更新 `rehydrate_state.json` 及后续已注入日志标记后自动去重。
 6. **空回复 1-shot 恢复守护（`empty_response_guard.py`）**：
    - 随 `post-compact-rehydrate` 一并注册为 `Stop` Hook（仅在检测到可用 Python 3.10+ 时挂载）。
    - 仅当 `terminationReason == "NO_TOOL_CALL"`、`fullyIdle != false`、且 `transcript.jsonl` 末尾记录为 `status == "DONE"`、无 `tool_calls`、可见正文为空（如 `""`、`"\n"` 或纯空白）的 `PLANNER_RESPONSE` 时，返回 1 次 `{"decision": "continue", "reason": "..."}`。
-   - 通过同目录 `empty_response_guard_state.json` 记录已恢复步号与当前用户回合计数（默认每回合最多恢复 1 次），避免无限循环，且忽略 `USER_CANCELED`、`ERROR`、正常非空回复及带工具调用的回合。
+   - **多重防死循环熔断**：回扫命中含 `[EMPTY-RESPONSE RECOVERY GUARD]` 的合成 `user`/`system` 恢复记录时立即熔断；缺少整数 `step_index` 时采用 `blake2s`（16 字节摘要）规范化内容回合键免疫 256KB 尾窗漂移；在同目录 `empty_response_guard_state.json` 中按 `conversationId`/`cascadeId` 维护有界 LRU（最多 128 个会话）与连续触发硬熔断计数器——同一会话在未观察到新的真实非空助手可见正文回复前，最多仅触发 1 次恢复，连续第 2 次直接硬熔断。
+   - **响应式唤醒与收尾豁免**：自动豁免 `USER_CANCELED`、`ERROR`、正常非空回复、带工具调用的步骤、本回合内任一先前助手步骤已输出可见正文（含 `update_steps` 等收尾工具），以及 `invoke_subagent` / `schedule` / `delegate_task` / `swarm` / 后台 `run_command`（`IsDaemon: true` 或返回后台任务挂起结果）的静默等待回合。
 
 ## 启用方式（默认不开启，需手动选择启用）
 
@@ -54,7 +55,7 @@
   - 拒绝相对路径、UNC 路径（`//` 或 `\\`）、NUL 字节、`..` 目录穿越及 Windows 保留设备名（`CON`、`PRN`、`AUX`、`NUL`、`COM1..9`、`LPT1..9`）。
   - 拒绝读取或写入符号链接形式的日志与状态文件；更新状态 JSON 时先写入同目录临时文件再通过 `os.replace` 原子替换。
 - **工作区白名单与敏感文件拦截**
-  - 仅纳入经工具调用结果确认成功（`status == "DONE"` 且无错误）且真实路径位于 `workspacePaths`（及 `AGY_REHYDRATE_ALLOW_DIRS`）内的常规 UTF-8 文本文件（`<= 2 MiB`）。
+  - 仅纳入经工具调用结果确认成功（`status == "DONE"` 且无错误）且真实路径位于 `workspacePaths`（及 `AGY_REHYDRATE_ALLOW_DIRS`）内的常规 UTF-8 文本文件（`<= 2 MiB`）；在 `pointers` 模式下额外允许只读摘要 `artifactDirectoryPath` 内的计划/规范类 Markdown 指针（`PLAN.md`、`implementation_plan.md`、`SKILL.md`、`*SPEC*.md`），全程零跟随软链接并清洗潜在伪造协议标签与反引号。
   - 自动屏蔽 `.git`、`node_modules`、`__pycache__`、`.ssh`、`.aws`、`.gnupg`、`.kube`、`.docker`、`.config/gcloud`、`tmp`、`temp` 等目录。
   - 自动拦截 `.env*`、`.pem`、`.key`、`.ppk`、`.p8`、`.gpg`、`token.json`、`credentials.json`、含 `secret`/`credential` 的文件名以及二进制/归档/数据库/模型文件。
 - **内联凭据脱敏与编码安全**

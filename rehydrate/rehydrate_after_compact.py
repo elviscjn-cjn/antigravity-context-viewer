@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Clean-room PreInvocation hook for lean post-compaction context rehydration."""
 
 from __future__ import annotations
 
@@ -64,6 +63,11 @@ UNQUOTED_KV_RE = re.compile(
 SKIP_UNQUOTED_VALS = frozenset({"true", "false", "null", "none", "undefined", "string", "number", "boolean", "required", "optional"})
 CODE_DECL_RE = re.compile(r"^\s*(?:const|let|var|val|final|def|fn|func|return)\b")
 CODE_PROP_RE = re.compile(r"^(?:self|this|req|request|ctx|config|cfg|settings|options|opts|args|params|body|user|account|env|process\.env|os\.environ)\.[A-Za-z_$][A-Za-z0-9_$.]*$")
+INJECTION_TAG_RE = re.compile(
+    r"(?i)</?(?:system(?:message)?|user_request|additional_metadata|context_summary)\b[^>]*>|"
+    r"\[(?:LATEST ACTIVE USER TURN|POST-COMPACT REHYDRATION|EMPTY-RESPONSE RECOVERY GUARD)[^\]]*\]"
+)
+CTRL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def _strict_int(v: object) -> bool:
@@ -648,26 +652,35 @@ def _walk_ancestors(child_seg: dict, brain_dir: Path | None, child_cid: str, lat
     return segs, "", False
 
 
+def _clean_inline(s: str, limit: int) -> str:
+    cleaned = INJECTION_TAG_RE.sub("", _sanitize(s))
+    cleaned = CTRL_CHAR_RE.sub(" ", cleaned).replace("`", "'").strip()
+    return _u8slice(cleaned, limit)
+
+
 def _first_heading(txt: str) -> str:
     for line in txt.splitlines():
         st = line.strip()
         if st.startswith("#"):
-            h = st.lstrip("#").strip()
+            h = _clean_inline(st.lstrip("#").strip(), 96)
             if h:
-                return _u8slice(h, 96)
+                return h
     return ""
 
 
 def _summarize_plan_pointer(disp: str, txt: str) -> str:
+    safe_disp = _clean_inline(disp, 240)
     h1 = _first_heading(txt)
     open_items: list[str] = []
     for line in txt.splitlines():
         st = line.strip()
         if st.startswith(("- [ ]", "* [ ]", "- [/]", "* [/]")):
-            open_items.append(_u8slice(st, 110))
-            if len(open_items) >= 4:
-                break
-    head = f"- `{disp}`" + (f" — {h1}" if h1 else "")
+            cleaned_item = _clean_inline(st, 110)
+            if cleaned_item:
+                open_items.append(cleaned_item)
+                if len(open_items) >= 4:
+                    break
+    head = f"- `{safe_disp}`" + (f" — {h1}" if h1 else "")
     if open_items:
         return head + "\n" + "\n".join(f"  {item}" for item in open_items)
     return head
@@ -762,7 +775,9 @@ def _eligible_files(segments: list[dict], payload: dict, redact: bool, mode: str
             clean_txt = _redact(txt) if redact else txt
             seen.add(rp)
             if mode == "pointers":
-                summary = _summarize_plan_pointer(disp, clean_txt) if is_plan else (f"- `{disp}`" + (f" — {_first_heading(clean_txt)}" if _first_heading(clean_txt) else ""))
+                h1 = _first_heading(clean_txt)
+                safe_disp = _clean_inline(disp, 240)
+                summary = _summarize_plan_pointer(disp, clean_txt) if is_plan else (f"- `{safe_disp}`" + (f" — {h1}" if h1 else ""))
                 dst.append((disp, summary))
             else:
                 dst.append((disp, clean_txt))
@@ -778,7 +793,7 @@ def _eligible_files(segments: list[dict], payload: dict, redact: bool, mode: str
         for probe in probes:
             if len(specs) >= plan_limit:
                 break
-            if probe.is_file():
+            if _is_reg_nosym(probe):
                 try_add(str(probe), specs, plan_limit, allow_art=True)
 
     for seg_list, bucket in (([p for s in segments for p in s["mods"]], mods), ([p for s in segments for p in s["reads"]], reads)):
@@ -925,7 +940,7 @@ def _build_message(segments: list[dict], cp: int, uid: str, diag: str, payload: 
         if not (specs or mods or reads) or b <= 80:
             return ""
         if file_mode == "pointers":
-            ws_lines = [f"- [modified] `{disp}`" for disp, _ in mods] + [f"- [read] `{disp}`" for disp, _ in reads]
+            ws_lines = [f"- [modified] `{_clean_inline(disp, 240)}`" for disp, _ in mods] + [f"- [read] `{_clean_inline(disp, 240)}`" for disp, _ in reads]
             spec_lines = [summary for _, summary in specs if summary]
             s3 = _render_pointer_sec(
                 "## 3. Active Plans, Skills & Spec Pointers",

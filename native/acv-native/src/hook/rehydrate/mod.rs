@@ -18,7 +18,8 @@ use crate::hook::rehydrate::state::{load_state, save_state};
 use crate::hook::rehydrate::stream::{stream_full, Segment};
 use crate::hook::{read_stdin_payload, resolve_transcript, Abort};
 use crate::py::int::env_int;
-use crate::py::json::{py_truthy, strict_int};
+use crate::py::json::{py_str, py_truthy, strict_int};
+use crate::py::strs::py_strip;
 
 fn clear_waits(sb: &mut Map<String, Value>, tok: &str) {
     sb.shift_remove("pending_cp_token");
@@ -155,6 +156,17 @@ fn run_inner(deadline: Instant) -> Result<(), Abort> {
         return Ok(());
     }
 
+    let first_ws = match payload.get("workspacePaths") {
+        Some(Value::Array(arr)) => arr.first().and_then(|v| v.as_str()).unwrap_or(""),
+        Some(Value::String(s)) => s.as_str(),
+        _ => "",
+    };
+    let fallback_cwd_raw = match payload.get("cwd") {
+        Some(v) if py_truthy(v) => py_str(v),
+        _ => first_ws.to_string(),
+    };
+    let fallback_cwd = py_strip(&fallback_cwd_raw).to_string();
+
     let mut seg = if !is_reg_nosym(&full_path) {
         if is_link(&full_path) || is_link(logs_dir) {
             emit_hook_empty_once();
@@ -165,7 +177,7 @@ fn run_inner(deadline: Instant) -> Result<(), Abort> {
         let mut sb_in_prog = sb.clone();
         sb_in_prog.insert("in_progress_cp_token".to_string(), Value::String(tok.clone()));
         let _ = save_state(&state_path, &sb_in_prog);
-        stream_full(&full_path, Some(cp), &uid, cp - 1, true, deadline)?
+        stream_full(&full_path, Some(cp), &uid, cp - 1, true, deadline, &fallback_cwd)?
     };
 
     if seg.timed_out || seg.already_done {
@@ -226,7 +238,15 @@ fn run_inner(deadline: Instant) -> Result<(), Abort> {
     };
 
     let cid_for_walk = seg.cid.clone();
-    let (segs, diag, hold) = walk_ancestors(seg, brain_opt, &cid_for_walk, &tok, &mut sb, deadline)?;
+    let (segs, diag, hold) = walk_ancestors(
+        seg,
+        brain_opt,
+        &cid_for_walk,
+        &tok,
+        &mut sb,
+        deadline,
+        &fallback_cwd,
+    )?;
     if hold {
         sb.insert("pending_cp_token".to_string(), Value::String(tok.clone()));
         let _ = save_state(&state_path, &sb);
@@ -238,7 +258,7 @@ fn run_inner(deadline: Instant) -> Result<(), Abort> {
         return Ok(());
     }
 
-    let max_bytes = env_int("AGY_REHYDRATE_MAX_BYTES", 45_000, 4_096, 48_000) as isize;
+    let max_bytes = env_int("AGY_REHYDRATE_MAX_BYTES", 14_000, 4_096, 48_000) as isize;
     let msg = build_message(&segs, cp, &uid, diag, &payload, max_bytes, deadline)?;
     if Instant::now() > deadline {
         finish_done(&mut sb);

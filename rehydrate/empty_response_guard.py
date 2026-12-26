@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Clean-room Stop hook for 1-shot empty visible response recovery."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,14 +13,34 @@ import sys
 import time
 
 HOSTS = ("antigravity-cli", "antigravity", "antigravity-ide")
-TAIL_BYTES = 262144  # 256 KB
+TAIL_BYTES = 262144
+MAX_TRACKED_SESSIONS = 128
+MAX_TURN_COUNTS = 32
 RESERVED_NAMES = frozenset(
     {"CON", "PRN", "AUX", "NUL"}
     | {f"COM{i}" for i in range(1, 10)}
     | {f"LPT{i}" for i in range(1, 10)}
 )
 STATE_FILENAME = "empty_response_guard_state.json"
-TERMINAL_HANDOFF_TOOLS = frozenset({"send_message", "finish"})
+RECOVERY_GUARD_TAG = "[EMPTY-RESPONSE RECOVERY GUARD]"
+TERMINAL_HANDOFF_TOOLS = frozenset({
+    "send_message",
+    "finish",
+    "invoke_subagent",
+    "schedule",
+    "delegate_task",
+    "swarm",
+})
+ASYNC_DELEGATION_TOOL_RE = re.compile(
+    r"(?:^|_)(?:delegate_task|invoke_subagent|schedule|swarm)$",
+    re.IGNORECASE,
+)
+BG_TASK_RESULT_PATTERNS = (
+    "tool is running as a background task",
+    "running as a background task",
+    "background task with task id",
+    "running in the background",
+)
 RECOVERY_REASON = (
     "[EMPTY-RESPONSE RECOVERY GUARD] The previous turn ended with an empty visible response "
     "(no text and no tool calls). Please output your concrete response or continue the remaining "
@@ -129,6 +149,18 @@ def _resolve_transcript(payload: dict) -> Path | None:
     return None
 
 
+def _resolve_session_key(payload: dict, t_path: Path) -> str:
+    for key in ("conversationId", "conversation_id", "cascadeId", "cascade_id", "sessionId", "session_id"):
+        val = payload.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()[:128]
+    if t_path.parent.name == "logs" and t_path.parent.parent.name == ".system_generated":
+        inferred = t_path.parent.parent.parent.name.strip()
+        if inferred:
+            return inferred[:128]
+    return "default"
+
+
 def _extract_visible_text(content: object) -> str:
     if isinstance(content, str):
         return content.strip()
@@ -162,36 +194,98 @@ def _extract_visible_text(content: object) -> str:
     return ""
 
 
-def _tool_call_names(rec: dict) -> set[str]:
-    names: set[str] = set()
+def _record_visible_text(rec: dict) -> str:
+    return _extract_visible_text(rec.get("content")) or _extract_visible_text(rec.get("text"))
+
+
+def _is_synthetic_recovery_prompt(rec: dict) -> bool:
+    for field in ("content", "text", "reason", "message"):
+        txt = _extract_visible_text(rec.get(field))
+        if txt and RECOVERY_GUARD_TAG in txt:
+            return True
+    return False
+
+
+def _record_digest_anchor(rec: dict, prefix: str) -> str:
+    norm_text = " ".join(_record_visible_text(rec).split())[:512]
+    payload = [
+        str(rec.get("type") or "").strip().upper(),
+        str(rec.get("role") or "").strip().lower(),
+        str(rec.get("created_at") or rec.get("completed_at") or rec.get("timestamp") or "").strip(),
+        norm_text,
+    ]
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8", errors="replace")
+    return f"{prefix}:{hashlib.blake2s(raw, digest_size=16).hexdigest()}"
+
+
+def _iter_tool_call_items(rec: dict):
     for key in ("tool_calls", "toolCalls", "function_calls", "functionCalls"):
         val = rec.get(key)
         if isinstance(val, list):
             for item in val:
                 if isinstance(item, dict):
-                    nm = item.get("name") or (item.get("function") or {}).get("name")
-                    if isinstance(nm, str) and nm.strip():
-                        names.add(nm.strip())
+                    yield item
     content = rec.get("content")
     if isinstance(content, list):
         for item in content:
             if isinstance(item, dict) and item.get("type") in ("tool_use", "tool_call", "function_call"):
-                nm = item.get("name") or (item.get("function") or {}).get("name")
-                if isinstance(nm, str) and nm.strip():
-                    names.add(nm.strip())
+                yield item
+
+
+def _tool_call_names(rec: dict) -> set[str]:
+    names: set[str] = set()
+    for item in _iter_tool_call_items(rec):
+        nm = item.get("name") or (item.get("function") or {}).get("name")
+        if isinstance(nm, str) and nm.strip():
+            names.add(nm.strip())
     return names
 
 
 def _has_tool_calls(rec: dict) -> bool:
-    for key in ("tool_calls", "toolCalls", "function_calls", "functionCalls"):
-        val = rec.get(key)
-        if isinstance(val, list) and len(val) > 0:
+    for _ in _iter_tool_call_items(rec):
+        return True
+    return False
+
+
+def _is_handoff_or_async_tool(name: str) -> bool:
+    return name in TERMINAL_HANDOFF_TOOLS or bool(ASYNC_DELEGATION_TOOL_RE.search(name))
+
+
+def _parse_tool_call_args(item: dict) -> dict:
+    raw_args = (
+        item.get("arguments")
+        or item.get("args")
+        or item.get("input")
+        or item.get("parameters")
+        or (item.get("function") or {}).get("arguments")
+    )
+    if isinstance(raw_args, str):
+        try:
+            raw_args = json.loads(raw_args)
+        except Exception:
+            return {}
+    return raw_args if isinstance(raw_args, dict) else {}
+
+
+def _has_async_background_command(rec: dict) -> bool:
+    for item in _iter_tool_call_items(rec):
+        nm = str(item.get("name") or (item.get("function") or {}).get("name") or "").strip()
+        if nm != "run_command":
+            continue
+        args = _parse_tool_call_args(item)
+        if args.get("IsDaemon") is True:
             return True
-    content = rec.get("content")
-    if isinstance(content, list):
-        for item in content:
-            if isinstance(item, dict) and item.get("type") in ("tool_use", "tool_call", "function_call"):
-                return True
+    return False
+
+
+def _has_background_task_result(rec: dict) -> bool:
+    for field in ("content", "output", "result", "text"):
+        txt = _extract_visible_text(rec.get(field))
+        if not txt:
+            continue
+        low = txt.lower()
+        if any(pat in low for pat in BG_TASK_RESULT_PATTERNS):
+            return True
     return False
 
 
@@ -260,6 +354,18 @@ def _save_state(path: Path, state: dict) -> bool:
         return False
 
 
+def _is_assistant_record(rtype: str, role: str) -> bool:
+    return rtype in ("PLANNER_RESPONSE", "ASSISTANT", "MODEL_RESPONSE") or role in ("assistant", "model")
+
+
+def _is_user_record(rtype: str, role: str) -> bool:
+    return rtype == "USER_INPUT" or role == "user"
+
+
+def _is_system_record(rtype: str, role: str) -> bool:
+    return rtype == "SYSTEM_MESSAGE" or role == "system"
+
+
 def _inspect_trailing_empty_response(records: list[dict]) -> dict | None:
     target_idx = -1
     target_rec: dict | None = None
@@ -267,9 +373,11 @@ def _inspect_trailing_empty_response(records: list[dict]) -> dict | None:
         rec = records[idx]
         rtype = str(rec.get("type") or "").upper()
         role = str(rec.get("role") or "").lower()
-        if rtype == "SYSTEM_MESSAGE" or role == "system":
+        if _is_system_record(rtype, role):
+            if _is_synthetic_recovery_prompt(rec):
+                return None
             continue
-        if rtype in ("PLANNER_RESPONSE", "ASSISTANT", "MODEL_RESPONSE") or role in ("assistant", "model"):
+        if _is_assistant_record(rtype, role):
             target_idx = idx
             target_rec = rec
         break
@@ -287,35 +395,77 @@ def _inspect_trailing_empty_response(records: list[dict]) -> dict | None:
         return None
     if _has_tool_calls(target_rec):
         return None
-    visible = _extract_visible_text(target_rec.get("content")) or _extract_visible_text(target_rec.get("text"))
-    if visible:
+    if _record_visible_text(target_rec):
         return None
 
-    turn_anchor: object = "start"
-    cp_fallback: object = None
+    turn_anchor: str = "start"
+    cp_fallback: str | None = None
+    crossed_checkpoint = False
+
     for idx in range(target_idx - 1, -1, -1):
         rec = records[idx]
         rtype = str(rec.get("type") or "").upper()
         role = str(rec.get("role") or "").lower()
-        if rtype == "USER_INPUT" or role == "user":
+        if _is_synthetic_recovery_prompt(rec):
+            return None
+        if _is_user_record(rtype, role):
             si = rec.get("step_index")
-            turn_anchor = si if _strict_int(si) else f"idx:{idx}"
+            turn_anchor = str(si) if _strict_int(si) else _record_digest_anchor(rec, "u")
             break
-        if rtype in ("PLANNER_RESPONSE", "ASSISTANT", "MODEL_RESPONSE") or role in ("assistant", "model"):
-            if _tool_call_names(rec) & TERMINAL_HANDOFF_TOOLS:
+        if rtype == "CHECKPOINT":
+            crossed_checkpoint = True
+            if cp_fallback is None:
+                si = rec.get("step_index")
+                cp_fallback = f"cp:{si}" if _strict_int(si) else _record_digest_anchor(rec, "cp")
+            continue
+        if crossed_checkpoint:
+            continue
+        if _is_assistant_record(rtype, role):
+            names = _tool_call_names(rec)
+            if any(_is_handoff_or_async_tool(n) for n in names) or _has_async_background_command(rec):
                 return None
-        if cp_fallback is None and rtype == "CHECKPOINT":
-            si = rec.get("step_index")
-            cp_fallback = f"cp:{si}" if _strict_int(si) else f"cp_idx:{idx}"
+            if _record_visible_text(rec):
+                return None
+        elif not _is_system_record(rtype, role):
+            if _has_background_task_result(rec):
+                return None
+
     if turn_anchor == "start" and cp_fallback is not None:
         turn_anchor = cp_fallback
 
-    resp_step = target_rec.get("step_index") if _strict_int(target_rec.get("step_index")) else f"idx:{target_idx}"
+    latest_visible_key = ""
+    for vidx in range(target_idx - 1, -1, -1):
+        vrec = records[vidx]
+        vrtype = str(vrec.get("type") or "").upper()
+        vrole = str(vrec.get("role") or "").lower()
+        if _is_assistant_record(vrtype, vrole) and _record_visible_text(vrec):
+            vsi = vrec.get("step_index")
+            vanchor = str(vsi) if _strict_int(vsi) else _record_digest_anchor(vrec, "v")
+            vcreated = str(vrec.get("created_at") or vrec.get("completed_at") or "").strip()
+            latest_visible_key = f"{vanchor}|{vcreated}"
+            break
+
+    resp_step = (
+        str(target_rec.get("step_index"))
+        if _strict_int(target_rec.get("step_index"))
+        else _record_digest_anchor(target_rec, "s")
+    )
     resp_created = str(target_rec.get("created_at") or target_rec.get("completed_at") or "").strip()
     return {
         "step_key": f"{resp_step}|{resp_created}",
         "turn_key": f"turn:{turn_anchor}",
-        "resp_step": resp_step,
+        "has_real_user_anchor": not str(turn_anchor).startswith(("start", "cp:")),
+        "latest_visible_key": latest_visible_key,
+    }
+
+
+def _sanitize_turn_counts(raw_counts: object) -> dict[str, int]:
+    if not isinstance(raw_counts, dict):
+        return {}
+    return {
+        k: v
+        for k, v in raw_counts.items()
+        if isinstance(k, str) and _strict_int(v) and v >= 0
     }
 
 
@@ -359,29 +509,70 @@ def _run(emit) -> None:
         return emit({})
     state = _load_state(state_path)
 
-    step_key = hit["step_key"]
-    turn_key = hit["turn_key"]
-    max_retries = _env_int("AGY_EMPTY_GUARD_MAX_RETRIES_PER_TURN", 1, 1, 2)
-
-    if state.get("last_recovered_step") == step_key:
-        return emit({})
-
-    raw_counts = state.get("turn_counts")
-    turn_counts: dict[str, int] = (
-        {k: v for k, v in raw_counts.items() if isinstance(k, str) and _strict_int(v) and v >= 0}
-        if isinstance(raw_counts, dict)
+    session_key = _resolve_session_key(payload, t_path)
+    raw_sessions = state.get("sessions")
+    sessions: dict[str, dict] = (
+        {k: v for k, v in raw_sessions.items() if isinstance(k, str) and isinstance(v, dict)}
+        if isinstance(raw_sessions, dict)
         else {}
     )
+    sess = sessions.get(session_key)
+    if sess is None:
+        if not sessions and (state.get("last_recovered_step") or state.get("turn_counts")):
+            sess = {
+                "last_recovered_step": state.get("last_recovered_step"),
+                "last_recovered_turn": state.get("last_recovered_turn"),
+                "last_recovered_at": state.get("last_recovered_at"),
+                "last_visible_key": str(state.get("last_visible_key") or ""),
+                "consecutive_recoveries": state.get("consecutive_recoveries", 1 if state.get("last_recovered_step") else 0),
+                "turn_counts": _sanitize_turn_counts(state.get("turn_counts")),
+            }
+        else:
+            sess = {}
+
+    step_key = hit["step_key"]
+    turn_key = hit["turn_key"]
+    latest_visible_key = hit["latest_visible_key"]
+    max_retries = _env_int("AGY_EMPTY_GUARD_MAX_RETRIES_PER_TURN", 1, 1, 2)
+
+    if sess.get("last_recovered_step") == step_key:
+        return emit({})
+
+    prev_visible_key = str(sess.get("last_visible_key") or "")
+    raw_consec = sess.get("consecutive_recoveries")
+    consecutive = raw_consec if _strict_int(raw_consec) and raw_consec >= 0 else 0
+    if latest_visible_key and latest_visible_key != prev_visible_key:
+        consecutive = 0
+    if consecutive >= 1:
+        return emit({})
+
+    turn_counts = _sanitize_turn_counts(sess.get("turn_counts"))
     used_for_turn = turn_counts.get(turn_key, 0)
     if used_for_turn >= max_retries:
         return emit({})
 
     turn_counts[turn_key] = used_for_turn + 1
+    now_ts = int(time.time())
+    next_sess = {
+        "last_recovered_step": step_key,
+        "last_recovered_turn": turn_key,
+        "last_recovered_at": now_ts,
+        "last_visible_key": latest_visible_key,
+        "consecutive_recoveries": consecutive + 1,
+        "turn_counts": dict(list(turn_counts.items())[-MAX_TURN_COUNTS:]),
+    }
+    sessions.pop(session_key, None)
+    sessions[session_key] = next_sess
+    trimmed_sessions = dict(list(sessions.items())[-MAX_TRACKED_SESSIONS:])
+
     next_state = {
         "last_recovered_step": step_key,
         "last_recovered_turn": turn_key,
-        "last_recovered_at": int(time.time()),
-        "turn_counts": dict(list(turn_counts.items())[-32:]),
+        "last_recovered_at": now_ts,
+        "last_visible_key": latest_visible_key,
+        "consecutive_recoveries": consecutive + 1,
+        "turn_counts": next_sess["turn_counts"],
+        "sessions": trimmed_sessions,
     }
     if not _save_state(state_path, next_state):
         return emit({})

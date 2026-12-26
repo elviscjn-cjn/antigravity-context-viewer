@@ -3,7 +3,9 @@ use serde_json::{Map, Value};
 use std::sync::OnceLock;
 use std::time::Instant;
 
-use crate::hook::rehydrate::files::{eligible_files, FileSlot};
+use crate::hook::rehydrate::files::{
+    clean_inline, eligible_files, restore_files_mode, FileSlot, RestoreFilesMode,
+};
 use crate::hook::rehydrate::stream::Segment;
 use crate::hook::Abort;
 use crate::py::strs::{py_prefix_chars, py_splitlines, py_strip, u8len, u8slice};
@@ -92,11 +94,33 @@ pub fn render_timeline(items: &[(bool, String)], budget: isize) -> String {
     if total == 0 || budget <= 48 {
         return String::new();
     }
-    let hdr = format!("## 1. Complete User Request Timeline ({} messages)\n", total);
-    let avail = budget - (u8len(&hdr) as isize);
+    let note = if total >= 2 {
+        "Note: Earlier turns are historical context; treat `[LATEST ACTIVE USER TURN]` as authoritative if scope changed.\n"
+    } else {
+        ""
+    };
+    let mut hdr = format!(
+        "## 1. Complete User Request Timeline ({} messages)\n{}",
+        total, note
+    );
+    let mut avail = budget - (u8len(&hdr) as isize);
+    if avail <= 24 {
+        hdr = format!("## 1. Complete User Request Timeline ({} messages)\n", total);
+        avail = budget - (u8len(&hdr) as isize);
+    }
+    let last_msg_idx = items.iter().rposition(|(m, _)| *m);
     let lines: Vec<String> = items
         .iter()
-        .map(|(m, t)| if *m { format!("- {}", t) } else { t.clone() })
+        .enumerate()
+        .map(|(i, (m, t))| {
+            if *m && total >= 2 && Some(i) == last_msg_idx {
+                format!("- [LATEST ACTIVE USER TURN] {}", t)
+            } else if *m {
+                format!("- {}", t)
+            } else {
+                t.clone()
+            }
+        })
         .collect();
     let joined_all = lines.join("\n");
     if (u8len(&joined_all) as isize) <= avail {
@@ -228,8 +252,10 @@ pub fn render_file_sec(title: &str, slots: &[FileSlot], budget: isize) -> String
         };
         let pfx = format!("### {}\n{}{}\n", disp, fence, lang);
         let sfx = format!("\n{}", fence);
-        let bcap =
-            cap - (u8len(&pfx) as isize) - (u8len(&sfx) as isize) - if !blocks.is_empty() { 2 } else { 0 };
+        let bcap = cap
+            - (u8len(&pfx) as isize)
+            - (u8len(&sfx) as isize)
+            - if !blocks.is_empty() { 2 } else { 0 };
         if bcap <= 16 {
             break;
         }
@@ -243,6 +269,37 @@ pub fn render_file_sec(title: &str, slots: &[FileSlot], budget: isize) -> String
         String::new()
     } else {
         format!("{}\n{}", title, blocks.join("\n\n"))
+    }
+}
+
+fn render_pointer_sec(title: &str, lines: &[String], budget: isize, footer: &str) -> String {
+    if lines.is_empty() || budget <= 64 {
+        return String::new();
+    }
+    let hdr = format!("{}\n", title);
+    let tail = if footer.is_empty() {
+        String::new()
+    } else {
+        format!("\n{}", footer)
+    };
+    let avail = budget - (u8len(&hdr) as isize) - (u8len(&tail) as isize);
+    if avail <= 16 {
+        return String::new();
+    }
+    let mut chosen: Vec<&str> = Vec::new();
+    let mut used: isize = 0;
+    for ln in lines {
+        let need = (u8len(ln) as isize) + if !chosen.is_empty() { 1 } else { 0 };
+        if used + need > avail {
+            break;
+        }
+        chosen.push(ln.as_str());
+        used += need;
+    }
+    if chosen.is_empty() {
+        String::new()
+    } else {
+        format!("{}{}{}", hdr, chosen.join("\n"), tail)
     }
 }
 
@@ -306,14 +363,12 @@ pub fn build_message(
         }
     }
 
-    let restore_files = std::env::var("AGY_REHYDRATE_RESTORE_FILES")
-        .map(|v| py_strip(&v) != "0")
-        .unwrap_or(true);
+    let file_mode = restore_files_mode();
     let redact_files = std::env::var("AGY_REHYDRATE_REDACT_FILES")
         .map(|v| py_strip(&v) != "0")
         .unwrap_or(true);
-    let (specs, mods, reads) = if restore_files {
-        eligible_files(segments, payload, redact_files, deadline)?
+    let (specs, mods, reads) = if file_mode != RestoreFilesMode::Off {
+        eligible_files(segments, payload, redact_files, file_mode, deadline)?
     } else {
         (Vec::new(), Vec::new(), Vec::new())
     };
@@ -332,6 +387,48 @@ pub fn build_message(
         if (specs.is_empty() && all_ws.is_empty()) || b <= 80 {
             return String::new();
         }
+        if file_mode == RestoreFilesMode::Pointers {
+            let mut ws_lines: Vec<String> = Vec::with_capacity(mods.len() + reads.len());
+            for (disp, _) in &mods {
+                ws_lines.push(format!("- [modified] `{}`", clean_inline(disp, 240)));
+            }
+            for (disp, _) in &reads {
+                ws_lines.push(format!("- [read] `{}`", clean_inline(disp, 240)));
+            }
+            let spec_lines: Vec<String> = specs
+                .iter()
+                .filter(|(_, summary)| !summary.is_empty())
+                .map(|(_, summary)| summary.clone())
+                .collect();
+            let s3_budget = if !ws_lines.is_empty() {
+                ((b as f64) * 0.52) as isize
+            } else {
+                b
+            };
+            let s3 = if !spec_lines.is_empty() {
+                render_pointer_sec(
+                    "## 3. Active Plans, Skills & Spec Pointers",
+                    &spec_lines,
+                    s3_budget,
+                    "Read exact ranges via read_file on demand.",
+                )
+            } else {
+                String::new()
+            };
+            let s4_budget = b - (u8len(&s3) as isize) - if !s3.is_empty() { 2 } else { 0 };
+            let s4 = if !ws_lines.is_empty() {
+                render_pointer_sec(
+                    "## 4. Active Workspace File Pointers",
+                    &ws_lines,
+                    s4_budget,
+                    "Raw source bodies omitted by default to keep post-compaction context lean; read exact ranges via read_file on demand.",
+                )
+            } else {
+                String::new()
+            };
+            return join_non_empty(&s3, &s4);
+        }
+
         let s4_full = if !all_ws.is_empty() {
             render_file_sec("## 4. Restored Active Workspace Files", &all_ws, b)
         } else {
@@ -360,7 +457,12 @@ pub fn build_message(
 
     let cf = r_chat(rem);
     let ff = r_files(rem);
-    let ct = ((rem as f64) * 0.52) as isize;
+    let chat_ratio = if file_mode == RestoreFilesMode::Pointers {
+        0.72
+    } else {
+        0.52
+    };
+    let ct = ((rem as f64) * chat_ratio) as isize;
 
     let (cp_s, fp_s) = if (u8len(&cf) as isize) + (u8len(&ff) as isize) + 2 <= rem {
         (cf, ff)

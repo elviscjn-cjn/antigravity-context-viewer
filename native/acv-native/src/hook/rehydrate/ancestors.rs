@@ -36,6 +36,7 @@ pub fn walk_ancestors(
     latest_tok: &str,
     state: &mut Map<String, Value>,
     deadline: Instant,
+    fallback_cwd: &str,
 ) -> Result<(Vec<Segment>, &'static str, bool), Abort> {
     let fork_mode = std::env::var("AGY_REHYDRATE_FORK_MODE")
         .unwrap_or_else(|_| "explicit".to_string());
@@ -152,7 +153,7 @@ pub fn walk_ancestors(
             break;
         }
 
-        let mut p_seg = stream_full(&p_full, None, "", need, false, deadline)?;
+        let mut p_seg = stream_full(&p_full, None, "", need, false, deadline, fallback_cwd)?;
         if p_seg.timed_out {
             segs.reverse();
             return Ok((segs, "timed_out", false));

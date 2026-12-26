@@ -24,6 +24,10 @@ const collector = fs.readFileSync(resolveRepoSource('meter-collector.js'), 'utf8
 const liveRuntime = files(collector, /const LIVE_RUNTIME_FILES = \[([\s\S]*?)\];/);
 const nativeInstaller = fs.readFileSync(resolveRepoSource('native-plugin-installer.js'), 'utf8');
 const nativePluginFiles = files(nativeInstaller, /const NATIVE_PLUGIN_FILES = \[([\s\S]*?)\];/);
+const requiredNativePluginFiles = files(nativeInstaller, /const REQUIRED_NATIVE_PLUGIN_FILES = Array\.from\(new Set\(\[([\s\S]*?)\]\)\);/);
+const rehydrateScriptsToPack = files(install, /const rehydrateScriptsToPack = \[([\s\S]*?)\];/);
+const watchBundleFiles = files(install, /const WATCH_BUNDLE_BUILD_FILES = Array\.from\(new Set\(\[([\s\S]*?)\]\)\)\.sort\(\);/);
+const installAllowedChanges = files(install, /const allowedChanges = \[([\s\S]*?)\]\.map\(/);
 const restoreSrc = fs.readFileSync(resolveRepoSource('restore.js'), 'utf8');
 const restoreAdditions = files(restoreSrc, /const additions = \[([\s\S]*?)\];/);
 const mandatoryRuntimeModules = [
@@ -86,6 +90,42 @@ for (const file of required) {
   if (!liveRuntime.includes(file)) throw new Error('Missing installer dependency in LIVE_RUNTIME_FILES. ' + file);
   if (!nativePluginFiles.includes(file)) throw new Error('Missing installer dependency in NATIVE_PLUGIN_FILES. ' + file);
   if (!restoreAdditions.includes(file)) throw new Error('Missing installer dependency in restore additions. ' + file);
+}
+const mandatoryHookSubdirAssets = Array.from(new Set([
+  'rehydrate/rehydrate_after_compact.py',
+  'rehydrate/empty_response_guard.py',
+  'rehydrate/silent_turn_nudge.py',
+  'autoguard/auto_guard_hook.js',
+  ...rehydrateScriptsToPack.map(name => `rehydrate/${name}`)
+]));
+for (const asset of mandatoryHookSubdirAssets) {
+  if (!fs.existsSync(resolveRepoSource(asset))) throw new Error('Missing hook subdir asset source. ' + asset);
+  if (asset.startsWith('rehydrate/')) {
+    const base = asset.slice('rehydrate/'.length);
+    if (!rehydrateScriptsToPack.includes(base)) throw new Error('Missing rehydrate script in install rehydrateScriptsToPack. ' + base);
+  }
+  if (!installAllowedChanges.includes(`dist/${asset}`)) throw new Error('Missing hook subdir asset in install allowedChanges. ' + asset);
+  if (!watchBundleFiles.includes(asset)) throw new Error('Missing hook subdir asset in install WATCH_BUNDLE_BUILD_FILES. ' + asset);
+  if (!common.includes(asset)) throw new Error('Missing hook subdir asset in COMMON_FILES. ' + asset);
+  if (!liveRuntime.includes(asset)) throw new Error('Missing hook subdir asset in LIVE_RUNTIME_FILES. ' + asset);
+  if (!nativePluginFiles.includes(asset)) throw new Error('Missing hook subdir asset in NATIVE_PLUGIN_FILES. ' + asset);
+  if (!requiredNativePluginFiles.includes(asset)) throw new Error('Missing hook subdir asset in REQUIRED_NATIVE_PLUGIN_FILES. ' + asset);
+}
+const manifestRehydrateAssets = Array.from(new Set([
+  ...common.filter(f => f.startsWith('rehydrate/') && f.endsWith('.py')),
+  ...liveRuntime.filter(f => f.startsWith('rehydrate/') && f.endsWith('.py')),
+  ...nativePluginFiles.filter(f => f.startsWith('rehydrate/') && f.endsWith('.py')),
+  ...requiredNativePluginFiles.filter(f => f.startsWith('rehydrate/') && f.endsWith('.py')),
+  ...watchBundleFiles.filter(f => f.startsWith('rehydrate/') && f.endsWith('.py'))
+]));
+for (const asset of manifestRehydrateAssets) {
+  const base = asset.slice('rehydrate/'.length);
+  if (!rehydrateScriptsToPack.includes(base)) throw new Error('Manifest rehydrate script missing from install rehydrateScriptsToPack. ' + asset);
+  if (!common.includes(asset)) throw new Error('Manifest rehydrate script missing from COMMON_FILES. ' + asset);
+  if (!liveRuntime.includes(asset)) throw new Error('Manifest rehydrate script missing from LIVE_RUNTIME_FILES. ' + asset);
+  if (!nativePluginFiles.includes(asset)) throw new Error('Manifest rehydrate script missing from NATIVE_PLUGIN_FILES. ' + asset);
+  if (!requiredNativePluginFiles.includes(asset)) throw new Error('Manifest rehydrate script missing from REQUIRED_NATIVE_PLUGIN_FILES. ' + asset);
+  if (!watchBundleFiles.includes(asset)) throw new Error('Manifest rehydrate script missing from WATCH_BUNDLE_BUILD_FILES. ' + asset);
 }
 for (const file of common) {
   if (!fs.existsSync(resolveRepoSource(file))) throw new Error('Missing release source. ' + file);

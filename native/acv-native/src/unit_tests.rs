@@ -13,7 +13,9 @@ use crate::hook::rehydrate::files::{
 use crate::hook::rehydrate::redact::redact;
 use crate::hook::rehydrate::render::{close_fences, open_fence};
 use crate::hook::rehydrate::scan::{anchor_digest, cp_uid, find_step_index_hint, parse_tok};
-use crate::hook::rehydrate::stream::{ERR_PREFIXES, MODIFY_TOOLS, PATH_KEYS, READ_TOOLS};
+use crate::hook::rehydrate::stream::{
+    BATCH_MODIFY_TOOLS, ERR_PREFIXES, MODIFY_TOOLS, PATH_KEYS, READ_TOOLS,
+};
 use crate::py::json::{parse_json_py, py_is_no_error, py_truthy};
 use crate::py::strs::{py_purepath_stem, py_purepath_suffix, py_splitlines, py_strip, u8slice};
 
@@ -244,6 +246,7 @@ fn test_constant_sets_match_python_source() {
 
     check("READ_TOOLS", READ_TOOLS);
     check("MODIFY_TOOLS", MODIFY_TOOLS);
+    check("BATCH_MODIFY_TOOLS", BATCH_MODIFY_TOOLS);
     check("PATH_KEYS", PATH_KEYS);
     check("ERR_PREFIXES", ERR_PREFIXES);
     check("BLOCKED_DIRS", BLOCKED_DIRS);
@@ -518,6 +521,7 @@ fn test_r9_06_bounded_line_reader_deadline_giant_line_and_incomplete_tail() {
         10,
         false,
         Instant::now() + Duration::from_secs(10),
+        "",
     )
     .unwrap();
     assert_eq!(seg.prompts, vec!["first complete".to_string()]);
@@ -561,6 +565,7 @@ fn test_r9_06_bounded_line_reader_deadline_giant_line_and_incomplete_tail() {
         4,
         true,
         Instant::now() + Duration::from_secs(10),
+        "",
     )
     .unwrap();
     assert!(!seg_giant.timed_out);
