@@ -450,7 +450,7 @@ test('work-steps-translator isolates cache by targetLang and cleanly re-scans on
 
   assert.equal(calls.length, 2);
   assert.equal(calls[1].targetLang, 'zh-TW');
-  assert.equal(stepText.nodeValue, '已运行 檢查啟動器記錄檔');
+  assert.equal(stepText.nodeValue, '已執行 檢查啟動器記錄檔');
   assert.equal(thoughtText.nodeValue, '正在檢查影片影格快取穩定性');
 
   activeLang = 'zh-CN';
