@@ -24,6 +24,7 @@
     "build:vscode": "node scripts/build-vscode.js",
     "check:locales": "node scripts/check-locales.js --check",
     "check:i18n-strict": "node scripts/check-i18n-strict.js",
+    "check:ui-theme": "node scripts/check-ui-theme-tokens.js",
     "check:clean": "node scripts/check-clean.js",
     "pretest": "node scripts/build-renderer.js",
     "test": "node scripts/run-tests.js && node scripts/check-clean.js --no-release",

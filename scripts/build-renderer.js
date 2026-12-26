@@ -901,12 +901,41 @@ function buildRenderer(options = {}) {
   };
 }
 
+function runNonBlockingUiThemeAdvisory({ strict = false } = {}) {
+  if (process.env.AG_SKIP_UI_THEME_WARN === '1') return { ok: true, skipped: true };
+  try {
+    const checker = require('./check-ui-theme-tokens');
+    if (!checker || typeof checker.auditUiThemeTokens !== 'function') return { ok: true, skipped: true };
+    const report = checker.auditUiThemeTokens({ rootDir, checkDocs: false });
+    if (report && report.ok === false && Array.isArray(report.violations) && report.violations.length > 0) {
+      console.warn(
+        `[UI 配色提醒] 检测到 ${report.violations.length} 处未接入 colors.js 配色引擎令牌的渲染层样式（不阻断本次开发预览构建；npm run check:ui-theme 与 npm test 将正式拦截）：`
+      );
+      for (const v of report.violations.slice(0, 5)) {
+        console.warn(`  - [${v.rule}] ${v.file}:${v.line} -> ${v.snippet}`);
+      }
+      if (report.violations.length > 5) {
+        console.warn(`  ... 其余 ${report.violations.length - 5} 处请运行 npm run check:ui-theme 查看详情`);
+      }
+      if (strict) {
+        process.exitCode = 1;
+      }
+    }
+    return report || { ok: true };
+  } catch {
+    return { ok: true, skipped: true };
+  }
+}
+
 if (require.main === module) {
   const targetIdx = process.argv.indexOf('--target');
   const isIdeArg = process.argv.includes('--ide')
     || process.argv.includes('--target=ide')
     || (targetIdx !== -1 && process.argv[targetIdx + 1] === 'ide');
   buildRenderer(isIdeArg ? { target: 'ide' } : {});
+  if (!isIdeArg) {
+    runNonBlockingUiThemeAdvisory({ strict: process.argv.includes('--strict-ui-theme') });
+  }
 }
 
-module.exports = { buildRenderer, packRendererLocaleBundles, assertNoTruncationMarker, IDE_EXCLUDED_RENDERER_MODULES, slimIdeJsSource, slimIdeHtmlSource };
+module.exports = { buildRenderer, packRendererLocaleBundles, assertNoTruncationMarker, IDE_EXCLUDED_RENDERER_MODULES, slimIdeJsSource, slimIdeHtmlSource, runNonBlockingUiThemeAdvisory };

@@ -539,7 +539,8 @@ const TEST_FILES = [
   'tests/meter-w51-code-collapse-lite-and-chevron-polish.test.js',
   'tests/meter-w52-shell-lite-mode-and-wheel-a11y.test.js',
   'tests/meter-w52-overlays-lite-focus-and-lightbox.test.js',
-  'tests/meter-w52-heatmap-splitfx-translator-parity.test.js'
+  'tests/meter-w52-heatmap-splitfx-translator-parity.test.js',
+  'tests/meter-sidebar-recent-submenu-theme-and-ui-gate.test.js'
 ];
 
 const extraArgs = process.argv.slice(2);
