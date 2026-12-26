@@ -16,6 +16,7 @@
   const DRAFTS_WILL_RECLAIM_EVENT = 'ag:composer-drafts-will-reclaim';
   const COMPOSER_DRAFTS_LOCAL_CACHE_KEY = 'ag_composer_drafts_cache_v1';
   const BOOKMARKS_CHANGED_EVENT = 'ag:session-bookmarks-changed';
+  const SIDEBAR_DECORATIONS_CHANGED_EVENT = 'ag:sidebar-decorations-changed';
 
   const KB_BYTES = 1024;
   const MB_BYTES = 1024 * 1024;
@@ -56,7 +57,8 @@
     filter: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>',
     refresh: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.3-6"/><polyline points="21 3 21 8.5 15.5 8.5"/></svg>',
     draft: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>',
-    bookmark: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>'
+    bookmark: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
+    prBadge: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>'
   });
 
   const PSEUDO_CONVERSATION_IDS = new Set(['default', '_new', 'new', 'home', 'null', 'undefined', '.', '..']);
@@ -242,7 +244,31 @@
       errBookmarksStoreReadFailed: '无法安全读取书签文件，已中止操作以防数据丢失',
       errBookmarksStoreCorrupted: '书签文件损坏且未能完成隔离备份，已中止写入以保护原文件',
       errBookmarksReclaimFailed: '书签清理操作未成功完成，请稍后重试',
-      errBookmarkRestorePathMismatch: '书签还原目标不在当前受管书签目录下，已拒绝还原'
+      errBookmarkRestorePathMismatch: '书签还原目标不在当前受管书签目录下，已拒绝还原',
+      decorBarLabel: '侧栏 PR 徽章缓存',
+      decorSummaryWithOrphans: '共 {count} 条缓存（{size}，含 {orphans} 条失效孤儿 {orphanSize}）',
+      decorSummaryClean: '共 {count} 条缓存（{size}，全部有效）',
+      decorSummaryEmpty: '暂无持久化 PR 徽章缓存',
+      pruneOrphanDecorBtn: '清理孤儿缓存 ({count})',
+      pruneOrphanDecorEmptyBtn: '无孤儿缓存',
+      pruneOrphanDecorTip: '清理已删除会话遗留的失效 PR 徽章缓存',
+      pruneOrphanDecorDisabledTip: '当前没有可清理的失效 PR 徽章缓存',
+      pruneOrphanDecorUnavailableTip: '当前无法可靠枚举全部活跃会话，已暂停孤儿缓存清理以保护数据',
+      clearAllDecorBtn: '清空全部缓存',
+      clearAllDecorConfirmBtn: '再次点击确认清空',
+      clearAllDecorTip: '清空全部持久化 PR 徽章缓存（需二次点击确认）',
+      clearAllDecorDisabledTip: '当前没有任何可清空的 PR 徽章缓存',
+      reclaimDecorBusy: '正在备份至回收保险箱并清理 PR 徽章缓存...',
+      reclaimOrphanDecorDoneMsg: '已清理 {count} 条失效孤儿 PR 徽章缓存（释放 {size}），已自动备份可一键还原',
+      reclaimAllDecorDoneMsg: '已清空全部 {count} 条 PR 徽章缓存（释放 {size}），已自动备份可一键还原',
+      reclaimDecorZeroMsg: '当前没有需要清理的 PR 徽章缓存',
+      restoreDecorDoneMsg: '已从备份保险箱还原 {count} 条 PR 徽章缓存（{size}）',
+      popoverDecorRow: 'PR 徽章缓存',
+      popoverDecorVal: '{count} 条 · {size}',
+      errDecorStoreReadFailed: '无法安全读取 PR 徽章缓存文件，已中止操作以防数据丢失',
+      errDecorStoreCorrupted: 'PR 徽章缓存文件损坏且未隔离，已中止写入以保护原文件',
+      errDecorReclaimFailed: 'PR 徽章缓存清理未完成，请稍后重试',
+      errDecorRestorePathMismatch: 'PR 徽章缓存还原目标不在当前受管状态下，已拒绝还原'
     }),
     'zh-TW': Object.freeze({
       pillAria: '目前對話本機磁碟佔用 {size}',
@@ -407,7 +433,31 @@
       errBookmarksStoreReadFailed: '無法安全讀取書籤檔案，已中止操作以防資料遺失',
       errBookmarksStoreCorrupted: '書籤檔案格式損毀且未能完成隔離備份，已中止寫入以保護原檔案',
       errBookmarksReclaimFailed: '書籤清理操作未完成，請稍後重試',
-      errBookmarkRestorePathMismatch: '書籤還原目標不在目前受管書籤目錄下，已拒絕還原'
+      errBookmarkRestorePathMismatch: '書籤還原目標不在目前受管書籤目錄下，已拒絕還原',
+      decorBarLabel: '側欄 PR 徽章快取',
+      decorSummaryWithOrphans: '共 {count} 筆快取（{size}，含 {orphans} 筆失效孤兒 {orphanSize}）',
+      decorSummaryClean: '共 {count} 筆快取（{size}，全部有效）',
+      decorSummaryEmpty: '暫無持久化 PR 徽章快取',
+      pruneOrphanDecorBtn: '清理孤兒快取 ({count})',
+      pruneOrphanDecorEmptyBtn: '無孤兒快取',
+      pruneOrphanDecorTip: '清理已刪除工作階段遺留的失效 PR 徽章快取',
+      pruneOrphanDecorDisabledTip: '目前沒有可清理的失效 PR 徽章快取',
+      pruneOrphanDecorUnavailableTip: '目前無法可靠列舉全部活躍工作階段，已暫停孤兒快取清理以保護資料',
+      clearAllDecorBtn: '清空全部快取',
+      clearAllDecorConfirmBtn: '再次點擊確認清空',
+      clearAllDecorTip: '清空全部持久化 PR 徽章快取（需二次點擊確認）',
+      clearAllDecorDisabledTip: '目前沒有任何可清空的 PR 徽章快取',
+      reclaimDecorBusy: '正在備份至回收保險箱並清理 PR 徽章快取...',
+      reclaimOrphanDecorDoneMsg: '已清理 {count} 筆失效孤兒 PR 徽章快取（釋放 {size}），已自動備份可一鍵還原',
+      reclaimAllDecorDoneMsg: '已清空全部 {count} 筆 PR 徽章快取（釋放 {size}），已自動備份可一鍵還原',
+      reclaimDecorZeroMsg: '目前沒有需要清理的 PR 徽章快取',
+      restoreDecorDoneMsg: '已從備份保險箱還原 {count} 筆 PR 徽章快取（{size}）',
+      popoverDecorRow: 'PR 徽章快取',
+      popoverDecorVal: '{count} 筆 · {size}',
+      errDecorStoreReadFailed: '無法安全讀取 PR 徽章快取檔案，已中止操作以防資料遺失',
+      errDecorStoreCorrupted: 'PR 徽章快取檔案損毀且未隔離，已中止寫入以保護原檔案',
+      errDecorReclaimFailed: 'PR 徽章快取清理未完成，請稍後重試',
+      errDecorRestorePathMismatch: 'PR 徽章快取還原目標不在目前受管目錄下，已拒絕還原'
     }),
     en: Object.freeze({
       pillAria: 'Current session local storage {size}',
@@ -572,7 +622,31 @@
       errBookmarksStoreReadFailed: 'Could not safely read bookmarks store; operation aborted to prevent data loss',
       errBookmarksStoreCorrupted: 'Bookmarks file is corrupted and unquarantined; write aborted to protect original file',
       errBookmarksReclaimFailed: 'Bookmarks cleanup did not complete; please retry later',
-      errBookmarkRestorePathMismatch: 'Bookmark restore target is outside the active managed state folder'
+      errBookmarkRestorePathMismatch: 'Bookmark restore target is outside the active managed state folder',
+      decorBarLabel: 'Sidebar PR Badge Cache',
+      decorSummaryWithOrphans: '{count} cached ({size}, {orphans} orphans {orphanSize})',
+      decorSummaryClean: '{count} cached ({size}, all active)',
+      decorSummaryEmpty: 'No persisted PR badge cache',
+      pruneOrphanDecorBtn: 'Prune Orphans ({count})',
+      pruneOrphanDecorEmptyBtn: 'No Orphans',
+      pruneOrphanDecorTip: 'Clean stale PR badge cache left over from deleted sessions',
+      pruneOrphanDecorDisabledTip: 'No stale PR badge cache to clean',
+      pruneOrphanDecorUnavailableTip: 'Cannot reliably enumerate all active sessions; orphan cache cleanup paused to protect data',
+      clearAllDecorBtn: 'Clear All Cache',
+      clearAllDecorConfirmBtn: 'Click Again to Clear',
+      clearAllDecorTip: 'Clear all persisted PR badge cache (requires a second click to confirm)',
+      clearAllDecorDisabledTip: 'No persisted PR badge cache to clear',
+      reclaimDecorBusy: 'Backing up to vault and cleaning PR badge cache...',
+      reclaimOrphanDecorDoneMsg: 'Pruned {count} orphan PR badge cache entries ({size} reclaimed); undoable backup saved',
+      reclaimAllDecorDoneMsg: 'Cleared all {count} PR badge cache entries ({size} reclaimed); undoable backup saved',
+      reclaimDecorZeroMsg: 'No PR badge cache needed cleanup',
+      restoreDecorDoneMsg: 'Restored {count} PR badge cache entries ({size}) from backup vault',
+      popoverDecorRow: 'PR Badge Cache',
+      popoverDecorVal: '{count} items · {size}',
+      errDecorStoreReadFailed: 'Could not safely read PR badge cache store; operation aborted to prevent data loss',
+      errDecorStoreCorrupted: 'PR badge cache file is corrupted and unquarantined; write aborted to protect original file',
+      errDecorReclaimFailed: 'PR badge cache cleanup did not complete; please retry later',
+      errDecorRestorePathMismatch: 'PR badge cache restore target is outside the active managed state folder'
     })
   });
 
@@ -590,6 +664,10 @@
     BOOKMARKS_RECLAIM_FAILED: 'errBookmarksReclaimFailed',
     BOOKMARKS_PRUNE_FAILED: 'errBookmarksReclaimFailed',
     BOOKMARK_RESTORE_PATH_MISMATCH: 'errBookmarkRestorePathMismatch',
+    DECORATIONS_STORE_READ_FAILED: 'errDecorStoreReadFailed',
+    DECORATIONS_STORE_CORRUPTED_UNQUARANTINED: 'errDecorStoreCorrupted',
+    DECORATIONS_RECLAIM_FAILED: 'errDecorReclaimFailed',
+    DECORATIONS_RESTORE_PATH_MISMATCH: 'errDecorRestorePathMismatch',
     RECLAIM_IN_PROGRESS: 'errReclaimInProgress',
     VAULT_OPERATION_IN_PROGRESS: 'errVaultOperationInProgress',
     TX_RESTORE_IN_PROGRESS: 'errTxRestoreInProgress',
@@ -630,6 +708,8 @@
     draft_read_failed: 'errDraftSnapshotReadFailed',
     bookmarks_read_failed: 'errBookmarksStoreReadFailed',
     session_bookmarks_failed: 'errBookmarksReclaimFailed',
+    sidebar_decorations_read_failed: 'errDecorStoreReadFailed',
+    sidebar_decorations_failed: 'errDecorReclaimFailed',
     session_storage_operation_failed: 'errOperationFailed',
     session_storage_reclaim_failed: 'errOperationFailed',
     session_storage_stats_failed: 'errOperationFailed'
@@ -2515,6 +2595,7 @@
       popoverDraftBusy: false,
       clearDraftsArmed: false,
       clearBookmarksArmed: false,
+      clearDecorArmed: false,
       renderedCurrentDraftSig: '',
       renderedCurrentDraftKind: '',
       lastTxId: '',
@@ -2524,6 +2605,7 @@
     let copiedResetTimer = null;
     let clearDraftsArmTimer = null;
     let clearBookmarksArmTimer = null;
+    let clearDecorArmTimer = null;
 
     function resetClearDraftsArm() {
       modalState.clearDraftsArmed = false;
@@ -2538,6 +2620,14 @@
       if (clearBookmarksArmTimer) {
         clearTimeout(clearBookmarksArmTimer);
         clearBookmarksArmTimer = null;
+      }
+    }
+
+    function resetClearDecorArm() {
+      modalState.clearDecorArmed = false;
+      if (clearDecorArmTimer) {
+        clearTimeout(clearDecorArmTimer);
+        clearDecorArmTimer = null;
       }
     }
 
@@ -2633,6 +2723,20 @@
           win.dispatchEvent(new CustomEvent(BOOKMARKS_CHANGED_EVENT, { detail }));
         } else {
           win.dispatchEvent({ type: BOOKMARKS_CHANGED_EVENT, detail });
+        }
+      } catch { }
+    }
+
+    function emitDecorationsChanged(detail = {}) {
+      try {
+        if (!win || typeof win.dispatchEvent !== 'function') return;
+        const payload = detail && typeof detail === 'object' ? { ...detail } : {};
+        if (typeof win.CustomEvent === 'function') {
+          win.dispatchEvent(new win.CustomEvent(SIDEBAR_DECORATIONS_CHANGED_EVENT, { detail: payload }));
+        } else if (typeof CustomEvent === 'function') {
+          win.dispatchEvent(new CustomEvent(SIDEBAR_DECORATIONS_CHANGED_EVENT, { detail: payload }));
+        } else {
+          win.dispatchEvent({ type: SIDEBAR_DECORATIONS_CHANGED_EVENT, detail: payload });
         }
       } catch { }
     }
@@ -3557,6 +3661,17 @@
                 : []
             }
           : (storageSnapshot.pluginStorage?.bookmarks || null),
+        sidebarDecorations: rawPluginStorage.sidebarDecorations && typeof rawPluginStorage.sidebarDecorations === 'object'
+          ? {
+              ...rawPluginStorage.sidebarDecorations,
+              bySession: rawPluginStorage.sidebarDecorations.bySession && typeof rawPluginStorage.sidebarDecorations.bySession === 'object'
+                ? { ...rawPluginStorage.sidebarDecorations.bySession }
+                : {},
+              orphanSessionIds: Array.isArray(rawPluginStorage.sidebarDecorations.orphanSessionIds)
+                ? rawPluginStorage.sidebarDecorations.orphanSessionIds.slice()
+                : []
+            }
+          : (storageSnapshot.pluginStorage?.sidebarDecorations || null),
         files: Array.isArray(rawPluginStorage.files)
           ? rawPluginStorage.files.map((f) => ({ ...f }))
           : (Array.isArray(storageSnapshot.pluginStorage?.files) ? storageSnapshot.pluginStorage.files.map((f) => ({ ...f })) : [])
@@ -3576,12 +3691,18 @@
       for (const [k, v] of Object.entries(bookmarksBySession)) {
         bookmarksByLower.set(k.toLowerCase(), v);
       }
+      const decorBySession = normalized.sidebarDecorations?.bySession || {};
+      const decorByLower = new Map();
+      for (const [k, v] of Object.entries(decorBySession)) {
+        decorByLower.set(k.toLowerCase(), v);
+      }
       const nextSessions = storageSnapshot.sessions.map((s) => {
         if (!s || !s.conversationId) return s;
         const cid = String(s.conversationId);
         const lower = cid.toLowerCase();
         const drEntry = draftsBySession[cid] || draftsByLower.get(lower) || null;
         const bmEntry = bookmarksBySession[cid] || bookmarksByLower.get(lower) || null;
+        const decEntry = decorBySession[cid] || decorByLower.get(lower) || null;
         return {
           ...s,
           ...(normalized.drafts ? {
@@ -3596,6 +3717,10 @@
           ...(normalized.bookmarks ? {
             bookmarkCount: Number(bmEntry?.count) || 0,
             bookmarkBytes: Number(bmEntry?.bytes) || 0
+          } : {}),
+          ...(normalized.sidebarDecorations ? {
+            decorationCount: Number(decEntry?.count) || 0,
+            decorationBytes: Number(decEntry?.bytes) || 0
           } : {})
         };
       });
@@ -3823,6 +3948,27 @@
         popoverEl.appendChild(bmRow);
       }
 
+      const sessDecorCount = Math.max(0, Number(sessStats.decorationCount) || 0);
+      if (sessDecorCount > 0) {
+        const decRow = doc.createElement('div');
+        decRow.className = 'ag-st-plugin-row';
+        decRow.setAttribute('data-testid', 'ag-topbar-storage-decor-row');
+        const decLeft = doc.createElement('span');
+        decLeft.className = 'ag-st-plugin-row-left';
+        decLeft.innerHTML = `${SVG_ICONS.prBadge}<span></span>`;
+        const decLeftLabel = decLeft.querySelector('span');
+        if (decLeftLabel) decLeftLabel.textContent = copy.popoverDecorRow;
+        const decVal = doc.createElement('span');
+        decVal.className = 'ag-st-cat-val';
+        decVal.textContent = formatTemplate(copy.popoverDecorVal, {
+          count: sessDecorCount,
+          size: formatFullBytes(Number(sessStats.decorationBytes) || 0)
+        });
+        decRow.appendChild(decLeft);
+        decRow.appendChild(decVal);
+        popoverEl.appendChild(decRow);
+      }
+
       const openBtn = doc.createElement('button');
       openBtn.type = 'button';
       openBtn.id = 'ag-topbar-open-cleanup-btn';
@@ -3997,6 +4143,7 @@
         }
         resetClearDraftsArm();
         resetClearBookmarksArm();
+        resetClearDecorArm();
       }
       lastRenderedTopbarSessionId = effectiveCid;
       const allowDraftQuickClear = Boolean(
@@ -4013,7 +4160,7 @@
         && topbarWrap.isConnected !== false
         && (paneToolbar ? topbarWrap.parentElement === paneToolbar : (topbarWrap.parentElement === header || nodeContainsSafe(header, topbarWrap)))
       );
-      const pillSig = `${effectiveCid}|${theme}|${currentLang}|${totalBytes}|${Number(sessStats.fileCount) || 0}|${Number(sessStats.transcriptBytes) || 0}|${Number(sessStats.mediaBytes) || 0}|${Number(sessStats.tempSystemBytes) || 0}|${Number(sessStats.artifactOtherBytes) || 0}|${Number(sessStats.reclaimableBytes) || 0}|${Number(sessStats.draftCount) || 0}|${Number(sessStats.draftBytes) || 0}|${Number(sessStats.draftAttachmentCount) || 0}|${Number(sessStats.bookmarkCount) || 0}|${Number(sessStats.bookmarkBytes) || 0}|${allowDraftQuickClear ? 1 : 0}|${modalState.popoverDraftBusy ? 1 : 0}|${modalState.busy ? 1 : 0}`;
+      const pillSig = `${effectiveCid}|${theme}|${currentLang}|${totalBytes}|${Number(sessStats.fileCount) || 0}|${Number(sessStats.transcriptBytes) || 0}|${Number(sessStats.mediaBytes) || 0}|${Number(sessStats.tempSystemBytes) || 0}|${Number(sessStats.artifactOtherBytes) || 0}|${Number(sessStats.reclaimableBytes) || 0}|${Number(sessStats.draftCount) || 0}|${Number(sessStats.draftBytes) || 0}|${Number(sessStats.draftAttachmentCount) || 0}|${Number(sessStats.bookmarkCount) || 0}|${Number(sessStats.bookmarkBytes) || 0}|${Number(sessStats.decorationCount) || 0}|${Number(sessStats.decorationBytes) || 0}|${allowDraftQuickClear ? 1 : 0}|${modalState.popoverDraftBusy ? 1 : 0}|${modalState.busy ? 1 : 0}`;
       if (alreadyInTargetHost && topbarPopover && topbarPopover.isConnected !== false && topbarWrap._lastPillSig === pillSig) {
         if (topbarPopover.getAttribute('data-open') === 'true') positionTopbarPopover();
         return topbarWrap;
@@ -4420,6 +4567,7 @@
       clearCurrentDraftBtn.addEventListener('click', () => {
         resetClearDraftsArm();
         resetClearBookmarksArm();
+        resetClearDecorArm();
         const target = resolveActiveDraftTarget();
         if (!target) {
           if (modalState.renderedCurrentDraftSig) {
@@ -4450,6 +4598,7 @@
       pruneOrphanDraftsBtn.addEventListener('click', () => {
         resetClearDraftsArm();
         resetClearBookmarksArm();
+        resetClearDecorArm();
         handleReclaimDrafts('orphans');
       });
       draftsActions.appendChild(pruneOrphanDraftsBtn);
@@ -4462,6 +4611,7 @@
       clearAllDraftsBtn.addEventListener('click', () => {
         if (modalState.busy) return;
         resetClearBookmarksArm();
+        resetClearDecorArm();
         if (!modalState.clearDraftsArmed) {
           modalState.clearDraftsArmed = true;
           if (clearDraftsArmTimer) clearTimeout(clearDraftsArmTimer);
@@ -4511,6 +4661,7 @@
       pruneOrphansBtn.addEventListener('click', () => {
         resetClearDraftsArm();
         resetClearBookmarksArm();
+        resetClearDecorArm();
         handleReclaimBookmarks('orphans');
       });
       pluginActions.appendChild(pruneOrphansBtn);
@@ -4523,6 +4674,7 @@
       clearAllBookmarksBtn.addEventListener('click', () => {
         if (modalState.busy) return;
         resetClearDraftsArm();
+        resetClearDecorArm();
         if (!modalState.clearBookmarksArmed) {
           modalState.clearBookmarksArmed = true;
           if (clearBookmarksArmTimer) clearTimeout(clearBookmarksArmTimer);
@@ -4544,6 +4696,69 @@
 
       pluginBar.appendChild(pluginActions);
       drawer.appendChild(pluginBar);
+
+      const decorBar = doc.createElement('div');
+      decorBar.id = 'ag-scc-plugin-decorations-bar';
+      decorBar.className = 'ag-scc-plugin-bar ag-scc-plugin-decorations-bar';
+
+      const decorLeft = doc.createElement('div');
+      decorLeft.className = 'ag-scc-plugin-left';
+      const decorTitle = doc.createElement('span');
+      decorTitle.className = 'ag-scc-plugin-title';
+      decorTitle.innerHTML = `${SVG_ICONS.prBadge}<span></span>`;
+      const decorTitleSpan = decorTitle.querySelector('span');
+      const decorMeta = doc.createElement('span');
+      decorMeta.id = 'ag-scc-plugin-decorations-summary';
+      decorMeta.className = 'ag-scc-plugin-meta';
+      decorLeft.appendChild(decorTitle);
+      decorLeft.appendChild(decorMeta);
+      decorBar.appendChild(decorLeft);
+
+      const decorActions = doc.createElement('div');
+      decorActions.className = 'ag-scc-plugin-actions';
+
+      const pruneOrphanDecorBtn = doc.createElement('button');
+      pruneOrphanDecorBtn.type = 'button';
+      pruneOrphanDecorBtn.id = 'ag-scc-prune-orphan-decorations-btn';
+      pruneOrphanDecorBtn.className = 'ag-scc-chip-btn';
+      pruneOrphanDecorBtn.addEventListener('click', () => {
+        resetClearDraftsArm();
+        resetClearBookmarksArm();
+        resetClearDecorArm();
+        handleReclaimDecorations('orphans');
+      });
+      decorActions.appendChild(pruneOrphanDecorBtn);
+
+      const clearAllDecorBtn = doc.createElement('button');
+      clearAllDecorBtn.type = 'button';
+      clearAllDecorBtn.id = 'ag-scc-clear-all-decorations-btn';
+      clearAllDecorBtn.className = 'ag-scc-chip-btn';
+      clearAllDecorBtn.setAttribute('data-tone', 'danger');
+      clearAllDecorBtn.addEventListener('click', () => {
+        if (modalState.busy) return;
+        resetClearDraftsArm();
+        resetClearBookmarksArm();
+        if (!modalState.clearDecorArmed) {
+          modalState.clearDecorArmed = true;
+          if (clearDecorArmTimer) clearTimeout(clearDecorArmTimer);
+          clearDecorArmTimer = setTimeout(() => {
+            clearDecorArmTimer = null;
+            modalState.clearDecorArmed = false;
+            if (!disposed && modalRoot && modalRoot.isConnected !== false) {
+              renderCleanupModalContents();
+            }
+          }, 5000);
+          clearDecorArmTimer?.unref?.();
+          renderCleanupModalContents();
+          return;
+        }
+        resetClearDecorArm();
+        handleReclaimDecorations('all');
+      });
+      decorActions.appendChild(clearAllDecorBtn);
+
+      decorBar.appendChild(decorActions);
+      drawer.appendChild(decorBar);
 
       const toolbar = doc.createElement('div');
       toolbar.className = 'ag-scc-toolbar';
@@ -4741,6 +4956,11 @@
         pluginMeta,
         pruneOrphansBtn,
         clearAllBookmarksBtn,
+        decorBar,
+        decorTitleSpan,
+        decorMeta,
+        pruneOrphanDecorBtn,
+        clearAllDecorBtn,
         sortButtons,
         searchInput,
         selectAllBtn,
@@ -5100,6 +5320,84 @@
                 ? copy.errBusyOrUnavailable
                 : (hasAnyBookmarks ? copy.clearAllBookmarksTip : copy.clearAllBookmarksDisabledTip));
             modalRefs.clearAllBookmarksBtn.setAttribute('title', bmClearTip);
+          }
+        }
+      }
+
+      if (modalRefs.decorBar) {
+        const ps = storageSnapshot.pluginStorage || null;
+        const decInfo = ps && ps.sidebarDecorations ? ps.sidebarDecorations : null;
+        const decCount = Math.max(0, Number(decInfo?.totalCount) || 0);
+        const decBytes = Math.max(0, Number(decInfo?.bytes) || 0);
+        const decExists = Boolean(decInfo?.exists);
+        const decOrphanCount = Math.max(0, Number(decInfo?.orphanCount) || 0);
+        const decOrphanBytes = Math.max(0, Number(decInfo?.orphanBytes) || 0);
+        const decOrphanUnavailable = Boolean(decInfo?.orphanDetectionUnavailable);
+        const canReclaimBackend = typeof options.onReclaimStorage === 'function';
+
+        if (modalRefs.decorTitleSpan) modalRefs.decorTitleSpan.textContent = copy.decorBarLabel;
+        if (modalRefs.decorMeta) {
+          if (decOrphanCount > 0) {
+            modalRefs.decorMeta.textContent = formatTemplate(copy.decorSummaryWithOrphans, {
+              count: decCount,
+              size: formatFullBytes(decBytes),
+              orphans: decOrphanCount,
+              orphanSize: formatFullBytes(decOrphanBytes)
+            });
+          } else if (decCount > 0) {
+            modalRefs.decorMeta.textContent = formatTemplate(copy.decorSummaryClean, {
+              count: decCount,
+              size: formatFullBytes(decBytes)
+            });
+          } else {
+            modalRefs.decorMeta.textContent = copy.decorSummaryEmpty;
+          }
+          modalRefs.decorMeta.setAttribute('title', modalRefs.decorMeta.textContent);
+        }
+        if (modalRefs.pruneOrphanDecorBtn) {
+          const hasOrphanDecWork = !decOrphanUnavailable && decOrphanCount > 0;
+          modalRefs.pruneOrphanDecorBtn.disabled = modalState.busy || !canReclaimBackend || !hasOrphanDecWork;
+          modalRefs.pruneOrphanDecorBtn.textContent = decOrphanCount > 0
+            ? formatTemplate(copy.pruneOrphanDecorBtn, { count: decOrphanCount })
+            : copy.pruneOrphanDecorEmptyBtn;
+          if (hasOrphanDecWork) {
+            modalRefs.pruneOrphanDecorBtn.setAttribute('data-active', 'true');
+            modalRefs.pruneOrphanDecorBtn.setAttribute(
+              'title',
+              modalState.busy
+                ? copy.reclaimDecorBusy
+                : (!canReclaimBackend ? copy.errBusyOrUnavailable : copy.pruneOrphanDecorTip)
+            );
+          } else {
+            modalRefs.pruneOrphanDecorBtn.removeAttribute('data-active');
+            const decOrphanTip = modalState.busy
+              ? copy.reclaimDecorBusy
+              : (!canReclaimBackend
+                ? copy.errBusyOrUnavailable
+                : (decOrphanUnavailable ? copy.pruneOrphanDecorUnavailableTip : copy.pruneOrphanDecorDisabledTip));
+            modalRefs.pruneOrphanDecorBtn.setAttribute('title', decOrphanTip);
+          }
+        }
+        if (modalRefs.clearAllDecorBtn) {
+          const hasAnyDecor = decCount > 0 || decExists;
+          if (!hasAnyDecor && modalState.clearDecorArmed) {
+            resetClearDecorArm();
+          }
+          modalRefs.clearAllDecorBtn.disabled = modalState.busy || !canReclaimBackend || !hasAnyDecor;
+          modalRefs.clearAllDecorBtn.textContent = modalState.clearDecorArmed
+            ? copy.clearAllDecorConfirmBtn
+            : copy.clearAllDecorBtn;
+          if (modalState.clearDecorArmed) {
+            modalRefs.clearAllDecorBtn.setAttribute('data-armed', 'true');
+            modalRefs.clearAllDecorBtn.setAttribute('title', copy.clearAllDecorConfirmBtn);
+          } else {
+            modalRefs.clearAllDecorBtn.removeAttribute('data-armed');
+            const decClearTip = modalState.busy
+              ? copy.reclaimDecorBusy
+              : (!canReclaimBackend
+                ? copy.errBusyOrUnavailable
+                : (hasAnyDecor ? copy.clearAllDecorTip : copy.clearAllDecorDisabledTip));
+            modalRefs.clearAllDecorBtn.setAttribute('title', decClearTip);
           }
         }
       }
@@ -5894,6 +6192,74 @@
       }
     }
 
+    async function handleReclaimDecorations(mode = 'orphans') {
+      if (disposed || modalState.busy || modalState.popoverDraftBusy || typeof options.onReclaimStorage !== 'function') return;
+      const copy = getCopy();
+      modalState.busy = true;
+      modalState.feedbackText = copy.reclaimDecorBusy;
+      renderCleanupModalContents();
+
+      try {
+        const res = await Promise.resolve(options.onReclaimStorage({
+          action: 'reclaimSidebarDecorations',
+          mode: mode === 'all' ? 'all' : 'orphans',
+          confirmed: true
+        }));
+        if (disposed) return;
+        modalState.busy = false;
+        if (res && res.ok) {
+          const removedCount = Math.max(0, Number(res.removedCount) || 0);
+          const reclaimedBytes = Math.max(0, Number(res.reclaimedBytes) || 0);
+          const removedSessionIds = Array.isArray(res.removedSessionIds) ? res.removedSessionIds : [];
+          modalState.lastTxId = String(res.txId || '');
+          const appliedInPlace = Boolean(
+            res.pluginStorage
+            && typeof res.pluginStorage === 'object'
+            && applyPluginStorageToSnapshot(res.pluginStorage)
+          );
+          if (removedCount > 0 || reclaimedBytes > 0 || res.sidebarDecorationsChanged === true) {
+            modalState.feedbackText = formatTemplate(
+              mode === 'all' ? copy.reclaimAllDecorDoneMsg : copy.reclaimOrphanDecorDoneMsg,
+              { count: removedCount, size: formatFullBytes(reclaimedBytes) }
+            );
+            emitDecorationsChanged({
+              mode: mode === 'all' ? 'all' : 'orphans',
+              clearedAll: mode === 'all',
+              restored: false,
+              removedCount,
+              removedSessionIds,
+              clearedAt: Number(res.clearedAt) || Date.now(),
+              reason: mode === 'all' ? 'storage-clear-all' : 'storage-prune-orphans'
+            });
+          } else {
+            modalState.feedbackText = copy.reclaimDecorZeroMsg;
+          }
+          if (!appliedInPlace || storageSnapshot.sessions.length === 0) {
+            await refreshStatsFromProvider({ force: true });
+            if (disposed) return;
+          } else {
+            syncTopbarPill();
+          }
+        } else {
+          modalState.lastTxId = '';
+          modalState.feedbackText = formatTemplate(copy.reclaimErrorMsg, {
+            reason: resolveLocalizedStorageErrorReason(res, copy, resolveLangNow())
+          });
+        }
+      } catch (err) {
+        if (disposed) return;
+        modalState.busy = false;
+        modalState.lastTxId = '';
+        modalState.feedbackText = formatTemplate(copy.reclaimErrorMsg, {
+          reason: resolveLocalizedStorageErrorReason(err, copy, resolveLangNow())
+        });
+      }
+
+      if (!disposed && modalRoot && modalRoot.isConnected !== false) {
+        renderCleanupModalContents();
+      }
+    }
+
     async function handleExecuteReclaim() {
       if (disposed || modalState.busy || typeof options.onReclaimStorage !== 'function') return;
       const ids = Array.from(modalState.selectedIds);
@@ -5958,15 +6324,21 @@
           modalState.lastTxId = '';
           const restoredDraftScopeKeys = Array.isArray(res.restoredDraftScopeKeys) ? res.restoredDraftScopeKeys : null;
           const restoredBookmarks = Array.isArray(res.restoredBookmarks) ? res.restoredBookmarks : null;
+          const restoredDecorations = res.sidebarDecorationsChanged === true;
           const restoredSessionsCount = Array.isArray(res.restoredSessions) ? res.restoredSessions.length : 0;
-          if (restoredDraftScopeKeys && !restoredBookmarks && restoredSessionsCount === 0) {
+          if (restoredDraftScopeKeys && !restoredBookmarks && !restoredDecorations && restoredSessionsCount === 0) {
             modalState.feedbackText = formatTemplate(copy.restoreDraftsDoneMsg, {
               count: Number(res.restoredDraftCount) || restoredDraftScopeKeys.length,
               size: formatFullBytes(res.restoredBytes || 0)
             });
-          } else if (restoredBookmarks && !restoredDraftScopeKeys && restoredSessionsCount === 0) {
+          } else if (restoredBookmarks && !restoredDraftScopeKeys && !restoredDecorations && restoredSessionsCount === 0) {
             modalState.feedbackText = formatTemplate(copy.restoreBookmarksDoneMsg, {
               count: Number(res.restoredBookmarkCount) || restoredBookmarks.length,
+              size: formatFullBytes(res.restoredBytes || 0)
+            });
+          } else if (restoredDecorations && !restoredDraftScopeKeys && !restoredBookmarks && restoredSessionsCount === 0) {
+            modalState.feedbackText = formatTemplate(copy.restoreDecorDoneMsg, {
+              count: Number(res.restoredDecorationCount) || 0,
               size: formatFullBytes(res.restoredBytes || 0)
             });
           } else {
@@ -5987,6 +6359,15 @@
           }
           if (restoredBookmarks) {
             emitBookmarksChanged(restoredBookmarks, 'storage-restore');
+          }
+          if (restoredDecorations) {
+            emitDecorationsChanged({
+              mode: 'restore',
+              clearedAll: false,
+              restored: true,
+              restoredCount: Number(res.restoredDecorationCount) || 0,
+              reason: 'storage-restore'
+            });
           }
           const appliedPluginInPlace = Boolean(
             restoredSessionsCount === 0
@@ -6114,6 +6495,7 @@
       clearRescanVisualTimers();
       resetClearDraftsArm();
       resetClearBookmarksArm();
+      resetClearDecorArm();
       if (keydownHandler && doc && typeof doc.removeEventListener === 'function') {
         try { doc.removeEventListener('keydown', keydownHandler, true); } catch { }
       }
@@ -6623,6 +7005,7 @@
       clearRescanVisualTimers();
       resetClearDraftsArm();
       resetClearBookmarksArm();
+      resetClearDecorArm();
       closeCleanupCenter({ restoreFocus: false });
       removeTopbarPill();
       removeAllSidebarBadges();

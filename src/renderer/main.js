@@ -52899,6 +52899,37 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     activeDisposers.add(disposeSidebarStatusHook);
     earlyDisposeHooks.push(disposeSidebarStatusHook);
   }
+  const resolveSidebarDecorationAccountScopeKey = () => {
+    try {
+      const qScope = (typeof quotaState !== 'undefined' && quotaState?.accountScopeKey) ? String(quotaState.accountScopeKey).trim() : '';
+      if (qScope && qScope !== 'anonymous') return qScope;
+    } catch { }
+    try {
+      const rawScope = ANTIGRAVITY_TOKEN_DATA?.rawPayload?.accountScopeKey ? String(ANTIGRAVITY_TOKEN_DATA.rawPayload.accountScopeKey).trim() : '';
+      if (rawScope && rawScope !== 'anonymous') return rawScope;
+    } catch { }
+    try {
+      const ovScope = accountsUiState?.overview?.activeAccountScopeKey ? String(accountsUiState.overview.activeAccountScopeKey).trim() : '';
+      if (ovScope && ovScope !== 'anonymous') return ovScope;
+    } catch { }
+    return '';
+  };
+  const invokeSidebarDecorationsBackend = async (payload = {}) => {
+    try {
+      const apiObj = typeof window !== 'undefined' ? window.contextMeterAPI : null;
+      const ipcFn = typeof apiObj?.sidebarDecorationsAction === 'function'
+        ? () => apiObj.sidebarDecorationsAction(payload || {})
+        : null;
+      const res = await callBackendWithPriority({
+        ipcCall: ipcFn,
+        liveRoute: '/sidebar-decorations-action',
+        liveBody: payload || {}
+      });
+      return res?.result || { ok: false, error: 'backend_unavailable' };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'invoke_failed' };
+    }
+  };
   const mountSidebarRecentCtrl = () => {
     if (!SIDEBAR_RECENT_MOD || typeof SIDEBAR_RECENT_MOD.createSidebarRecentController !== 'function') return null;
     try { sidebarRecentCtrl?.dispose?.(); } catch { }
@@ -52915,6 +52946,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       collapsed: sidebarRecentCollapsed,
       statusIconEnabled: sidebarStatusIconEnabled,
       statusReserveSpace: sidebarStatusReserveSpace,
+      decorationsBackend: invokeSidebarDecorationsBackend,
+      getAccountScopeKey: resolveSidebarDecorationAccountScopeKey,
       readStatusMap: () => readSessionStatusMap(),
       getArchivedSessionIds: () => resolveKnownArchivedSessionIds(),
       getCollectorSessionMeta: () => resolveCollectorSessionMetaMap(),
@@ -55840,6 +55873,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     quotaCommittedGeneration = commitGen;
     if (activeAcc.accountScopeKey && activeAcc.accountScopeKey !== 'anonymous' && !quotaState.accountScopeKey) {
       quotaState.accountScopeKey = activeAcc.accountScopeKey;
+      try { sidebarRecentCtrl?.setAccountScopeKey?.(activeAcc.accountScopeKey); } catch { }
     }
     quotaState.snapshot = activeAcc.quotaSnapshot;
     quotaState.lastSuccessAtMs = activeAcc.lastQuotaUpdatedAtMs || Date.now();
@@ -76922,6 +76956,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       try { scheduleDailyUsageSave({ flushBackend: true }); } catch { }
       resetQuotaState({ clearAccountScope: true });
       if (cleanNext) quotaState.accountScopeKey = cleanNext;
+      try { sidebarRecentCtrl?.setAccountScopeKey?.(cleanNext || ''); } catch { }
       try { renderDailyUsagePill(); } catch { }
       try { if (miniCardDaily && !miniCardDaily.hidden) fillDailyUsageCard(); } catch { }
       if (!state.disposed) void syncQuotaFromHost(false, { silent: true, source: 'account_scope_switch', allowEmptyCacheOnAccountSwitch: true });
@@ -76929,6 +76964,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     if (cleanNext && !prev) {
       quotaState.accountScopeKey = cleanNext;
+      try { sidebarRecentCtrl?.setAccountScopeKey?.(cleanNext); } catch { }
       try { renderDailyUsagePill(); } catch { }
     }
     return false;
@@ -80126,7 +80162,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             quotaCachedEstByKey = null;
             quotaPrevCellsByBarKey.clear();
           }
-          if (canUpdateAccountScope) quotaState.accountScopeKey = payload.accountScopeKey;
+          if (canUpdateAccountScope) {
+            quotaState.accountScopeKey = payload.accountScopeKey;
+            try { sidebarRecentCtrl?.setAccountScopeKey?.(payload.accountScopeKey || ''); } catch { }
+          }
           if (payload.collectorVersion) quotaState.collectorVersion = payload.collectorVersion;
           if (usedBackendSource) {
             syncObservedBackendMeta(usedBackendSource, payload, quotaDurationMs);
@@ -81921,7 +81960,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         const out = res?.result || {};
         const data = out.overview || out;
-        if (data?.accounts) accountsUiState.overview = data;
+        if (data?.accounts) {
+          accountsUiState.overview = data;
+          if (data.activeAccountScopeKey && data.activeAccountScopeKey !== 'anonymous') {
+            try { sidebarRecentCtrl?.setAccountScopeKey?.(data.activeAccountScopeKey); } catch { }
+          }
+        }
         if (out.ok === false) {
           const errRaw = out.error || out.message || t('accounts.actionFail');
           accountsUiState.loadError = (!data?.accounts?.length) ? errRaw : null;
@@ -81948,6 +81992,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (data?.ok || (data && Array.isArray(data.accounts))) {
           accountsUiState.loadError = null;
           accountsUiState.overview = data;
+          if (data.activeAccountScopeKey && data.activeAccountScopeKey !== 'anonymous') {
+            try { sidebarRecentCtrl?.setAccountScopeKey?.(data.activeAccountScopeKey); } catch { }
+          }
           if (!autoSwitchDraftDirty) {
             clearTransientAutoSwitchStatusKey();
           }
@@ -82206,6 +82253,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           resetQuotaState({ clearAccountScope: true });
           if (switchedScopeKey) quotaState.accountScopeKey = switchedScopeKey;
         }
+        try { sidebarRecentCtrl?.setAccountScopeKey?.(switchedScopeKey || ''); } catch { }
         const postSwitchOverview = out.overview || null;
         const postSwitchActiveAcc = Array.isArray(postSwitchOverview?.accounts)
           ? postSwitchOverview.accounts.find(a => a && a.isActive)
@@ -83440,7 +83488,10 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       if (payload.accountScopeKey && quotaState.accountScopeKey && payload.accountScopeKey !== quotaState.accountScopeKey) {
         resetQuotaState({ clearAccountScope: true });
       }
-      if (payload.accountScopeKey) quotaState.accountScopeKey = payload.accountScopeKey;
+      if (payload.accountScopeKey) {
+        quotaState.accountScopeKey = payload.accountScopeKey;
+        try { sidebarRecentCtrl?.setAccountScopeKey?.(payload.accountScopeKey); } catch { }
+      }
       quotaState.snapshot = payload.snapshot;
       quotaState.rawInput = null;
       quotaState.dataFreshness = payload.dataFreshness || 'sidecar_push';
@@ -83466,7 +83517,12 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       if (payload.accountSwitched || (payload.accountScopeKey && quotaState.accountScopeKey && payload.accountScopeKey !== quotaState.accountScopeKey)) {
         resetQuotaState({ clearAccountScope: true });
       }
-      if (payload.accountScopeKey) quotaState.accountScopeKey = payload.accountScopeKey;
+      if (payload.accountScopeKey) {
+        quotaState.accountScopeKey = payload.accountScopeKey;
+        try { sidebarRecentCtrl?.setAccountScopeKey?.(payload.accountScopeKey); } catch { }
+      } else if (payload.accountSwitched) {
+        try { sidebarRecentCtrl?.setAccountScopeKey?.(''); } catch { }
+      }
       quotaState.error = payload.error || null;
       quotaState.errorKind = payload.errorKind || (payload.error ? 'network' : null);
       if (payload.fetchedAtMs !== undefined) quotaState.lastFetchedAtMs = payload.fetchedAtMs;
@@ -85908,6 +85964,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       '/session-search-query': 'querySessionSearch',
       '/session-tags-action': 'sessionTagsAction',
       '/session-bookmarks-action': 'sessionBookmarksAction',
+      '/sidebar-decorations-action': 'sidebarDecorationsAction',
       '/code-snippet-open-editor': 'openCodeSnippetInEditor'
     });
     const invokePluginBackendRoute = async (route, body = {}) => {
