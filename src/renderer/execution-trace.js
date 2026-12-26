@@ -453,11 +453,16 @@ function omTraceMapRole(node, copy) {
   return { key: 'assistant', label: copy.roleAssistant, color: 'var(--ag-viz-output-mid, #9B82E0)' };
 }
 
+const OM_TRACE_SECRET_FAST_RE = /(?:ya29\.|1\/\/|GOCSPX-|Bearer\s|(?:sk|pk|ghp|AIza)[A-Za-z0-9_\-]{12})/i;
+
 function omTraceSanitizeText(text, maxLen = 1800) {
   const raw = String(text || '');
   if (!raw) return '';
   if (typeof sanitizeCompositionPreview === 'function') {
     return sanitizeCompositionPreview(raw, maxLen);
+  }
+  if (!OM_TRACE_SECRET_FAST_RE.test(raw)) {
+    return raw.length > maxLen ? raw.slice(0, maxLen) : raw;
   }
   return raw
     .replace(/\bya29\.[A-Za-z0-9._-]{10,}\b/g, '[REDACTED]')
@@ -472,6 +477,52 @@ function omTraceFnv1aMix(hash, str) {
   let h = hash >>> 0;
   const s = String(str ?? '');
   for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h;
+}
+
+function omTraceFnv1aNum(hash, num) {
+  let h = hash >>> 0;
+  const n = Number(num);
+  if (!Number.isFinite(n)) {
+    h ^= 0x7fffffff;
+    return Math.imul(h, 16777619) >>> 0;
+  }
+  const scaled = Math.trunc(n * 1000);
+  h ^= scaled & 0xffffffff;
+  h = Math.imul(h, 16777619) >>> 0;
+  const hi = Math.floor(scaled / 4294967296);
+  if (hi !== 0) {
+    h ^= hi & 0xffffffff;
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h;
+}
+
+function omTraceFnv1aBoundStr(hash, val) {
+  let h = hash >>> 0;
+  if (val == null || val === '') {
+    h ^= 1;
+    return Math.imul(h, 16777619) >>> 0;
+  }
+  const s = String(val);
+  const len = s.length;
+  h ^= len;
+  h = Math.imul(h, 16777619) >>> 0;
+  if (len <= 64) {
+    for (let i = 0; i < len; i += 1) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h;
+  }
+  for (let i = 0; i < 48; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  for (let i = len - 16; i < len; i += 1) {
     h ^= s.charCodeAt(i);
     h = Math.imul(h, 16777619) >>> 0;
   }
@@ -2219,17 +2270,25 @@ function omTraceClassifyFusionEvent(item) {
   return { track: 0, filterGroup: 'thinking', cat: 'assistant', colorDark: '#9B82E0', colorLight: '#7A5AC8' };
 }
 
-function omTraceEstimateCostUsd(raw) {
-  const direct = Number(raw?.costUsd ?? raw?.cost ?? 0);
+function omTraceEstimateCostUsdDirect(directCost, inTok, cacheTok, outTok, thinkingTok, totalTok) {
+  const direct = Number(directCost || 0);
   if (Number.isFinite(direct) && direct > 0) return direct;
-  const inTok = Math.max(0, Number(raw?.inputTokens || 0));
-  const cacheTok = Math.max(0, Number(raw?.cacheReadTokens || 0));
-  const outTok = Math.max(0, Number(raw?.outputTokens || 0) + Number(raw?.thinkingTokens || 0));
-  if (inTok || cacheTok || outTok) {
-    return (inTok * 1.25 + cacheTok * 0.125 + outTok * 5.0) / 1e6;
+  const effOut = outTok + Math.max(0, Number(thinkingTok || 0));
+  if (inTok || cacheTok || effOut) {
+    return (inTok * 1.25 + cacheTok * 0.125 + effOut * 5.0) / 1e6;
   }
-  const tot = Math.max(0, Number(raw?.tokens || raw?.totalTokens || 0));
-  return tot > 0 ? (tot * 0.85) / 1e6 : 0;
+  return totalTok > 0 ? (totalTok * 0.85) / 1e6 : 0;
+}
+
+function omTraceEstimateCostUsd(raw) {
+  return omTraceEstimateCostUsdDirect(
+    raw?.costUsd ?? raw?.cost,
+    Math.max(0, Number(raw?.inputTokens || 0)),
+    Math.max(0, Number(raw?.cacheReadTokens || 0)),
+    Math.max(0, Number(raw?.outputTokens || 0)),
+    Math.max(0, Number(raw?.thinkingTokens || 0)),
+    Math.max(0, Number(raw?.tokens || raw?.totalTokens || 0))
+  );
 }
 
 function omTraceExtractFilePath(raw) {
@@ -2272,7 +2331,7 @@ function omTraceBuildFusionModel(data, norm, copy) {
     const totalTokens = Math.max(0, Math.round(Number(raw.tokens || raw.totalTokens || (inTok + cacheTok + outTok) || 0)));
     const cacheDenom = inTok + cacheTok;
     const cacheHitPct = cacheDenom > 0 ? Math.round((cacheTok / cacheDenom) * 100) : 0;
-    const costUsd = omTraceEstimateCostUsd({ ...raw, inputTokens: inTok, cacheReadTokens: cacheTok, outputTokens: outTok, tokens: totalTokens });
+    const costUsd = omTraceEstimateCostUsdDirect(raw.costUsd ?? raw.cost, inTok, cacheTok, outTok, raw.thinkingTokens, totalTokens);
     const filePath = omTraceExtractFilePath(raw);
     const fileOp = cls.cat === 'file_edit' ? 'edit' : (cls.cat === 'file_write' ? 'write' : (filePath ? 'read' : ''));
     const addLines = Math.max(0, Math.round(Number(raw.addLines ?? raw.addedLines ?? 0)));
@@ -2299,7 +2358,9 @@ function omTraceBuildFusionModel(data, norm, copy) {
     const turnVal = Number(raw.turnIndex ?? raw.turn ?? 1);
     const turn = Number.isFinite(turnVal) && turnVal > 0 ? Math.round(turnVal) : 1;
     const locLabel = omTraceLocalizeNodeLabel(raw, copy) || String(raw.toolName || raw.label || cls.cat);
-    const locSummary = omTraceLocalizeNodeSummary(omTraceSanitizeText(raw.summary || raw.argsSummary || raw.outputSummary || '', 200), copy);
+    const rawSumStr = raw.summary || raw.argsSummary || raw.outputSummary || '';
+    const locSummary = omTraceLocalizeNodeSummary(omTraceSanitizeText(rawSumStr, 200), copy);
+    const rawTargetStr = filePath || raw.command || raw.argsSummary || locSummary || locLabel;
 
     events.push({
       id,
@@ -2314,14 +2375,14 @@ function omTraceBuildFusionModel(data, norm, copy) {
       colorLight: status === 'error' ? '#C53030' : cls.colorLight,
       label: locLabel,
       summary: locSummary,
-      target: omTraceSanitizeText(filePath || raw.command || raw.argsSummary || locSummary || locLabel, 240),
+      target: omTraceSanitizeText(rawTargetStr, 240),
       filePath,
       fileOp,
       addLines,
       delLines,
       diffStat,
-      diffPreview: omTraceSanitizeText(raw.diffPreview || raw.diff || '', 1200),
-      cmdOut: omTraceSanitizeText(raw.cmdOut || raw.outputSummary || '', 1200),
+      diffPreview: raw.diffPreview || raw.diff || '',
+      cmdOut: raw.cmdOut || raw.outputSummary || '',
       exitCode: raw.exitCode != null && Number.isFinite(Number(raw.exitCode)) ? Number(raw.exitCode) : null,
       startMs: raw.startMs ?? null,
       endMs: raw.endMs ?? null,
@@ -2338,9 +2399,9 @@ function omTraceBuildFusionModel(data, norm, copy) {
       anomalyLabel,
       status,
       modelLabel: String(raw.modelLabel || src.modelLabel || '').trim(),
-      argsSummary: omTraceSanitizeText(raw.argsSummary || '', 1600),
-      outputSummary: omTraceSanitizeText(raw.outputSummary || '', 1600),
-      detail: omTraceSanitizeText(raw.detail || '', 2000),
+      argsSummary: raw.argsSummary || '',
+      outputSummary: raw.outputSummary || '',
+      detail: raw.detail || '',
       parentStepIndex: raw.parentStepIndex ?? null,
       parentCallId: raw.parentCallId || null,
       parentId: null,
@@ -2350,8 +2411,25 @@ function omTraceBuildFusionModel(data, norm, copy) {
     });
   };
 
+  const filePathSet = new Set();
+  const filePathStepSet = new Set();
+  const shellStepSet = new Set();
+  const shellTargets = [];
+
   for (let i = 0; i < rawNodes.length; i += 1) {
+    const prevLen = events.length;
     pushEvent(rawNodes[i], i);
+    if (events.length > prevLen) {
+      const added = events[events.length - 1];
+      if (added.filePath) {
+        filePathSet.add(added.filePath);
+        if (added.stepIndex != null) filePathStepSet.add(`${added.filePath}\x00${added.stepIndex}`);
+      }
+      if (added.filterGroup === 'shell') {
+        if (added.stepIndex != null) shellStepSet.add(added.stepIndex);
+        if (added.target) shellTargets.push(added.target);
+      }
+    }
   }
 
   const extraFiles = Array.isArray(src.fileActivities) ? src.fileActivities
@@ -2361,8 +2439,12 @@ function omTraceBuildFusionModel(data, norm, copy) {
     if (!f) continue;
     const fp = f.path || f.filePath || '';
     if (!fp) continue;
-    const already = events.some((ev) => ev.filePath === fp.replace(/\\/g, '/') && (f.stepIndex == null || ev.stepIndex === f.stepIndex));
+    const normFp = fp.replace(/\\/g, '/');
+    const already = f.stepIndex == null
+      ? filePathSet.has(normFp)
+      : filePathStepSet.has(`${normFp}\x00${f.stepIndex}`);
     if (already) continue;
+    const prevLen = events.length;
     pushEvent({
       id: f.id || `file-act-${i}`,
       category: f.op === 'edit' ? 'file_edit' : (f.op === 'write' ? 'file_write' : 'file_read'),
@@ -2377,6 +2459,10 @@ function omTraceBuildFusionModel(data, norm, copy) {
       durationMs: f.durationMs ?? 80,
       summary: fp
     }, rawNodes.length + i);
+    if (events.length > prevLen) {
+      filePathSet.add(normFp);
+      if (f.stepIndex != null) filePathStepSet.add(`${normFp}\x00${f.stepIndex}`);
+    }
   }
 
   const extraCmds = Array.isArray(src.commandActivities) ? src.commandActivities
@@ -2387,8 +2473,17 @@ function omTraceBuildFusionModel(data, norm, copy) {
     if (!c) continue;
     const cmd = String(c.command || c.cmd || '').trim();
     if (!cmd) continue;
-    const already = events.some((ev) => ev.filterGroup === 'shell' && (ev.target.includes(cmd) || (c.stepIndex != null && ev.stepIndex === c.stepIndex)));
+    let already = c.stepIndex != null && shellStepSet.has(c.stepIndex);
+    if (!already) {
+      for (let j = 0; j < shellTargets.length; j += 1) {
+        if (shellTargets[j].includes(cmd)) {
+          already = true;
+          break;
+        }
+      }
+    }
     if (already) continue;
+    const prevLen = events.length;
     pushEvent({
       id: c.id || `cmd-act-${i}`,
       category: 'command',
@@ -2404,6 +2499,10 @@ function omTraceBuildFusionModel(data, norm, copy) {
       durationMs: c.durationMs ?? 240,
       summary: cmd
     }, rawNodes.length + extraFiles.length + i);
+    if (events.length > prevLen) {
+      if (c.stepIndex != null) shellStepSet.add(c.stepIndex);
+      shellTargets.push(events[events.length - 1].target);
+    }
   }
 
   const rawChangeEvents = Array.isArray(src.contextChangeEvents) ? src.contextChangeEvents
@@ -2514,6 +2613,15 @@ function omTraceBuildFusionModel(data, norm, copy) {
     arr.push(ev);
   }
   for (const arr of eventsByTurn.values()) {
+    const turnIdSet = new Set();
+    const turnStepMap = new Map();
+    for (let i = 0; i < arr.length; i += 1) {
+      const item = arr[i];
+      turnIdSet.add(item.id);
+      if (item.stepIndex != null && !turnStepMap.has(item.stepIndex)) {
+        turnStepMap.set(item.stepIndex, item);
+      }
+    }
     let lastMain = null;
     for (let i = 0; i < arr.length; i += 1) {
       const ev = arr[i];
@@ -2523,12 +2631,13 @@ function omTraceBuildFusionModel(data, norm, copy) {
         prev.isParallel = true;
         ev.parentId = lastMain && lastMain.id !== ev.id ? lastMain.id : prev.parentId || prev.id;
         ev.prevId = ev.parentId;
-      } else if (ev.parentCallId && arr.some((x) => x.id === ev.parentCallId)) {
+      } else if (ev.parentCallId && turnIdSet.has(ev.parentCallId)) {
         ev.parentId = ev.parentCallId;
         ev.prevId = ev.parentCallId;
       } else if (ev.parentStepIndex != null) {
-        const pNode = arr.find((x) => x.stepIndex === ev.parentStepIndex && x.id !== ev.id);
-        ev.parentId = pNode ? pNode.id : (prev ? prev.id : null);
+        const pNode = turnStepMap.get(ev.parentStepIndex);
+        const validParent = pNode && pNode.id !== ev.id ? pNode : null;
+        ev.parentId = validParent ? validParent.id : (prev ? prev.id : null);
         ev.prevId = ev.parentId;
       } else {
         ev.prevId = prev ? prev.id : null;
@@ -2690,7 +2799,17 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     lastDataSig: '',
     renderCount: 0,
     xrayRenderCount: 0,
+    skipCount: 0,
+    hiddenSkipCount: 0,
     pendingRenderOnVisible: false,
+    sessionKey: '',
+    lastWfTreeSig: '',
+    lastVisibleRowsSig: '',
+    lastSwimlaneSig: '',
+    wfRowElByEvId: new Map(),
+    swimNodeMap: new Map(),
+    swimNodeIdxMap: new Map(),
+    logNodeMap: new Map(),
     data: data || null,
     opts: { ...opts },
     filteredNodes: [],
@@ -2774,6 +2893,78 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     if (win?.performance && typeof win.performance.now === 'function') return win.performance.now();
     if (typeof performance !== 'undefined' && typeof performance.now === 'function') return performance.now();
     return Date.now();
+  }
+
+  const supportsBubbling = Boolean(
+    doc?.__omBubbles === true
+    || (typeof Element === 'function' && containerEl instanceof Element)
+  );
+
+  function findAncestorUntil(startEl, stopEl, pred) {
+    let cur = startEl;
+    while (cur && cur !== stopEl) {
+      if (pred(cur)) return cur;
+      cur = cur.parentElement || cur.parentNode || null;
+    }
+    return null;
+  }
+
+  function resolveTraceSessionKey(payload) {
+    if (!payload || typeof payload !== 'object') return '';
+    const tl = payload.timeline || payload.tl || payload;
+    return String(payload.route || payload.cascadeId || payload.sessionId || tl?.cascadeId || tl?.sessionId || '');
+  }
+
+  function isTraceContainerHidden() {
+    if (doc.hidden === true || doc.visibilityState === 'hidden') return true;
+    let cur = containerEl;
+    let depth = 0;
+    while (cur && cur.nodeType === 1 && depth < 32) {
+      if (cur.hidden === true || (typeof cur.hasAttribute === 'function' && cur.hasAttribute('hidden'))) return true;
+      if (cur.getAttribute?.('aria-hidden') === 'true') return true;
+      const disp = cur.style?.display;
+      const vis = cur.style?.visibility;
+      if (disp === 'none' || vis === 'hidden') return true;
+      if (typeof win?.getComputedStyle === 'function') {
+        try {
+          const cs = win.getComputedStyle(cur);
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+        } catch { }
+      }
+      cur = cur.parentElement || cur.parentNode || cur.host || null;
+      depth += 1;
+    }
+    if (typeof containerEl.getBoundingClientRect === 'function') {
+      const rect = containerEl.getBoundingClientRect();
+      if (rect && Number(rect.width) <= 0 && Number(rect.height) <= 0) return true;
+    }
+    return false;
+  }
+
+  function resetSessionTransientState() {
+    st.expandedIds.clear();
+    st.collapsedTurns.clear();
+    st.sel2D = null;
+    st.range = null;
+    st.zoomStack.length = 0;
+    st.selectedEventId = null;
+    st.selectedId = null;
+    st.activeTurnJump = null;
+    st.activeMilestoneId = null;
+    st.focusedFilePath = null;
+    st.hoverEventId = null;
+    st.hoverZone = null;
+    st.wfHoverRowIdx = -1;
+    st.drawerOpen = false;
+    st.lastXraySnapshot = null;
+    st.lastXrayRenderSig = '';
+    st.lastWfTreeSig = '';
+    st.lastVisibleRowsSig = '';
+    st.lastSwimlaneSig = '';
+    st.wfRowElByEvId.clear();
+    st.swimNodeMap.clear();
+    st.swimNodeIdxMap.clear();
+    st.logNodeMap.clear();
   }
 
   const root = doc.createElement('div');
@@ -4192,12 +4383,11 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     };
   }
 
-  function showTwoLineTooltip(tipNode, hostWrap, ev, localX, localY) {
+  function updateTwoLineTooltipContent(tipNode, ev) {
     if (!ev) {
       tipNode.hidden = true;
       return;
     }
-    const isTlTip = tipNode === tlHoverTip;
     const contentKey = `${ev.id}|${st.lang}|${st.opts?.theme || 'dark'}`;
     if (tipNode.__omTipKey !== contentKey) {
       tipNode.__omTipKey = contentKey;
@@ -4225,6 +4415,15 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       tipNode.replaceChildren(line1, line2);
     }
     tipNode.hidden = false;
+  }
+
+  function showTwoLineTooltip(tipNode, hostWrap, ev, localX, localY) {
+    if (!ev) {
+      tipNode.hidden = true;
+      return;
+    }
+    const isTlTip = tipNode === tlHoverTip;
+    updateTwoLineTooltipContent(tipNode, ev);
 
     const lc = st.layoutCache;
     let maxW;
@@ -4716,6 +4915,11 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       if (st.disposed) return;
       st.cachedSwimRect = null;
       invalidateLayoutCache();
+      if (st.pendingRenderOnVisible && st.active && !isTraceContainerHidden()) {
+        st.pendingRenderOnVisible = false;
+        renderAll();
+        return;
+      }
       st.bgDirty = true;
       syncViewSlider();
       if (st.view === 'timeline') {
@@ -4757,7 +4961,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       st.wfHoverPending = null;
     } else {
       root.removeAttribute('data-om-motion-paused');
-      if (st.pendingRenderOnVisible && st.active) {
+      if (st.pendingRenderOnVisible && st.active && !isTraceContainerHidden()) {
         st.pendingRenderOnVisible = false;
         renderAll();
       }
@@ -4818,6 +5022,61 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     laneHeadersEl.replaceChildren(frag);
   }
 
+  const onTurnPillsClick = (ev) => {
+    if (st.disposed || !ev || ev.__omTurnPillHandled) return;
+    const btn = findAncestorUntil(ev.target, turnPillsWrap, (el) => el.getAttribute?.('data-om-tl-turn-pill') != null);
+    if (!btn) return;
+    ev.__omTurnPillHandled = true;
+    const raw = btn.getAttribute('data-om-tl-turn-pill');
+    toggleTurnJump(raw === 'all' ? 'all' : Number(raw));
+  };
+  const onMilestonesClick = (ev) => {
+    if (st.disposed || !ev || ev.__omMsPillHandled) return;
+    const btn = findAncestorUntil(ev.target, milestonesRow, (el) => el.getAttribute?.('data-om-tl-milestone-pill') != null);
+    if (!btn) return;
+    ev.__omMsPillHandled = true;
+    toggleMilestoneFocus(btn.getAttribute('data-om-tl-milestone-pill'));
+  };
+  const onFilterPillsClick = (ev) => {
+    if (st.disposed || !ev || ev.__omFilterPillHandled) return;
+    const anomBtn = findAncestorUntil(ev.target, filterPillsWrap, (el) => el.getAttribute?.('data-om-tl-anom-btn') === 'true');
+    if (anomBtn) {
+      ev.__omFilterPillHandled = true;
+      st.onlyAnomalies = !st.onlyAnomalies;
+      syncFusionViews();
+      return;
+    }
+    const catBtn = findAncestorUntil(ev.target, filterPillsWrap, (el) => el.getAttribute?.('data-om-tl-cat') != null);
+    if (!catBtn) return;
+    ev.__omFilterPillHandled = true;
+    const key = catBtn.getAttribute('data-om-tl-cat');
+    if (st.secondClickDismiss && st.catFilter === key && key !== 'all') {
+      st.catFilter = 'all';
+    } else {
+      st.catFilter = key;
+    }
+    syncFusionViews();
+  };
+  const onAnalyticsClick = (ev) => {
+    if (st.disposed || !ev || ev.__omAnalyticsHandled) return;
+    const fileBtn = findAncestorUntil(ev.target, analyticsBand, (el) => el.getAttribute?.('data-om-tl-focus-file') != null);
+    if (fileBtn) {
+      ev.__omAnalyticsHandled = true;
+      const fp = fileBtn.getAttribute('data-om-tl-focus-file');
+      st.focusedFilePath = (st.focusedFilePath === fp) ? null : fp;
+      syncFusionViews();
+      return;
+    }
+    const evBtn = findAncestorUntil(ev.target, analyticsBand, (el) => el.getAttribute?.('data-om-tl-card-ev') != null);
+    if (!evBtn) return;
+    ev.__omAnalyticsHandled = true;
+    toggleEventSelection(evBtn.getAttribute('data-om-tl-card-ev'), { zoom: false });
+  };
+  turnPillsWrap.addEventListener('click', onTurnPillsClick);
+  milestonesRow.addEventListener('click', onMilestonesClick);
+  filterPillsWrap.addEventListener('click', onFilterPillsClick);
+  analyticsBand.addEventListener('click', onAnalyticsClick);
+
   function renderTurnAndMilestoneBars() {
     const copy = getCopy();
     const turns = st.fusion?.turns || [];
@@ -4829,7 +5088,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     allBtn.className = `om-trace-pill is-bordered${st.activeTurnJump == null ? ' is-active' : ''}`;
     allBtn.setAttribute('data-om-tl-turn-pill', 'all');
     allBtn.textContent = `${copy.tlPanoramic} (${omTraceFormatDurMs(totalMs)})`;
-    allBtn.addEventListener('click', () => toggleTurnJump('all'));
+    if (!supportsBubbling) allBtn.addEventListener('click', onTurnPillsClick);
     tFrag.appendChild(allBtn);
 
     for (const t of turns) {
@@ -4840,7 +5099,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       btn.setAttribute('data-om-tl-turn-pill', String(t.turn));
       btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
       btn.textContent = `${copy.tlTurnPrefix} ${t.turn} (${omTraceFormatDurMs(t.durationMs)})`;
-      btn.addEventListener('click', () => toggleTurnJump(t.turn));
+      if (!supportsBubbling) btn.addEventListener('click', onTurnPillsClick);
       tFrag.appendChild(btn);
     }
     turnPillsWrap.replaceChildren(tFrag);
@@ -4868,7 +5127,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
         const lbl = doc.createElement('span');
         lbl.textContent = `${m.label} · T${m.turn}`;
         omTraceAppend(mb, dot, lbl);
-        mb.addEventListener('click', () => toggleMilestoneFocus(m.id));
+        if (!supportsBubbling) mb.addEventListener('click', onMilestonesClick);
         mFrag.appendChild(mb);
       }
       milestonesRow.replaceChildren(mFrag);
@@ -4897,14 +5156,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       b.setAttribute('data-om-tl-cat', d.key);
       b.setAttribute('aria-pressed', isOn ? 'true' : 'false');
       b.textContent = d.label;
-      b.addEventListener('click', () => {
-        if (st.secondClickDismiss && st.catFilter === d.key && d.key !== 'all') {
-          st.catFilter = 'all';
-        } else {
-          st.catFilter = d.key;
-        }
-        syncFusionViews();
-      });
+      if (!supportsBubbling) b.addEventListener('click', onFilterPillsClick);
       frag.appendChild(b);
     }
     const anomBtn = doc.createElement('button');
@@ -4916,10 +5168,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     const aTxt = doc.createElement('span');
     aTxt.textContent = `${copy.tlOnlyAnom} (${anomCount})`;
     anomBtn.appendChild(aTxt);
-    anomBtn.addEventListener('click', () => {
-      st.onlyAnomalies = !st.onlyAnomalies;
-      syncFusionViews();
-    });
+    if (!supportsBubbling) anomBtn.addEventListener('click', onFilterPillsClick);
     frag.appendChild(anomBtn);
     filterPillsWrap.replaceChildren(frag);
 
@@ -4978,7 +5227,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
         const val = doc.createElement('span');
         val.textContent = omTraceFormatDurMs(ev.durationMs);
         omTraceAppend(row, main, val);
-        row.addEventListener('click', () => toggleEventSelection(ev.id, { zoom: false }));
+        if (!supportsBubbling) row.addEventListener('click', onAnalyticsClick);
         list1.appendChild(row);
       }
     }
@@ -5016,7 +5265,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       const val = doc.createElement('span');
       val.textContent = `${omTraceFormatUsd(ev.costUsd)} (${omTraceFormatTok(ev.tokens)})`;
       omTraceAppend(row, main, val);
-      row.addEventListener('click', () => toggleEventSelection(ev.id, { zoom: false }));
+      if (!supportsBubbling) row.addEventListener('click', onAnalyticsClick);
       list2.appendChild(row);
     }
     c2.appendChild(list2);
@@ -5071,10 +5320,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
         const val = doc.createElement('span');
         val.textContent = `${f.count}x · ${omTraceFormatDurMs(f.durMs)}`;
         omTraceAppend(row, main, val);
-        row.addEventListener('click', () => {
-          st.focusedFilePath = (st.focusedFilePath === f.path) ? null : f.path;
-          syncFusionViews();
-        });
+        if (!supportsBubbling) row.addEventListener('click', onAnalyticsClick);
         list3.appendChild(row);
       }
     }
@@ -5407,6 +5653,103 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     }
   }
 
+  function handleWfTreeClickTarget(rowEl) {
+    if (!rowEl) return;
+    const turnAttr = rowEl.getAttribute?.('data-om-tl-wf-turn');
+    if (turnAttr != null) {
+      const turnNum = Number(turnAttr);
+      if (st.collapsedTurns.has(turnNum)) st.collapsedTurns.delete(turnNum);
+      else st.collapsedTurns.add(turnNum);
+      renderWaterfallTreeAndCanvas();
+      return;
+    }
+    const evId = rowEl.getAttribute?.('data-om-tl-wf-ev');
+    if (evId) {
+      toggleEventSelection(evId, { zoom: false });
+    }
+  }
+
+  function handleWfTreeHoverTarget(rowEl) {
+    if (!rowEl) return;
+    const idxAttr = rowEl.getAttribute?.('data-om-tl-wf-idx');
+    const evId = rowEl.getAttribute?.('data-om-tl-wf-ev');
+    if (idxAttr == null || !evId) return;
+    const i = Number(idxAttr);
+    const ev = st.fusion?.eventMap?.get(evId);
+    if (!ev) return;
+    st.wfHoverRowIdx = i;
+    scheduleWaterfallDraw();
+    const lc = readCachedWfMetrics(false);
+    showTwoLineTooltip(wfTooltip, wfScroll, ev, lc.wfTreeW || 160, i * WF_ROW_H - Number(wfScroll.scrollTop || 0) + 12);
+  }
+
+  function handleWfTreeLeave() {
+    if (st.wfHoverRowIdx !== -1) {
+      st.wfHoverRowIdx = -1;
+      scheduleWaterfallDraw();
+    }
+    wfTooltip.hidden = true;
+  }
+
+  const onWfTreeDelegatedClick = (ev) => {
+    if (st.disposed || !ev || ev.__omWfHandled) return;
+    const rowEl = findAncestorUntil(ev.target, wfTreeCol, (el) => el.getAttribute?.('data-om-tl-wf-turn') != null || el.getAttribute?.('data-om-tl-wf-ev') != null);
+    if (!rowEl) return;
+    ev.__omWfHandled = true;
+    handleWfTreeClickTarget(rowEl);
+  };
+
+  const onWfTreeDelegatedOver = (ev) => {
+    if (st.disposed || !ev) return;
+    const rowEl = findAncestorUntil(ev.target, wfTreeCol, (el) => el.getAttribute?.('data-om-tl-wf-ev') != null);
+    if (!rowEl) return;
+    handleWfTreeHoverTarget(rowEl);
+  };
+
+  const onWfTreeDelegatedLeave = () => {
+    if (st.disposed) return;
+    handleWfTreeLeave();
+  };
+
+  wfTreeCol.addEventListener('click', onWfTreeDelegatedClick);
+  wfTreeCol.addEventListener('pointerover', onWfTreeDelegatedOver);
+  wfTreeCol.addEventListener('pointerleave', onWfTreeDelegatedLeave);
+
+  const onMockWfRowClick = (ev) => {
+    if (st.disposed || !ev || ev.__omWfHandled) return;
+    ev.__omWfHandled = true;
+    handleWfTreeClickTarget(ev.target);
+  };
+
+  const onMockWfRowEnter = (ev) => {
+    if (st.disposed || !ev) return;
+    handleWfTreeHoverTarget(ev.target);
+  };
+
+  function computeWfRowsStructureSignature(rows, hasSel) {
+    let h = 2166136261;
+    h = omTraceFnv1aBoundStr(h, st.lang);
+    h = omTraceFnv1aBoundStr(h, st.opts?.theme || 'dark');
+    h = omTraceFnv1aNum(h, rows.length);
+    h = omTraceFnv1aNum(h, hasSel ? (st.sel2D?.ids?.size || 0) : 0);
+    h = omTraceFnv1aNum(h, st.syncFilterOnSel ? 1 : 0);
+    for (let i = 0; i < rows.length; i += 1) {
+      const r = rows[i];
+      if (r.kind === 'turn') {
+        h = omTraceFnv1aNum(h, r.turn * 2 + (r.closed ? 1 : 0));
+        h = omTraceFnv1aNum(h, r.durationMs);
+      } else {
+        const ev = r.ev;
+        const isHit = hasSel && st.sel2D.ids.has(ev.id) ? 1 : 0;
+        h = omTraceFnv1aBoundStr(h, ev.id);
+        h = omTraceFnv1aNum(h, ev.durationMs * 4 + (ev.isParallel ? 2 : 0) + isHit);
+      }
+    }
+    return `${rows.length}:${h.toString(36)}`;
+  }
+
+  let activeWfSelectedRowEl = null;
+
   function renderWaterfallTreeAndCanvas() {
     const copy = getCopy();
     const isDark = st.opts?.theme !== 'light';
@@ -5414,6 +5757,27 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     st.wfRows = buildWaterfallRows();
     treePaneTitle.textContent = `${copy.tlTreePaneTitle} · ${copy.tlWaterfallColTitle}`;
     treePaneCount.textContent = `${st.wfRows.length} ${copy.tlNodesVisible}`;
+
+    const structSig = computeWfRowsStructureSignature(st.wfRows, hasSel);
+    if (st.lastWfTreeSig && st.lastWfTreeSig === structSig && wfTreeCol.children && wfTreeCol.children.length === st.wfRows.length && st.wfRows.length > 0) {
+      if (activeWfSelectedRowEl) {
+        activeWfSelectedRowEl.classList?.remove?.('is-selected');
+        activeWfSelectedRowEl = null;
+      }
+      if (st.selectedEventId) {
+        const nextEl = st.wfRowElByEvId.get(st.selectedEventId) || null;
+        if (nextEl) {
+          nextEl.classList?.add?.('is-selected');
+          activeWfSelectedRowEl = nextEl;
+        }
+      }
+      drawWaterfallCanvas();
+      return;
+    }
+
+    st.lastWfTreeSig = structSig;
+    st.wfRowElByEvId.clear();
+    activeWfSelectedRowEl = null;
 
     const frag = doc.createDocumentFragment();
     for (let i = 0; i < st.wfRows.length; i += 1) {
@@ -5438,11 +5802,9 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
         dur.className = 'om-tl-wf-row-dur';
         dur.textContent = omTraceFormatDurMs(r.durationMs);
         omTraceAppend(rowEl, left, dur);
-        rowEl.addEventListener('click', () => {
-          if (st.collapsedTurns.has(r.turn)) st.collapsedTurns.delete(r.turn);
-          else st.collapsedTurns.add(r.turn);
-          renderWaterfallTreeAndCanvas();
-        });
+        if (!supportsBubbling) {
+          rowEl.addEventListener('click', onMockWfRowClick);
+        }
       } else {
         const ev = r.ev;
         const isHit = hasSel && st.sel2D.ids.has(ev.id);
@@ -5471,18 +5833,13 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
         dur.className = 'om-tl-wf-row-dur';
         dur.textContent = omTraceFormatDurMs(ev.durationMs);
         omTraceAppend(rowEl, left, dur);
-        rowEl.addEventListener('click', () => toggleEventSelection(ev.id, { zoom: false }));
-        rowEl.addEventListener('mouseenter', () => {
-          st.wfHoverRowIdx = i;
-          scheduleWaterfallDraw();
-          const lc = readCachedWfMetrics(false);
-          showTwoLineTooltip(wfTooltip, wfScroll, ev, lc.wfTreeW || 160, i * WF_ROW_H - Number(wfScroll.scrollTop || 0) + 12);
-        });
-        rowEl.addEventListener('mouseleave', () => {
-          st.wfHoverRowIdx = -1;
-          wfTooltip.hidden = true;
-          scheduleWaterfallDraw();
-        });
+        st.wfRowElByEvId.set(ev.id, rowEl);
+        if (isSel) activeWfSelectedRowEl = rowEl;
+        if (!supportsBubbling) {
+          rowEl.addEventListener('click', onMockWfRowClick);
+          rowEl.addEventListener('mouseenter', onMockWfRowEnter);
+          rowEl.addEventListener('mouseleave', onWfTreeDelegatedLeave);
+        }
       }
       frag.appendChild(rowEl);
     }
@@ -5563,10 +5920,26 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     st.layoutCache.wfCanvasRect = null;
   });
   wfCanvas.addEventListener('pointermove', (e) => {
+    const cx = Number(e.clientX || 0);
+    const cy = Number(e.clientY || 0);
     st.wfHoverPending = {
-      clientX: Number(e.clientX || 0),
-      clientY: Number(e.clientY || 0)
+      clientX: cx,
+      clientY: cy
     };
+    if (st.wfRows.length > 0 && st.wfHoverRafId == null) {
+      const vp = st.wfViewport;
+      const W = Math.max(140, vp.width || st.layoutCache.wfGanttW || 320);
+      const winLogicalH = Math.max(WF_ROW_H, vp.winLogicalH || Math.max(WF_ROW_H, st.wfRows.length * WF_ROW_H));
+      const r = readCachedCanvasRect(wfCanvas, 'wfCanvasRect', W, winLogicalH, false);
+      const localY = (cy - r.top) * (winLogicalH / Math.max(1, r.height));
+      const idx = Math.floor(((vp.winTopPx || 0) + localY) / WF_ROW_H);
+      const rowItem = st.wfRows[idx];
+      if (rowItem && rowItem.kind === 'event') {
+        updateTwoLineTooltipContent(wfTooltip, rowItem.ev);
+      } else {
+        wfTooltip.hidden = true;
+      }
+    }
     scheduleWfHoverProcess();
   });
   wfCanvas.addEventListener('pointerleave', () => {
@@ -5665,7 +6038,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       const s2 = mkSec(copy.tlTargetSection, ev.stepIndex != null ? `S${ev.stepIndex}` : '');
       const pre2 = doc.createElement('pre');
       pre2.className = 'om-trace-pre';
-      pre2.textContent = ev.argsSummary || ev.target || ev.detail || '-';
+      pre2.textContent = omTraceSanitizeText(ev.argsSummary || ev.target || ev.detail || '-', 1600);
       s2.appendChild(pre2);
       frag.appendChild(s2);
 
@@ -5673,7 +6046,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
         const s3 = mkSec(copy.tlDiffSection, ev.diffStat || '');
         const pre3 = doc.createElement('pre');
         pre3.className = 'om-trace-pre';
-        const lines = ev.diffPreview.split('\n');
+        const lines = omTraceSanitizeText(ev.diffPreview, 1200).split('\n');
         for (const ln of lines) {
           const sp = doc.createElement('span');
           if (ln.startsWith('+') && !ln.startsWith('+++')) sp.className = 'om-tl-diff-add';
@@ -5689,7 +6062,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
         const s4 = mkSec(copy.tlCmdSection, ev.exitCode != null ? `Exit ${ev.exitCode}` : '');
         const pre4 = doc.createElement('pre');
         pre4.className = 'om-trace-pre';
-        pre4.textContent = ev.cmdOut || ev.outputSummary;
+        pre4.textContent = omTraceSanitizeText(ev.cmdOut || ev.outputSummary, 1600);
         s4.appendChild(pre4);
         frag.appendChild(s4);
       }
@@ -5818,6 +6191,103 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     paintMainCanvas(nowTime());
   }
 
+  function buildSwimNodeTooltipText(n, laneLabel, copy) {
+    const startStr = omTraceFormatClock(n.startMs, n.startOffsetSec);
+    const endStr = omTraceFormatClock(n.endMs, n.startOffsetSec + n.durationSec);
+    const durStr = omTraceFormatDur(n.durationSec);
+    const inTok = Number(n.inputTokens ?? n.tokens ?? 0) || 0;
+    const cacheTok = Number(n.cacheReadTokens ?? 0) || 0;
+    const outTok = Number(n.outputTokens ?? 0) || 0;
+    const tokTxt = (inTok || cacheTok || outTok)
+      ? ` · ${copy.tokensPrefix} ${omTraceFormatTok(inTok)}/${omTraceFormatTok(cacheTok)}/${omTraceFormatTok(outTok)}`
+      : '';
+    const statusTxt = n.status === 'error' ? ` · ${copy.statusLabel} error` : '';
+    return `${n.label || laneLabel} · ${copy.timeRangePrefix} ${startStr} - ${endStr} · ${copy.durationPrefix} ${durStr}${tokTxt}${statusTxt}`;
+  }
+
+  function handleSwimRectHover(nodeId) {
+    const n = st.swimNodeMap.get(nodeId);
+    if (!n) return;
+    const copy = getCopy();
+    const laneLabel = n.lane === 'input' ? copy.laneInput : (n.lane === 'tool' ? copy.laneTool : copy.laneModel);
+    const tipText = buildSwimNodeTooltipText(n, laneLabel, copy);
+    if (hoverTip.textContent !== tipText) hoverTip.textContent = tipText;
+    if (hoverTip.hidden) hoverTip.hidden = false;
+  }
+
+  function handleSwimRectLeave() {
+    if (!hoverTip.hidden) hoverTip.hidden = true;
+  }
+
+  function handleSwimRectClick(nodeId) {
+    if (Date.now() < st.suppressClickUntil) return;
+    const n = st.swimNodeMap.get(nodeId);
+    if (!n) return;
+    const idx = st.swimNodeIdxMap.get(nodeId) ?? 0;
+    if (st.secondClickDismiss && st.selectedId === n.id) {
+      st.selectedId = null;
+      st.selectedEventId = null;
+      st.expandedIds.delete(n.id);
+      st.drawerOpen = false;
+      renderAll();
+      return;
+    }
+    st.selectedId = n.id;
+    st.selectedEventId = n.id;
+    st.expandedIds.add(n.id);
+    renderAll();
+    if (st.filteredNodes.length > VIRTUAL_THRESHOLD) {
+      scrollBox.scrollTop = Math.max(0, idx * ROW_EST_PX - 60);
+      renderVisibleRows();
+    }
+    const rowNode = omTraceFindByAttr(itemsHost, 'data-om-trace-row', n.id);
+    rowNode?.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  const onSwimDelegatedOver = (ev) => {
+    if (st.disposed || !ev) return;
+    const rectEl = findAncestorUntil(ev.target, swimSvg, (el) => el.getAttribute?.('data-om-node-id') != null);
+    if (!rectEl) return;
+    handleSwimRectHover(rectEl.getAttribute('data-om-node-id'));
+  };
+
+  const onSwimDelegatedOut = (ev) => {
+    if (st.disposed || !ev) return;
+    const rectEl = findAncestorUntil(ev.target, swimSvg, (el) => el.getAttribute?.('data-om-node-id') != null);
+    if (rectEl) handleSwimRectLeave();
+  };
+
+  const onSwimDelegatedClick = (ev) => {
+    if (st.disposed || !ev || ev.__omSwimHandled) return;
+    const rectEl = findAncestorUntil(ev.target, swimSvg, (el) => el.getAttribute?.('data-om-node-id') != null);
+    if (!rectEl) return;
+    ev.__omSwimHandled = true;
+    handleSwimRectClick(rectEl.getAttribute('data-om-node-id'));
+  };
+
+  swimSvg.addEventListener('mouseover', onSwimDelegatedOver);
+  swimSvg.addEventListener('mouseout', onSwimDelegatedOut);
+  swimSvg.addEventListener('click', onSwimDelegatedClick);
+
+  const onMockSwimEnter = (ev) => {
+    if (st.disposed || !ev) return;
+    const nodeId = ev.target?.getAttribute?.('data-om-node-id');
+    if (nodeId) handleSwimRectHover(nodeId);
+  };
+
+  const onMockSwimLeave = () => {
+    if (st.disposed) return;
+    handleSwimRectLeave();
+  };
+
+  const onMockSwimClick = (ev) => {
+    if (st.disposed || !ev || ev.__omSwimHandled) return;
+    const nodeId = ev.target?.getAttribute?.('data-om-node-id');
+    if (!nodeId) return;
+    ev.__omSwimHandled = true;
+    handleSwimRectClick(nodeId);
+  };
+
   function renderSwimlane(nodes, totalSpanSec, copy, inRangeIds = null) {
     const lanes = [
       { key: 'input', label: copy.laneInput, color: 'var(--ag-viz-user-mid, #59A167)' },
@@ -5833,12 +6303,17 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     const plotW = width - padL - padR;
     swimSvg.setAttribute('viewBox', `0 0 ${width} ${height}`);
 
+    st.swimNodeMap.clear();
+    st.swimNodeIdxMap.clear();
+
     const frag = [];
     let maxTurn = 1;
     let minMs = Infinity;
     let maxEndMs = -Infinity;
     for (let i = 0; i < nodes.length; i += 1) {
       const nd = nodes[i];
+      st.swimNodeMap.set(nd.id, nd);
+      st.swimNodeIdxMap.set(nd.id, i);
       const ti = Number(nd.turnIndex || 1);
       if (Number.isFinite(ti) && ti > maxTurn) maxTurn = ti;
       const sm = Number(nd.startMs);
@@ -5869,7 +6344,11 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       frag.push(lbl);
     });
 
-    nodes.forEach((n, idx) => {
+    const compactSwimMode = nodes.length > 400;
+    const occupiedBuckets = compactSwimMode ? new Set() : null;
+
+    for (let idx = 0; idx < nodes.length; idx += 1) {
+      const n = nodes[idx];
       const laneIdx = n.lane === 'input' ? 0 : (n.lane === 'tool' ? 2 : 1);
       const y = padT + laneIdx * laneH;
       let bx = padL;
@@ -5891,10 +6370,17 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
         bw = Math.max(4, durRatio * plotW);
       }
 
-      const rect = doc.createElementNS(SVG_NS, 'rect');
       const isErr = n.status === 'error';
       const isSel = st.selectedId === n.id;
       const outOfRange = Boolean(inRangeIds && !inRangeIds.has(n.id));
+
+      if (compactSwimMode && !isErr && !isSel && idx !== 0 && idx !== nodes.length - 1) {
+        const bucketKey = (laneIdx << 12) | (Math.floor((bx - padL) / 4) << 1) | (outOfRange ? 1 : 0);
+        if (occupiedBuckets.has(bucketKey)) continue;
+        occupiedBuckets.add(bucketKey);
+      }
+
+      const rect = doc.createElementNS(SVG_NS, 'rect');
       const fill = isErr ? 'var(--ag-viz-status-error, #C53030)' : lanes[laneIdx].color;
       rect.setAttribute('x', bx.toFixed(1));
       rect.setAttribute('y', String(y + 3));
@@ -5908,52 +6394,20 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       rect.setAttribute('data-om-node-id', n.id);
       rect.style.cursor = 'pointer';
 
-      const startStr = omTraceFormatClock(n.startMs, n.startOffsetSec);
-      const endStr = omTraceFormatClock(n.endMs, n.startOffsetSec + n.durationSec);
-      const durStr = omTraceFormatDur(n.durationSec);
-      const inTok = Number(n.inputTokens ?? n.tokens ?? 0) || 0;
-      const cacheTok = Number(n.cacheReadTokens ?? 0) || 0;
-      const outTok = Number(n.outputTokens ?? 0) || 0;
-      const tokTxt = (inTok || cacheTok || outTok)
-        ? ` · ${copy.tokensPrefix} ${omTraceFormatTok(inTok)}/${omTraceFormatTok(cacheTok)}/${omTraceFormatTok(outTok)}`
-        : '';
-      const statusTxt = n.status === 'error' ? ` · ${copy.statusLabel} error` : '';
-      const tipText = `${n.label || lanes[laneIdx].label} · ${copy.timeRangePrefix} ${startStr} - ${endStr} · ${copy.durationPrefix} ${durStr}${tokTxt}${statusTxt}`;
-      const titleEl = doc.createElementNS(SVG_NS, 'title');
-      titleEl.textContent = tipText;
-      rect.appendChild(titleEl);
+      if (!compactSwimMode) {
+        const titleEl = doc.createElementNS(SVG_NS, 'title');
+        titleEl.textContent = buildSwimNodeTooltipText(n, lanes[laneIdx].label, copy);
+        rect.appendChild(titleEl);
+      }
 
-      rect.addEventListener('mouseenter', () => {
-        if (hoverTip.textContent !== tipText) hoverTip.textContent = tipText;
-        if (hoverTip.hidden) hoverTip.hidden = false;
-      });
-      rect.addEventListener('mouseleave', () => {
-        if (!hoverTip.hidden) hoverTip.hidden = true;
-      });
-      rect.addEventListener('click', () => {
-        if (Date.now() < st.suppressClickUntil) return;
-        if (st.secondClickDismiss && st.selectedId === n.id) {
-          st.selectedId = null;
-          st.selectedEventId = null;
-          st.expandedIds.delete(n.id);
-          st.drawerOpen = false;
-          renderAll();
-          return;
-        }
-        st.selectedId = n.id;
-        st.selectedEventId = n.id;
-        st.expandedIds.add(n.id);
-        renderAll();
-        if (st.filteredNodes.length > VIRTUAL_THRESHOLD) {
-          scrollBox.scrollTop = Math.max(0, idx * ROW_EST_PX - 60);
-          renderVisibleRows();
-        }
-        const rowNode = omTraceFindByAttr(itemsHost, 'data-om-trace-row', n.id);
-        rowNode?.scrollIntoView?.({ block: 'nearest' });
-      });
+      if (!supportsBubbling) {
+        rect.addEventListener('mouseenter', onMockSwimEnter);
+        rect.addEventListener('mouseleave', onMockSwimLeave);
+        rect.addEventListener('click', onMockSwimClick);
+      }
 
       frag.push(rect);
-    });
+    }
 
     const rawChangeEvents = Array.isArray(st.data?.contextChangeEvents)
       ? st.data.contextChangeEvents
@@ -6009,6 +6463,185 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     swimSvg.replaceChildren(...frag);
   }
 
+  function buildRowDetailNode(node, copy) {
+    const detail = doc.createElement('div');
+    detail.className = 'om-trace-detail';
+    detail.setAttribute('data-om-trace-detail', node.id);
+
+    const argsClean = omTraceSanitizeText(node.argsSummary || '', 1600);
+    const outClean = omTraceSanitizeText(node.outputSummary || '', 1600);
+    const bodyClean = omTraceSanitizeText(node.detail || node.summary || '', 2000);
+
+    if (argsClean) {
+      const sec = doc.createElement('div');
+      const stitle = doc.createElement('div');
+      stitle.className = 'om-trace-detail-sec-title';
+      stitle.textContent = copy.argsLabel;
+      const pre = doc.createElement('pre');
+      pre.className = 'om-trace-pre';
+      pre.textContent = argsClean;
+      omTraceAppend(sec, stitle, pre);
+      detail.appendChild(sec);
+    }
+    if (outClean) {
+      const sec = doc.createElement('div');
+      const stitle = doc.createElement('div');
+      stitle.className = 'om-trace-detail-sec-title';
+      stitle.textContent = copy.outLabel;
+      const pre = doc.createElement('pre');
+      pre.className = 'om-trace-pre';
+      pre.textContent = outClean;
+      omTraceAppend(sec, stitle, pre);
+      detail.appendChild(sec);
+    }
+    if (!argsClean && !outClean) {
+      const sec = doc.createElement('div');
+      const stitle = doc.createElement('div');
+      stitle.className = 'om-trace-detail-sec-title';
+      stitle.textContent = copy.detailLabel;
+      const pre = doc.createElement('pre');
+      pre.className = 'om-trace-pre';
+      pre.textContent = bodyClean || '-';
+      omTraceAppend(sec, stitle, pre);
+      detail.appendChild(sec);
+    }
+
+    if (node.stepIndex != null && typeof st.opts.onJumpStep === 'function') {
+      const jumpBtn = doc.createElement('button');
+      jumpBtn.type = 'button';
+      jumpBtn.className = 'om-trace-jump-btn';
+      jumpBtn.setAttribute('data-om-trace-jump-step', String(node.stepIndex));
+      jumpBtn.setAttribute('data-om-trace-jump-turn', String(node.turnIndex ?? 1));
+      jumpBtn.textContent = `${copy.jumpInspector} · S${node.stepIndex}`;
+      if (!supportsBubbling) {
+        jumpBtn.addEventListener('click', onMockLogJumpClick);
+      }
+      detail.appendChild(jumpBtn);
+    }
+    return detail;
+  }
+
+  function toggleLogRowElement(rowEl, preserveFocus = false) {
+    if (!rowEl) return;
+    const nodeId = rowEl.getAttribute?.('data-om-trace-row');
+    if (!nodeId) return;
+    const node = st.logNodeMap.get(nodeId);
+    if (!node) return;
+    const copy = getCopy();
+    const hdr = rowEl.firstChild || rowEl.querySelector?.('.om-trace-row-hdr') || null;
+    const nextExpanded = !st.expandedIds.has(node.id);
+    if (nextExpanded) {
+      st.expandedIds.add(node.id);
+      st.selectedId = node.id;
+      st.selectedEventId = node.id;
+      st.drawerMode = 'event';
+      st.drawerOpen = true;
+    } else {
+      st.expandedIds.delete(node.id);
+      if (st.secondClickDismiss && st.selectedEventId === node.id) {
+        st.selectedId = null;
+        st.selectedEventId = null;
+        st.drawerOpen = false;
+      }
+    }
+    rowEl.classList.toggle('is-expanded', nextExpanded);
+    rowEl.classList.toggle('is-selected', st.selectedEventId === node.id);
+    rowEl.setAttribute('data-expanded', nextExpanded ? 'true' : 'false');
+    rowEl.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
+    hdr?.setAttribute?.('aria-expanded', nextExpanded ? 'true' : 'false');
+    const existingDetail = (rowEl.children || []).find((c) => c?.getAttribute?.('data-om-trace-detail') != null) || null;
+    if (nextExpanded) {
+      if (!existingDetail) {
+        rowEl.appendChild(buildRowDetailNode(node, copy));
+      }
+    } else if (existingDetail) {
+      try { existingDetail.remove?.(); } catch { }
+      if (Array.isArray(rowEl.children)) {
+        const dIdx = rowEl.children.indexOf(existingDetail);
+        if (dIdx >= 0) rowEl.children.splice(dIdx, 1);
+      }
+    }
+    st.lastVisibleRowsSig = '';
+    renderDrawer();
+    drawWaterfallCanvas();
+    paintMainCanvas(nowTime());
+    if (preserveFocus && hdr) {
+      try { hdr.focus?.({ preventScroll: true }); } catch { }
+    }
+  }
+
+  const onMockLogJumpClick = (ev) => {
+    if (st.disposed || !ev || ev.__omTraceJumpHandled) return;
+    ev.__omTraceJumpHandled = true;
+    ev.stopPropagation?.();
+    const stepAttr = ev.target?.getAttribute?.('data-om-trace-jump-step');
+    const turnAttr = ev.target?.getAttribute?.('data-om-trace-jump-turn');
+    if (stepAttr != null && typeof st.opts.onJumpStep === 'function') {
+      st.opts.onJumpStep({ stepIndex: Number(stepAttr), turnIndex: Number(turnAttr || 1) });
+    }
+  };
+
+  const onItemsHostClick = (ev) => {
+    if (st.disposed || !ev || ev.__omTraceRowHandled) return;
+    const jumpBtn = findAncestorUntil(ev.target, itemsHost, (el) => el.getAttribute?.('data-om-trace-jump-step') != null);
+    if (jumpBtn) {
+      ev.__omTraceRowHandled = true;
+      ev.stopPropagation?.();
+      if (typeof st.opts.onJumpStep === 'function') {
+        st.opts.onJumpStep({
+          stepIndex: Number(jumpBtn.getAttribute('data-om-trace-jump-step')),
+          turnIndex: Number(jumpBtn.getAttribute('data-om-trace-jump-turn') || 1)
+        });
+      }
+      return;
+    }
+    const detailEl = findAncestorUntil(ev.target, itemsHost, (el) => el.getAttribute?.('data-om-trace-detail') != null);
+    if (detailEl) return;
+    const rowEl = findAncestorUntil(ev.target, itemsHost, (el) => el.getAttribute?.('data-om-trace-row') != null);
+    if (!rowEl) return;
+    ev.__omTraceRowHandled = true;
+    toggleLogRowElement(rowEl, false);
+  };
+
+  const onItemsHostKeyDown = (ev) => {
+    if (st.disposed || !ev) return;
+    const k = String(ev.key || '');
+    const hdr = findAncestorUntil(ev.target, itemsHost, (el) => el.classList?.contains?.('om-trace-row-hdr'));
+    if (!hdr) return;
+    const rowEl = findAncestorUntil(hdr, itemsHost, (el) => el.getAttribute?.('data-om-trace-row') != null);
+    if (!rowEl) return;
+    if (k === 'Enter' || k === ' ') {
+      ev.preventDefault?.();
+      toggleLogRowElement(rowEl, true);
+    } else if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'Home' || k === 'End') {
+      const hdrs = Array.from(itemsHost.querySelectorAll?.('.om-trace-row-hdr') || []);
+      const curPos = hdrs.indexOf(hdr);
+      if (curPos < 0 || !hdrs.length) return;
+      const nextPos = k === 'Home' ? 0
+        : (k === 'End' ? hdrs.length - 1
+          : (k === 'ArrowDown' ? Math.min(hdrs.length - 1, curPos + 1) : Math.max(0, curPos - 1)));
+      if (nextPos !== curPos && hdrs[nextPos]) {
+        ev.preventDefault?.();
+        try { hdrs[nextPos].scrollIntoView?.({ block: 'nearest' }); } catch { }
+        try { hdrs[nextPos].focus?.({ preventScroll: true }); } catch { }
+      }
+    }
+  };
+
+  itemsHost.addEventListener('click', onItemsHostClick);
+  itemsHost.addEventListener('keydown', onItemsHostKeyDown);
+
+  const onMockLogRowClick = (ev) => {
+    if (st.disposed || !ev || ev.__omTraceRowHandled) return;
+    const target = ev.target;
+    const detailEl = findAncestorUntil(target, itemsHost, (el) => el.getAttribute?.('data-om-trace-detail') != null);
+    if (detailEl) return;
+    const rowEl = findAncestorUntil(target, itemsHost, (el) => el.getAttribute?.('data-om-trace-row') != null);
+    if (!rowEl) return;
+    ev.__omTraceRowHandled = true;
+    toggleLogRowElement(rowEl, false);
+  };
+
   function buildRowElement(node, copy) {
     const isExp = st.expandedIds.has(node.id);
     const isSel = st.selectedEventId === node.id;
@@ -6060,138 +6693,15 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     }
 
     omTraceAppend(hdr, tsEl, roleEl, lblEl, sumEl, metaEl);
-
-    const buildDetailElement = () => {
-      const detail = doc.createElement('div');
-      detail.className = 'om-trace-detail';
-      detail.setAttribute('data-om-trace-detail', node.id);
-
-      const argsClean = omTraceSanitizeText(node.argsSummary || '', 1600);
-      const outClean = omTraceSanitizeText(node.outputSummary || '', 1600);
-      const bodyClean = omTraceSanitizeText(node.detail || node.summary || '', 2000);
-
-      if (argsClean) {
-        const sec = doc.createElement('div');
-        const stitle = doc.createElement('div');
-        stitle.className = 'om-trace-detail-sec-title';
-        stitle.textContent = copy.argsLabel;
-        const pre = doc.createElement('pre');
-        pre.className = 'om-trace-pre';
-        pre.textContent = argsClean;
-        omTraceAppend(sec, stitle, pre);
-        detail.appendChild(sec);
-      }
-      if (outClean) {
-        const sec = doc.createElement('div');
-        const stitle = doc.createElement('div');
-        stitle.className = 'om-trace-detail-sec-title';
-        stitle.textContent = copy.outLabel;
-        const pre = doc.createElement('pre');
-        pre.className = 'om-trace-pre';
-        pre.textContent = outClean;
-        omTraceAppend(sec, stitle, pre);
-        detail.appendChild(sec);
-      }
-      if (!argsClean && !outClean) {
-        const sec = doc.createElement('div');
-        const stitle = doc.createElement('div');
-        stitle.className = 'om-trace-detail-sec-title';
-        stitle.textContent = copy.detailLabel;
-        const pre = doc.createElement('pre');
-        pre.className = 'om-trace-pre';
-        pre.textContent = bodyClean || '-';
-        omTraceAppend(sec, stitle, pre);
-        detail.appendChild(sec);
-      }
-
-      if (node.stepIndex != null && typeof st.opts.onJumpStep === 'function') {
-        const jumpBtn = doc.createElement('button');
-        jumpBtn.type = 'button';
-        jumpBtn.className = 'om-trace-jump-btn';
-        jumpBtn.textContent = `${copy.jumpInspector} · S${node.stepIndex}`;
-        jumpBtn.addEventListener('click', (ev) => {
-          ev.stopPropagation?.();
-          st.opts.onJumpStep({ stepIndex: node.stepIndex, turnIndex: node.turnIndex });
-        });
-        detail.appendChild(jumpBtn);
-      }
-      return detail;
-    };
-
-    let detailNode = null;
-    const toggleExpand = (preserveFocus = false) => {
-      const nextExpanded = !st.expandedIds.has(node.id);
-      if (nextExpanded) {
-        st.expandedIds.add(node.id);
-        st.selectedId = node.id;
-        st.selectedEventId = node.id;
-        st.drawerMode = 'event';
-        st.drawerOpen = true;
-      } else {
-        st.expandedIds.delete(node.id);
-        if (st.secondClickDismiss && st.selectedEventId === node.id) {
-          st.selectedId = null;
-          st.selectedEventId = null;
-          st.drawerOpen = false;
-        }
-      }
-      row.classList.toggle('is-expanded', nextExpanded);
-      row.classList.toggle('is-selected', st.selectedEventId === node.id);
-      row.setAttribute('data-expanded', nextExpanded ? 'true' : 'false');
-      row.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
-      hdr.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
-      if (nextExpanded) {
-        if (!detailNode) {
-          detailNode = buildDetailElement();
-          row.appendChild(detailNode);
-        }
-      } else if (detailNode) {
-        try { detailNode.remove?.(); } catch { }
-        if (Array.isArray(row.children)) {
-          const dIdx = row.children.indexOf(detailNode);
-          if (dIdx >= 0) row.children.splice(dIdx, 1);
-        }
-        detailNode = null;
-      }
-      renderDrawer();
-      drawWaterfallCanvas();
-      paintMainCanvas(nowTime());
-      if (preserveFocus) {
-        try { hdr.focus?.({ preventScroll: true }); } catch { }
-      }
-    };
-    const handleToggleClick = (ev) => {
-      if (ev && ev.__omTraceRowHandled) return;
-      if (ev?.target?.closest?.('[data-om-trace-detail]')) return;
-      if (ev) ev.__omTraceRowHandled = true;
-      toggleExpand(false);
-    };
-    row.addEventListener('click', handleToggleClick);
-    hdr.addEventListener('click', handleToggleClick);
-    hdr.addEventListener('keydown', (ev) => {
-      const k = String(ev?.key || '');
-      if (k === 'Enter' || k === ' ') {
-        ev.preventDefault?.();
-        toggleExpand(true);
-      } else if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'Home' || k === 'End') {
-        const hdrs = Array.from(itemsHost.querySelectorAll?.('.om-trace-row-hdr') || []);
-        const curPos = hdrs.indexOf(hdr);
-        if (curPos < 0 || !hdrs.length) return;
-        const nextPos = k === 'Home' ? 0
-          : (k === 'End' ? hdrs.length - 1
-            : (k === 'ArrowDown' ? Math.min(hdrs.length - 1, curPos + 1) : Math.max(0, curPos - 1)));
-        if (nextPos !== curPos && hdrs[nextPos]) {
-          ev.preventDefault?.();
-          try { hdrs[nextPos].scrollIntoView?.({ block: 'nearest' }); } catch { }
-          try { hdrs[nextPos].focus?.({ preventScroll: true }); } catch { }
-        }
-      }
-    });
+    if (!supportsBubbling) {
+      row.addEventListener('click', onMockLogRowClick);
+      hdr.addEventListener('click', onMockLogRowClick);
+      hdr.addEventListener('keydown', onItemsHostKeyDown);
+    }
     row.appendChild(hdr);
 
     if (isExp) {
-      detailNode = buildDetailElement();
-      row.appendChild(detailNode);
+      row.appendChild(buildRowDetailNode(node, copy));
     }
 
     return row;
@@ -6210,6 +6720,10 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     logPaneCount.textContent = `${list.length} ${copy.countSuffix}`;
 
     if (!list.length) {
+      const emptySig = `empty|${st.lang}|${st.opts?.theme || 'dark'}|${(st.query || st.range || st.sel2D || st.catFilter !== 'all' || st.onlyAnomalies || st.mode === 'subcall') ? 1 : 0}`;
+      if (st.lastVisibleRowsSig === emptySig) return;
+      st.lastVisibleRowsSig = emptySig;
+      st.logNodeMap.clear();
       topSpacer.style.height = '0px';
       botSpacer.style.height = '0px';
       const empty = doc.createElement('div');
@@ -6239,9 +6753,24 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       botSpacer.style.height = '0px';
     }
 
+    let winHash = 2166136261;
+    for (let i = startIdx; i < endIdx; i += 1) {
+      const n = list[i];
+      winHash = omTraceFnv1aBoundStr(winHash, n.id);
+      winHash = omTraceFnv1aNum(winHash, (st.expandedIds.has(n.id) ? 2 : 0) | (st.selectedEventId === n.id ? 1 : 0));
+    }
+    const visSig = `${st.lang}|${st.opts?.theme || 'dark'}|${list.length}|${startIdx}|${endIdx}|${st.selectedEventId || ''}|${st.expandedIds.size}|${winHash.toString(36)}`;
+    if (st.lastVisibleRowsSig === visSig && itemsHost.children && itemsHost.children.length === (endIdx - startIdx)) {
+      return;
+    }
+    st.lastVisibleRowsSig = visSig;
+    st.logNodeMap.clear();
+
     const frag = doc.createDocumentFragment();
     for (let i = startIdx; i < endIdx; i += 1) {
-      frag.appendChild(buildRowElement(list[i], copy));
+      const item = list[i];
+      st.logNodeMap.set(item.id, item);
+      frag.appendChild(buildRowElement(item, copy));
     }
     itemsHost.replaceChildren(frag);
   }
@@ -6595,34 +7124,104 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     xrayStage.replaceChildren(frag);
   }
 
-  function buildTraceDataSignature(norm, lang) {
-    const nodes = Array.isArray(norm?.nodes) ? norm.nodes : [];
+  function buildRawTraceDataSignature(rawData, lang) {
+    const src = rawData && typeof rawData === 'object' ? rawData : {};
+    const tl = src.timeline || src.tl || src;
+    const trace = src.executionTrace || tl?.executionTrace || null;
+    const rawNodes = Array.isArray(trace?.nodes) ? trace.nodes : null;
     let h = 2166136261;
-    for (let i = 0; i < nodes.length; i += 1) {
-      const n = nodes[i];
-      h = omTraceFnv1aMix(h, `${n.id}|${n.status || ''}|${n.tokens || 0}|${Math.round((n.durationSec || 0) * 1000)}|${n.startMs || 0}|${n.endMs || 0}|${n.summary || ''}|${n.argsSummary || ''}|${n.outputSummary || ''}`);
+    let itemCount = 0;
+    let firstId = '';
+    let lastId = '';
+
+    if (rawNodes && rawNodes.length > 0) {
+      itemCount = rawNodes.length;
+      const lastIdx = itemCount - 1;
+      const f0 = rawNodes[0];
+      const fLast = rawNodes[lastIdx];
+      firstId = f0 && f0.id != null ? String(f0.id) : '0';
+      lastId = fLast && fLast.id != null ? String(fLast.id) : String(lastIdx);
+      for (let i = 0; i < itemCount; i += 1) {
+        const n = rawNodes[i];
+        if (!n) continue;
+        const nid = n.id;
+        const nst = n.status;
+        const sum = n.summary;
+        const args = n.argsSummary;
+        const outs = n.outputSummary;
+        const m1 = ((n.tokens | 0) ^ ((n.inputTokens | 0) << 1) ^ ((n.outputTokens | 0) << 2))
+          ^ ((((n.durationSec || 0) * 1000) | 0) << 3)
+          ^ (nst ? nst.charCodeAt(0) : 0);
+        const m2 = (n.startMs | 0)
+          ^ ((n.endMs | 0) << 1)
+          ^ (nid ? (nid.length ^ (nid.charCodeAt(nid.length - 1) << 7)) : i)
+          ^ (sum ? (sum.length ^ (sum.charCodeAt(0) << 11)) : 0)
+          ^ (args ? (args.length << 4) : 0)
+          ^ (outs ? (outs.length << 8) : 0);
+        h = Math.imul(h ^ m1, 16777619) >>> 0;
+        h = Math.imul(h ^ m2, 16777619) >>> 0;
+      }
+    } else if (Array.isArray(tl?.turns) && tl.turns.length > 0) {
+      const turns = tl.turns;
+      for (let t = 0; t < turns.length; t += 1) {
+        const tr = turns[t];
+        if (!tr) continue;
+        h = Math.imul(h ^ (tr.turnIndex | 0), 16777619) >>> 0;
+        const calls = Array.isArray(tr.calls) ? tr.calls : [];
+        itemCount += calls.length;
+        for (let c = 0; c < calls.length; c += 1) {
+          const call = calls[c];
+          if (!call) continue;
+          const cid = call.callId || call.stepIndex || c;
+          if (!firstId) firstId = String(cid);
+          lastId = String(cid);
+          h = Math.imul(h ^ ((call.totalTokens | 0) ^ (call.inputTokens | 0) ^ ((call.outputTokens | 0) << 1)), 16777619) >>> 0;
+          h = Math.imul(h ^ (Math.round((call.durationSec || call.durationMs || 0) * 1000) | 0) ^ ((call.endedAtMs || call.timestamp || 0) | 0), 16777619) >>> 0;
+        }
+      }
+    } else {
+      const rawReqs = Array.isArray(src.requests) ? src.requests
+        : (Array.isArray(src.sessionCalls) ? src.sessionCalls
+          : (Array.isArray(src.calls) ? src.calls
+            : (Array.isArray(tl?.calls) ? tl.calls : [])));
+      itemCount = rawReqs.length;
+      for (let i = 0; i < itemCount; i += 1) {
+        const c = rawReqs[i];
+        if (!c) continue;
+        const cid = c.callId || c.id || i;
+        if (i === 0) firstId = String(cid);
+        if (i === itemCount - 1) lastId = String(cid);
+        h = Math.imul(h ^ ((c.totalTokens | 0) ^ (c.inputTokens | 0) ^ ((c.outputTokens | 0) << 1)), 16777619) >>> 0;
+        h = Math.imul(h ^ (Math.round((c.durationSec || c.durationMs || 0) * 1000) | 0) ^ ((c.endedAtMs || c.timestamp || 0) | 0), 16777619) >>> 0;
+      }
     }
-    const rawChangeEvents = Array.isArray(st.data?.contextChangeEvents)
-      ? st.data.contextChangeEvents
-      : (Array.isArray(st.data?.timeline?.contextChangeEvents) ? st.data.timeline.contextChangeEvents : []);
+
+    const rawChangeEvents = Array.isArray(src.contextChangeEvents)
+      ? src.contextChangeEvents
+      : (Array.isArray(tl?.contextChangeEvents) ? tl.contextChangeEvents : []);
     for (let i = 0; i < rawChangeEvents.length; i += 1) {
       const ev = rawChangeEvents[i];
-      h = omTraceFnv1aMix(h, `${ev?.type || ev?.kind || ''}|${ev?.timestamp || ev?.at || 0}|${ev?.freedTokens || 0}`);
+      if (!ev) continue;
+      const tp = ev.type || ev.kind || '';
+      if (tp) h = Math.imul(h ^ tp.charCodeAt(0) ^ (tp.length << 8), 16777619) >>> 0;
+      h = Math.imul(h ^ ((ev.timestamp || ev.at || 0) | 0) ^ ((ev.freedTokens || 0) | 0), 16777619) >>> 0;
     }
-    const extraFiles = Array.isArray(st.data?.fileActivities) ? st.data.fileActivities : [];
-    const extraCmds = Array.isArray(st.data?.commandActivities) ? st.data.commandActivities : [];
+    const extraFiles = Array.isArray(src.fileActivities) ? src.fileActivities : (Array.isArray(tl?.fileActivities) ? tl.fileActivities : []);
+    const extraCmds = Array.isArray(src.commandActivities) ? src.commandActivities : (Array.isArray(tl?.commandActivities) ? tl.commandActivities : []);
     const theme = st.opts?.theme || 'dark';
-    const baseSig = `${lang}|${theme}|${st.view}|${nodes.length}|${Math.round((norm?.totalSpanSec || 0) * 100)}|${rawChangeEvents.length}|${extraFiles.length}|${extraCmds.length}|h:${h.toString(16)}`;
+    const sessKey = resolveTraceSessionKey(src);
+    const totalSpan = Math.round((Number(trace?.totalSpanSec) || 0) * 100);
+    const baseSig = `${lang}|${theme}|${st.view}|${st.mode}|${sessKey}|${itemCount}|${firstId}|${lastId}|${totalSpan}|${rawChangeEvents.length}|${extraFiles.length}|${extraCmds.length}|h:${h.toString(36)}`;
     if (st.view === 'xray') {
       const kxApi = omTraceResolveKernelXray();
       if (kxApi && typeof kxApi.buildKernelXraySnapshot === 'function' && typeof kxApi.computeKernelXraySignature === 'function') {
         const snap = kxApi.buildKernelXraySnapshot(
           {
-            ...(st.data && typeof st.data === 'object' ? st.data : {}),
+            ...src,
             lang,
-            modelLabel: st.data?.modelLabel || st.opts?.modelLabel || st.data?.model || st.opts?.model || ''
+            modelLabel: src.modelLabel || st.opts?.modelLabel || src.model || st.opts?.model || ''
           },
-          st.opts?.liveSignal || st.data?.liveSignal || null
+          st.opts?.liveSignal || src.liveSignal || null
         );
         return `${baseSig}|kx:${kxApi.computeKernelXraySignature(snap)}`;
       }
@@ -6663,8 +7262,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     xrayStage.hidden = !isXray;
 
     if (isXray) {
-      const normForSig = omTraceExtractNormalized(st.data);
-      st.lastDataSig = buildTraceDataSignature(normForSig, st.lang);
+      st.lastDataSig = buildRawTraceDataSignature(st.data, st.lang);
       renderXrayView();
       return;
     }
@@ -6688,7 +7286,7 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     const prevTotalMs = st.fusion?.totalMs || 0;
     const norm = omTraceExtractNormalized(st.data);
     st.totalSpanSec = norm.totalSpanSec;
-    st.lastDataSig = buildTraceDataSignature(norm, st.lang);
+    st.lastDataSig = buildRawTraceDataSignature(st.data, st.lang);
     st.fusion = omTraceBuildFusionModel(st.data, norm, copy);
     if (!prevTotalMs || st.viewEndMs <= st.viewStartMs || (st.viewStartMs === 0 && Math.abs(st.viewEndMs - prevTotalMs) < 2)) {
       st.viewStartMs = 0;
@@ -6768,23 +7366,52 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       cancelBrush();
     } else if (!st.disposed) {
       invalidateLayoutCache();
+      if (isTraceContainerHidden()) {
+        st.pendingRenderOnVisible = true;
+        st.hiddenSkipCount += 1;
+        return;
+      }
+      st.pendingRenderOnVisible = false;
       renderAll();
     }
   }
 
   function setLang(nextLang) {
-    st.lang = omTraceResolveLang(nextLang);
-    if (!st.disposed) renderAll();
+    const resolved = omTraceResolveLang(nextLang);
+    st.lang = resolved;
+    if (st.disposed) return;
+    if (isTraceContainerHidden()) {
+      st.pendingRenderOnVisible = true;
+      st.hiddenSkipCount += 1;
+      return;
+    }
+    st.pendingRenderOnVisible = false;
+    renderAll();
   }
 
   function setView(nextView) {
     st.view = nextView === 'xray' ? 'xray' : 'timeline';
-    if (!st.disposed) renderAll();
+    if (st.disposed) return;
+    if (isTraceContainerHidden()) {
+      st.pendingRenderOnVisible = true;
+      st.hiddenSkipCount += 1;
+      return;
+    }
+    st.pendingRenderOnVisible = false;
+    renderAll();
   }
 
   function update(nextData, nextOpts = {}) {
     if (st.disposed) return;
     const prevLang = st.lang;
+    const prevTheme = st.opts?.theme || 'dark';
+    const nextSessionKey = resolveTraceSessionKey(nextData);
+    if (nextSessionKey && st.sessionKey && nextSessionKey !== st.sessionKey) {
+      resetSessionTransientState();
+      st.lastDataSig = '';
+      st.fusion = null;
+    }
+    if (nextSessionKey) st.sessionKey = nextSessionKey;
     st.data = nextData;
     if (nextOpts && typeof nextOpts === 'object') {
       st.opts = { ...st.opts, ...nextOpts };
@@ -6792,13 +7419,20 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       if (typeof nextOpts.active === 'boolean') st.active = nextOpts.active;
     }
     if (!st.active) return;
-    if (doc.visibilityState === 'hidden' && nextOpts?.force !== true) {
+    if (nextOpts?.force !== true && isTraceContainerHidden()) {
       st.pendingRenderOnVisible = true;
+      st.hiddenSkipCount += 1;
       return;
     }
-    if (nextOpts?.force !== true && st.lang === prevLang && st.lastDataSig) {
-      const nextSig = buildTraceDataSignature(omTraceExtractNormalized(st.data), st.lang);
-      if (nextSig === st.lastDataSig) return;
+    const needFlushPending = st.pendingRenderOnVisible;
+    st.pendingRenderOnVisible = false;
+    const nextTheme = st.opts?.theme || 'dark';
+    if (nextOpts?.force !== true && !needFlushPending && st.lang === prevLang && nextTheme === prevTheme && st.lastDataSig) {
+      const nextSig = buildRawTraceDataSignature(st.data, st.lang);
+      if (nextSig === st.lastDataSig) {
+        st.skipCount += 1;
+        return;
+      }
     }
     renderAll();
   }
@@ -6829,6 +7463,32 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     try { doc.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
     scrollBox.removeEventListener('scroll', onScroll);
     wfScroll.removeEventListener('scroll', onWfScroll);
+    wfTreeCol.removeEventListener('click', onWfTreeDelegatedClick);
+    wfTreeCol.removeEventListener('pointerover', onWfTreeDelegatedOver);
+    wfTreeCol.removeEventListener('pointerleave', onWfTreeDelegatedLeave);
+    swimSvg.removeEventListener('mouseover', onSwimDelegatedOver);
+    swimSvg.removeEventListener('mouseout', onSwimDelegatedOut);
+    swimSvg.removeEventListener('click', onSwimDelegatedClick);
+    itemsHost.removeEventListener('click', onItemsHostClick);
+    itemsHost.removeEventListener('keydown', onItemsHostKeyDown);
+    turnPillsWrap.removeEventListener('click', onTurnPillsClick);
+    milestonesRow.removeEventListener('click', onMilestonesClick);
+    filterPillsWrap.removeEventListener('click', onFilterPillsClick);
+    analyticsBand.removeEventListener('click', onAnalyticsClick);
+    resetSessionTransientState();
+    st.fusion = null;
+    st.filteredNodes = [];
+    st.wfRows = [];
+    st.wfLinks = [];
+    st.data = null;
+    st.G.pillBars = [];
+    st.G.idToBarIdx.clear();
+    st.G.flagBoxes = [];
+    st.G.turnClipBoxes = [];
+    activeWfSelectedRowEl = null;
+    try { fgCanvas.width = 0; fgCanvas.height = 0; } catch { }
+    try { bgCanvas.width = 0; bgCanvas.height = 0; } catch { }
+    try { wfCanvas.width = 0; wfCanvas.height = 0; } catch { }
     if (containerEl.__omTraceCtrl === handle) {
       delete containerEl.__omTraceCtrl;
     }
@@ -6853,6 +7513,9 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
       expandedCount: st.expandedIds.size,
       renderCount: st.renderCount,
       xrayRenderCount: st.xrayRenderCount,
+      skipCount: st.skipCount,
+      hiddenSkipCount: st.hiddenSkipCount,
+      pendingRenderOnVisible: Boolean(st.pendingRenderOnVisible),
       motionPaused: root.getAttribute('data-om-motion-paused') === 'true',
       zoom: Number(getZoomFactor().toFixed(2)),
       viewStartMs: st.viewStartMs,
@@ -6879,8 +7542,14 @@ renderExecutionTraceInto = function renderExecutionTraceInto(containerEl, data, 
     })
   };
 
+  st.sessionKey = resolveTraceSessionKey(st.data);
   containerEl.__omTraceCtrl = handle;
-  renderAll();
+  if (st.active && isTraceContainerHidden() && opts.force !== true) {
+    st.pendingRenderOnVisible = true;
+    st.hiddenSkipCount += 1;
+  } else {
+    renderAll();
+  }
   return handle;
 };
 // @ag-ide-exclude-end:desktop-fullpage-timeline
@@ -6919,6 +7588,28 @@ function renderExecutionTraceWidget(tl) {
 
   const trace = tl?.executionTrace || null;
   const rawNodes = Array.isArray(trace?.nodes) ? trace.nodes : [];
+
+  const widgetLang = typeof currentPanelLanguage !== 'undefined' ? currentPanelLanguage : 'zh-CN';
+  let wHash = 2166136261;
+  let maxTurn = 1;
+  const nodeIdxById = new Map();
+  for (let i = 0; i < rawNodes.length; i += 1) {
+    const rn = rawNodes[i];
+    if (!rn) continue;
+    nodeIdxById.set(rn.id, i);
+    const ti = Number(rn.turnIndex || 1);
+    if (Number.isFinite(ti) && ti > maxTurn) maxTurn = ti;
+    wHash = omTraceFnv1aBoundStr(wHash, rn.id);
+    wHash = omTraceFnv1aBoundStr(wHash, rn.status);
+    wHash = omTraceFnv1aNum(wHash, rn.durationSec ?? 0);
+    wHash = omTraceFnv1aNum(wHash, rn.tokens ?? 0);
+  }
+  const widgetSig = `${widgetLang}|${mode}|${catFilter}|${query}|${state.traceSelectedNodeId || ''}|${rawNodes.length}|${trace?.totalSpanSec || 0}|${wHash.toString(36)}`;
+  if (streamEl.__agTraceWidgetSig === widgetSig && streamEl.children && streamEl.children.length > 0) {
+    return;
+  }
+  streamEl.__agTraceWidgetSig = widgetSig;
+
   const filteredNodes = rawNodes.filter((n) => {
     if (!n) return false;
     if (catFilter !== 'all' && n.category !== catFilter) return false;
@@ -6945,7 +7636,6 @@ function renderExecutionTraceWidget(tl) {
   const ganttTracks = trace?.ganttTracks || {};
   const visibleNodeIds = new Set(filteredNodes.map((n) => n.id));
   const totalSpanSec = Math.max(0.5, Number(trace?.totalSpanSec || 1));
-  const maxTurn = Math.max(1, ...rawNodes.map((n) => Number(n.turnIndex || 1)));
   const totalCallCount = Math.max(1, rawNodes.length);
 
   TRACE_TRACK_DEFS.forEach((tr, rowIdx) => {
@@ -6983,7 +7673,7 @@ function renderExecutionTraceWidget(tl) {
         bx = padL + tIdx * turnSlot + 2;
         bw = Math.max(4, turnSlot - 4);
       } else if (mode === 'call') {
-        const nodeIdx = Math.max(0, rawNodes.findIndex((rn) => rn.id === bar.nodeId));
+        const nodeIdx = nodeIdxById.has(bar.nodeId) ? nodeIdxById.get(bar.nodeId) : 0;
         const cSlot = plotW / totalCallCount;
         bx = padL + nodeIdx * cSlot;
         bw = Math.max(4, cSlot * 0.85);
