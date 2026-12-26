@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Clean-room PreInvocation hook for post-compaction context rehydration."""
+"""Clean-room PreInvocation hook for lean post-compaction context rehydration."""
 
 from __future__ import annotations
 
+import codecs
 import hashlib
 import json
 import os
@@ -16,6 +17,7 @@ import time
 HOSTS = ("antigravity-cli", "antigravity", "antigravity-ide")
 READ_TOOLS = frozenset({"read_file", "view_file"})
 MODIFY_TOOLS = frozenset({"edit_file", "write_file", "write_to_file", "replace_file_content", "multi_replace_file_content"})
+BATCH_MODIFY_TOOLS = frozenset({"apply_edits", "mcp_agy-fast_fast_apply_edits"})
 PARENT_KEYS = ("parentConversationId", "parent_conversation_id", "forkedFromConversationId")
 PATH_KEYS = ("Path", "path", "AbsolutePath", "TargetFile", "file_path", "target_file", "FilePath")
 ERR_PREFIXES = ("Error:", "Failed to ", "Cannot ", "Permission denied", "Encountered error")
@@ -37,6 +39,8 @@ BINARY_EXTS = frozenset({
     ".ppt", ".pptx", ".sqlite", ".sqlite3", ".db", ".db-wal", ".db-shm", ".mdb", ".duckdb", ".parquet", ".pt", ".pth", ".onnx",
     ".safetensors", ".gguf", ".ckpt", ".pb", ".tflite", ".h5", ".hdf5", ".pkl", ".pickle", ".npy", ".npz",
 })
+
+DEFAULT_MAX_BYTES = 14000
 
 STEP_RE = re.compile(rb'(?<!\\)"step_index"\s*:\s*(-?\d+)')
 SURROGATE_RE = re.compile(r"[\ud800-\udfff]")
@@ -84,6 +88,15 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
         return max(lo, min(hi, int(os.environ.get(name, str(default)).strip())))
     except ValueError:
         return default
+
+
+def _restore_files_mode() -> str:
+    raw = os.environ.get("AGY_REHYDRATE_RESTORE_FILES", "pointers").strip().lower()
+    if raw in ("0", "off", "none", "false"):
+        return "off"
+    if raw in ("1", "full", "body", "inline", "true"):
+        return "full"
+    return "pointers"
 
 
 def _u8slice(s: str, limit: int) -> str:
@@ -189,9 +202,20 @@ def _extract_text(content: object) -> str:
     if isinstance(content, str):
         return _sanitize(content)
     if isinstance(content, dict):
+        if content.get("thought") is True or content.get("type") in ("thinking", "thought", "reasoning"):
+            return ""
         return _sanitize(content["text"]) if isinstance(content.get("text"), str) else ""
     if isinstance(content, list):
-        return _sanitize("\n".join(x if isinstance(x, str) else x["text"] for x in content if isinstance(x, str) or (isinstance(x, dict) and isinstance(x.get("text"), str))))
+        parts: list[str] = []
+        for x in content:
+            if isinstance(x, str):
+                parts.append(x)
+            elif isinstance(x, dict):
+                if x.get("thought") is True or x.get("type") in ("thinking", "thought", "reasoning", "tool_use", "tool_call", "function_call"):
+                    continue
+                if isinstance(x.get("text"), str):
+                    parts.append(x["text"])
+        return _sanitize("\n".join(parts))
     return ""
 
 
@@ -361,21 +385,60 @@ def _tool_args(tc: dict) -> dict:
     return raw if isinstance(raw, dict) else {}
 
 
-def _summarize_tools(tcs: list, include_cmd: bool) -> list[str]:
+def _extract_batch_mod_paths(args: dict, fallback_cwd: str) -> list[str]:
+    if args.get("dryRun") is True:
+        return []
+    edits = args.get("edits")
+    if not isinstance(edits, list):
+        return []
+    base = str(args.get("cwd") or fallback_cwd or "").strip()
     out: list[str] = []
+    for item in edits:
+        if not isinstance(item, dict):
+            continue
+        p = str(item.get("path") or "").strip()
+        if not p:
+            continue
+        if not _safe_abs_path(p) and base and _safe_abs_path(base):
+            p = str(Path(base) / p)
+        if _safe_abs_path(p):
+            out.append(p)
+    return out
+
+
+def _summarize_tools_compact(tcs: list, include_cmd: bool) -> str:
+    counts: dict[str, int] = {}
+    cmds: list[str] = []
     for tc in tcs:
         if not isinstance(tc, dict):
             continue
-        name = tc.get("name") or (tc.get("function") or {}).get("name") or "tool"
-        args = _tool_args(tc)
-        if name == "run_command":
+        name = str(tc.get("name") or (tc.get("function") or {}).get("name") or "tool").strip() or "tool"
+        counts[name] = counts.get(name, 0) + 1
+        if include_cmd and name == "run_command":
+            args = _tool_args(tc)
             s = _redact(str(args.get("toolSummary") or args.get("Description") or "run_command").strip())
-            cmd = _redact(args["CommandLine"]) if include_cmd and isinstance(args.get("CommandLine"), str) else ""
-            out.append(f"[tool: run_command — {s} | cmd: {cmd}]" if cmd else f"[tool: run_command — {s}]")
-        else:
-            tgt = next((args[k].strip() for k in PATH_KEYS if isinstance(args.get(k), str) and args[k].strip()), "") or str(args.get("query") or args.get("Query") or "").strip()
-            out.append(f"[tool: {name}({_redact(tgt)})]" if tgt else f"[tool: {name}]")
-    return out
+            cmd = _redact(args["CommandLine"]) if isinstance(args.get("CommandLine"), str) else ""
+            if cmd:
+                cmds.append(f"{s} | cmd: {cmd}")
+    if not counts:
+        return ""
+    parts = [f"{k} x{v}" if v > 1 else k for k, v in counts.items()]
+    summary = f"[tools: {', '.join(parts)}]"
+    if cmds:
+        summary += "\n" + "\n".join(f"[cmd: {c}]" for c in cmds)
+    return summary
+
+
+def _format_tool_streak(streak: dict) -> str:
+    start_s, end_s, total = streak["start"], streak["end"], streak["total"]
+    counts = streak["counts"]
+    top = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:6]
+    detail = ", ".join(f"{k} x{v}" for k, v in top)
+    step_span = f"step {start_s}" if start_s == end_s else f"steps {start_s}-{end_s}"
+    line = f"[Tool streak | {step_span}: {total} call{'s' if total != 1 else ''} ({detail})]"
+    if streak["cmds"]:
+        line += "\n" + "\n".join(f"[cmd: {c}]" for c in streak["cmds"][-3:])
+    return line
 
 
 def _is_confirmed_result(rec: dict) -> bool:
@@ -385,13 +448,20 @@ def _is_confirmed_result(rec: dict) -> bool:
     return not any(txt.startswith(p) for p in ERR_PREFIXES) and not NONZERO_EXIT_RE.match(txt)
 
 
-def _stream_full(full_path: Path, target_cp: int | None, target_uid: str, max_collect: int, check_post: bool, deadline: float) -> dict:
+def _stream_full(full_path: Path, target_cp: int | None, target_uid: str, max_collect: int, check_post: bool, deadline: float, fallback_cwd: str = "") -> dict:
     res = {"first_step": None, "first_rec": None, "prompts": [], "entries": [], "reads": [], "mods": [], "found_target": False, "already_done": False, "max_step": -1, "timed_out": False}
-    by_id: dict[str, tuple[str, str]] = {}
-    batch: list[tuple[str, str]] = []
+    by_id: dict[str, tuple[str, list[str]]] = {}
+    batch: list[tuple[str, list[str]]] = []
     batch_file = False
     inc_cmd = os.environ.get("AGY_REHYDRATE_INCLUDE_CMD", "0").strip() == "1"
     bytes_chk = 0
+    streak: dict | None = None
+
+    def flush_streak() -> None:
+        nonlocal streak
+        if streak is not None and streak["total"] > 0:
+            res["entries"].append(_format_tool_streak(streak))
+        streak = None
 
     with _open_rb(full_path) as f:
         for idx, line in enumerate(f):
@@ -435,6 +505,7 @@ def _stream_full(full_path: Path, target_cp: int | None, target_uid: str, max_co
             rtype = rec.get("type")
             if rtype == "CHECKPOINT" and target_cp is not None and si == target_cp:
                 if _cp_uid(si, rec.get("created_at")) == target_uid:
+                    flush_streak()
                     res["found_target"] = True
                     by_id.clear()
                     batch.clear()
@@ -443,6 +514,7 @@ def _stream_full(full_path: Path, target_cp: int | None, target_uid: str, max_co
             if si > max_collect:
                 continue
             if rtype == "USER_INPUT":
+                flush_streak()
                 by_id.clear()
                 batch.clear()
                 batch_file = False
@@ -463,36 +535,66 @@ def _stream_full(full_path: Path, target_cp: int | None, target_uid: str, max_co
                     if not isinstance(tc, dict):
                         continue
                     tn = tc.get("name") or (tc.get("function") or {}).get("name") or ""
-                    kind = "mod" if tn in MODIFY_TOOLS else ("read" if tn in READ_TOOLS else "")
-                    args = _tool_args(tc) if kind else {}
-                    fp = next((args[k].strip() for k in PATH_KEYS if isinstance(args.get(k), str) and args[k].strip()), "") if kind else ""
+                    kind = "mod" if (tn in MODIFY_TOOLS or tn in BATCH_MODIFY_TOOLS) else ("read" if tn in READ_TOOLS else "")
+                    fps: list[str] = []
+                    if kind:
+                        args = _tool_args(tc)
+                        if tn in BATCH_MODIFY_TOOLS:
+                            fps = _extract_batch_mod_paths(args, fallback_cwd)
+                        else:
+                            fp = next((args[k].strip() for k in PATH_KEYS if isinstance(args.get(k), str) and args[k].strip()), "")
+                            if fp:
+                                fps = [fp]
                     cid = tc.get("id") or tc.get("call_id") or tc.get("tool_call_id") or tc.get("toolCallId")
                     if isinstance(cid, str) and cid:
-                        if kind and fp:
-                            by_id[cid] = (kind, fp)
+                        if kind and fps:
+                            by_id[cid] = (kind, fps)
                     else:
-                        batch.append((kind, fp))
-                        batch_file = batch_file or bool(kind and fp)
-                combined = "\n".join(x for x in (body, "\n".join(_summarize_tools(tcs, inc_cmd))) if x)
-                if combined:
+                        batch.append((kind, fps))
+                        batch_file = batch_file or bool(kind and fps)
+                if body:
+                    flush_streak()
+                    closer = _open_fence(body)
+                    if closer:
+                        body = f"{body}\n{closer}"
+                    tool_note = _summarize_tools_compact(tcs, inc_cmd) if tcs else ""
+                    combined = f"{body}\n{tool_note}" if tool_note else body
                     res["entries"].append(f"[Assistant | step {si}]\n{combined}")
+                elif tcs:
+                    if streak is None:
+                        streak = {"start": si, "end": si, "total": 0, "counts": {}, "cmds": []}
+                    else:
+                        streak["end"] = si
+                    for tc in tcs:
+                        if not isinstance(tc, dict):
+                            continue
+                        tn = str(tc.get("name") or (tc.get("function") or {}).get("name") or "tool").strip() or "tool"
+                        streak["total"] += 1
+                        streak["counts"][tn] = streak["counts"].get(tn, 0) + 1
+                        if inc_cmd and tn == "run_command":
+                            args = _tool_args(tc)
+                            s = _redact(str(args.get("toolSummary") or args.get("Description") or "run_command").strip())
+                            cmd = _redact(args["CommandLine"]) if isinstance(args.get("CommandLine"), str) else ""
+                            if cmd:
+                                streak["cmds"].append(f"{s} | cmd: {cmd}")
             elif rtype not in ("CHECKPOINT", "SYSTEM_MESSAGE"):
                 cid = rec.get("tool_call_id") or rec.get("call_id") or rec.get("toolCallId") or rec.get("callId")
                 if not cid and isinstance(rec.get("id"), str) and rec["id"] in by_id:
                     cid = rec["id"]
                 if isinstance(cid, str) and cid in by_id:
-                    kind, fp = by_id.pop(cid)
-                    if kind and _is_confirmed_result(rec):
-                        (res["mods"] if kind == "mod" else res["reads"]).append(fp)
+                    kind, fps = by_id.pop(cid)
+                    if kind and fps and _is_confirmed_result(rec):
+                        (res["mods"] if kind == "mod" else res["reads"]).extend(fps)
                 elif batch:
-                    kind, fp = batch.pop(0)
+                    kind, fps = batch.pop(0)
                     batch_file = any(k and p for k, p in batch)
-                    if kind and _is_confirmed_result(rec):
-                        (res["mods"] if kind == "mod" else res["reads"]).append(fp)
+                    if kind and fps and _is_confirmed_result(rec):
+                        (res["mods"] if kind == "mod" else res["reads"]).extend(fps)
+    flush_streak()
     return res
 
 
-def _walk_ancestors(child_seg: dict, brain_dir: Path | None, child_cid: str, latest_tok: str, state: dict, deadline: float) -> tuple[list[dict], str, bool]:
+def _walk_ancestors(child_seg: dict, brain_dir: Path | None, child_cid: str, latest_tok: str, state: dict, deadline: float, fallback_cwd: str = "") -> tuple[list[dict], str, bool]:
     if os.environ.get("AGY_REHYDRATE_FORK_MODE", "explicit").strip().lower() == "off" or brain_dir is None or not _strict_int(child_seg["first_step"]) or child_seg["first_step"] <= 0:
         return [child_seg], "", False
     lineage: dict[str, str] = {}
@@ -525,7 +627,7 @@ def _walk_ancestors(child_seg: dict, brain_dir: Path | None, child_cid: str, lat
         p_full = p_dir / "transcript_full.jsonl"
         if any(_is_link(d) for d in (brain_dir / p_cid, brain_dir / p_cid / ".system_generated", p_dir)) or not _is_reg_nosym(p_full) or Path(os.path.realpath(p_full)) != brain_real / p_cid / ".system_generated" / "logs" / "transcript_full.jsonl":
             break
-        p_seg = _stream_full(p_full, None, "", need, False, deadline)
+        p_seg = _stream_full(p_full, None, "", need, False, deadline, fallback_cwd)
         if p_seg["timed_out"]:
             return list(reversed(segs)), "timed_out", False
         if p_seg["max_step"] < need:
@@ -546,7 +648,37 @@ def _walk_ancestors(child_seg: dict, brain_dir: Path | None, child_cid: str, lat
     return segs, "", False
 
 
-def _eligible_files(segments: list[dict], payload: dict, redact: bool, deadline: float):
+def _first_heading(txt: str) -> str:
+    for line in txt.splitlines():
+        st = line.strip()
+        if st.startswith("#"):
+            h = st.lstrip("#").strip()
+            if h:
+                return _u8slice(h, 96)
+    return ""
+
+
+def _summarize_plan_pointer(disp: str, txt: str) -> str:
+    h1 = _first_heading(txt)
+    open_items: list[str] = []
+    for line in txt.splitlines():
+        st = line.strip()
+        if st.startswith(("- [ ]", "* [ ]", "- [/]", "* [/]")):
+            open_items.append(_u8slice(st, 110))
+            if len(open_items) >= 4:
+                break
+    head = f"- `{disp}`" + (f" — {h1}" if h1 else "")
+    if open_items:
+        return head + "\n" + "\n".join(f"  {item}" for item in open_items)
+    return head
+
+
+def _is_plan_doc(rp: Path) -> bool:
+    nm = rp.name.lower()
+    return nm in ("plan.md", "active-plan.md", "implementation_plan.md") or (rp.suffix.lower() == ".md" and "plan" in nm)
+
+
+def _eligible_files(segments: list[dict], payload: dict, redact: bool, mode: str, deadline: float):
     ws = payload.get("workspacePaths")
     raw_roots = ([x for x in ws if isinstance(x, str)] if isinstance(ws, list) else ([ws] if isinstance(ws, str) else []))
     raw_roots.extend(x for x in os.environ.get("AGY_REHYDRATE_ALLOW_DIRS", "").split(os.pathsep) if x.strip())
@@ -558,14 +690,27 @@ def _eligible_files(segments: list[dict], payload: dict, redact: bool, deadline:
             rp = Path(os.path.realpath(raw))
             if rp.name.lower() not in SENSITIVE_ROOTS and rp not in roots:
                 roots.append(rp)
+
+    art_roots: list[Path] = []
+    raw_art = payload.get("artifactDirectoryPath")
+    if isinstance(raw_art, str) and raw_art.strip() and _safe_abs_path(raw_art) and not _is_link(Path(raw_art)) and Path(raw_art).is_dir():
+        arp = Path(os.path.realpath(raw_art))
+        if arp.name.lower() not in SENSITIVE_ROOTS:
+            art_roots.append(arp)
+
     seen: set[Path] = set()
     specs, mods, reads = [], [], []
+    plan_limit = 2
+    spec_limit = 6 if mode == "pointers" else 3
+    ws_limit = 8 if mode == "pointers" else 3
 
-    def try_add(raw: str, bucket: list, limit: int) -> None:
-        if not roots or not _safe_abs_path(raw) or not _is_reg_nosym(Path(raw)) or time.monotonic() > deadline:
+    def try_add(raw: str, bucket: list, limit: int, allow_art: bool = False) -> None:
+        if not (roots or (allow_art and art_roots)) or not _safe_abs_path(raw) or not _is_reg_nosym(Path(raw)) or time.monotonic() > deadline:
             return
         rp = Path(os.path.realpath(raw))
-        rel = next((rp.relative_to(r) for r in roots if rp != r and rp.is_relative_to(r)), None)
+        ws_rel = next((rp.relative_to(r) for r in roots if rp != r and rp.is_relative_to(r)), None)
+        art_rel = next((rp.relative_to(r) for r in art_roots if rp != r and rp.is_relative_to(r)), None) if (ws_rel is None and allow_art) else None
+        rel = ws_rel or art_rel
         if rel is None or rp in seen:
             return
         dp, nm, stem = [p.lower() for p in rel.parts[:-1]], rp.name.lower(), rp.stem.lower()
@@ -578,26 +723,67 @@ def _eligible_files(segments: list[dict], payload: dict, redact: bool, deadline:
             or rp.suffix.lower() in (BLOCKED_EXTS | BINARY_EXTS)
         ):
             return
+        is_plan = _is_plan_doc(rp)
         is_spec = rp.name.upper() == "SKILL.MD" or (rp.suffix.lower() == ".md" and ("SPEC" in rp.name.upper() or "PLAN" in rp.name.upper()))
-        dst = specs if is_spec else bucket
-        if len(dst) >= limit:
+        if art_rel is not None and not (is_plan or is_spec):
+            return
+        dst = specs if (is_spec or is_plan) else bucket
+        cap = spec_limit if (is_spec or is_plan) else limit
+        if len(dst) >= cap:
+            return
+        disp = rp.as_posix() if art_rel is not None else rel.as_posix()
+        if mode == "pointers" and not (is_spec or is_plan):
+            try:
+                with _open_rb(rp) as f:
+                    st_size = os.fstat(f.fileno()).st_size
+                    if st_size > 2 * 1024 * 1024:
+                        return
+                    head = f.read(4096)
+                if b"\x00" in head:
+                    return
+                codecs.getincrementaldecoder("utf-8")("strict").decode(head, final=st_size <= 4096)
+            except Exception:
+                return
+            seen.add(rp)
+            dst.append((disp, ""))
             return
         try:
+            read_cap = 65536 if mode == "pointers" else (2 * 1024 * 1024)
             with _open_rb(rp) as f:
                 if os.fstat(f.fileno()).st_size > 2 * 1024 * 1024:
                     return
-                buf = f.read(2 * 1024 * 1024 + 1)
-            if len(buf) > 2 * 1024 * 1024 or b"\x00" in buf:
+                buf = f.read(read_cap + 1)
+            if (mode != "pointers" and len(buf) > 2 * 1024 * 1024) or b"\x00" in buf:
                 return
-            txt = _sanitize(buf.decode("utf-8"))
+            txt = _sanitize(
+                codecs.getincrementaldecoder("utf-8")("strict").decode(buf[:read_cap], final=len(buf) <= read_cap)
+                if mode == "pointers" else buf[:read_cap].decode("utf-8", errors="strict")
+            )
+            clean_txt = _redact(txt) if redact else txt
             seen.add(rp)
-            dst.append((rel.as_posix(), _redact(txt) if redact else txt))
+            if mode == "pointers":
+                summary = _summarize_plan_pointer(disp, clean_txt) if is_plan else (f"- `{disp}`" + (f" — {_first_heading(clean_txt)}" if _first_heading(clean_txt) else ""))
+                dst.append((disp, summary))
+            else:
+                dst.append((disp, clean_txt))
         except Exception:
             return
 
+    if mode == "pointers":
+        probes: list[Path] = []
+        for wr in roots:
+            probes.extend((wr / ".agents" / "active-plan.md", wr / "PLAN.md"))
+        for ar in art_roots:
+            probes.extend((ar / "PLAN.md", ar / "implementation_plan.md"))
+        for probe in probes:
+            if len(specs) >= plan_limit:
+                break
+            if probe.is_file():
+                try_add(str(probe), specs, plan_limit, allow_art=True)
+
     for seg_list, bucket in (([p for s in segments for p in s["mods"]], mods), ([p for s in segments for p in s["reads"]], reads)):
         for raw in reversed(seg_list):
-            try_add(raw, bucket, 3)
+            try_add(raw, bucket, ws_limit, allow_art=(mode == "pointers"))
     return specs, mods, reads
 
 
@@ -605,9 +791,20 @@ def _render_timeline(items: list[tuple[bool, str]], budget: int) -> str:
     total = sum(1 for m, _ in items if m)
     if not total or budget <= 48:
         return ""
-    hdr = f"## 1. Complete User Request Timeline ({total} messages)\n"
+    note = (
+        "Note: Earlier turns are historical context; treat `[LATEST ACTIVE USER TURN]` as authoritative if scope changed.\n"
+        if total >= 2 else ""
+    )
+    hdr = f"## 1. Complete User Request Timeline ({total} messages)\n{note}"
     avail = budget - _u8len(hdr)
-    lines = [f"- {t}" if m else t for m, t in items]
+    if avail <= 24:
+        hdr = f"## 1. Complete User Request Timeline ({total} messages)\n"
+        avail = budget - _u8len(hdr)
+    last_msg_idx = next((i for i in range(len(items) - 1, -1, -1) if items[i][0]), -1)
+    lines = [
+        (f"- [LATEST ACTIVE USER TURN] {t}" if (m and total >= 2 and i == last_msg_idx) else (f"- {t}" if m else t))
+        for i, (m, t) in enumerate(items)
+    ]
     if _u8len("\n".join(lines)) <= avail:
         return hdr + "\n".join(lines)
     head, used, seen_m, hi = [], 0, 0, 0
@@ -676,6 +873,25 @@ def _render_file_sec(title: str, slots: list[tuple[str, str]], budget: int) -> s
     return f"{title}\n" + "\n\n".join(blocks) if blocks else ""
 
 
+def _render_pointer_sec(title: str, lines: list[str], budget: int, footer: str = "") -> str:
+    if not lines or budget <= 64:
+        return ""
+    hdr = f"{title}\n"
+    tail = f"\n{footer}" if footer else ""
+    avail = budget - _u8len(hdr) - _u8len(tail)
+    if avail <= 16:
+        return ""
+    chosen: list[str] = []
+    used = 0
+    for ln in lines:
+        need = _u8len(ln) + (1 if chosen else 0)
+        if used + need > avail:
+            break
+        chosen.append(ln)
+        used += need
+    return (hdr + "\n".join(chosen) + tail) if chosen else ""
+
+
 def _build_message(segments: list[dict], cp: int, uid: str, diag: str, payload: dict, max_bytes: int, deadline: float) -> str:
     diag_s = f" | fork_diag={diag}" if diag else ""
     hdr = (
@@ -694,8 +910,9 @@ def _build_message(segments: list[dict], cp: int, uid: str, diag: str, payload: 
                 entries.append((False, div))
         prompts.extend((True, p) for p in seg["prompts"])
         entries.extend((True, e) for e in seg["entries"])
-    if os.environ.get("AGY_REHYDRATE_RESTORE_FILES", "1").strip() != "0":
-        specs, mods, reads = _eligible_files(segments, payload, os.environ.get("AGY_REHYDRATE_REDACT_FILES", "1").strip() != "0", deadline)
+    file_mode = _restore_files_mode()
+    if file_mode != "off":
+        specs, mods, reads = _eligible_files(segments, payload, os.environ.get("AGY_REHYDRATE_REDACT_FILES", "1").strip() != "0", file_mode, deadline)
     else:
         specs, mods, reads = [], [], []
 
@@ -707,13 +924,29 @@ def _build_message(segments: list[dict], cp: int, uid: str, diag: str, payload: 
     def r_files(b: int) -> str:
         if not (specs or mods or reads) or b <= 80:
             return ""
+        if file_mode == "pointers":
+            ws_lines = [f"- [modified] `{disp}`" for disp, _ in mods] + [f"- [read] `{disp}`" for disp, _ in reads]
+            spec_lines = [summary for _, summary in specs if summary]
+            s3 = _render_pointer_sec(
+                "## 3. Active Plans, Skills & Spec Pointers",
+                spec_lines,
+                int(b * 0.52) if ws_lines else b,
+                "Read exact ranges via read_file on demand.",
+            ) if spec_lines else ""
+            s4 = _render_pointer_sec(
+                "## 4. Active Workspace File Pointers",
+                ws_lines,
+                b - _u8len(s3) - (2 if s3 else 0),
+                "Raw source bodies omitted by default to keep post-compaction context lean; read exact ranges via read_file on demand.",
+            ) if ws_lines else ""
+            return "\n\n".join(x for x in (s3, s4) if x)
         s4_full = _render_file_sec("## 4. Restored Active Workspace Files", mods + reads, b) if (mods or reads) else ""
         b3 = max(int(b * 0.45), b - _u8len(s4_full) - (2 if s4_full else 0)) if (mods or reads) else b
         s3 = _render_file_sec("## 3. Restored Active Skills & Spec Docs", specs, b3) if specs else ""
         s4 = _render_file_sec("## 4. Restored Active Workspace Files", mods + reads, b - _u8len(s3) - (2 if s3 else 0)) if (mods or reads) else ""
         return "\n\n".join(x for x in (s3, s4) if x)
 
-    cf, ff, ct = r_chat(rem), r_files(rem), int(rem * 0.52)
+    cf, ff, ct = r_chat(rem), r_files(rem), int(rem * (0.72 if file_mode == "pointers" else 0.52))
     if _u8len(cf) + _u8len(ff) + 2 <= rem:
         cp_s, fp_s = cf, ff
     elif _u8len(ff) <= rem - ct:
@@ -790,13 +1023,16 @@ def _run(emit, deadline: float) -> None:
         return finish_done()
     if not existed and state.get("pending_cp_token") != tok and scan["max_step"] - cp > 16:
         return finish_done()
+    ws_raw = payload.get("workspacePaths")
+    first_ws = ws_raw[0] if isinstance(ws_raw, list) and ws_raw and isinstance(ws_raw[0], str) else (ws_raw if isinstance(ws_raw, str) else "")
+    fallback_cwd = str(payload.get("cwd") or first_ws or "").strip()
     if not _is_reg_nosym(full_path):
         if _is_link(full_path) or _is_link(full_path.parent):
             return emit({})
         seg = {"found_target": False, "already_done": False, "timed_out": False}
     else:
         _save_state(state_path, {**sb, "in_progress_cp_token": tok})
-        seg = _stream_full(full_path, cp, uid, cp - 1, True, deadline)
+        seg = _stream_full(full_path, cp, uid, cp - 1, True, deadline, fallback_cwd)
     if seg["timed_out"] or seg["already_done"]:
         return finish_done()
     if not seg["found_target"]:
@@ -814,14 +1050,14 @@ def _run(emit, deadline: float) -> None:
 
     brain = logs_dir.parent.parent.parent if logs_dir.name == "logs" and logs_dir.parent.name == ".system_generated" else None
     seg["cid"] = (inf_cid or payload.get("conversationId") or "session") if _safe_cid(inf_cid or payload.get("conversationId")) else "session"
-    segs, diag, hold = _walk_ancestors(seg, brain, seg["cid"], tok, sb, deadline)
+    segs, diag, hold = _walk_ancestors(seg, brain, seg["cid"], tok, sb, deadline, fallback_cwd)
     if hold:
         sb["pending_cp_token"] = tok
         _save_state(state_path, sb)
         return emit({})
     if diag == "timed_out":
         return finish_done()
-    msg = _build_message(segs, cp, uid, diag, payload, _env_int("AGY_REHYDRATE_MAX_BYTES", 45000, 4096, 48000), deadline)
+    msg = _build_message(segs, cp, uid, diag, payload, _env_int("AGY_REHYDRATE_MAX_BYTES", DEFAULT_MAX_BYTES, 4096, 48000), deadline)
     if time.monotonic() > deadline:
         return finish_done()
     sb["done_cp_token"] = tok
