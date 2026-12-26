@@ -1158,6 +1158,7 @@
   const SIDEBAR_INSIGHTS_HOST_CSS = `
     ${SESSION_TOPBAR_OVERFLOW_CSS}
     #${SIDEBAR_INSIGHTS_BTN_ID} {
+      position: relative !important;
       display: flex !important;
       align-items: center !important;
       justify-content: flex-start !important;
@@ -4558,7 +4559,7 @@
 
   function sanitizeSidebarBtnClass(refBtn) {
     return String(refBtn?.className || '')
-      .replace(/\b(bg-sidebar-secondary|bg-sidebar-accent|bg-accent|bg-card|bg-background|border|border-border|text-foreground|text-secondary-foreground|text-muted-foreground|text-white|text-black|is-active|active|selected|font-semibold|font-bold)\b/g, '')
+      .replace(/\b(bg-sidebar-secondary|bg-sidebar-accent|bg-accent|bg-card|bg-background|border|border-border|text-foreground|text-secondary-foreground|text-muted-foreground|text-white|text-black|is-active|active|selected|font-semibold|font-bold|absolute|fixed|inset-0|top-0|left-0|right-0|bottom-0|justify-center)\b/g, '')
       .replace(/\s+/g, ' ')
       .trim();
   }
@@ -4614,16 +4615,27 @@
       ? sidebarRoot.querySelector('[data-testid="new-conversation-button"]')
       : null;
 
+    const isExcludedNonNavNode = (n) => {
+      if (!n) return true;
+      if (
+        n.id === SIDEBAR_INSIGHTS_BTN_ID
+        || n.getAttribute?.('data-ag-sidebar-insights') === 'true'
+        || n.id === 'ag-sidebar-community-btn'
+        || n.getAttribute?.('data-ag-sidebar-community') === 'true'
+        || n.getAttribute?.('data-ag-ws-owned') === 'true'
+      ) return true;
+      const tid = String(n.getAttribute?.('data-testid') || '').toLowerCase();
+      if (tid === 'customize-sidebar-button' || tid === 'conversation-row-sidebar') return true;
+      const href = String(n.getAttribute?.('href') || '');
+      if (/^\/c\//.test(href)) return true;
+      if (typeof n.closest === 'function' && n.closest('#ag-cmdk-nav-root, #ag-topbar-storage-wrap, #ag-storage-cleanup-modal, #ag-context-meter, #ag-community-lounge-page, #ag-context-insights-page, .ag-sbm-dock, [data-ag-ws-owned="true"], [data-testid="conversation-row-sidebar"], [data-cascade-id], [data-session-id], [data-sidebar-section-drop-id], [data-sidebar-row-id]')) {
+        return true;
+      }
+      return false;
+    };
+
     const items = Array.from(sidebarRoot.querySelectorAll('button, a, [role="button"], [role="listitem"]') || [])
-      .filter((n) => (
-        n
-        && n.id !== SIDEBAR_INSIGHTS_BTN_ID
-        && n.getAttribute?.('data-ag-sidebar-insights') !== 'true'
-        && n.id !== 'ag-sidebar-community-btn'
-        && n.getAttribute?.('data-ag-sidebar-community') !== 'true'
-        && n.getAttribute?.('data-ag-ws-owned') !== 'true'
-        && !(typeof n.closest === 'function' && n.closest('#ag-cmdk-nav-root, #ag-topbar-storage-wrap, #ag-storage-cleanup-modal, #ag-context-meter, #ag-community-lounge-page, #ag-context-insights-page, .ag-sbm-dock, [data-ag-ws-owned="true"]'))
-      ));
+      .filter((n) => !isExcludedNonNavNode(n));
 
     let customizationsNode = explicitPlugins || null;
     let automationsNode = explicitAutomations || null;
@@ -4632,10 +4644,10 @@
 
     for (const node of items) {
       const txt = String(node.textContent || node.getAttribute?.('aria-label') || '').trim().toLowerCase();
-      if (!customizationsNode && /customizations|自定义扩展|自定义|自訂擴展|自訂/.test(txt)) customizationsNode = node;
+      if (!customizationsNode && /^(customizations?|自定义扩展|自定义|自訂擴展|自訂)$/i.test(txt)) customizationsNode = node;
       if (!automationsNode && /^(automations?|自动化|自動化)$/.test(txt)) automationsNode = node;
       if (!newChatNode && /^(new conversation|new chat|新建会话|新對話)$/.test(txt)) newChatNode = node;
-      if (!projectsNode && /^projects$|项目|專案/.test(txt)) projectsNode = node;
+      if (!projectsNode && /^(projects?|项目|项目列表|專案|專案列表)$/i.test(txt)) projectsNode = node;
     }
 
     const officialNavBtns = [customizationsNode, automationsNode, newChatNode].filter(Boolean);
@@ -14684,10 +14696,23 @@
           }
         });
       }
+      const currentPluginsBtn = doc.querySelector?.('[data-testid="plugins-button"]') || null;
+      const trappedInConversationRow = Boolean(
+        sidebarBtnEl?.closest?.('[data-testid="conversation-row-sidebar"], [data-cascade-id], [data-session-id], [data-sidebar-section-drop-id], [data-sidebar-row-id]')
+      );
+      const anchorStaleForPlugins = Boolean(
+        currentPluginsBtn
+        && (
+          lastAnchor?.anchorKind !== 'after-customizations'
+          || !lastAnchor?.parent?.contains?.(currentPluginsBtn)
+        )
+      );
       const fastStableMount = Boolean(
         !langChanged
         && themeSigNow === lastSyncMountThemeSig
         && !hasStaleInlineThemeVar
+        && !trappedInConversationRow
+        && !anchorStaleForPlugins
         && sidebarBtnEl
         && sidebarBtnEl.isConnected
         && lastAnchor?.parent?.isConnected
@@ -14752,6 +14777,7 @@
       const copy = getInsightsCopy(lang);
       const refBtn = anchor.referenceBtn || null;
       const baseCls = sanitizeSidebarBtnClass(refBtn);
+      const desiredBtnCls = baseCls ? `${baseCls} ag-sidebar-insights-nav-btn` : 'ag-sidebar-insights-nav-btn';
 
       const mountSidebarNavEntry = true;
 
@@ -14769,6 +14795,7 @@
             const existingRow = existingLiveBtn.closest?.('[data-ag-sidebar-insights-row="true"]') || null;
             sidebarRowEl = (existingRow && anchor.parent.contains?.(existingRow)) ? existingRow : existingLiveBtn;
             adoptedExistingBtn = true;
+            if (sidebarBtnEl.className !== desiredBtnCls) sidebarBtnEl.className = desiredBtnCls;
             sidebarBtnEl.setAttribute('data-ag-sidebar-insights', 'true');
             sidebarBtnEl.setAttribute('data-ag-si-managed', 'v119');
             sidebarBtnEl.setAttribute('data-ag-plugin-i18n', 'true');
@@ -14813,6 +14840,7 @@
             bindSidebarInsightsBtnOwnership(sidebarBtnEl);
           }
         } else if (mountSidebarNavEntry) {
+          if (sidebarBtnEl.className !== desiredBtnCls) sidebarBtnEl.className = desiredBtnCls;
           const lbl = sidebarBtnEl.querySelector?.('.ag-sidebar-insights-label');
           if (lbl && lbl.textContent !== copy.sidebarNavLabel) lbl.textContent = copy.sidebarNavLabel;
           bindSidebarInsightsBtnOwnership(sidebarBtnEl);
