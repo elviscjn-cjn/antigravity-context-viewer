@@ -161,6 +161,558 @@ const {
     }
   }
 
+  function resolveSettingsActiveElement(root, container) {
+    var cand = null;
+    if (root && root.activeElement && root.activeElement.nodeType === 1) {
+      cand = root.activeElement;
+    }
+    if (!cand && container && typeof container.getRootNode === 'function') {
+      var rn = container.getRootNode();
+      if (rn && rn.activeElement && rn.activeElement.nodeType === 1) {
+        cand = rn.activeElement;
+      }
+    }
+    if (!cand && root && typeof root.getRootNode === 'function') {
+      var rrn = root.getRootNode();
+      if (rrn && rrn.activeElement && rrn.activeElement.nodeType === 1) {
+        cand = rrn.activeElement;
+      }
+    }
+    var doc = (container && container.ownerDocument)
+      || (root && root.ownerDocument)
+      || (root && root.nodeType === 9 ? root : null)
+      || (typeof document !== 'undefined' ? document : null);
+    if (!cand && doc && doc.activeElement && doc.activeElement.nodeType === 1) {
+      cand = doc.activeElement;
+    }
+    var depth = 0;
+    while (cand && cand.shadowRoot && cand.shadowRoot.activeElement && depth < 8) {
+      cand = cand.shadowRoot.activeElement;
+      depth += 1;
+    }
+    return cand;
+  }
+
+  function isEditableTextControl(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.isContentEditable || (typeof el.getAttribute === 'function' && el.getAttribute('contenteditable') === 'true')) {
+      return true;
+    }
+    var tag = String(el.tagName || '').toUpperCase();
+    if (tag === 'TEXTAREA') return true;
+    if (tag !== 'INPUT') return false;
+    var t = String(el.type || (typeof el.getAttribute === 'function' ? el.getAttribute('type') : '') || 'text').toLowerCase();
+    return t !== 'checkbox'
+      && t !== 'radio'
+      && t !== 'button'
+      && t !== 'submit'
+      && t !== 'reset'
+      && t !== 'color'
+      && t !== 'range'
+      && t !== 'file'
+      && t !== 'hidden';
+  }
+
+  function isInputComposingNow(el) {
+    if (!el || el.nodeType !== 1) return false;
+    return Boolean(
+      el._agImeComposing === true
+      || el.isComposing === true
+      || (el.dataset && el.dataset.composing === 'true')
+      || (typeof el.getAttribute === 'function' && el.getAttribute('data-composing') === 'true')
+    );
+  }
+
+  function isControlFocusedOrComposing(root, container, el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (isInputComposingNow(el)) return true;
+    return resolveSettingsActiveElement(root, container) === el;
+  }
+
+  function bindContainerImeFocusTracking(root, container) {
+    var targets = [container, root];
+    for (var i = 0; i < targets.length; i++) {
+      var host = targets[i];
+      if (!host || typeof host.addEventListener !== 'function' || host._agImeFocusTrackingBound) continue;
+      host._agImeFocusTrackingBound = true;
+      host.addEventListener('compositionstart', function (ev) {
+        var t = ev && ev.target;
+        if (t && t.nodeType === 1) t._agImeComposing = true;
+      });
+      host.addEventListener('compositionend', function (ev) {
+        var t = ev && ev.target;
+        if (t && t.nodeType === 1) t._agImeComposing = false;
+      });
+      host.addEventListener('focusout', function (ev) {
+        var t = ev && ev.target;
+        if (t && t.nodeType === 1) t._agImeComposing = false;
+      });
+      host.addEventListener('blur', function (ev) {
+        var t = ev && ev.target;
+        if (t && t.nodeType === 1) t._agImeComposing = false;
+      }, true);
+    }
+  }
+
+  function readSafeSelectionNumber(el, prop) {
+    if (!el) return null;
+    try {
+      var v = el[prop];
+      return typeof v === 'number' && Number.isFinite(v) ? v : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function readSafeSelectionDirection(el) {
+    if (!el) return null;
+    try {
+      var d = el.selectionDirection;
+      return typeof d === 'string' && d ? d : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function findComposingEditableInScope(scope) {
+    if (!scope || typeof scope.querySelectorAll !== 'function') return null;
+    var nodes = scope.querySelectorAll('input, textarea, [contenteditable="true"]');
+    for (var i = 0; i < nodes.length; i++) {
+      if (isEditableTextControl(nodes[i]) && isInputComposingNow(nodes[i])) {
+        return nodes[i];
+      }
+    }
+    return null;
+  }
+
+  function captureSettingsInputFocusGuard(root, container) {
+    var active = resolveSettingsActiveElement(root, container);
+    var target = isEditableTextControl(active)
+      ? active
+      : (findComposingEditableInScope(container) || findComposingEditableInScope(root));
+    if (!target) return null;
+    var isNote = Boolean(typeof target.getAttribute === 'function' && target.getAttribute('data-ac-note-input') === 'true');
+    var itemNode = isNote && typeof target.closest === 'function' ? target.closest('.ag-ac-item[data-account-id]') : null;
+    var noteAccountId = itemNode && typeof itemNode.getAttribute === 'function' ? String(itemNode.getAttribute('data-account-id') || '') : '';
+    return {
+      el: target,
+      root: root || null,
+      container: container || null,
+      id: target.id || (typeof target.getAttribute === 'function' ? String(target.getAttribute('id') || '') : ''),
+      isNoteInput: isNote,
+      noteAccountId: noteAccountId,
+      value: typeof target.value === 'string' ? target.value : null,
+      selectionStart: readSafeSelectionNumber(target, 'selectionStart'),
+      selectionEnd: readSafeSelectionNumber(target, 'selectionEnd'),
+      selectionDirection: readSafeSelectionDirection(target),
+      composing: isInputComposingNow(target),
+      scrollTop: Math.max(0, Number(target.scrollTop) || 0),
+      scrollLeft: Math.max(0, Number(target.scrollLeft) || 0)
+    };
+  }
+
+  function applySafeInputSelection(el, start, end, dir) {
+    if (!el || start === null || end === null) return;
+    var curStart = readSafeSelectionNumber(el, 'selectionStart');
+    var curEnd = readSafeSelectionNumber(el, 'selectionEnd');
+    var curDir = readSafeSelectionDirection(el);
+    if (curStart === start && curEnd === end && (!dir || !curDir || curDir === dir)) return;
+    if (typeof el.setSelectionRange === 'function') {
+      try {
+        if (dir) el.setSelectionRange(start, end, dir);
+        else el.setSelectionRange(start, end);
+      } catch { }
+    }
+    if (readSafeSelectionNumber(el, 'selectionStart') !== start || readSafeSelectionNumber(el, 'selectionEnd') !== end) {
+      try {
+        el.selectionStart = start;
+        el.selectionEnd = end;
+        if (dir) el.selectionDirection = dir;
+      } catch { }
+    }
+  }
+
+  function restoreSettingsInputFocusGuard(guard) {
+    if (!guard || !guard.el) return;
+    var target = guard.el;
+    if (target.isConnected === false) {
+      if (guard.isNoteInput && guard.noteAccountId && guard.container && typeof guard.container.querySelector === 'function') {
+        var noteRows = guard.container.querySelectorAll('.ag-ac-item[data-account-id]');
+        for (var i = 0; i < noteRows.length; i++) {
+          if (noteRows[i].getAttribute('data-account-id') === guard.noteAccountId) {
+            var foundNoteInp = noteRows[i].querySelector('[data-ac-note-input]');
+            if (foundNoteInp) target = foundNoteInp;
+            break;
+          }
+        }
+      } else if (guard.id) {
+        target = byId(guard.root, guard.id) || byId(guard.container, guard.id) || target;
+      }
+    }
+    if (!target || target.isConnected === false || target.disabled) return;
+    if (guard.composing) {
+      target._agImeComposing = true;
+    }
+    if (guard.value !== null && typeof target.value === 'string' && target.value !== guard.value) {
+      target.value = guard.value;
+    }
+    var activeNow = resolveSettingsActiveElement(guard.root, guard.container);
+    if (activeNow !== target && typeof target.focus === 'function') {
+      try { target.focus({ preventScroll: true }); } catch { try { target.focus(); } catch { } }
+    }
+    applySafeInputSelection(target, guard.selectionStart, guard.selectionEnd, guard.selectionDirection);
+    if (guard.scrollTop > 0 && Number(target.scrollTop || 0) !== guard.scrollTop) {
+      try { target.scrollTop = guard.scrollTop; } catch { }
+    }
+    if (guard.scrollLeft > 0 && Number(target.scrollLeft || 0) !== guard.scrollLeft) {
+      try { target.scrollLeft = guard.scrollLeft; } catch { }
+    }
+  }
+
+  function decorateInitialStarBadgeHtml(rawHtml, kind) {
+    var html = String(rawHtml || '');
+    if (!html) return '';
+    if (kind === 'row') {
+      return html
+        .replace(
+          'id="ag-ns-row-founder-gold-theme" class="ag-ns-row"',
+          'id="ag-ns-row-founder-gold-theme" class="ag-ns-row is-star-locked is-locked" data-star-unlocked="false" data-star-locked="true" data-star-state="locked"'
+        )
+        .replace(
+          'id="ag-ns-btn-founder-theme-locked" class="ag-star-locked-chip"',
+          'id="ag-ns-btn-founder-theme-locked" class="ag-star-locked-chip" data-star-unlocked="false"'
+        );
+    }
+    if (kind === 'card') {
+      return html.replace(
+        'id="ag-ns-star-badge-card" class="ag-star-settings-card"',
+        'id="ag-ns-star-badge-card" class="ag-star-settings-card is-star-locked is-locked" data-star-unlocked="false" data-star-locked="true" data-star-state="locked"'
+      );
+    }
+    return html;
+  }
+
+  function normalizeStarBadgeFallbackLocal(raw) {
+    var src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    var uname = typeof src.username === 'string' ? src.username.trim() : '';
+    var validUname = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(uname) ? uname : '';
+    var numRaw = (src.badgeNumber === null || src.badgeNumber === undefined || src.badgeNumber === '') ? null : Number(src.badgeNumber);
+    var validNum = (Number.isInteger(numRaw) && numRaw >= 1) ? numRaw : null;
+    var claimed = src.claimed === true && Boolean(validUname) && validNum !== null;
+    return {
+      username: validUname,
+      claimed: claimed,
+      badgeNumber: claimed ? validNum : null,
+      tier: claimed ? ((src.tier === 'founder' || src.tier === 'early') ? src.tier : (validNum <= 5000 ? 'founder' : 'early')) : null,
+      starredAt: claimed && typeof src.starredAt === 'string' ? src.starredAt : null,
+      claimedAt: claimed && typeof src.claimedAt === 'string' ? src.claimedAt : null,
+      founderThemeActive: claimed && src.founderThemeActive === true,
+      hideCornerProgress: src.hideCornerProgress === true,
+      cachedStars: Number.isInteger(Number(src.cachedStars)) && src.cachedStars !== null && src.cachedStars !== '' && Number(src.cachedStars) >= 0 ? Number(src.cachedStars) : null,
+      cachedAt: Number.isFinite(Number(src.cachedAt)) && Number(src.cachedAt) > 0 ? Math.floor(Number(src.cachedAt)) : 0
+    };
+  }
+
+  function classifyStarBadgeVerifyState(starMeta, data, resolvedT, starHelper) {
+    var meta = (starMeta && typeof starMeta === 'object') ? starMeta : {};
+    var busy = Boolean(meta.busy);
+    var rawReason = String(
+      meta.reason
+      ?? meta.errorCode
+      ?? meta.code
+      ?? meta.error
+      ?? data?.starBadgeError
+      ?? data?.status?.starBadgeError
+      ?? ''
+    ).trim();
+    var rawHttp = meta.statusCode ?? meta.httpStatus ?? meta.status ?? data?.starBadgeHttpStatus;
+    var hasHttp = rawHttp !== undefined && rawHttp !== null && rawHttp !== '' && typeof rawHttp !== 'boolean';
+    var httpCode = hasHttp ? Number(rawHttp) : NaN;
+    var rawMsg = typeof meta.statusMessage === 'string' ? meta.statusMessage.trim() : '';
+    var rawTone = meta.statusTone === 'ok' ? 'ok' : ((meta.statusTone === 'warn' || meta.statusTone === 'error') ? 'warn' : '');
+
+    var trKey = function (key, fb) {
+      if (typeof resolvedT === 'function') {
+        try {
+          var v = resolvedT(key);
+          if (typeof v === 'string' && v && v !== key) return v.trim();
+        } catch { }
+      }
+      return String(nsT(key, null, fb) || '').trim();
+    };
+
+    var rateLimitCopy = trKey('starBadge.status.rateLimited', 'GitHub public API rate limit reached, please try again shortly');
+    var netErrCopy = trKey('starBadge.status.networkError', 'Unable to reach GitHub right now, please check your connection and try again');
+    var notStarredCopy = trKey('starBadge.status.notStarred', 'No Star detected yet — please click ★ Star at the top right of the repository first, then come back to mint');
+
+    var isRateLimited = Boolean(
+      meta.rateLimited === true
+      || httpCode === 403
+      || httpCode === 429
+      || /(?:rate[_-\s]*limit|^http_(?:403|429)$|^(?:403|429)$|\b403\b|\b429\b)/i.test(rawReason)
+      || (rawMsg && (rawMsg === rateLimitCopy || rawMsg === 'GitHub public API rate limit reached, please try again shortly'))
+    );
+
+    var isTransient = Boolean(
+      meta.transientError === true
+      || isRateLimited
+      || (Number.isFinite(httpCode) && (httpCode === 0 || httpCode === 408 || httpCode === 500 || httpCode === 502 || httpCode === 503 || httpCode === 504))
+      || /(?:network[_-\s]*error|proxy|unreachable|timed?[_-\s]*out|etimedout|econnrefused|econnreset|enotfound|ehostunreach|enetunreach|epipe|socket|offline|fetch[_-\s]*failed|bridge[_-\s]*unavailable|tunnel|bad[_-\s]*gateway|service[_-\s]*unavailable|gateway[_-\s]*timeout|^http_(?:0|408|5\d\d)$)/i.test(rawReason)
+      || (meta.degraded === true && !busy && (Boolean(rawReason) || Boolean(rawMsg)))
+      || (rawMsg && (rawMsg === netErrCopy || rawMsg === 'Unable to reach GitHub right now, please check your connection and try again'))
+    );
+
+    var isNotStarred = !isTransient && Boolean(
+      /^not[_-\s]*starred$/i.test(rawReason)
+      || (rawMsg && (rawMsg === notStarredCopy || rawMsg.indexOf('No Star detected yet') === 0))
+    );
+
+    var otherReasonMatch = (!isTransient && !isNotStarred && rawReason)
+      ? rawReason.toLowerCase()
+      : '';
+    var knownOtherReasons = ['invalid_username', 'user_not_found', 'reserved_author', 'already_bound_once', 'gh_unavailable', 'gh_star_failed'];
+    var hasOtherError = Boolean(
+      !busy
+      && !isTransient
+      && !isNotStarred
+      && (knownOtherReasons.indexOf(otherReasonMatch) !== -1 || (rawTone === 'warn' && Boolean(rawMsg)))
+    );
+
+    var resolvedMsg = rawMsg;
+    var resolvedTone = rawTone;
+    if (!busy && !resolvedMsg) {
+      var mapReason = isRateLimited
+        ? 'rate_limited'
+        : (isTransient
+          ? 'network_error'
+          : (isNotStarred
+            ? 'not_starred'
+            : (knownOtherReasons.indexOf(otherReasonMatch) !== -1 ? otherReasonMatch : '')));
+      if (mapReason) {
+        if (starHelper && typeof starHelper.mapVerifyReasonToMessage === 'function') {
+          resolvedMsg = starHelper.mapVerifyReasonToMessage(
+            { ok: false, reason: mapReason, username: meta.username || '' },
+            typeof resolvedT === 'function' ? resolvedT : function (k, p) { return nsT(k, p); }
+          );
+        } else if (mapReason === 'rate_limited') {
+          resolvedMsg = rateLimitCopy;
+        } else if (mapReason === 'not_starred') {
+          resolvedMsg = notStarredCopy;
+        } else {
+          resolvedMsg = netErrCopy;
+        }
+      }
+    }
+    if (!busy && (isTransient || isNotStarred || hasOtherError) && !resolvedTone) {
+      resolvedTone = 'warn';
+    }
+
+    return {
+      busy: busy,
+      isRateLimited: isRateLimited,
+      isTransient: isTransient,
+      isNotStarred: isNotStarred,
+      hasOtherError: hasOtherError,
+      statusMessage: resolvedMsg,
+      statusTone: resolvedTone
+    };
+  }
+
+  function resolveStickyStarBadgeState(container, incomingRaw, hasExplicitProp, verifyInfo, starHelper) {
+    var normFn = (starHelper && typeof starHelper.normalizeStarBadgeState === 'function')
+      ? starHelper.normalizeStarBadgeState
+      : normalizeStarBadgeFallbackLocal;
+    var normalized = normFn(incomingRaw);
+    if (normalized.claimed === true) {
+      if (container) {
+        container._agConfirmedUnlockedStarBadge = Object.assign({}, normalized);
+      }
+      return { badge: normalized, preservedUnlocked: false };
+    }
+    var prev = container && container._agConfirmedUnlockedStarBadge;
+    if (prev && prev.claimed === true) {
+      var shouldPreserve = Boolean(
+        (verifyInfo && verifyInfo.isTransient)
+        || (verifyInfo && verifyInfo.busy)
+        || !hasExplicitProp
+      );
+      if (shouldPreserve) {
+        var merged = Object.assign({}, prev);
+        if (incomingRaw && typeof incomingRaw === 'object') {
+          if (typeof incomingRaw.hideCornerProgress === 'boolean') {
+            merged.hideCornerProgress = incomingRaw.hideCornerProgress;
+          }
+          if (incomingRaw.claimed === true && typeof incomingRaw.founderThemeActive === 'boolean') {
+            merged.founderThemeActive = incomingRaw.founderThemeActive;
+          }
+          if (Number.isInteger(Number(incomingRaw.cachedStars)) && incomingRaw.cachedStars !== null && incomingRaw.cachedStars !== '' && Number(incomingRaw.cachedStars) >= 0) {
+            merged.cachedStars = Number(incomingRaw.cachedStars);
+          }
+        }
+        container._agConfirmedUnlockedStarBadge = Object.assign({}, merged);
+        return { badge: merged, preservedUnlocked: true };
+      }
+      container._agConfirmedUnlockedStarBadge = null;
+    }
+    return { badge: normalized, preservedUnlocked: false };
+  }
+
+  function syncStarBadgeDomSemantics(root, container, effectiveBadge, verifyInfo, resolvedT) {
+    var unlocked = Boolean(effectiveBadge && effectiveBadge.claimed === true);
+    var busy = Boolean(verifyInfo && verifyInfo.busy);
+    var isTransient = Boolean(verifyInfo && verifyInfo.isTransient);
+    var isNotStarred = Boolean(!unlocked && !busy && verifyInfo && verifyInfo.isNotStarred);
+    var hasOtherErr = Boolean(!unlocked && !busy && verifyInfo && verifyInfo.hasOtherError);
+    var starState = busy
+      ? 'verifying'
+      : (unlocked
+        ? 'unlocked'
+        : (isTransient
+          ? 'transient_error'
+          : (isNotStarred
+            ? 'not_starred'
+            : (hasOtherErr ? 'verify_error' : 'locked'))));
+
+    var trText = function (key, fb) {
+      if (typeof resolvedT === 'function') {
+        try {
+          var r = resolvedT(key);
+          if (typeof r === 'string' && r && r !== key) return r;
+        } catch { }
+      }
+      return nsT(key, null, fb);
+    };
+
+    var card = byId(root, 'ag-ns-star-badge-card');
+    if (card) {
+      card.setAttribute('data-star-unlocked', unlocked ? 'true' : 'false');
+      card.setAttribute('data-star-locked', unlocked ? 'false' : 'true');
+      card.setAttribute('data-star-state', starState);
+      if (busy) card.setAttribute('aria-busy', 'true');
+      else card.removeAttribute?.('aria-busy');
+      if (isTransient) card.setAttribute('data-star-transient-error', 'true');
+      else card.removeAttribute?.('data-star-transient-error');
+      card.classList?.toggle?.('is-star-unlocked', unlocked);
+      card.classList?.toggle?.('is-unlocked', unlocked);
+      card.classList?.toggle?.('is-star-locked', !unlocked);
+      card.classList?.toggle?.('is-locked', !unlocked);
+      card.classList?.toggle?.('is-verifying', busy);
+      card.classList?.toggle?.('is-transient-error', isTransient);
+      card.classList?.toggle?.('is-not-starred', isNotStarred);
+      card.classList?.toggle?.('is-founder-theme-on', Boolean(unlocked && effectiveBadge.founderThemeActive));
+    }
+
+    var titleEl = byId(root, 'ag-star-card-title');
+    if (titleEl) {
+      var titleSpan = titleEl.querySelector ? (titleEl.querySelector('[data-i18n]') || titleEl.querySelector('span')) : null;
+      if (titleSpan) {
+        var nextTitleKey = unlocked ? 'starBadge.theme.rowTitle' : 'starBadge.card.title';
+        var nextTitleTxt = unlocked
+          ? trText('starBadge.theme.rowTitle', 'Founders Gold Exclusive Look')
+          : trText('starBadge.card.title', 'Please Drop a Star · 5K Cyber Nameplate');
+        if (titleSpan.getAttribute('data-i18n') !== nextTitleKey) {
+          titleSpan.setAttribute('data-i18n', nextTitleKey);
+        }
+        if (titleSpan.textContent !== nextTitleTxt) {
+          titleSpan.textContent = nextTitleTxt;
+        }
+      }
+    }
+
+    var subtitleEl = byId(root, 'ag-star-card-subtitle');
+    if (subtitleEl) {
+      subtitleEl.hidden = unlocked;
+      if (unlocked) {
+        subtitleEl.setAttribute?.('aria-hidden', 'true');
+      } else {
+        subtitleEl.removeAttribute?.('aria-hidden');
+        var nextSubTxt = trText(
+          'starBadge.card.subtitle',
+          'Used it for a while and found it helpful? Please drop a Star, I really need your Star · First 5,000 receive a unique numbered cyber nameplate and the Founders Gold look as a keepsake'
+        );
+        if (subtitleEl.textContent !== nextSubTxt) {
+          subtitleEl.textContent = nextSubTxt;
+        }
+      }
+    }
+
+    var unclaimedBox = byId(root, 'ag-star-unclaimed-box');
+    if (unclaimedBox) {
+      unclaimedBox.hidden = unlocked;
+      if (unlocked) unclaimedBox.setAttribute?.('aria-hidden', 'true');
+      else unclaimedBox.removeAttribute?.('aria-hidden');
+    }
+
+    var claimedBox = byId(root, 'ag-star-claimed-box');
+    if (claimedBox) {
+      claimedBox.hidden = !unlocked;
+      if (!unlocked) claimedBox.setAttribute?.('aria-hidden', 'true');
+      else claimedBox.removeAttribute?.('aria-hidden');
+    }
+
+    if (!unlocked) {
+      var uInp = byId(root, 'ag-star-username-input');
+      if (uInp) {
+        uInp.disabled = false;
+        uInp.readOnly = busy;
+        if (busy) uInp.setAttribute?.('aria-busy', 'true');
+        else uInp.removeAttribute?.('aria-busy');
+      }
+      var vBtn = byId(root, 'ag-star-btn-verify');
+      if (vBtn) {
+        vBtn.disabled = busy;
+        if (busy) vBtn.setAttribute?.('aria-busy', 'true');
+        else vBtn.removeAttribute?.('aria-busy');
+      }
+      var ocBtn = byId(root, 'ag-star-btn-oneclick');
+      if (ocBtn) {
+        ocBtn.disabled = busy;
+        if (busy) ocBtn.setAttribute?.('aria-busy', 'true');
+        else ocBtn.removeAttribute?.('aria-busy');
+      }
+    }
+
+    var themeRow = byId(root, 'ag-ns-row-founder-gold-theme');
+    if (themeRow) {
+      themeRow.setAttribute('data-star-unlocked', unlocked ? 'true' : 'false');
+      themeRow.setAttribute('data-star-locked', unlocked ? 'false' : 'true');
+      themeRow.setAttribute('data-star-state', starState);
+      themeRow.classList?.toggle?.('is-star-unlocked', unlocked);
+      themeRow.classList?.toggle?.('is-unlocked', unlocked);
+      themeRow.classList?.toggle?.('is-star-locked', !unlocked);
+      themeRow.classList?.toggle?.('is-locked', !unlocked);
+    }
+    var lockedChip = byId(root, 'ag-ns-btn-founder-theme-locked');
+    if (lockedChip) {
+      lockedChip.hidden = unlocked;
+      lockedChip.setAttribute('data-star-unlocked', unlocked ? 'true' : 'false');
+      lockedChip.classList?.toggle?.('is-star-locked', !unlocked);
+    }
+    var rowThemeSw = byId(root, 'ag-ns-sw-founderGoldTheme');
+    if (rowThemeSw) {
+      rowThemeSw.hidden = !unlocked;
+      rowThemeSw.setAttribute('data-star-unlocked', unlocked ? 'true' : 'false');
+    }
+
+    var msgEl = byId(root, 'ag-star-status-msg');
+    if (msgEl) {
+      var statusKind = busy
+        ? 'verifying'
+        : (isTransient
+          ? 'transient_error'
+          : (isNotStarred
+            ? 'not_starred'
+            : (hasOtherErr
+              ? 'verify_error'
+              : (verifyInfo && verifyInfo.statusTone === 'ok' ? 'ok' : 'idle'))));
+      if (msgEl.hidden) {
+        msgEl.removeAttribute?.('data-star-status-kind');
+      } else {
+        msgEl.setAttribute('data-star-status-kind', statusKind);
+      }
+    }
+  }
+
   function resolveTypingPredictionFxHelper() {
     if (typeof globalThis !== 'undefined' && globalThis.AGTypingPredictionFx) return globalThis.AGTypingPredictionFx;
     if (typeof window !== 'undefined' && window.AGTypingPredictionFx) return window.AGTypingPredictionFx;
@@ -7076,6 +7628,33 @@ svg[hidden] {
 .ag-ac-restart-bar[hidden] {
   display: none !important;
 }
+.ag-star-settings-card.is-star-locked,
+.ag-star-settings-card[data-star-unlocked="false"] {
+  border: 1px dashed var(--ag-ns-border-control, rgba(148, 163, 184, 0.30)) !important;
+  background: var(--ag-ns-bg-card, rgba(24, 24, 28, 0.56)) !important;
+  box-shadow: none !important;
+}
+:host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-star-settings-card.is-star-locked,
+:host([data-theme="light"]:not([data-panel-tone="dark"])) .ag-star-settings-card[data-star-unlocked="false"],
+:host([data-panel-tone="light"]) .ag-star-settings-card.is-star-locked,
+:host([data-panel-tone="light"]) .ag-star-settings-card[data-star-unlocked="false"],
+[data-theme="light"]:not([data-panel-tone="dark"]) .ag-star-settings-card.is-star-locked,
+[data-theme="light"]:not([data-panel-tone="dark"]) .ag-star-settings-card[data-star-unlocked="false"],
+[data-panel-tone="light"] .ag-star-settings-card.is-star-locked,
+[data-panel-tone="light"] .ag-star-settings-card[data-star-unlocked="false"],
+[data-ag-theme="light"] .ag-star-settings-card.is-star-locked,
+[data-ag-theme="light"] .ag-star-settings-card[data-star-unlocked="false"],
+[data-ag-page-theme="light"] .ag-star-settings-card.is-star-locked,
+[data-ag-page-theme="light"] .ag-star-settings-card[data-star-unlocked="false"] {
+  border-color: var(--ag-ns-border-control, rgba(100, 116, 139, 0.32)) !important;
+  background: var(--ag-ns-bg-card, #FFFFFF) !important;
+  box-shadow: none !important;
+}
+#ag-star-card-subtitle[hidden],
+#ag-star-unclaimed-box[hidden],
+#ag-star-claimed-box[hidden] {
+  display: none !important;
+}
 ` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '') + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsCss?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsCss?.() || '') + (resolveStarBadgeHelper()?.buildStarBadgeCss?.() || '') + (resolveQuickPortalHelper()?.buildQuickPortalCss?.() || '') + (typeof globalThis !== 'undefined' && typeof globalThis.AGPlanPageRedesign?.buildMetallicTierBadgeCss === 'function' ? ('\n' + globalThis.AGPlanPageRedesign.buildMetallicTierBadgeCss({ scope: '', lightScope: ':host([data-theme="light"]), :host([data-panel-tone="light"])' })) : '');
     // @ag-ide-exclude-start:config-backup-sync
     var cbsCss = resolveConfigBackupSyncHelper()?.buildConfigBackupSyncCss?.() || '';
@@ -7132,7 +7711,6 @@ svg[hidden] {
     <h1 id="ag-ns-subpage-title" class="ag-ns-title">Context Viewer</h1>
   </div>
 
-  <!-- 兼容占位目录（主视图已采用顶部扁平分段标签原地直出开关） -->
   <div id="ag-ns-hub" class="ag-ns-hub" hidden>
     <div id="ag-ns-hub-list" class="ag-ns-hub-list" role="list">
       <button type="button" id="ag-ns-cat-appearance" class="ag-ns-hub-item" data-ag-ns-cat="about" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.flatTab.about">语言与关于</span></button>
@@ -7148,7 +7726,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 视觉与预测：输入框流光直达控制卡 -->
   <div id="ag-ns-sec-composer-glow-inline" class="ag-ns-group" data-ag-ns-subpage="appearance" data-ag-ns-flat-tab="visual" hidden>
     <h2 class="ag-ns-group-title" data-i18n="composerGlow.navLabel">输入框流光</h2>
     <div class="ag-ns-card">
@@ -7168,7 +7745,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 语言与关于：外观与主题 -->
   <div id="ag-ns-sec-appearance" class="ag-ns-group" data-section-id="ui-slim-prefs-card" data-ag-ns-subpage="appearance" data-ag-ns-flat-tab="about" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.appearance">外观与主题</h2>
     <div class="ag-ns-card">
@@ -7189,7 +7765,7 @@ svg[hidden] {
             <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="dark" data-i18n="ns.themeMode.dark">深色</button>
           </div>
         </div>
-      </div>` + (resolveStarBadgeHelper()?.buildFounderThemeRowHtml?.() || '') + `
+      </div>` + decorateInitialStarBadgeHtml(resolveStarBadgeHelper()?.buildFounderThemeRowHtml?.() || '', 'row') + `
 
       <div id="ag-ns-row-show-topbar-theme-switch" class="ag-ns-row">
         <div class="ag-ns-row-text">
@@ -7299,11 +7875,10 @@ svg[hidden] {
           <button type="button" id="ag-ns-reset-colors" class="ag-ns-btn" data-i18n="settings.colors.resetAll">全部恢复跟随主题</button>
         </div>
       </div>
-    </div>` + (resolveStarBadgeHelper()?.buildStarBadgeSettingsCardHtml?.() || '') + `
+    </div>` + decorateInitialStarBadgeHtml(resolveStarBadgeHelper()?.buildStarBadgeSettingsCardHtml?.() || '', 'card') + `
   </div>
 ` + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsHtml?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsHtml?.() || '') + `
 
-  <!-- 面板与顶栏：顶栏 -->
   <div id="ag-ns-sec-topbar" class="ag-ns-group" data-group-area="topbar" data-ag-ns-subpage="topbar" data-ag-ns-flat-tab="panel">
     <h2 class="ag-ns-group-title" data-i18n="ns.group.topbar">顶栏</h2>
     <div class="ag-ns-card">
@@ -7529,7 +8104,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 视觉与预测：视图与状态装饰 -->
   <div id="ag-ns-sec-visual-overlays" class="ag-ns-group" data-group-area="session" data-ag-ns-subpage="session" data-ag-ns-flat-tab="visual" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.visualOverlays">视图与状态装饰</h2>
     <div class="ag-ns-card">
@@ -7653,7 +8227,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 侧栏与对话：高频生产力功能 -->
   <div id="ag-ns-sec-session" class="ag-ns-group" data-group-area="session" data-ag-ns-subpage="session" data-ag-ns-flat-tab="sidebar" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.flatTab.sidebar">侧栏与对话</h2>
     <div class="ag-ns-card">
@@ -7981,7 +8554,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 面板与顶栏：面板模式与停靠 -->
   <div id="ag-ns-sec-panel-mode" class="ag-ns-group" data-group-area="session" data-ag-ns-subpage="session" data-ag-ns-flat-tab="panel">
     <h2 class="ag-ns-group-title" data-i18n="ns.group.panelMode">面板模式与停靠</h2>
     <div class="ag-ns-card">
@@ -8151,7 +8723,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 侧栏与对话：底栏与回复统计 -->
   <div id="ag-ns-sec-bottombar" class="ag-ns-group" data-group-area="bottombar" data-ag-ns-subpage="bottombar" data-ag-ns-flat-tab="sidebar" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.bottombar">底栏</h2>
     <div class="ag-ns-card">
@@ -8210,7 +8781,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 悬浮圆环（归属顶栏与胶囊子页） -->
   <div id="ag-ns-sec-floating" class="ag-ns-group" data-group-area="floating" data-ag-ns-subpage="topbar" data-ag-ns-flat-tab="visual" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.floating">悬浮圆环</h2>
     <div class="ag-ns-card">
@@ -8229,7 +8799,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 统计显示（归属底栏与回复统计子页） -->
   <div id="ag-ns-sec-interaction" class="ag-ns-group" data-section-id="ctx-prefs-group-display" data-group-area="stats" data-ag-ns-subpage="bottombar" data-ag-ns-flat-tab="sidebar" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.stats">统计显示</h2>
     <div class="ag-ns-card">
@@ -8360,7 +8929,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 子页 5：账号与额度（额度查询与看板直达） -->
   <div id="ag-ns-sec-quota-prefs" class="ag-ns-group" data-group-area="accounts" data-ag-ns-subpage="accounts" data-ag-ns-flat-tab="sidebar" hidden>
     <h2 class="ag-ns-group-title" data-i18n="accountsPage.navLabel">账号与额度</h2>
     <div class="ag-ns-card">
@@ -8492,7 +9060,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 实验功能 · 额外消耗额度（归属会话与面板子页） -->
   <div id="ag-ns-sec-experimental" class="ag-ns-group" data-group-area="experimental" data-ag-ns-subpage="session" data-ag-ns-flat-tab="visual" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.experimental">实验功能 · 额外消耗额度</h2>
     <div class="ag-ns-card">
@@ -8511,7 +9078,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 客户端界面语言与品牌（归属外观与语言子页） -->
   <div id="ag-ns-sec-i18n" class="ag-ns-group" data-section-id="client-brand-lang-card" data-ag-ns-subpage="appearance" data-ag-ns-flat-tab="about" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.i18n">客户端界面语言与品牌</h2>
     <div class="ag-ns-card">
@@ -8620,7 +9186,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 子页 6：压缩与回答规则 -->
   <div id="ag-ns-sec-enhance" class="ag-ns-group" data-section-id="rehydrate-hook-card" data-ag-ns-subpage="compaction" data-ag-ns-flat-tab="kernel" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.enhance">压缩恢复与回答规则</h2>
     <div class="ag-ns-card">
@@ -8811,7 +9376,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 子页 7：网络与代理 -->
   <div id="ag-ns-sec-proxy" class="ag-ns-group" data-section-id="proxy-notun-drawer" data-ag-ns-subpage="network" data-ag-ns-flat-tab="kernel" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.proxy">免 TUN 代理与网络</h2>
     <div class="ag-ns-card">
@@ -8870,7 +9434,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 子页 8：更新、恢复与诊断 -->
   <div id="ag-ns-sec-update" class="ag-ns-group" data-section-id="settings-about-update-card" data-ag-ns-subpage="updates" data-ag-ns-flat-tab="about" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.update">版本更新与宿主路径</h2>
     <div class="ag-ns-card">
@@ -8959,11 +9522,9 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 压缩与内核：常驻守护与宿主路径 -->
   <div id="ag-ns-sec-host-guard" class="ag-ns-group" data-section-id="settings-host-guard-card" data-ag-ns-subpage="updates" data-ag-ns-flat-tab="kernel" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.hostGuard.title">宿主更新后自动恢复</h2>
     <div class="ag-ns-card">
-      <!-- 自定义 Antigravity 安装路径 -->
       <div class="ag-ns-row ag-ns-row-stack" id="ag-ns-row-install-path">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
@@ -9012,10 +9573,8 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 配置备份、跨设备同步与 Remote Control MCP 联动（语言与关于） -->
   ` + cfgSyncCardHtml + `
 
-  <!-- 本地数据与诊断（语言与关于） -->
   <div id="ag-ns-sec-data" class="ag-ns-group" data-section-id="settings-diag-card" data-ag-ns-subpage="updates" data-ag-ns-flat-tab="about" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.data">本地数据与诊断</h2>
     <div class="ag-ns-card">
@@ -9045,7 +9604,6 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 下一句预测开启时，若总开关未开启则弹出同一个风险确认框 -->
   <div id="ag-ns-direct-query-confirm" class="ag-ac-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ag-ns-dq-confirm-title" hidden>
     <div class="ag-ac-modal-card">
       <h3 id="ag-ns-dq-confirm-title" class="ag-ac-modal-title">
@@ -9824,7 +10382,11 @@ svg[hidden] {
       trigger.disabled = Boolean(sel.disabled);
       syncTriggerAriaAttributes();
       if (wrap.classList?.contains?.('is-open') && !activeLangWheelOverlay) {
-        renderMenuItems(currentFilterKw, false);
+        var openSearchInput = menu.querySelector ? menu.querySelector('.ag-ns-dd-search-input') : null;
+        if (!isInputComposingNow(openSearchInput)) {
+          var liveKw = openSearchInput && typeof openSearchInput.value === 'string' ? openSearchInput.value : currentFilterKw;
+          renderMenuItems(liveKw, false);
+        }
       }
     }
 
@@ -11914,10 +12476,10 @@ svg[hidden] {
     var pending = pendingSettingsFocus.get(container);
     if (!pending) return;
     var row = pending.row;
-    var active = root.activeElement;
+    var active = resolveSettingsActiveElement(root, container);
     var tab = container.getAttribute('data-ag-ns-flat-active');
     if (!row?.isConnected || row.hidden || (tab && tab !== pending.tab)
-      || (active && active !== pending.from && active !== row.ownerDocument.body)) {
+      || (active && active !== pending.from && active !== row.ownerDocument?.body)) {
       pendingSettingsFocus.delete(container);
       return;
     }
@@ -12057,6 +12619,7 @@ svg[hidden] {
       return;
     }
     if (container.dataset) container.dataset.agNsBound = '1';
+    bindContainerImeFocusTracking(root, container);
 
     var cbs = callbacks || {};
 
@@ -12197,8 +12760,9 @@ svg[hidden] {
       visualLink.hidden = true;
       mediaText.appendChild(visualLink);
       var jumpToSetting = function (tab, row, control) {
+        var fromActive = resolveSettingsActiveElement(root, container);
         navigateFlatTab(tab);
-        var pending = { tab: tab, row: row, selector: control, from: root.activeElement };
+        var pending = { tab: tab, row: row, selector: control, from: fromActive };
         pendingSettingsFocus.set(container, pending);
         requestAnimationFrame(function () {
           if (pendingSettingsFocus.get(container) === pending) focusLinkedSetting(root, container);
@@ -13607,8 +14171,10 @@ svg[hidden] {
   function renderContextSettingsUI(root, data) {
     var container = byId(root, 'ag-ns-root');
     if (!container || !data) return;
+    bindContainerImeFocusTracking(root, container);
     var hadPendingLinkedFocus = Boolean(container._agNsPendingLinkedFocus || data.linkedSettingKey || data.focusSettingKey);
     var nsScrollGuard = hadPendingLinkedFocus ? null : captureSettingsScrollGuard(root, container);
+    var nsFocusGuard = hadPendingLinkedFocus ? null : captureSettingsInputFocusGuard(root, container);
 
     var settings = data.settings || {};
     var colors = data.colors || {};
@@ -13933,14 +14499,14 @@ svg[hidden] {
     for (var k = 0; k < selects.length; k++) {
       var sel = selects[k];
       var selKey = sel.getAttribute('data-ag-ns-select');
-      if (settings[selKey] !== undefined && sel.value !== String(settings[selKey]) && root.activeElement !== sel) {
+      if (settings[selKey] !== undefined && sel.value !== String(settings[selKey]) && !isControlFocusedOrComposing(root, container, sel)) {
         sel.value = String(settings[selKey]);
       }
     }
     syncAllNativeSelectDropdowns(container);
 
     var proxyInput = byId(root, 'ag-ns-input-proxyUrl');
-    if (proxyInput && typeof settings.proxyUrl === 'string' && root.activeElement !== proxyInput) {
+    if (proxyInput && typeof settings.proxyUrl === 'string' && !isControlFocusedOrComposing(root, container, proxyInput)) {
       if (proxyInput.value !== settings.proxyUrl) proxyInput.value = settings.proxyUrl;
     }
     var updateProxyWrap = byId(root, 'ag-ns-update-proxy-custom-wrap');
@@ -13954,7 +14520,7 @@ svg[hidden] {
       updateProxyWrap.hidden = !showCustomUpdateProxy;
       if (updateProxyWrap.style) updateProxyWrap.style.display = showCustomUpdateProxy ? 'flex' : 'none';
     }
-    if (updateProxyInput && typeof settings.updateProxyUrl === 'string' && root.activeElement !== updateProxyInput) {
+    if (updateProxyInput && typeof settings.updateProxyUrl === 'string' && !isControlFocusedOrComposing(root, container, updateProxyInput)) {
       if (updateProxyInput.value !== settings.updateProxyUrl) updateProxyInput.value = settings.updateProxyUrl;
     }
     var updateProxyFb = byId(root, 'ag-ns-update-proxy-feedback');
@@ -14020,7 +14586,7 @@ svg[hidden] {
     var capFontPxRaw = Number(settings.capsuleMetricFontSize);
     var capFontPx = Number.isFinite(capFontPxRaw) ? Math.max(8, Math.min(14, Math.round(capFontPxRaw))) : 10;
     var capFontInpSync = byId(root, 'ag-ns-input-capsuleMetricFontSize');
-    if (capFontInpSync && root.activeElement !== capFontInpSync && capFontInpSync.value !== String(capFontPx)) {
+    if (capFontInpSync && !isControlFocusedOrComposing(root, container, capFontInpSync) && capFontInpSync.value !== String(capFontPx)) {
       capFontInpSync.value = String(capFontPx);
     }
     var capFontDecSync = byId(root, 'ag-ns-btn-capsule-font-dec');
@@ -14047,7 +14613,7 @@ svg[hidden] {
     }
 
     var installPathInput = byId(root, 'ag-ns-input-hostInstallPath');
-    if (installPathInput && typeof settings.hostInstallPath === 'string' && root.activeElement !== installPathInput) {
+    if (installPathInput && typeof settings.hostInstallPath === 'string' && !isControlFocusedOrComposing(root, container, installPathInput)) {
       if (installPathInput.value !== settings.hostInstallPath) installPathInput.value = settings.hostInstallPath;
     }
     var installDetected = byId(root, 'ag-ns-install-path-detected');
@@ -14131,14 +14697,14 @@ svg[hidden] {
     if (browseInstallBtn) browseInstallBtn.disabled = Boolean(status.hostInstallBusy);
 
     var acThInput = byId(root, 'ag-ns-inp-autoCompactThreshold');
-    if (acThInput && settings.autoCompactThreshold !== undefined && root.activeElement !== acThInput) {
+    if (acThInput && settings.autoCompactThreshold !== undefined && !isControlFocusedOrComposing(root, container, acThInput)) {
       var acThStr = String(settings.autoCompactThreshold);
       if (acThInput.value !== acThStr) acThInput.value = acThStr;
     }
     if (acThInput) acThInput.disabled = Boolean(status.autoCompactBusy || !autoCompactOn);
 
     var acIdleInput = byId(root, 'ag-ns-inp-autoCompactIdleMinutes');
-    if (acIdleInput && settings.autoCompactIdleMinutes !== undefined && root.activeElement !== acIdleInput) {
+    if (acIdleInput && settings.autoCompactIdleMinutes !== undefined && !isControlFocusedOrComposing(root, container, acIdleInput)) {
       var acIdleNum = Number(settings.autoCompactIdleMinutes);
       var acIdleStr = String(Number.isInteger(acIdleNum) && acIdleNum >= 0 && acIdleNum <= 180 ? acIdleNum : 5);
       if (acIdleInput.value !== acIdleStr) acIdleInput.value = acIdleStr;
@@ -14310,7 +14876,7 @@ svg[hidden] {
       : 5;
     var sbRecLimitInp = byId(root, 'ag-ns-input-sidebarRecentLimit');
     if (sbRecLimitInp) {
-      if (root.activeElement !== sbRecLimitInp && sbRecLimitInp.value !== String(sbRecLimitNow)) {
+      if (!isControlFocusedOrComposing(root, container, sbRecLimitInp) && sbRecLimitInp.value !== String(sbRecLimitNow)) {
         sbRecLimitInp.value = String(sbRecLimitNow);
       }
       sbRecLimitInp.disabled = !sbRecEnabledNow;
@@ -14546,7 +15112,7 @@ svg[hidden] {
     var shortcutResetEl = byId(root, 'ag-ns-btn-reset-auxLayoutShortcut');
     if (shortcutInpEl) {
       shortcutInpEl.setAttribute('aria-label', extraCopy.auxLayoutShortcutAria);
-      if (typeof settings.auxLayoutShortcut === 'string' && settings.auxLayoutShortcut && root.activeElement !== shortcutInpEl) {
+      if (typeof settings.auxLayoutShortcut === 'string' && settings.auxLayoutShortcut && !isControlFocusedOrComposing(root, container, shortcutInpEl)) {
         if (shortcutInpEl.value !== settings.auxLayoutShortcut) shortcutInpEl.value = settings.auxLayoutShortcut;
       }
       if (shortcutResetEl) {
@@ -14565,7 +15131,7 @@ svg[hidden] {
       : 12;
     var ccThresholdInp = byId(root, 'ag-ns-input-codeCollapseThreshold');
     if (ccThresholdInp) {
-      if (root.activeElement !== ccThresholdInp && ccThresholdInp.value !== String(ccThresholdNow)) {
+      if (!isControlFocusedOrComposing(root, container, ccThresholdInp) && ccThresholdInp.value !== String(ccThresholdNow)) {
         ccThresholdInp.value = String(ccThresholdNow);
       }
       ccThresholdInp.disabled = !ccEnabledNow;
@@ -15125,19 +15691,37 @@ svg[hidden] {
     }
 
     var starHelper = resolveStarBadgeHelper();
+    var starMeta = status.starBadgeUi || data.starBadgeUi || {};
+    var starVerifyInfo = classifyStarBadgeVerifyState(starMeta, data, resolvedT, starHelper);
+    var hasExplicitStarProp = Boolean(
+      (data.settings && Object.prototype.hasOwnProperty.call(data.settings, 'starBadge'))
+      || Object.prototype.hasOwnProperty.call(data, 'starBadge')
+    );
+    var incomingStarRaw = (data.settings && Object.prototype.hasOwnProperty.call(data.settings, 'starBadge'))
+      ? data.settings.starBadge
+      : data.starBadge;
+    var stickyStar = resolveStickyStarBadgeState(container, incomingStarRaw, hasExplicitStarProp, starVerifyInfo, starHelper);
+    var effectiveStarBadge = stickyStar.badge;
+    var starUserInpBefore = byId(root, 'ag-star-username-input');
+    var starUserFocusedBefore = isControlFocusedOrComposing(root, container, starUserInpBefore);
+    var starUserValueBefore = starUserFocusedBefore && typeof starUserInpBefore.value === 'string' ? starUserInpBefore.value : null;
     if (starHelper && typeof starHelper.renderStarBadgeSettings === 'function') {
-      var starMeta = status.starBadgeUi || {};
-      starHelper.renderStarBadgeSettings(root, settings.starBadge || null, {
+      starHelper.renderStarBadgeSettings(root, effectiveStarBadge, {
         t: resolvedT,
         locale: data.dateLocale || data.lang || settings.panelLanguage || 'en-US',
-        busy: Boolean(starMeta.busy),
-        statusMessage: starMeta.statusMessage || '',
-        statusTone: starMeta.statusTone || '',
+        busy: starVerifyInfo.busy,
+        statusMessage: starVerifyInfo.statusMessage || '',
+        statusTone: starVerifyInfo.statusTone || '',
         returnSource: starMeta.returnSource || null,
         oneClickStarAvailable: Boolean(starMeta.oneClickStarAvailable),
         detectedGithubUser: starMeta.detectedGithubUser || null
       });
     }
+    var starUserInpAfter = byId(root, 'ag-star-username-input');
+    if (starUserFocusedBefore && starUserInpAfter && starUserValueBefore !== null && starUserInpAfter.value !== starUserValueBefore) {
+      starUserInpAfter.value = starUserValueBefore;
+    }
+    syncStarBadgeDomSemantics(root, container, effectiveStarBadge, starVerifyInfo, resolvedT);
 
     var qpHelper = resolveQuickPortalHelper();
     if (qpHelper && typeof qpHelper.renderQuickPortalSettings === 'function') {
@@ -15190,6 +15774,9 @@ svg[hidden] {
     });
 
     if (data.toastMessage) showToast(root, data.toastMessage);
+    if (nsFocusGuard && !container._agNsPendingLinkedFocus) {
+      restoreSettingsInputFocusGuard(nsFocusGuard);
+    }
     if (nsScrollGuard && !container._agNsPendingLinkedFocus) {
       restoreSettingsScrollGuard(nsScrollGuard);
     }
@@ -17987,6 +18574,7 @@ svg[hidden] {
     var container = byId(root, 'ag-ac-root');
     if (!container || container.dataset?.agAcBound === '1') return;
     if (container.dataset) container.dataset.agAcBound = '1';
+    bindContainerImeFocusTracking(root, container);
 
     var cbs = callbacks || {};
     var localState = createAccountsUiLocalState();
@@ -18075,24 +18663,27 @@ svg[hidden] {
       };
       searchEl.addEventListener('compositionstart', function () {
         acSearchComposing = true;
+        searchEl._agImeComposing = true;
       });
       searchEl.addEventListener('compositionend', function () {
         acSearchComposing = false;
+        searchEl._agImeComposing = false;
         localState.searchQuery = String(searchEl.value || '').trim();
         localState.page = 1;
         scheduleAcSearchRender();
       });
       searchEl.addEventListener('blur', function () {
         acSearchComposing = false;
+        searchEl._agImeComposing = false;
       });
       searchEl.addEventListener('input', function (ev) {
-        if (acSearchComposing || ev?.isComposing || ev?.keyCode === 229) return;
+        if (acSearchComposing || isInputComposingNow(searchEl) || ev?.isComposing || ev?.keyCode === 229) return;
         localState.searchQuery = String(searchEl.value || '').trim();
         localState.page = 1;
         scheduleAcSearchRender();
       });
       searchEl.addEventListener('keydown', function (ev) {
-        if (!ev || acSearchComposing || ev.isComposing || ev.keyCode === 229) return;
+        if (!ev || acSearchComposing || isInputComposingNow(searchEl) || ev.isComposing || ev.keyCode === 229) return;
         if (ev.key === 'Escape' && (searchEl.value || localState.searchQuery)) {
           ev.preventDefault?.();
           ev.stopPropagation?.();
@@ -19261,17 +19852,46 @@ svg[hidden] {
   function renderHostAccountsPage(root, data, renderOpts) {
     var container = byId(root, 'ag-ac-root');
     if (!container || !data) return;
+    bindContainerImeFocusTracking(root, container);
     var acScrollGuard = captureSettingsScrollGuard(root, container, [
       byId(root, 'ag-ac-rows'),
       byId(root, 'ag-ac-compare-list'),
       byId(root, 'ag-ns-autoswitch-candidates')
     ]);
+    var acFocusGuard = captureSettingsInputFocusGuard(root, container);
     var localState = container._agAcLocalState || createAccountsUiLocalState();
     container._agAcLocalState = localState;
     localState.lastData = data;
     var opts = renderOpts || {};
     var doc = container.ownerDocument || (typeof document !== 'undefined' ? document : null);
     if (!doc) return;
+
+    var rowsBoxEarly = byId(root, 'ag-ac-rows');
+    var liveEditingRowEarly = null;
+    var liveNoteEditorEarly = null;
+    var liveNoteInputEarly = null;
+    if (rowsBoxEarly && localState.editingNoteId && typeof rowsBoxEarly.querySelectorAll === 'function') {
+      var curRowCandidates = rowsBoxEarly.querySelectorAll('.ag-ac-item[data-account-id]');
+      for (var eri = 0; eri < curRowCandidates.length; eri++) {
+        if (curRowCandidates[eri].getAttribute('data-account-id') === localState.editingNoteId) {
+          liveEditingRowEarly = curRowCandidates[eri];
+          liveNoteEditorEarly = liveEditingRowEarly.querySelector ? liveEditingRowEarly.querySelector('[data-ac-note-editor="true"]') : null;
+          liveNoteInputEarly = liveNoteEditorEarly && liveNoteEditorEarly.querySelector ? liveNoteEditorEarly.querySelector('[data-ac-note-input]') : null;
+          break;
+        }
+      }
+      if (liveNoteInputEarly && typeof liveNoteInputEarly.value === 'string') {
+        if (!localState.editingNoteDraft || localState.editingNoteDraft.stableId !== localState.editingNoteId) {
+          localState.editingNoteDraft = {
+            stableId: localState.editingNoteId,
+            note: liveNoteInputEarly.value,
+            noteTag: ''
+          };
+        } else if (localState.editingNoteDraft.note !== liveNoteInputEarly.value) {
+          localState.editingNoteDraft.note = liveNoteInputEarly.value;
+        }
+      }
+    }
 
     var hideEmail = Boolean(data.hideEmail);
     var busy = Boolean(data.busy);
@@ -19845,11 +20465,11 @@ svg[hidden] {
     }
     if (rowsBox && !skipRowsRebuild) {
       var acSearchBox = byId(root, 'ag-ac-search');
-      var acRootNode = acSearchBox && typeof acSearchBox.getRootNode === 'function' ? acSearchBox.getRootNode() : null;
-      var acActiveBefore = (root && root.activeElement) || (acRootNode && acRootNode.activeElement) || (doc && doc.activeElement) || null;
-      var acWasSearchFocused = Boolean(acSearchBox && acActiveBefore === acSearchBox);
-      var acSelStart = acWasSearchFocused && typeof acSearchBox.selectionStart === 'number' ? acSearchBox.selectionStart : null;
-      var acSelEnd = acWasSearchFocused && typeof acSearchBox.selectionEnd === 'number' ? acSearchBox.selectionEnd : null;
+      var acWasSearchFocused = isControlFocusedOrComposing(root, container, acSearchBox);
+      var acSelStart = acWasSearchFocused ? readSafeSelectionNumber(acSearchBox, 'selectionStart') : null;
+      var acSelEnd = acWasSearchFocused ? readSafeSelectionNumber(acSearchBox, 'selectionEnd') : null;
+      var acSelDir = acWasSearchFocused ? readSafeSelectionDirection(acSearchBox) : null;
+      var preservedNoteRowInPlace = null;
       localState.lastDirectQueryOn = directQueryOn;
       localState.lastRowsSig = rowsSig;
       rowsBox.className = 'ag-ac-rows' + (localState.viewMode === 'cards' ? ' is-cards' : '');
@@ -20339,6 +20959,97 @@ svg[hidden] {
             summary.appendChild(idCell);
             summary.appendChild(poolsCell);
             summary.appendChild(rightCell);
+
+            var canReuseEditingRow = Boolean(
+              localState.editingNoteId === stableId
+              && liveEditingRowEarly
+              && liveEditingRowEarly.parentNode === rowsBox
+              && liveNoteEditorEarly
+              && liveNoteInputEarly
+            );
+            var buildInlineConfirmNode = function () {
+              if (!(localState.pendingConfirm && localState.pendingConfirm.stableId === stableId)) return null;
+              var pc = localState.pendingConfirm;
+              var confirmBar = doc.createElement('div');
+              confirmBar.className = 'ag-ac-inline-confirm is-danger';
+              confirmBar.setAttribute('data-ac-confirm-type', 'remove');
+              var cText = doc.createElement('span');
+              cText.className = 'ag-ac-inline-confirm-text';
+              var tpl = pc.isActive ? labels.confirmRemoveActiveBody : labels.confirmRemoveBody;
+              cText.textContent = String(tpl).replace('{email}', pc.displayEmail || pc.email);
+
+              var cActs = doc.createElement('div');
+              cActs.className = 'ag-ac-inline-confirm-actions';
+              var btnCancel = doc.createElement('button');
+              btnCancel.type = 'button';
+              btnCancel.className = 'ag-ac-op-btn';
+              btnCancel.setAttribute('data-ac-confirm-cancel', stableId);
+              btnCancel.textContent = labels.cancelBtn;
+              btnCancel.disabled = busy;
+
+              var btnGo = doc.createElement('button');
+              btnGo.type = 'button';
+              btnGo.className = 'ag-ac-op-btn is-danger';
+              btnGo.setAttribute('data-ac-confirm-go', stableId);
+              btnGo.textContent = labels.confirmRemoveBtn;
+              btnGo.disabled = busy;
+
+              cActs.appendChild(btnCancel);
+              cActs.appendChild(btnGo);
+              confirmBar.appendChild(cText);
+              confirmBar.appendChild(cActs);
+              return confirmBar;
+            };
+
+            if (canReuseEditingRow) {
+              var reusedItem = liveEditingRowEarly;
+              reusedItem.className = item.className;
+              reusedItem.setAttribute('data-account-id', stableId);
+              reusedItem.setAttribute('data-account-email', normEmail);
+              var prevSummary = reusedItem.querySelector ? reusedItem.querySelector('.ag-ac-item-summary') : null;
+              if (prevSummary && prevSummary.parentNode === reusedItem) {
+                reusedItem.insertBefore(summary, prevSummary);
+                prevSummary.remove();
+              } else {
+                reusedItem.insertBefore(summary, liveNoteEditorEarly);
+              }
+              var curReuseDraft = (localState.editingNoteDraft && localState.editingNoteDraft.stableId === stableId)
+                ? localState.editingNoteDraft
+                : { stableId: stableId, note: liveNoteInputEarly.value || rowNoteMeta.note, noteTag: rowNoteMeta.noteTag };
+              localState.editingNoteDraft = curReuseDraft;
+              liveNoteEditorEarly.setAttribute('aria-label', labels.editNoteTitle || nsT('accountsPage.editNoteTitle', null, 'Edit Account Note & Tag'));
+              var reuseTagBtns = liveNoteEditorEarly.querySelectorAll ? liveNoteEditorEarly.querySelectorAll('[data-ac-note-tag-opt]') : [];
+              for (var rti = 0; rti < reuseTagBtns.length; rti++) {
+                var rtk = normalizeAccountNoteTag(reuseTagBtns[rti].getAttribute('data-ac-note-tag-opt'));
+                var rtAct = curReuseDraft.noteTag === rtk;
+                reuseTagBtns[rti].classList?.toggle?.('is-active', rtAct);
+                reuseTagBtns[rti].setAttribute?.('aria-pressed', rtAct ? 'true' : 'false');
+                var rtSpan = reuseTagBtns[rti].querySelector ? reuseTagBtns[rti].querySelector('span') : null;
+                var nextRtLbl = resolveAccountNoteTagLabel(rtk, labels);
+                if (rtSpan && rtSpan.textContent !== nextRtLbl) rtSpan.textContent = nextRtLbl;
+              }
+              var nextNotePh = labels.notePlaceholder || nsT('accountsPage.notePlaceholder', null, 'Short note (e.g. daily dev, test runner)');
+              if (liveNoteInputEarly.placeholder !== nextNotePh) {
+                liveNoteInputEarly.placeholder = nextNotePh;
+              }
+              var reuseSaveBtn = liveNoteEditorEarly.querySelector ? liveNoteEditorEarly.querySelector('[data-ac-note-action="save"]') : null;
+              var reuseClearBtn = liveNoteEditorEarly.querySelector ? liveNoteEditorEarly.querySelector('[data-ac-note-action="clear"]') : null;
+              var reuseCancelBtn = liveNoteEditorEarly.querySelector ? liveNoteEditorEarly.querySelector('[data-ac-note-action="cancel"]') : null;
+              var nextSaveTxt = labels.noteSaveBtn || nsT('accountsPage.noteSaveBtn', null, 'Save');
+              var nextClearTxt = labels.noteClearBtn || nsT('accountsPage.noteClearBtn', null, 'Clear');
+              var nextCancelTxt = labels.cancelBtn || nsT('accounts.addBlockedCancelBtn', null, 'Cancel');
+              if (reuseSaveBtn && reuseSaveBtn.textContent !== nextSaveTxt) reuseSaveBtn.textContent = nextSaveTxt;
+              if (reuseClearBtn && reuseClearBtn.textContent !== nextClearTxt) reuseClearBtn.textContent = nextClearTxt;
+              if (reuseCancelBtn && reuseCancelBtn.textContent !== nextCancelTxt) reuseCancelBtn.textContent = nextCancelTxt;
+              var oldConfirm = reusedItem.querySelector ? reusedItem.querySelector('.ag-ac-inline-confirm') : null;
+              if (oldConfirm) oldConfirm.remove();
+              var freshConfirm = buildInlineConfirmNode();
+              if (freshConfirm) reusedItem.appendChild(freshConfirm);
+              preservedNoteRowInPlace = reusedItem;
+              builtRowNodes.push(reusedItem);
+              return;
+            }
+
             item.appendChild(summary);
 
             if (localState.editingNoteId === stableId) {
@@ -20390,16 +21101,32 @@ svg[hidden] {
               var noteImeComposing = false;
               noteInp.addEventListener('compositionstart', function () {
                 noteImeComposing = true;
+                noteInp._agImeComposing = true;
               });
               noteInp.addEventListener('compositionend', function () {
                 noteImeComposing = false;
-                curDraft.note = String(noteInp.value || '').slice(0, 48);
+                noteInp._agImeComposing = false;
+                var latestDraft = (localState.editingNoteDraft && localState.editingNoteDraft.stableId === stableId)
+                  ? localState.editingNoteDraft
+                  : curDraft;
+                latestDraft.note = String(noteInp.value || '').slice(0, 48);
               });
-              noteInp.addEventListener('input', function () {
-                curDraft.note = String(noteInp.value || '').slice(0, 48);
+              noteInp.addEventListener('blur', function () {
+                noteImeComposing = false;
+                noteInp._agImeComposing = false;
+              });
+              noteInp.addEventListener('input', function (ev) {
+                var latestDraft = (localState.editingNoteDraft && localState.editingNoteDraft.stableId === stableId)
+                  ? localState.editingNoteDraft
+                  : curDraft;
+                if (noteImeComposing || isInputComposingNow(noteInp) || ev?.isComposing || ev?.keyCode === 229) {
+                  latestDraft.note = String(noteInp.value || '');
+                  return;
+                }
+                latestDraft.note = String(noteInp.value || '').slice(0, 48);
               });
               noteInp.addEventListener('keydown', function (ev) {
-                if (!ev || noteImeComposing || ev.isComposing || ev.keyCode === 229) return;
+                if (!ev || noteImeComposing || isInputComposingNow(noteInp) || ev.isComposing || ev.keyCode === 229) return;
                 if (ev.key === 'Enter') {
                   ev.preventDefault?.();
                   ev.stopPropagation?.();
@@ -20445,57 +21172,40 @@ svg[hidden] {
               item.appendChild(noteEditor);
             }
 
-            if (localState.pendingConfirm && localState.pendingConfirm.stableId === stableId) {
-              var pc = localState.pendingConfirm;
-              var confirmBar = doc.createElement('div');
-              confirmBar.className = 'ag-ac-inline-confirm is-danger';
-              confirmBar.setAttribute('data-ac-confirm-type', 'remove');
-              var cText = doc.createElement('span');
-              cText.className = 'ag-ac-inline-confirm-text';
-              var tpl = pc.isActive ? labels.confirmRemoveActiveBody : labels.confirmRemoveBody;
-              cText.textContent = String(tpl).replace('{email}', pc.displayEmail || pc.email);
-
-              var cActs = doc.createElement('div');
-              cActs.className = 'ag-ac-inline-confirm-actions';
-              var btnCancel = doc.createElement('button');
-              btnCancel.type = 'button';
-              btnCancel.className = 'ag-ac-op-btn';
-              btnCancel.setAttribute('data-ac-confirm-cancel', stableId);
-              btnCancel.textContent = labels.cancelBtn;
-              btnCancel.disabled = busy;
-
-              var btnGo = doc.createElement('button');
-              btnGo.type = 'button';
-              btnGo.className = 'ag-ac-op-btn is-danger';
-              btnGo.setAttribute('data-ac-confirm-go', stableId);
-              btnGo.textContent = labels.confirmRemoveBtn;
-              btnGo.disabled = busy;
-
-              cActs.appendChild(btnCancel);
-              cActs.appendChild(btnGo);
-              confirmBar.appendChild(cText);
-              confirmBar.appendChild(cActs);
-              item.appendChild(confirmBar);
-            }
+            var builtConfirm = buildInlineConfirmNode();
+            if (builtConfirm) item.appendChild(builtConfirm);
 
             builtRowNodes.push(item);
           })(pageItems[r]);
         }
       }
-      if (typeof rowsBox.replaceChildren === 'function') {
+      if (preservedNoteRowInPlace && preservedNoteRowInPlace.parentNode === rowsBox && builtRowNodes.indexOf(preservedNoteRowInPlace) !== -1) {
+        var existingChildren = Array.from(rowsBox.children || []);
+        for (var ec = 0; ec < existingChildren.length; ec++) {
+          if (existingChildren[ec] !== preservedNoteRowInPlace) {
+            if (typeof existingChildren[ec].remove === 'function') existingChildren[ec].remove();
+            else if (typeof rowsBox.removeChild === 'function') rowsBox.removeChild(existingChildren[ec]);
+          }
+        }
+        var anchorIdx = builtRowNodes.indexOf(preservedNoteRowInPlace);
+        for (var biBefore = 0; biBefore < anchorIdx; biBefore++) {
+          rowsBox.insertBefore(builtRowNodes[biBefore], preservedNoteRowInPlace);
+        }
+        for (var biAfter = anchorIdx + 1; biAfter < builtRowNodes.length; biAfter++) {
+          rowsBox.appendChild(builtRowNodes[biAfter]);
+        }
+      } else if (typeof rowsBox.replaceChildren === 'function') {
         rowsBox.replaceChildren.apply(rowsBox, builtRowNodes);
       } else {
         rowsBox.innerHTML = '';
         for (var br = 0; br < builtRowNodes.length; br++) rowsBox.appendChild(builtRowNodes[br]);
       }
       if (acWasSearchFocused && acSearchBox) {
-        var acActiveAfter = (root && root.activeElement) || (acRootNode && acRootNode.activeElement) || (doc && doc.activeElement) || null;
+        var acActiveAfter = resolveSettingsActiveElement(root, container);
         if (acActiveAfter !== acSearchBox && typeof acSearchBox.focus === 'function') {
           try { acSearchBox.focus({ preventScroll: true }); } catch { try { acSearchBox.focus(); } catch { } }
         }
-        if (acSelStart !== null && acSelEnd !== null && typeof acSearchBox.setSelectionRange === 'function') {
-          try { acSearchBox.setSelectionRange(acSelStart, acSelEnd); } catch { }
-        }
+        applySafeInputSelection(acSearchBox, acSelStart, acSelEnd, acSelDir);
       }
     }
 
@@ -20619,7 +21329,7 @@ svg[hidden] {
       if (legacyOpt) legacyOpt.hidden = !isLegacy;
       if (isLegacy) targetSel.setAttribute('data-legacy-placeholder', 'true');
       else targetSel.removeAttribute('data-legacy-placeholder');
-      if (targetSel.value !== primaryTargetVal && root.activeElement !== targetSel) {
+      if (targetSel.value !== primaryTargetVal && !isControlFocusedOrComposing(root, container, targetSel)) {
         targetSel.value = primaryTargetVal;
       }
     }
@@ -20628,10 +21338,10 @@ svg[hidden] {
       autoRestartSw.classList.toggle('is-on', autoRestartOn);
       autoRestartSw.setAttribute('aria-checked', autoRestartOn ? 'true' : 'false');
     }
-    if (metricSel && rules.autoSwitchMetric !== undefined && metricSel.value !== String(rules.autoSwitchMetric) && root.activeElement !== metricSel) {
+    if (metricSel && rules.autoSwitchMetric !== undefined && metricSel.value !== String(rules.autoSwitchMetric) && !isControlFocusedOrComposing(root, container, metricSel)) {
       metricSel.value = String(rules.autoSwitchMetric);
     }
-    if (thInput && rules.autoSwitchThreshold !== undefined && root.activeElement !== thInput) {
+    if (thInput && rules.autoSwitchThreshold !== undefined && !isControlFocusedOrComposing(root, container, thInput)) {
       var thVal = String(rules.autoSwitchThreshold);
       if (thInput.value !== thVal) thInput.value = thVal;
     }
@@ -20815,13 +21525,13 @@ svg[hidden] {
       }
       var rWhUrl = byId(root, 'ag-ns-inp-webhookUrl');
       var dispWhUrl = String(whCfg.maskedUrl || whCfg.url || '');
-      if (rWhUrl && rWhUrl.value !== dispWhUrl) {
+      if (rWhUrl && !isControlFocusedOrComposing(root, container, rWhUrl) && rWhUrl.value !== dispWhUrl) {
         rWhUrl.value = dispWhUrl;
       }
       var rWhChat = byId(root, 'ag-ns-inp-webhookChatId');
       if (rWhChat) {
         var nextChat = String(whCfg.telegramChatId || '');
-        if (rWhChat.value !== nextChat) rWhChat.value = nextChat;
+        if (!isControlFocusedOrComposing(root, container, rWhChat) && rWhChat.value !== nextChat) rWhChat.value = nextChat;
         rWhChat.hidden = String(whCfg.provider || 'generic') !== 'telegram';
       }
       var evs = whCfg.events || {};
@@ -20839,17 +21549,17 @@ svg[hidden] {
       syncWhChk('ag-ns-chk-wh-cost-exceeded', 'ag-ns-lbl-wh-cost-exceeded', evs.costBudgetExceeded);
       var cbCfg = (whCfg.costBudget && typeof whCfg.costBudget === 'object') ? whCfg.costBudget : {};
       var rWhDaily = byId(root, 'ag-ns-inp-wh-dailyCap');
-      if (rWhDaily) {
+      if (rWhDaily && !isControlFocusedOrComposing(root, container, rWhDaily)) {
         var nextDaily = Number(cbCfg.dailyCapUSD) > 0 ? String(cbCfg.dailyCapUSD) : '';
         if (rWhDaily.value !== nextDaily) rWhDaily.value = nextDaily;
       }
       var rWhMonthly = byId(root, 'ag-ns-inp-wh-monthlyCap');
-      if (rWhMonthly) {
+      if (rWhMonthly && !isControlFocusedOrComposing(root, container, rWhMonthly)) {
         var nextMonthly = Number(cbCfg.monthlyCapUSD) > 0 ? String(cbCfg.monthlyCapUSD) : '';
         if (rWhMonthly.value !== nextMonthly) rWhMonthly.value = nextMonthly;
       }
       var rWhWarnPct = byId(root, 'ag-ns-inp-wh-warningPct');
-      if (rWhWarnPct) {
+      if (rWhWarnPct && !isControlFocusedOrComposing(root, container, rWhWarnPct)) {
         var warnNum = Number(cbCfg.warningPct);
         var nextWarn = (Number.isFinite(warnNum) && warnNum >= 1 && warnNum <= 99) ? String(Math.round(warnNum)) : '80';
         if (rWhWarnPct.value !== nextWarn) rWhWarnPct.value = nextWarn;
@@ -20943,6 +21653,7 @@ svg[hidden] {
     syncSettingVersionBadges(root, { data: data });
 
     if (data.toastMessage) showToast(root, data.toastMessage);
+    restoreSettingsInputFocusGuard(acFocusGuard);
     restoreSettingsScrollGuard(acScrollGuard);
   }
 
@@ -21131,7 +21842,7 @@ svg[hidden] {
         </div>
       </div>
 
-      <div id="ag-cg-row-preset" class="ag-ns-row ag-ns-row-stack" data-ag-cg-subcontrol-row="true">
+      <div id="ag-cg-row-preset" class="ag-ns-row ag-ns-row-stack" data-ag-cg-subcontrol-row="true" data-star-unlocked="false">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="composerGlow.preset.title">色彩预设</div>
@@ -21142,7 +21853,7 @@ svg[hidden] {
               <button type="button" id="ag-cg-preset-video" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="video" data-i18n="composerGlow.preset.video">Google</button>
               <button type="button" id="ag-cg-preset-cool" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="cool" data-i18n="composerGlow.preset.cool">冷调克制</button>
               <button type="button" id="ag-cg-preset-sparkle" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="sparkle" data-i18n="composerGlow.preset.sparkle">四角星原标</button>
-              <button type="button" id="ag-cg-preset-founders-gold" class="ag-ns-seg-btn ag-cg-preset-founders-locked" role="radio" aria-checked="false" data-val="founders-gold" data-star-locked="true" data-i18n="composerGlow.preset.foundersGoldLocked">✦ 创始流光金 · 锁定 · 前 5,000 Star 专属</button>
+              <button type="button" id="ag-cg-preset-founders-gold" class="ag-ns-seg-btn ag-cg-preset-founders-locked is-star-locked" role="radio" aria-checked="false" data-val="founders-gold" data-star-locked="true" data-star-unlocked="false" data-i18n="composerGlow.preset.foundersGoldLocked">✦ 创始流光金 · 锁定 · 前 5,000 Star 专属</button>
               <button type="button" id="ag-cg-preset-custom" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="custom" data-i18n="composerGlow.preset.custom">自定义</button>
             </div>
           </div>
@@ -21286,6 +21997,7 @@ svg[hidden] {
     var container = byId(root, 'ag-cg-root') || root;
     if (container.__agCgInitialized) return;
     container.__agCgInitialized = true;
+    bindContainerImeFocusTracking(root, container);
 
     var onPatch = typeof handlers?.onPatch === 'function' ? handlers.onPatch : function () { };
     var onReset = typeof handlers?.onReset === 'function' ? handlers.onReset : function () { };
@@ -21548,7 +22260,9 @@ svg[hidden] {
   function renderComposerGlowPage(root, data) {
     if (!root) return;
     var container = byId(root, 'ag-cg-root') || root;
+    bindContainerImeFocusTracking(root, container);
     var cgScrollGuard = captureSettingsScrollGuard(root, container);
+    var cgFocusGuard = captureSettingsInputFocusGuard(root, container);
     var cfg = normalizeGlowConfigLocal(data?.config || data || {});
     var normW = normalizeGlowWeightsLocal(cfg.weights);
     var disabledAll = !cfg.enabled;
@@ -21584,14 +22298,38 @@ svg[hidden] {
       }
     }
 
-    var starClaimed = Boolean(data?.starBadge?.claimed === true);
+    var cgStarHelper = resolveStarBadgeHelper();
+    var cgStarMeta = data?.status?.starBadgeUi || data?.starBadgeUi || {};
+    var cgResolvedT = typeof data?.t === 'function' ? data.t : (typeof t === 'function' ? t : undefined);
+    var cgVerifyInfo = classifyStarBadgeVerifyState(cgStarMeta, data, cgResolvedT, cgStarHelper);
+    var cgHasExplicitStar = Boolean(
+      (data && Object.prototype.hasOwnProperty.call(data, 'starBadge'))
+      || (data?.settings && Object.prototype.hasOwnProperty.call(data.settings, 'starBadge'))
+    );
+    var cgIncomingStar = (data && Object.prototype.hasOwnProperty.call(data, 'starBadge'))
+      ? data.starBadge
+      : data?.settings?.starBadge;
+    var cgStickyStar = resolveStickyStarBadgeState(container, cgIncomingStar, cgHasExplicitStar, cgVerifyInfo, cgStarHelper);
+    var starClaimed = Boolean(cgStickyStar.badge && cgStickyStar.badge.claimed === true);
+    var foundersPresetRow = byId(root, 'ag-cg-row-preset');
+    if (foundersPresetRow) {
+      foundersPresetRow.setAttribute('data-star-unlocked', starClaimed ? 'true' : 'false');
+    }
     var foundersPresetBtn = byId(root, 'ag-cg-preset-founders-gold');
     if (foundersPresetBtn) {
       foundersPresetBtn.setAttribute('data-star-locked', starClaimed ? 'false' : 'true');
+      foundersPresetBtn.setAttribute('data-star-unlocked', starClaimed ? 'true' : 'false');
       foundersPresetBtn.classList?.toggle?.('ag-cg-preset-founders-locked', !starClaimed);
+      foundersPresetBtn.classList?.toggle?.('is-star-locked', !starClaimed);
+      foundersPresetBtn.classList?.toggle?.('is-star-unlocked', starClaimed);
       var lblKey = starClaimed ? 'composerGlow.preset.foundersGold' : 'composerGlow.preset.foundersGoldLocked';
       foundersPresetBtn.setAttribute('data-i18n', lblKey);
-      foundersPresetBtn.textContent = nsT(lblKey, null, starClaimed ? '✦ Founders Gold' : '✦ Founders Gold · Locked · First 5,000 Stars');
+      var presetTxt = typeof cgResolvedT === 'function'
+        ? cgResolvedT(lblKey)
+        : '';
+      foundersPresetBtn.textContent = (presetTxt && presetTxt !== lblKey)
+        ? presetTxt
+        : nsT(lblKey, null, starClaimed ? '✦ Founders Gold' : '✦ Founders Gold · Locked · First 5,000 Stars');
     }
 
     var syncSeg = function (propName, activeVal) {
@@ -21753,6 +22491,7 @@ svg[hidden] {
       }
     }
     syncSettingVersionBadges(root, { data: data });
+    restoreSettingsInputFocusGuard(cgFocusGuard);
     restoreSettingsScrollGuard(cgScrollGuard);
   }
 
